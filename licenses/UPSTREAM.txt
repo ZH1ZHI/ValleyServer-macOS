@@ -1,0 +1,10 @@
+ValleyServer upstream: https://github.com/Lixeer/ValleyServer
+Base version: v3.1.1 at f0856b9a35ba4d0a7743690ef5496e2a5ba32a56
+License: Apache License, Version 2.0 (see ../LICENSE).
+
+This distribution adapts the upstream server for Apple Silicon, including
+Mac assembly loading, native LZ4 discovery, path and bind address overrides,
+the CLI listening address, and build and launch scripts.
+
+Self-contained binary packages include the .NET runtime.
+See dotnet.txt and dotnet-third-party.txt.

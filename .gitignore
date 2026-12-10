@@ -1,0 +1,11 @@
+.DS_Store
+**/bin/
+**/obj/
+/dist/
+/server/
+/runtime/
+/config.json
+/saves/
+*.log
+.env
+.env.*
