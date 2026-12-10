@@ -2,6 +2,12 @@
 
 [English](#english) · [简体中文](#简体中文)
 
+> **In testing · 项目测试中**
+>
+> On an M1 Pro running Stardew Valley 1.6.15, we verified that a vanilla client can join locally, the server can save and restart, and a player can reconnect with the same farmhand. Joining over the internet via FRP, playing through multiple in-game days with several players, and compatibility with third-party SMAPI mods still need testing.
+>
+> 已在 M1 Pro 和星露谷 1.6.15 上验证原版客户端本机加入、服务端存档与重启，以及使用同一角色重连。通过 FRP 从外网加入、多人连续游玩多个游戏日、第三方 SMAPI Mod 兼容性仍待实测。
+
 ## English
 
 Run a Stardew Valley farm as a native Apple Silicon process. Players join with their regular game client. The server runs independently of the game's window, Steam login and Docker. This build targets **Stardew Valley 1.6.15 (assembly 1.6.15.24356)** and includes the .NET 10 runtime.
@@ -36,7 +42,7 @@ When `frpc` runs on the Mac hosting the farm, configure a UDP proxy with `localI
 
 From a source checkout on an Apple Silicon Mac, install the .NET 10 SDK, make the matching game's assemblies available and run `./scripts/build.sh`. The script produces `dist/ValleyServer-macos-arm64.zip`. The SDK is only needed to build the server.
 
-This experimental port has been tested for startup, UDP discovery, farmhand selection, entry handshake, saving, restart and reconnecting with the same character. Full gameplay, third-party SMAPI mods, Intel Macs and other game versions have not been validated.
+Local protocol tests covered UDP discovery, farmhand selection and the join handshake. Intel Macs and other game versions remain untested.
 
 Based on [Lixeer/ValleyServer v3.1.1](https://github.com/Lixeer/ValleyServer/tree/v3.1.1) under [Apache License 2.0](LICENSE). The port adapts the loader for ARM64 and reads the local game files without modifying them. Bundled runtime notices are in [licenses/](licenses/). Stardew Valley belongs to ConcernedApe.
 
@@ -74,6 +80,6 @@ VALLEY_GAME_PATH="$PWD/runtime" VALLEY_CONTENT_PATH="$PWD/runtime/Content" ./sta
 
 在 Apple Silicon Mac 安装 .NET 10 SDK，准备好对应版本的游戏程序集，在源码仓库根目录执行 `./scripts/build.sh`。产物为 `dist/ValleyServer-macos-arm64.zip`。直接使用已打包版本开服无需安装 SDK。
 
-本移植版已验证启动、UDP 发现、选角、入场握手、保存、重启，以及使用同一角色重连。完整玩法、第三方 SMAPI Mod、Intel Mac 和其他游戏版本仍待验证。
+本机协议测试覆盖了 UDP 发现、角色选择和入场握手。Intel Mac 和其他游戏版本仍待验证。
 
 基于 [Lixeer/ValleyServer v3.1.1](https://github.com/Lixeer/ValleyServer/tree/v3.1.1)，沿用 [Apache License 2.0](LICENSE)。移植版适配 ARM64 加载流程，以只读方式使用本机游戏文件。运行时的许可说明见 [licenses/](licenses/)。星露谷物语归 ConcernedApe 所有。
