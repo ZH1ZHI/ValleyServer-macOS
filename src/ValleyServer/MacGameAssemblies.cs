@@ -8,6 +8,13 @@ namespace HeadlessServer;
 
 internal static class MacGameAssemblies
 {
+    internal static void CheckVersion(string assemblyPath)
+    {
+        var assembly = AssemblyName.GetAssemblyName(assemblyPath);
+        if (assembly.Name != "Stardew Valley" || assembly.Version != new Version(1, 6, 15, 24356))
+            throw new NotSupportedException($"This build requires Stardew Valley 1.6.15.24356. Found {assembly.Name} {assembly.Version}.");
+    }
+
     // The Mac 1.6.15 build contains pure IL in AMD64-labelled PE images. CoreCLR on
     // ARM64 checks the machine before JIT compilation. Adapt only unsigned IL-only
     // images from the local game directory; leave the installed files untouched.
@@ -15,9 +22,7 @@ internal static class MacGameAssemblies
     {
         string path = Environment.GetEnvironmentVariable("VALLEY_GAME_PATH")
             ?? throw new InvalidOperationException("Set VALLEY_GAME_PATH to the game's Contents/MacOS folder.");
-        var version = AssemblyName.GetAssemblyName(Path.Combine(path, "Stardew Valley.dll")).Version;
-        if (version != new Version(1, 6, 15, 24356))
-            throw new NotSupportedException($"This build requires Stardew Valley 1.6.15.24356. Found {version}.");
+        CheckVersion(Path.Combine(path, "Stardew Valley.dll"));
 
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {

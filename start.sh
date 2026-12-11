@@ -8,13 +8,10 @@ if [ ! -x "$root/server/ValleyServer" ]; then
     exit 1
 fi
 
-if [ -n "${VALLEY_GAME_PATH:-}" ]; then
-    game=$VALLEY_GAME_PATH
-elif [ -d ./runtime ]; then
-    game=./runtime
-else
-    game="$HOME/Library/Application Support/Steam/steamapps/common/Stardew Valley"
+if [ -z "${VALLEY_GAME_PATH:-}" ] && [ ! -e ./runtime ] && [ ! -L ./runtime ]; then
+    "$root/server/ValleyServer" --import-local-game
 fi
+game=${VALLEY_GAME_PATH:-./runtime}
 if [ -d "$game/Contents/MacOS" ]; then
     game="$game/Contents/MacOS"
 fi

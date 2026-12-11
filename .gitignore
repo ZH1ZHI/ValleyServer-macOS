@@ -4,6 +4,7 @@
 /dist/
 /server/
 /runtime/
+/.runtime-import-*/
 ValleyServer-macOS-Personal/
 ValleyServer-macOS-Personal.zip
 /config.json

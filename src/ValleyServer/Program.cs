@@ -12,6 +12,9 @@ namespace HeadlessServer
     {
         static int Main(string[] args)
         {
+            if (args is ["--import-local-game"])
+                return LocalGameImport.Run();
+
             // 0. Console capabilities, log level overrides, and the splash screen.
             Terminal.Initialize(args);
             Log.ConfigureFromArgs(args);

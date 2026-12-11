@@ -14,7 +14,7 @@ Run a Stardew Valley farm as a native Apple Silicon process. Players join with t
 
 ### Start a farm
 
-1. Use an existing Mac game installation or prepare a portable copy as described under **Game files on the host**. [Download the ARM64 server ZIP](packages/ValleyServer-3.1.1-macos-arm64.zip).
+1. Have your own Mac copy of Stardew Valley 1.6.15 available on this Mac or a mounted drive. [Download the ARM64 server ZIP](packages/ValleyServer-3.1.1-macos-arm64.zip).
 2. Extract the entire ZIP. In the extracted folder, double-click **启动服务器.command** or run `./start.sh` in Terminal. This private build has no Apple Developer ID signature or notarization, so macOS may prompt when opening a downloaded copy.
 3. At the world picker, type `n` to create a farm or enter the number of an existing one. Wait for **Server is ready** and keep the console open.
 4. In the game, choose **Co-op → Join LAN Game**. On the host Mac, enter `127.0.0.1`. On another computer on the same LAN, enter the host Mac's LAN IPv4 address. The default game port is **UDP 24642**.
@@ -24,11 +24,13 @@ The launcher creates `config.json` and `saves/` beside `start.sh`. To move or up
 
 ### Game files on the host
 
-The GitHub release package contains the server and its .NET runtime. Supply the game files from your own licensed Mac copy of Stardew Valley 1.6.15.
+The GitHub package contains the server and .NET runtime. The launcher imports the game files from your own licensed Mac copy.
 
-**To host without installing Steam**, copy the entire Mac game folder that contains `Contents/` into the extracted server folder. Rename the copy to `runtime` and place it beside `start.sh`. Check that `runtime/Contents/MacOS/Stardew Valley.dll` and `runtime/Contents/Resources/Content/Maps/Farm.xnb` exist. Double-click **启动服务器.command** or run `./start.sh`. You can move the whole folder to another Apple Silicon Mac.
+**First launch.** When `runtime/` is missing, the launcher searches the default Steam library and the libraries listed in Steam’s `libraryfolders.vdf`. It copies the matching Mac game into `runtime/` beside `start.sh`, then starts the server. If it cannot find the game, choose the game folder containing `Contents/` in the folder picker. In an interactive SSH session, enter the folder path at the terminal prompt. You can cancel and try again at the next launch.
 
-The launcher uses an explicit `VALLEY_GAME_PATH` first, then `runtime/`, then the default Steam installation at `~/Library/Application Support/Steam/steamapps/common/Stardew Valley`. For a custom library, run `VALLEY_GAME_PATH="/absolute/path/to/Stardew Valley" ./start.sh`. The flat layout also works with the game DLLs and `liblwjgl_lz4.dylib` directly in `runtime/` and the assets under `runtime/Content/`. Set `VALLEY_CONTENT_PATH` if the assets are elsewhere.
+**Later launches.** The launcher reuses `runtime/`. Steam updates apply only to the original installation. To move the farm to another Apple Silicon Mac, stop the server and copy the whole server folder, including `runtime/`, `config.json` and `saves/`. The destination Mac can host without Steam.
+
+To use a game installation directly and skip the import, run `VALLEY_GAME_PATH="/absolute/path/to/Stardew Valley" ./start.sh`. This setting takes precedence over `runtime/`. Existing flat layouts with the game DLLs and `liblwjgl_lz4.dylib` in `runtime/` and assets in `runtime/Content/` still work. Set `VALLEY_CONTENT_PATH` if the assets are elsewhere.
 
 The server checks the game assembly version at startup. After a game update, confirm that a compatible server build supports the new version before opening your regular farm.
 
@@ -50,7 +52,7 @@ Based on [Lixeer/ValleyServer v3.1.1](https://github.com/Lixeer/ValleyServer/tre
 
 ### 开服与关服
 
-1. 可以使用已有的 Mac 版游戏，也可以按下文「开服机上的游戏文件」准备便携副本。[下载 ARM64 服务端压缩包](packages/ValleyServer-3.1.1-macos-arm64.zip)。
+1. 准备好自己持有的 Mac 版星露谷 1.6.15，放在本机或已挂载的硬盘上。[下载 ARM64 服务端压缩包](packages/ValleyServer-3.1.1-macos-arm64.zip)。
 2. 完整解压，在解压目录里双击 **启动服务器.command**，或在终端运行 `./start.sh`。这个私人测试包尚未经 Apple Developer ID 签名和公证，从网络下载后首次打开时，macOS 可能提示确认。
 3. 在选档界面输入 `n` 创建农场，或输入已有存档的序号。看到 **Server is ready** 后保持控制台开启。
 4. 在游戏中打开 **合作 → 加入局域网游戏**。同一台 Mac 填 `127.0.0.1`，同一局域网内的朋友填开服 Mac 的局域网 IPv4 地址。默认端口为 **UDP 24642**。
@@ -60,11 +62,13 @@ Based on [Lixeer/ValleyServer v3.1.1](https://github.com/Lixeer/ValleyServer/tre
 
 ### 开服机上的游戏文件
 
-GitHub 上的发布包提供服务端和 .NET 运行时。游戏本体由开服者从自己合法持有的 Mac 版星露谷 1.6.15 中复制。
+GitHub 发布包提供服务端和 .NET 运行时。启动器从你合法持有的 Mac 版游戏中导入本体。
 
-**开服机无需安装 Steam。** 将包含 `Contents/` 的整个 Mac 版游戏目录复制到解压后的服务端目录，将副本改名为 `runtime`，与 `start.sh` 并排。确认能找到 `runtime/Contents/MacOS/Stardew Valley.dll` 和 `runtime/Contents/Resources/Content/Maps/Farm.xnb`，即可双击 **启动服务器.command** 或运行 `./start.sh`。以后可以把整个目录一起迁移到另一台 Apple Silicon Mac。
+**首次启动时**，如果还没有 `runtime/`，启动器会搜索默认 Steam 游戏库和 Steam 在 `libraryfolders.vdf` 中登记的其他游戏库。找到匹配的 Mac 版游戏后，启动器会把本体复制到 `start.sh` 旁的 `runtime/`，然后开服。找不到时会弹出目录选择框，选中包含 `Contents/` 的游戏目录即可。通过 SSH 在交互式终端运行时，按提示输入目录路径。取消后，可在下次启动时重新导入。
 
-启动器优先使用显式设置的 `VALLEY_GAME_PATH`，其次查找同目录的 `runtime/`，最后查找默认 Steam 安装位置 `~/Library/Application Support/Steam/steamapps/common/Stardew Valley`。若要指定其他游戏库，可运行 `VALLEY_GAME_PATH="/游戏绝对路径/Stardew Valley" ./start.sh`。原有平铺布局也可继续使用，将游戏 DLL 和 `liblwjgl_lz4.dylib` 直接放在 `runtime/`，资源放在 `runtime/Content/`。若资源另存他处，可显式设置 `VALLEY_CONTENT_PATH`。
+**以后启动时**，服务端直接复用 `runtime/`。Steam 更新只影响原安装目录。要迁移到另一台 Apple Silicon Mac，先停服，再复制包含 `runtime/`、`config.json` 和 `saves/` 的整个服务端目录，目标机器无需安装 Steam。
+
+若想直接读取现有游戏、跳过复制，可运行 `VALLEY_GAME_PATH="/游戏绝对路径/Stardew Valley" ./start.sh`。此设置优先于 `runtime/`。原有平铺布局仍可使用，游戏 DLL 和 `liblwjgl_lz4.dylib` 直接位于 `runtime/`，资源位于 `runtime/Content/`。若资源另存他处，可设置 `VALLEY_CONTENT_PATH`。
 
 启动时会检查游戏程序集版本。游戏更新后，先确认有兼容新版的服务端，再打开长期使用的农场存档。
 
