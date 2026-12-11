@@ -2,6 +2,7 @@
 set -eu
 
 root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
+cd "$root"
 game=${VALLEY_GAME_PATH:-"$HOME/Library/Application Support/Steam/steamapps/common/Stardew Valley"}
 if [ -z "${VALLEY_GAME_PATH:-}" ] && [ -d "$root/runtime" ]; then
     game="$root/runtime"

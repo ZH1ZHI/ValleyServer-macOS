@@ -4,6 +4,8 @@
 /dist/
 /server/
 /runtime/
+ValleyServer-macOS-Personal/
+ValleyServer-macOS-Personal.zip
 /config.json
 /saves/
 *.log
