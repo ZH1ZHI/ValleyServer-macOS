@@ -54,6 +54,14 @@ internal static class ChestTransfer
         {
             if (source.Slots[i] is { } stack && kind.Matches(stack) && stack.Quantity >= quantityToMove)
             {
+                // An incoming chest edit has no backpack slot. If two cans have
+                // identical visible fields, reject rather than guess the instance.
+                if (deposit && kind.Id == "watering-can")
+                {
+                    if (src >= 0) return false;
+                    src = i;
+                    continue;
+                }
                 src = i;
                 if (deposit || i >= desired.Length || desired[i] != actual[i]) break;
             }

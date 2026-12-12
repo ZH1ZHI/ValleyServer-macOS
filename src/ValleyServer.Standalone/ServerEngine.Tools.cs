@@ -17,7 +17,7 @@ public sealed partial class ServerEngine
         var definition = _itemDefinitions[held.DefinitionId];
         if ((definition.Id != "tool" && definition.WaterCapacity is null)
             || definition.Equipment.HasValue || definition.Food is not null) return ErrorCode.InvalidTool;
-        if (instance.Durability == 0) return ErrorCode.ToolBroken;
+        if (instance.Durability == 0 && !IsReusableFarmTool(held)) return ErrorCode.ToolBroken;
         if (player.Power is { } power && (power.InstanceId != instance.Id || power.Slot != slot)) return ErrorCode.StaleEntity;
         tool = held;
         return ErrorCode.None;
@@ -149,7 +149,7 @@ public sealed partial class ServerEngine
         if (change is null) return Reject(ErrorCode.CapacityExceeded);
         int slot = bag.ActiveSlot!.Value;
         var worn = tool with { Instance = instance with
-            { Durability = instance.Durability - 1, Charge = instance.Charge - waterCost } };
+            { Durability = IsReusableFarmTool(tool) ? 100 : instance.Durability - 1, Charge = instance.Charge - waterCost } };
         var updated = bag.ReplaceSlot(slot, worn);
         var after = before with { Stamina = before.Stamina - cost, Version = before.Version + 1 };
         _inventories[bag.Id] = updated;

@@ -32,6 +32,7 @@ internal static class RefillTests
 
     public static async Task Run()
     {
+        await FarmToolTests.Run();
         var raw = Refill(129, 2);
         Check(FarmerDelta.ReadFrame(raw, 1, 2) is { RefillSlot: 3, CheckState: true, Items: null } &&
             FarmerDelta.ReadFrame(raw, 2, 2) == null && FarmerDelta.ReadFrame(raw, 1, 1) == null, "refill frame");

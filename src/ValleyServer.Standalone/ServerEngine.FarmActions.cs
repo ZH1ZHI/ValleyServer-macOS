@@ -70,7 +70,7 @@ public sealed partial class ServerEngine
             obj.ReturnItem.DefinitionId is not ("preserver" or "sign" or "gate" or "fence")) return (false, null);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         if (till && (actor.Power != null || _players[actor.PlayerId].Vitals!.Stamina < 2 ||
-            !bag.Slots.Any(s => s is { DefinitionId: "tool", Instance.Durability: > 0 }))) return (false, null);
+            !bag.Slots.Any(CanUseHoe))) return (false, null);
         int slot = FindReceiveSlot(bag, obj.ReturnItem, visibleSlots);
         if (slot < 0 || Dispatch(new RemoveObject(sessionId, objectId, slot, version, bag.Version))
             .Kind != ResultKind.Applied) return (false, null);

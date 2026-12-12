@@ -4,10 +4,11 @@ namespace ValleyServer.Lan;
 
 // A descriptor can only identify something already in a server slot. Even valid
 // descriptors cannot introduce attributes, consume a stack or grant a new item.
-internal sealed record ItemHint(string Id, ItemQuality Quality, int Quantity, int Upgrade = 0)
+internal sealed record ItemHint(string Id, ItemQuality Quality, int Quantity, int Upgrade = 0, int? Charge = null)
 {
     public static ItemHint? From(ItemStack? stack) => stack == null ? null :
-        new(stack.DefinitionId, stack.Quality, stack.Quantity, Math.Min(4, stack.Instance?.UpgradeLevel ?? 0));
+        new(stack.DefinitionId, stack.Quality, stack.Quantity, Math.Min(4, stack.Instance?.UpgradeLevel ?? 0),
+            stack.DefinitionId == "watering-can" ? stack.Instance?.Charge : null);
 
     public bool Matches(ItemStack stack) => this with { Quantity = stack.Quantity } == From(stack);
 }
@@ -141,8 +142,17 @@ internal static partial class LobbyProtocol
             upgrade = item.Int32();
             if (upgrade is < 0 or > 4) return false;
         }
-        item.Take(item.Left); // All remaining local instance data is deliberately ignored.
-        hint = new(definition, quality == 4 ? ItemQuality.Iridium : (ItemQuality)quality, quantity, upgrade);
+        // The last field identifies the requested can. Only a server-owned instance
+        // with that water level can be transferred, and this never sets its charge.
+        int? charge = null;
+        if (definition == "watering-can")
+        {
+            item.Take(item.Left - sizeof(int));
+            charge = item.Int32();
+            if (charge < 0) return false;
+        }
+        else item.Take(item.Left);
+        hint = new(definition, quality == 4 ? ItemQuality.Iridium : (ItemQuality)quality, quantity, upgrade, charge);
         return item.End;
     }
 }

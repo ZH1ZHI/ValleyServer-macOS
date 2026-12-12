@@ -8,6 +8,10 @@ internal sealed record ResumePoint(int Day, string Location, Position Tile);
 internal sealed record FarmhandPreview(long Id, string Name, string Home, int Facing, long ProfileVersion = 0, ResumePoint? Resume = null, int Health = 100, int MaxHealth = 100);
 internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandPreview> Players)
 {
+    // Vanilla clients have no UI for repairing a broken hoe or watering can.
+    public static Task<ServerEngine> OpenAsync(ISnapshotStore store, WorldSnapshot initialWorld) =>
+        ServerEngine.CreateAsync(store, new ServerOptions { ReusableFarmTools = true }, initialWorld);
+
     // Existing saves keep their resume positions. These outdoor spawns are for new LAN worlds only.
     public static WorldSnapshot NewFarm(WalletMode mode = WalletMode.Shared, int playerCount = 2)
     {

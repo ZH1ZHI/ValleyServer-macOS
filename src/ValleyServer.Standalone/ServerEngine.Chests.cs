@@ -68,7 +68,7 @@ public sealed partial class ServerEngine
         if (!CanReach(actor, chest)) return Reject(ErrorCode.OutOfReach);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         if (bag.ActiveSlot is not int held || held >= command.VisibleSlots ||
-            bag.Slots[held] is not { DefinitionId: "tool", Instance.Durability: > 0 }) return Reject(ErrorCode.InvalidTool);
+            !CanUseHoe(bag.Slots[held])) return Reject(ErrorCode.InvalidTool);
         var contents = _inventories[chest.InventoryId];
         if (contents.Slots.Any(s => s != null))
         {

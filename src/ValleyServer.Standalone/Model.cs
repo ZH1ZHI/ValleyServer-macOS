@@ -128,6 +128,7 @@ public sealed record ServerView(WorldSnapshot World, WorldPhase Phase, long Tick
 
 public sealed record ServerOptions
 {
+    public bool ReusableFarmTools { get; init; }
     public int MaxWorldDrops { get; init; } = 4096;
     public int MaxPlayers { get; init; } = 4;
     public TimeSpan TimePerTenMinutes { get; init; } = TimeSpan.FromSeconds(7);

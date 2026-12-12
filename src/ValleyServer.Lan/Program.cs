@@ -51,7 +51,7 @@ try
         Console.Error.WriteLine("LAN clients on this subnet may claim any available character. No account authentication.");
     using var lease = LanDataDirectory.Acquire(data);
     var storage = new FileSnapshotStore(data, retainNewGenerations: 16);
-    await using var engine = await ServerEngine.CreateAsync(storage, initialWorld: LobbySnapshot.NewFarm(newWallet, newPlayers));
+    await using var engine = await LobbySnapshot.OpenAsync(storage, LobbySnapshot.NewFarm(newWallet, newPlayers));
     var recovery = await engine.AdvanceClockAsync(TimeSpan.Zero);
     if (recovery.Kind == ResultKind.Rejected) throw new InvalidOperationException($"World recovery failed: {recovery.Error}");
     await engine.CheckpointAsync("initialize LAN world");
