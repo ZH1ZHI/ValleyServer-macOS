@@ -59,6 +59,37 @@ internal static class BusPassengerTests
         Check(view.World.Calendar.TimeOfDay >= 1700 && view.World.Wallet.Balance(1) == 0 &&
             view.OnlinePlayers.Single().LocationId == "Desert", "bus closed during boarding");
         Console.WriteLine("PASS UDP bus honors the last sale through the boarding animation");
+
+        // A 1.6.15 passenger temporarily disappears offscreen at boarding.
+        // Putting them back on the DesertBus trigger opens a second dialogue.
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true); // authoritative landing
+        lan.Send(1, CabinTests.Move(12, 18, 27.25f));
+        await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Single().Position == new Position(18, 27.25));
+        lan.Send(1, LobbyProtocol.Frame(0, w =>
+        {
+            w.Write(1L);
+            w.Root(new(13, 1), b =>
+            {
+                b.Fields(NetSchema.Farmer, 1, 2);
+                b.Fields(NetSchema.Position, 0);
+                b.Write(-10000f); b.Write(1744f);
+                b.Write(3);
+            });
+        }, 1));
+        await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Single().Facing == 3);
+        // A different out-of-bounds step must still be corrected. A reply to
+        // the hidden position would have acknowledged tick 13 instead of 14.
+        lan.Send(1, CabinTests.Move(14, -1, 27.25f));
+        var correction = NetReader.Frame(await lan.Expect(1, 0, LobbyProtocol.HostId, true), 0, LobbyProtocol.HostId, out _);
+        Check(correction.Int64() == 1 && correction.Root(NetSchema.Farmer, out var clock).Has(1) &&
+            clock.Host == 14 && correction.Fields(NetSchema.Position).Has(0) &&
+            correction.Single() == 18 * 64 && correction.Single() == 1744, "bus hiding or ordinary movement correction");
+        lan.Send(1, WorldProtocolTests.Warp(1, "BusStop", 22, 10, 36));
+        await lan.Expect(1, 3, skipOthers: true);
+        var returned = await engine.InspectAsync();
+        Check(returned.OnlinePlayers.Single().Position == PassengerRoute.BusReturn.Landing &&
+            returned.World.Wallet.Balance(1) == 0, "hidden passenger changed the fare or return landing");
+        Console.WriteLine("PASS bus boarding hides the sprite without re-triggering the question or losing same-frame input");
     }
 
     public static async Task Run()

@@ -278,6 +278,8 @@ internal sealed partial class LobbyServer
                 if (mineTile == new Position(6, 6.25)) delta = delta with { Tile = null };
                 else session.AwaitingMineLanding = false;
             }
+            if (delta.Tile is { } hidden && HiddenBusSprite(actor, hidden))
+                delta = delta with { Tile = null };
             // Ignore the stock bus camera's moving sprite (and the temporary
             // warp target) until the passenger actually steps off the vehicle.
             if (session.ArrivalUntil != 0 && delta.Tile is { } transit)
