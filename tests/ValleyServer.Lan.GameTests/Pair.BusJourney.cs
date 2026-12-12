@@ -1,0 +1,154 @@
+using System;
+using System.Linq;
+using Microsoft.Xna.Framework;
+
+internal sealed partial class Pair
+{
+    private sealed partial class ForageWalk
+    {
+        // A shared-money prediction is undone immediately. Only the paired
+        // bundle or the validated transport request may commit that debit.
+        private static void PredictDebit(Pair p, int amount)
+        {
+            int before = p.team.Value.money.Value;
+            Require(before >= amount, "insufficient earnings");
+            p.team.MarkClean();
+            p.team.TickTree();
+            p.team.Value.money.Value -= amount;
+            p.SendTeam();
+            p.ReceiveTeam();
+            Require(p.team.Value.money.Value == before, "a predicted debit was not reversed");
+        }
+
+        internal void Vault(bool second)
+        {
+            if (!second)
+            {
+                Go("Farm");
+                Go("BusStop");
+                Go("Town");
+            }
+            Go("CommunityCenter");
+            var payer = second ? b : a;
+            Note(payer, () =>
+            {
+                int first = second ? 25 : 23;
+                int[] costs = { 2500, 5000, 10000, 25000 };
+                foreach (int id in new[] { first, first + 1 })
+                {
+                    int cost = costs[id - 23];
+                    int balance = payer.team.Value.money.Value;
+                    PredictDebit(payer, cost);
+                    payer.world.MarkClean();
+                    payer.world.TickTree();
+                    var entry = payer.world.Value.Bundles[id];
+                    Require(!entry[0], "already paid " + id);
+                    entry[0] = true;
+                    payer.world.Value.Bundles[id] = entry;
+                    payer.Send(12, payer.world.Write);
+                    payer.world.MarkClean();
+                    payer.world.TickTree();
+                    foreach (var p in new[] { a, b })
+                    {
+                        p.Expect(12, -2, p.world.Read);
+                        for (int i = 0; i < 20; i++) p.world.TickTree();
+                        Require(p.world.Value.Bundles[id][0], "missing payment " + id);
+                        if (id == 26)
+                        {
+                            p.ReceiveLocation(p.outside); // paid room
+                            p.ReceiveLocation(p.outside); // host released the note
+                        }
+                        if (p == payer) p.ReceiveBag();
+                        p.ReceiveTeam();
+                        Require(p.team.Value.money.Value == balance - cost && !p.host.Value.mailReceived.Contains("ccVault"),
+                            "payment amount or early bus repair " + id);
+                    }
+                    Console.WriteLine($"VAULT {id} player {payer.id} charge {cost} balance {balance - cost}");
+                }
+            }, 4);
+            Go("Town");
+        }
+
+        internal void VerifyPayments(int paid)
+        {
+            foreach (var p in new[] { a, b })
+                Require(p.team.Value.money.Value == a.team.Value.money.Value && !p.host.Value.mailReceived.Contains("ccVault") &&
+                    Enumerable.Range(23, 4).All(id => p.world.Value.Bundles[id][0] == (id < 23 + paid)),
+                    "inconsistent Vault progress before night");
+        }
+
+        internal void Repair()
+        {
+            VerifyPayments(4);
+            Go("BusStop");
+            Go("Farm");
+            Go("Cabin");
+            Rest();
+            foreach (var p in new[] { a, b })
+                Require(p.host.Value.mailReceived.Contains("ccVault"), "bus repair missing on host");
+        }
+
+        internal void RoundTrip()
+        {
+            Require(a.host.Value.mailReceived.Contains("ccVault") && b.host.Value.mailReceived.Contains("ccVault"),
+                "repaired bus did not survive restart");
+            Go("Farm");
+            Go("BusStop");
+            foreach (var p in new[] { a, b })
+                Require(!p.outside.Value.characters.Any(n => n.Name == "Pam"), "driver arrived before service");
+            WaitForTime(1000, 1650);
+            foreach (var p in new[] { a, b })
+            {
+                p.ReceiveLocation(p.outside);
+                Require(p.outside.Value.characters.Single(n => n.Name == "Pam").Tile == new Vector2(21, 10),
+                    "driver did not arrive at the stop");
+            }
+            int initial = a.team.Value.money.Value;
+            Require(initial == b.team.Value.money.Value && initial >= 1000, "two bus tickets");
+            foreach (var p in new[] { a, b }) Approach(p, 17, 11, 1);
+            foreach (var p in new[] { a, b }) PredictDebit(p, 500);
+            foreach (var p in new[] { a, b }) Approach(p, 22, 9, 1);
+            Ride(false);
+            ConfirmBalance(initial - 1000);
+            foreach (var p in new[] { a, b }) Approach(p, 18, 27, 1);
+            Ride(true);
+            ConfirmBalance(initial - 1000);
+        }
+
+        private void Ride(bool returning)
+        {
+            string destination = returning ? "BusStop" : "Desert";
+            var landing = returning ? new Vector2(22, 10.25f) : new Vector2(18, 28.25f);
+            foreach (var p in new[] { a, b })
+            {
+                p.Send(5, w =>
+                {
+                    w.Write((short)(returning ? 22 : 16));
+                    w.Write((short)(returning ? 10 : 24));
+                    w.Write(destination);
+                    w.Write((byte)36);
+                });
+                p.outside = p.ReceiveMap(true, destination);
+                if (!returning)
+                {
+                    p.ReceiveBag(); // Host correction from the animation target to the actual exit.
+                    Require(p.Actor.Position / 64 == landing, "desert exit correction");
+                }
+                b.PeerEdit(1);
+                if (p == b) a.PeerEdit(2);
+                if (!returning) { a.ReceiveTeam(); b.ReceiveTeam(); }
+            }
+            here = a.outside.Value;
+            Require(Tile(a) == landing && Tile(b) == landing, "passenger location " + destination);
+            Console.WriteLine($"BUS {destination} {landing} gold {a.team.Value.money.Value}");
+        }
+
+        internal void ConfirmBalance(int amount)
+        {
+            foreach (var p in new[] { a, b })
+                Require(p.team.Value.money.Value == amount && p.host.Value.mailReceived.Contains("ccVault") &&
+                    p.Actor.mailReceived.Contains("canReadJunimoText") &&
+                    Enumerable.Range(23, 4).All(id => p.world.Value.Bundles[id][0]), "ticket charge or lost progress");
+        }
+    }
+}

@@ -1,0 +1,572 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using StardewValley;
+
+internal sealed partial class Pair
+{
+    // Exercise the stock map objects in a brand-new two-player world. Movement
+    // follows the installed map layers and uses the exits sent by the host.
+    // This does not run the graphical game loop or its cutscenes.
+    private sealed partial class ForageWalk
+    {
+        private readonly Pair a, b;
+        private GameLocation here;
+        private Vector2 Tile(Pair who) => (who == a ? b : a).peer.Value.Position / 64;
+
+        internal ForageWalk(Pair a, Pair b, GameLocation start)
+        {
+            this.a = a;
+            this.b = b;
+            here = start;
+        }
+
+        private void Approach(Pair who, int x, int y, int reach)
+        {
+            var ground = here.Map.GetLayer("Back");
+            var buildings = here.Map.GetLayer("Buildings");
+            bool Open(Point p)
+            {
+                if (p.X < 0 || p.Y < 0 || p.X >= ground.LayerWidth || p.Y >= ground.LayerHeight ||
+                    ground.Tiles[p.X, p.Y] == null || here.objects.ContainsKey(new Vector2(p.X, p.Y)) ||
+                    here.doesTileHaveProperty(p.X, p.Y, "Water", "Back") != null ||
+                    buildings.Tiles[p.X, p.Y] != null &&
+                    here.doesTileHaveProperty(p.X, p.Y, "Passable", "Buildings") == null) return false;
+                return here != a.Map || !a.Map.buildings.Any(building => building.occupiesTile(new Vector2(p.X, p.Y)));
+            }
+
+            var start = Tile(who);
+            Point first = new((int)start.X, (int)start.Y);
+            var previous = new Dictionary<Point, Point> { [first] = first };
+            var pending = new Queue<Point>();
+            pending.Enqueue(first);
+            Point next;
+            while (true)
+            {
+                Require(pending.Count > 0, $"no route in {here.Name} from {first} to {x},{y}");
+                next = pending.Dequeue();
+                if (Math.Abs(next.X - x) + Math.Abs(next.Y - y) <= reach) break;
+                foreach (var step in new[] { new Point(1, 0), new Point(0, 1), new Point(-1, 0), new Point(0, -1) })
+                {
+                    var to = new Point(next.X + step.X, next.Y + step.Y);
+                    if (previous.ContainsKey(to) || !Open(to)) continue;
+                    previous.Add(to, next);
+                    pending.Enqueue(to);
+                }
+            }
+            var route = new List<Point>();
+            for (; next != first; next = previous[next]) route.Add(next);
+            route.Reverse();
+            who.Actor.Position = start * 64;
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            // Send at most four tiles of a straight unobstructed run per edit.
+            Point at = first;
+            for (int i = 0; i < route.Count; i++)
+            {
+                var delta = new Point(route[i].X - at.X, route[i].Y - at.Y);
+                for (int run = 1; run < 4 && i + 1 < route.Count &&
+                     route[i + 1].X - route[i].X == delta.X && route[i + 1].Y - route[i].Y == delta.Y; run++) i++;
+                at = route[i];
+                float landingOffset = start.Y - first.Y;
+                who.Walk(at.X, at.Y + landingOffset, who == a ? b : a);
+            }
+        }
+
+        internal void Go(string destination, bool opening = false)
+        {
+            bool cabin = destination == "Cabin";
+            bool load = !cabin && destination != "Farm";
+            var exit = here.warps.FirstOrDefault(w => w.TargetName == destination);
+            bool tower = destination == "WizardHouse";
+            if (tower)
+                Require(here.Name == "Forest" && here.doesTileHaveProperty(5, 26, "Action", "Buildings") ==
+                    "LockedDoorWarp 8 24 WizardHouse 600 2300", "tower door");
+            else Require(cabin ? here == a.Map : exit != null, "missing exit " + here.Name + " -> " + destination);
+            int x = cabin ? 42 : tower ? 5 : exit.X, y = cabin ? 22 : tower ? 26 : exit.Y;
+            int tx = cabin ? 3 : tower ? 8 : exit.TargetX, ty = cabin ? 11 : tower ? 24 : exit.TargetY;
+            Console.WriteLine($"CHECK walk {here.Name} -> {destination} through {x},{y} landing {tx},{ty}");
+            Approach(a, x, y, 1);
+            Approach(b, x, y, 1);
+            void Depart(Pair who)
+            {
+                who.Send(5, w =>
+                {
+                    w.Write((short)tx); w.Write((short)ty); w.Write(destination);
+                    w.Write((byte)(cabin ? 33 : load ? 36 : 32));
+                });
+                if (destination == "CommunityCenter") who.Activate();
+                if (load) who.outside = who.ReceiveMap(true, destination);
+            }
+            Depart(a);
+            if (opening)
+                a.Expect(4, -2, r => Require(r.ReadString() == "611439" && r.ReadBoolean() && r.ReadBoolean() &&
+                    r.ReadInt32() == 2 && r.ReadInt32() == 54 && !r.ReadBoolean() && r.ReadString() == "Town",
+                    "town introduction"));
+            b.PeerEdit(1);
+            Depart(b);
+            b.PeerEdit(1);
+            a.PeerEdit(2);
+            here = load ? a.outside.Value : cabin ? a.Home : a.Map;
+            Require(Tile(a) == new Vector2(tx, ty + (cabin ? 0 : 0.25f)) && Tile(b) == Tile(a),
+                "unexpected landing " + destination);
+        }
+
+        internal void Rest(bool shipped = false)
+        {
+            int day = (int)a.host.Value.stats.DaysPlayed;
+            Require(here == a.Home && day == b.host.Value.stats.DaysPlayed, "synchronized cabin night");
+            Approach(a, 5, 7, 0);
+            Approach(b, 9, 7, 0);
+            Settle(new[] { a, b }, null, shipped, day: day + 1, sharedBin: shipped);
+            Console.WriteLine($"MORNING {day + 1}");
+        }
+
+        private void WaitForTime(int earliest, int latest)
+        {
+            foreach (var p in new[] { a, b })
+            {
+                var clock = p.WorldField<Netcode.NetInt>("timeOfDay");
+                while (clock.Value < earliest)
+                {
+                    int before = clock.Value;
+                    p.Expect(12, -2, p.world.Read, 15000);
+                    for (int i = 0; i < 20; i++) p.world.TickTree();
+                    Require(clock.Value > before, "clock did not advance");
+                }
+                Require(clock.Value <= latest, "missed travel window");
+            }
+        }
+
+        internal void Opening()
+        {
+            // The owner of the cutscene returns its completion packet. The
+            // graphical sequence itself is outside the managed test runner.
+            Go("Farm");
+            Go("BusStop");
+            WaitForTime(800, 1300);
+            Require(!a.host.Value.eventsSeen.Contains("611439") && !b.host.Value.eventsSeen.Contains("611439"),
+                "introduction already completed");
+            Go("Town", opening: true);
+            a.Send(33, w => { w.Write((byte)0); w.Write("Town"); w.Write(false); w.Write("611439"); });
+            foreach (var p in new[] { a, b })
+            {
+                p.Expect(0, -2, r => { Require(r.ReadInt64() == -2, "host profile"); p.host.Read(r); });
+                for (int i = 0; i < 20; i++) p.host.TickTree();
+                Require(p.host.Value.eventsSeen.Contains("611439"), "town introduction was not shared");
+            }
+        }
+
+        private void Note(Pair who, Action action, int room = 1)
+        {
+            if (room == 4) Approach(who, 55, 6, 1);
+            else Approach(who, 14, 23, 1);
+            who.Activate();
+            Game1.currentLocation = who.outside.Value;
+            who.Actor.currentLocation = who.outside.Value;
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            var mutex = ((StardewValley.Locations.CommunityCenter)who.outside.Value).bundleMutexes[room];
+            void Sync()
+            {
+                who.Send(6, w => { w.Write(false); w.Write("CommunityCenter"); who.outside.Write(w); });
+                who.outside.MarkClean();
+                who.outside.TickTree();
+                a.ReceiveLocation(a.outside);
+                b.ReceiveLocation(b.outside);
+            }
+            mutex.RequestLock(() => { });
+            Sync();
+            Require(mutex.IsLockHeld(), $"note lock {room}");
+            action();
+            if (mutex.IsLocked())
+            {
+                mutex.ReleaseLock();
+                Sync();
+            }
+            Require(!mutex.IsLocked(), $"note release {room}");
+        }
+
+        internal void Scrolls()
+        {
+            Go("CommunityCenter");
+            foreach (var p in new[] { a, b })
+            {
+                Note(p, () =>
+                {
+                    Require(!p.Actor.mailReceived.Contains("seenJunimoNote"), "premature scroll");
+                    p.Actor.mailReceived.Add("seenJunimoNote");
+                    p.SendBag();
+                    p.Notice("Wizard");
+                });
+            }
+            Go("Town");
+            Go("BusStop");
+            Go("Farm");
+            Go("Cabin");
+            Rest();
+            // A festival on the delivery day can postpone both invitations.
+            if (a.host.Value.stats.DaysPlayed is 13 or 24) Rest();
+            foreach (var p in new[] { a, b })
+                Require(p.Actor.mailReceived.Contains("wizardJunimoNote") &&
+                    !p.Actor.mailReceived.Contains("canReadJunimoText"), "individual invitation");
+        }
+
+        internal void Wizard()
+        {
+            Go("Farm");
+            Go("Forest");
+            Go("WizardHouse");
+            foreach (var p in new[] { a, b })
+            {
+                p.Activate();
+                Require(p.Actor.mailReceived.Contains("wizardJunimoNote") &&
+                    !p.Actor.mailReceived.Contains("canReadJunimoText") && !p.Actor.eventsSeen.Contains("112"),
+                    "each player needs a separate invitation and visit");
+                p.Actor.eventsSeen.Add("112");
+                p.SendBag();
+                p.Notice("read the notes");
+                p.ReceiveBag();
+                Require(p.Actor.mailReceived.Contains("canReadJunimoText"), "wizard translation");
+            }
+            Go("Forest");
+            Go("Town");
+        }
+
+        // Expected client IDs, categories and slots, independent of the host's site table.
+        private sealed record Stop(string Map, int X, int Y, int Item, int Category, int Ingredient, int Player, int Slot)
+        {
+            public string Id => "(O)" + Item;
+            public int Quality => Map == "Mountain" ? 1 : 0;
+        }
+
+        private static readonly Stop[][] Routes =
+        {
+            new Stop[] { new("Forest", 68, 3, 16, -81, 0, 1, 0), new("BusStop", 11, 23, 18, -81, 1, 2, 0),
+                new("Backwoods", 13, 36, 22, -81, 3, 1, 9), new("Mountain", 14, 37, 20, -81, 2, 2, 9) },
+            new Stop[] { new("BusStop", 11, 22, 402, -80, 2, 2, 0), new("Backwoods", 13, 35, 398, -79, 1, 1, 0),
+                new("Mountain", 14, 36, 396, -79, 0, 2, 9) },
+            new Stop[] { new("Forest", 68, 4, 404, -81, 0, 1, 0), new("BusStop", 14, 23, 410, -79, 3, 2, 0),
+                new("Backwoods", 15, 35, 408, -81, 2, 1, 9), new("Mountain", 17, 36, 406, -79, 1, 2, 9) },
+            new Stop[] { new("Forest", 71, 3, 412, -81, 0, 1, 0), new("BusStop", 15, 23, 418, -80, 3, 2, 0),
+                new("Backwoods", 13, 34, 416, -81, 2, 1, 9), new("Mountain", 17, 37, 414, -79, 1, 2, 9) }
+        };
+
+        internal void Collect(int season)
+        {
+            foreach (var stop in Routes[season])
+            {
+                Go(stop.Map);
+                Gather(stop.Player == 1 ? a : b, stop);
+                if (stop.Map is "Forest" or "BusStop") Go("Farm");
+            }
+        }
+
+        internal void NextSeason(int season)
+        {
+            Confirm(season - 1);
+            Go("BusStop");
+            Go("Farm");
+            Go("Cabin");
+            int day = 28 * season + 1;
+            while (a.host.Value.stats.DaysPlayed < day) Rest();
+            Require(a.host.Value.stats.DaysPlayed == day, "season boundary");
+            Go("Farm");
+            Collect(season);
+            Go("Town");
+            Donate(season);
+            Confirm(season);
+        }
+
+        internal void Donate(int season)
+        {
+            int bundle = 13 + season;
+            var route = Routes[season];
+            Go("CommunityCenter");
+            foreach (var p in new[] { a, b })
+            {
+                Require(p.Actor.mailReceived.Contains("canReadJunimoText") && p.Actor.eventsSeen.Contains("112") &&
+                    p.world.Value.Bundles[bundle].All(bit => !bit), "available seasonal bundle");
+                p.world.MarkClean();
+                p.world.TickTree();
+            }
+            var expected = new bool[route.Length * 3];
+            void Give(Pair who, Stop stop)
+            {
+                var stack = who.Actor.Items[stop.Slot];
+                Require(stack?.QualifiedItemId == stop.Id && stack.Stack == 1 && stack.Quality == stop.Quality,
+                    $"unexpected stack for bundle {bundle} slot {stop.Ingredient}");
+                expected[stop.Ingredient] = true;
+                if (expected.Take(route.Length).All(bit => bit)) Array.Fill(expected, true);
+                void Consume()
+                {
+                    who.Actor.Items[stop.Slot] = null;
+                    who.SendBag();
+                }
+                // The inventory root and the World root can arrive in either order.
+                if (who == a) Consume();
+                who.world.Value.Bundles[bundle] = (bool[])expected.Clone();
+                who.Send(12, who.world.Write);
+                who.world.MarkClean();
+                who.world.TickTree();
+                if (who == b) Consume();
+                foreach (var viewer in new[] { a, b })
+                {
+                    // A clock edit on the same root may precede the offering.
+                    for (int edits = 0; edits < 2; edits++)
+                    {
+                        viewer.Expect(12, -2, viewer.world.Read);
+                        for (int i = 0; i < 20; i++) viewer.world.TickTree();
+                        if (viewer.world.Value.Bundles[bundle].SequenceEqual(expected)) break;
+                    }
+                    Require(viewer.world.Value.Bundles[bundle].SequenceEqual(expected),
+                        $"bundle {bundle} player {viewer.id} slot {stop.Ingredient}");
+                }
+                Console.WriteLine($"CHECK player {who.id} donated {stop.Id} to {bundle}/{stop.Ingredient}");
+            }
+            foreach (var p in new[] { a, b })
+                Note(p, () => { foreach (var stop in route.Where(s => s.Player == p.id)) Give(p, stop); });
+            if (season == 3) Note(b, () => Console.WriteLine("CHECK Vault note available"), 4);
+            Go("Town");
+        }
+
+        internal void Confirm(int season)
+        {
+            foreach (var p in new[] { a, b })
+            {
+                int xp = 7 * Routes.Take(season + 1).SelectMany(s => s).Count(s => s.Player == p.id);
+                Require(p.host.Value.eventsSeen.Contains("611439") && p.Actor.mailReceived.Contains("canReadJunimoText") &&
+                    p.Actor.eventsSeen.Contains("112") && p.Actor.Items[0] == null && p.Actor.Items[9] == null &&
+                    p.Actor.experiencePoints[2] == xp, "seasonal donation and individual progression");
+                for (int i = 0; i < 4; i++)
+                    Require(p.world.Value.Bundles[13 + i].All(bit => bit == (i <= season)),
+                        $"bundle {13 + i} after season {season}");
+            }
+        }
+
+        internal void Ship(int season, int units)
+        {
+            Go("Backwoods");
+            Go("Farm");
+            Approach(a, 64, 18, 1);
+            Approach(b, 64, 18, 1);
+            int gold = a.team.Value.money.Value;
+            int count = 0, revenue = 0;
+            foreach (var stop in Routes[season])
+            {
+                Pair who = stop.Player == 1 ? a : b;
+                var other = who == a ? b : a;
+                who.Activate();
+                var product = (StardewValley.Object)who.Actor.Items[stop.Slot];
+                int price = Game1.objectData[product.ItemId].Price;
+                Require(product.QualifiedItemId == stop.Id && product.Stack == units && product.Quality == stop.Quality &&
+                    product.Price == price, "shipment stack " + stop.Id);
+                revenue += units * (stop.Quality == 1 ? price * 5 / 4 : price);
+                who.Map.getShippingBin(who.Actor).Add(product);
+                who.SendFarm();
+                who.ReceiveFarm();
+                who.ReceiveBag();
+                other.ReceiveFarm();
+                count++;
+                foreach (var p in new[] { a, b })
+                {
+                    var bin = p.Map.getShippingBin(p.Actor);
+                    Require(bin.Count == count && bin.Last().Stack == units && bin.Last().QualifiedItemId == stop.Id &&
+                        bin.Last().Quality == stop.Quality && p.team.Value.money.Value == gold,
+                        "shared bin projection before settlement");
+                }
+                Require(who.Actor.Items[stop.Slot] == null, "shipment left a second stack in the bag");
+            }
+            Go("Cabin");
+            Rest(shipped: true);
+            foreach (var p in new[] { a, b })
+                Require(p.team.Value.money.Value == gold + revenue && p.Map.getShippingBin(p.Actor).Count == 0,
+                    $"shared balance {gold} + {revenue}, got {p.team.Value.money.Value}");
+            Console.WriteLine($"SHIPPED {units} {revenue} {gold + revenue}");
+        }
+
+        internal void Earn(int days)
+        {
+            if (here.Name == "Town")
+            {
+                Go("BusStop");
+                Go("Farm");
+                // The original pickup can initially predict a different
+                // quality and needs a spare slot even for an existing stack.
+                Stow(10);
+                Rest();
+            }
+            int first = (int)a.host.Value.stats.DaysPlayed;
+            int season = (first - 1) / 28 % 4;
+            Require((first - 1) % 28 + days <= 28, "shipment must fit in one season");
+            for (int day = 1; day <= days; day++)
+            {
+                Go("Farm");
+                Collect(season);
+                if (day == days) Ship(season, days);
+                else
+                {
+                    Go("Backwoods");
+                    Go("Farm");
+                    Go("Cabin");
+                    Rest();
+                }
+            }
+        }
+
+        internal void Stow(int slot)
+        {
+            Go("Cabin");
+            foreach (var p in new[] { a, b })
+            {
+                var other = p == a ? b : a;
+                Approach(p, 3, 3, 1);
+                p.Activate();
+                var chest = p.Starter;
+                chest.GetMutex().RequestLock(() => { });
+                p.SendFarm();
+                p.ReceiveFarm();
+                other.ReceiveFarm();
+                Require(chest.GetMutex().IsLockHeld(), "starter chest unavailable");
+                var item = p.Actor.Items[slot];
+                if (slot == 0)
+                {
+                    Require(item.QualifiedItemId == "(O)388" && item.Stack == 10, "unexpected fresh pack");
+                    chest.GetItemsForPlayer()[0].Stack += item.Stack;
+                }
+                else
+                {
+                    Require(item.Stack == 1, "sign stack");
+                    chest.GetItemsForPlayer().Add(item.getOne());
+                }
+                p.SendFarm();
+                p.ReceiveFarm();
+                p.ReceiveBag();
+                Require(p.Actor.Items[slot] == null && p.Actor.Items[9] == null &&
+                    other.Starter.GetItemsForPlayer().Count == 0, "starter deposit or privacy");
+                chest.GetMutex().ReleaseLock();
+                p.SendFarm();
+                p.ReceiveFarm();
+                other.ReceiveFarm();
+            }
+        }
+
+        private void Gather(Pair who, Stop stop)
+        {
+            int x = stop.X, y = stop.Y, quality = stop.Quality, slot = stop.Slot;
+            string item = stop.Id;
+            var other = who == a ? b : a;
+            var key = new Vector2(x, y);
+            Approach(who, x, y, 1);
+            who.Activate();
+            var area = who.outside.Value;
+            Game1.currentLocation = area;
+            who.Actor.currentLocation = area;
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            foreach (var p in new[] { a, b })
+            {
+                var pile = p.outside.Value.objects[key];
+                Require(pile.IsSpawnedObject && pile.TileLocation == key && pile.QualifiedItemId == item &&
+                    pile.Quality == quality && pile.Stack == 1 && pile.Category == stop.Category, "seasonal map object " + item);
+            }
+            int xp = who.Actor.experiencePoints[2];
+            var prior = who.Actor.Items[slot];
+            int before = prior?.Stack ?? 0;
+            Require(prior == null || prior.QualifiedItemId == item && prior.Quality == quality, "target stack " + item);
+            Require(area.checkAction(new xTile.Dimensions.Location(x, y),
+                new xTile.Dimensions.Rectangle(), who.Actor) && !area.objects.ContainsKey(key), "seasonal pickup " + item);
+            who.SendGather(slot, before, () =>
+            {
+                who.Send(6, w => { w.Write(false); w.Write(area.Name); who.outside.Write(w); });
+                who.outside.MarkClean();
+                who.outside.TickTree();
+            }, split: quality != 0);
+            other.ReceiveLocation(other.outside);
+            Require(!other.outside.Value.objects.ContainsKey(key) && who.Actor.Items[slot]?.QualifiedItemId == item &&
+                who.Actor.Items[slot].Quality == quality && who.Actor.Items[slot].Stack == before + 1 &&
+                who.Actor.experiencePoints[2] == xp + 7, "award " + item);
+            Console.WriteLine($"CHECK player {who.id} collected {item} quality {quality} in {area.Name}");
+        }
+    }
+
+    public static void Spring(int port, bool resume)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        if (resume)
+        {
+            b.Join(port, 2, "Mountain");
+            a.Join(port, 1, "Mountain");
+        }
+        else
+        {
+            a.Join(port, 1);
+            b.Join(port, 2);
+        }
+        a.Peer(2);
+        b.Peer(1);
+        var walk = new ForageWalk(a, b, resume ? a.outside.Value : a.Map);
+        if (!resume)
+        {
+            walk.Stow(0);
+            walk.Go("Farm");
+            walk.Collect(0);
+        }
+        Require(a.Actor.Items[0]?.QualifiedItemId == "(O)16" && a.Actor.Items[9]?.QualifiedItemId == "(O)22" &&
+            b.Actor.Items[0]?.QualifiedItemId == "(O)18" && b.Actor.Items[9]?.QualifiedItemId == "(O)20" &&
+            b.Actor.Items[9].Quality == 1 && a.Actor.experiencePoints[2] == 14 && b.Actor.experiencePoints[2] == 14 &&
+            !a.outside.Value.objects.ContainsKey(new Vector2(14, 37)) &&
+            !b.outside.Value.objects.ContainsKey(new Vector2(14, 37)), "spring inventory and location");
+        Console.WriteLine("PASS loopback fresh spring collection, four original actions and silver quality" +
+            (resume ? " after restart and reverse login" : ""));
+    }
+
+    private void Notice(string contains) => Expect(10, -2, r =>
+        Require(r.ReadInt64() == id && r.ReadInt16() == 0 && r.ReadString().Contains(contains), "private notice"));
+
+    public static void ForageJourney(int port, string phase, int days)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        string start = phase switch
+        {
+            "spring-rest" or "spring-market" => "Mountain",
+            "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
+            "bus-confirm" => "BusStop",
+            _ => "Town"
+        };
+        b.Join(port, 2, start);
+        a.Join(port, 1, start);
+        a.Peer(2);
+        b.Peer(1);
+        var walk = new ForageWalk(a, b, start == null ? a.Home : a.outside.Value);
+        if (phase == "spring-rest")
+        {
+            walk.Go("Backwoods");
+            walk.Go("Farm");
+            walk.Go("Cabin");
+            while (a.host.Value.stats.DaysPlayed < 5) walk.Rest();
+        }
+        else if (phase == "spring-rain") walk.Rest();
+        else if (phase == "spring-intro") walk.Opening();
+        else if (phase == "spring-scroll") walk.Scrolls();
+        else if (phase == "spring-wizard") walk.Wizard();
+        else if (phase == "spring-donate") { walk.Donate(0); walk.Confirm(0); }
+        else if (phase == "spring-confirm") walk.Confirm(0);
+        else if (phase == "summer") walk.NextSeason(1);
+        else if (phase == "fall") walk.NextSeason(2);
+        else if (phase == "winter") walk.NextSeason(3);
+        else if (phase == "winter-confirm") walk.Confirm(3);
+        else if (phase == "spring-market") walk.Ship(0, 1);
+        else if (phase is "income-start" or "income") walk.Earn(days);
+        else if (phase is "vault-first" or "vault-last") walk.Vault(phase == "vault-last");
+        else if (phase == "vault-confirm") walk.VerifyPayments(2);
+        else if (phase == "bus-repair") walk.Repair();
+        else if (phase == "bus-trip") walk.RoundTrip();
+        else if (phase == "bus-confirm") walk.ConfirmBalance(285);
+        else throw new ArgumentOutOfRangeException(nameof(phase));
+        Console.WriteLine($"PASS loopback {phase} day {a.host.Value.stats.DaysPlayed}");
+    }
+}

@@ -633,14 +633,15 @@ internal sealed partial class Pair : IDisposable
         r.BaseStream.Position = r.BaseStream.Length;
     });
 
+    private T WorldField<T>(string name) => (T)typeof(NetWorldState).GetField(name,
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
+
     private void CheckFourDay(int day)
     {
-        T Field<T>(string name) => (T)typeof(NetWorldState).GetField(name,
-            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
-        Require(Field<NetInt>("year").Value == (day - 1) / 112 + 1 &&
-            (int)Field<NetEnum<Season>>("season").Value == (day - 1) / 28 % 4 &&
-            Field<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
-            Field<NetInt>("timeOfDay").Value == 600 && Field<NetInt>("daysPlayed").Value == day &&
+        Require(WorldField<NetInt>("year").Value == (day - 1) / 112 + 1 &&
+            (int)WorldField<NetEnum<Season>>("season").Value == (day - 1) / 28 % 4 &&
+            WorldField<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
+            WorldField<NetInt>("timeOfDay").Value == 600 && WorldField<NetInt>("daysPlayed").Value == day &&
             host.Value.stats.DaysPlayed == day, $"calendar on peer {id} day {day}");
         Require(Actor.Items[0]?.Stack == 10 && Actor.craftingRecipes.Count() == 4 &&
             world.Value.farmhandData.Count() == 4 && peers.Count == 3 &&
@@ -731,12 +732,13 @@ internal sealed partial class Pair : IDisposable
         Settle(players, tile, true);
     }
 
-    private static void Settle(Pair[] players, Vector2? tile, bool payouts, int extraObjects = 0, int day = 2)
+    private static void Settle(Pair[] players, Vector2? tile, bool payouts, int extraObjects = 0, int day = 2,
+        bool sharedBin = false)
     {
         Vote(players, "sleep");
         foreach (var p in players)
         {
-            if (tile.HasValue) p.ReceiveBin(0);
+            if (tile.HasValue || sharedBin) p.ReceiveBin(0);
             else if (payouts)
             {
                 p.ReceiveBag();
@@ -788,7 +790,7 @@ internal sealed partial class Pair : IDisposable
             if (tile.HasValue)
                 Require(p.team.Value.money.Value == 6 && ((HoeDirt)p.Map.terrainFeatures[tile.Value]).state.Value == 0,
                     "single shared credit and dry soil");
-            else if (payouts) Require(p.team.Value.money.Value == 0 && p.team.Value.individualMoney.Count() == 1 &&
+            else if (payouts && !sharedBin) Require(p.team.Value.money.Value == 0 && p.team.Value.individualMoney.Count() == 1 &&
                 p.team.Value.individualMoney[p.id].Value == (p.id == 1 ? 4 : 12), "individual balance");
         }
     }

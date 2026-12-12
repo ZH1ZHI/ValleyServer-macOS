@@ -65,6 +65,9 @@ internal static class Contracts
         Game1.multiplayerMode = 1;
         Game1.otherFarmers = new NetRootDictionary<long, Farmer>();
         Game1.options = Blank<Options>();
+        // A full inventory can prompt the client to check the action binding.
+        // This runner has no input device or user configuration.
+        Game1.options.actionButton = Array.Empty<InputButton>();
         // Local forage quality evaluates the empty buff list and marks its UI dirty.
         Set("buffsDisplay", Blank<StardewValley.Menus.BuffsDisplay>());
         Set("_temporaryContent", Game1.content.CreateTemporary());
@@ -377,7 +380,7 @@ internal static class Contracts
             else
             {
                 Setup();
-                if (args.Length > 3 || args.Length == 3 && args[1] is not ("four" or "four-resume" or "lan-four"))
+                if (args.Length > 3 || args.Length == 3 && args[1] is not ("four" or "four-resume" or "lan-four" or "income" or "income-start"))
                     throw new ArgumentException("Expected a port, case and optional night count");
                 if (args.Length == 2 && args[1] == "lan-four") throw new ArgumentException("Expected a LAN address");
                 int days = args.Length == 3 && args[1] != "lan-four" ? int.Parse(args[2]) : 1;
@@ -387,6 +390,28 @@ internal static class Contracts
                 switch (args.Length == 1 ? "pair" : args[1])
                 {
                     case "forage": Pair.Forage(port); break;
+                    case "spring": Pair.Spring(port, false); break;
+                    case "spring-rest":
+                    case "spring-rain":
+                    case "spring-scroll":
+                    case "spring-donate":
+                    case "spring-confirm":
+                    case "spring-wizard":
+                    case "summer":
+                    case "fall":
+                    case "winter":
+                    case "winter-confirm":
+                    case "vault-first":
+                    case "vault-confirm":
+                    case "vault-last":
+                    case "bus-repair":
+                    case "bus-trip":
+                    case "bus-confirm":
+                    case "spring-market":
+                    case "income-start":
+                    case "income":
+                    case "spring-intro": Pair.ForageJourney(port, args[1], days); break;
+                    case "spring-resume": Pair.Spring(port, true); break;
                     case "outdoors": Pair.Outdoors(port, false); break;
                     case "outdoors-resume": Pair.Outdoors(port, true); break;
                     case "rows": Pair.Rows(port); break;
