@@ -7,7 +7,7 @@ namespace ValleyServer.Lan;
 internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint Acknowledged = 0,
     int? Slot = null, bool CheckState = false, bool? InBed = null, InventoryDelta? Items = null, string? Scene = null,
     string? Emote = null, int? RefillSlot = null, ItemHint? Meal = null,
-    bool PersonalBinChanged = false, ShippingDelta? Shipment = null, CraftDelta? Craft = null)
+    bool PersonalBinChanged = false, ShippingDelta? Shipment = null, CraftDelta? Craft = null, ResidentDelta? Resident = null)
 {
     public static FarmerDelta? Read(ReadOnlySpan<byte> packet, long playerId)
         => ReadFrame(LobbyProtocol.Unpack(packet), playerId);
@@ -33,7 +33,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         if (r.Int64() != playerId) return null;
         var fields = r.Root(NetSchema.Farmer, out var clock);
         if (clock.Client > sent || !fields.Only(1, 2, 3, 4, 7, 25, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49,
-                50, 51, 52, 58, 59, 61, 63, 74, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 109, 114,
+                50, 51, 52, 58, 59, 61, 63, 74, 76, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 109, 114,
                 131, 132, 134, 137, 150, 151, 152, 153, 154, 155)) return null;
         Position? tile = null;
         if (fields.Has(1))
@@ -99,6 +99,13 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             }
         }
         if (fields.Has(74)) r.Int64();
+        ResidentDelta? resident = null;
+        if (fields.Has(76))
+        {
+            if (unsupported || items.RefillSlot != null || fields.Has(78) || fields.Has(88) || fields.Has(114) ||
+                (resident = ResidentDelta.Read(ref r, clock)) == null) return null;
+            check = true;
+        }
         ItemHint? meal = null;
         if (fields.Has(78))
         {
@@ -165,6 +172,6 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             (tile != null || facing != null || slot != null || check || bed != null || fields.Has(39) || !items.Empty || emote != null)
             ? new(clock.Host, tile, facing, clock.Client, slot, check, bed, unsupported || items.Empty ? null : items, scene, emote,
                 unsupported ? null : items.RefillSlot, unsupported ? null : meal, personalBin, unsupported ? null : shipment,
-                unsupported ? null : craft) : null;
+                unsupported ? null : craft, resident) : null;
     }
 }

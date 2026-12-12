@@ -57,6 +57,7 @@ await EncounterTests.Run();
 await FarmObjectTests.Run();
 await SocialTests.Run();
 await GiftTests.Run();
+await ResidentInteractionTests.Run();
 await RefillTests.Run();
 await MealTests.Run();
 await ShippingTests.Run();

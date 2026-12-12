@@ -35,7 +35,9 @@ public sealed record Bond(long PlayerId, Partner Other, long Version = 0, int Po
             if (b == null || !players.Contains(b.PlayerId) || !pairs.Add((b.PlayerId, b.Other)) || !Enum.IsDefined(b.Status)
                 || (b.Other.PlayerId.HasValue == b.Other.NpcId.HasValue)
                 || b.Other.PlayerId is long peer && (peer <= b.PlayerId || !players.Contains(peer))
-                || b.Other.NpcId is Guid npc && !residents.Contains(npc) || b.Points is < 0 or > 100
+                || b.Other.NpcId is Guid npc && !residents.Contains(npc)
+                    && (ResidentSchedule.NameOf(npc) == null || b.Status != RelationshipStatus.Friends)
+                || b.Points is < 0 or > 100
                 || b.Version < 1 || b.Version > w.Revision || b.LastGiftDay < 0 || b.LastGiftDay > w.Calendar.DayId
                 || b.WeeklyGifts is < 0 or > 2 || (b.LastGiftDay == 0) != (b.WeeklyGifts == 0)
                 || (b.Status is RelationshipStatus.Engaged or RelationshipStatus.Divorcing) != b.ScheduledDay.HasValue

@@ -18,6 +18,8 @@ public sealed partial class ServerEngine
         return world with
         {
             ViewerId = viewer,
+            Bonds = world.Bonds.Where(b => b.PlayerId == viewer || b.Other.NpcId is not Guid npc ||
+                ResidentSchedule.NameOf(npc) == null).ToImmutableArray(),
             Players = world.Players.Select(p => p.Id == viewer ? p : PublicProfile(p)).ToImmutableArray(),
             Entities = entities with
             {
@@ -50,6 +52,8 @@ public sealed partial class ServerEngine
         bool Visible(string id) => VisibleInventory(viewer, id);
         switch (fact)
         {
+            case FriendshipChanged h when h.After.PlayerId != viewer && h.After.Other.NpcId is Guid npc &&
+                ResidentSchedule.NameOf(npc) != null:
             case ItemsGranted g when !Visible(g.Flow.Change.InventoryId):
             case ItemsConsumed c when !Visible(c.Flow.Change.InventoryId):
             case ItemAttributesChanged a when !Visible(a.Change.InventoryId):

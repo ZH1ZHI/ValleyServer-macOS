@@ -21,6 +21,7 @@ internal sealed partial class LobbyServer
         public PublicLoadout? Look { get; set; }
         public PrivatePlayerState? Private { get; set; }
         public DropPair? Discard { get; set; }
+        public ResidentBook ResidentBonds { get; } = new();
         public CraftBook Recipes { get; } = new();
         public BackpackDraft? Drag { get; set; }
         public uint BagSent { get; set; }

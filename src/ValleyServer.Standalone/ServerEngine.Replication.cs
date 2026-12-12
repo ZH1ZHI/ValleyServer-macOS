@@ -31,6 +31,8 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
     ImmutableSortedDictionary<SkillKind, SkillProgress> Skills, ImmutableDictionary<EquipmentSlot, ItemStack> Equipment,
     WalletMode WalletMode, long Gold)
 {
+    public ImmutableArray<ResidentFriendship> Friendships { get; init; } = [];
+    public long DayId { get; init; }
     public ShippingState? PersonalShipping { get; init; }
     public ImmutableArray<string> KnownRecipes { get; init; } = [];
     public ImmutableDictionary<string, CollectionEntry> Crafted { get; init; } =
@@ -41,12 +43,14 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         var world = baseline.World;
         var player = world.Players.Single(p => p.Id == world.ViewerId);
         var bag = world.Entities!.Inventories.Single(b => b.Id == InventoryModel.BackpackId(player.Id));
-        return Project(player, bag, world.Wallet, world.Shipping);
+        return Project(player, bag, world.Wallet, world.Shipping, world.Bonds, world.Calendar.DayId);
     }
 
     internal static PrivatePlayerState Project(PlayerRecord player, InventoryState bag, WalletState wallet,
-        ShippingState shipping) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
+        ShippingState shipping, ImmutableArray<Bond> bonds, long day) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
         {
+            DayId = day,
+            Friendships = ResidentFriendship.For(player, bonds, day),
             PersonalShipping = wallet.Mode == WalletMode.Separate ? shipping.ForOwner(player.Id) : null,
             KnownRecipes = player.KnownRecipes,
             Crafted = player.Activity.Collections.GetValueOrDefault(CollectionKind.Crafted)
@@ -58,7 +62,7 @@ public sealed partial class ServerEngine
 {
     public Task<PrivatePlayerState?> GetPrivatePlayerStateAsync(Guid sessionId, long playerId) => InvokeAsync(() =>
         TryPlayer(sessionId, out var actor) && actor.PlayerId == playerId
-            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet, _shipping)
+            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet, _shipping, _bonds, _calendar.DayId)
             : null);
 
 

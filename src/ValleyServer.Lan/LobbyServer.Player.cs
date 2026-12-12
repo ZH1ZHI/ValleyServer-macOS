@@ -54,9 +54,11 @@ internal sealed partial class LobbyServer
         var clock = session.Farmer;
         var version = new NetVersion(clock.Received ?? 0, clock.Sent + 1);
         var fields = LobbyProtocol.PlayerChanges(refresh ? null : old, state, version);
+        var commitResidents = session.ResidentBonds.Plan(fields, state, version, refresh);
         var commitRecipes = session.Recipes.Plan(fields, state, version, refresh);
         if (!fields.Empty && !clock.Send(_ => Send(target, LobbyProtocol.PrivateUpdate(state.PlayerId, version, fields))))
             return false;
+        commitResidents?.Invoke();
         commitRecipes?.Invoke();
         bool changedBin = old?.PersonalShipping == null ? state.PersonalShipping != null :
             state.PersonalShipping == null || !old.PersonalShipping.Pending.SequenceEqual(state.PersonalShipping.Pending);

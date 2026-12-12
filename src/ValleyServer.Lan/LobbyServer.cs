@@ -242,7 +242,9 @@ internal sealed partial class LobbyServer
                 await engine.ExecuteAsync(new SendEmote(session.Id, delta.Tick, actor.MovementEpoch, cue));
             if (delta.InBed == false && sleep?.Waiting.Contains(session.Id) == true)
                 await SleepInputAsync(connection, session, new("sleep", ReadyOperation.Cancel));
-            if (delta.Craft != null)
+            if (delta.Resident is { } resident)
+                await ApplyResidentAsync(session, actor, delta, resident);
+            else if (delta.Craft != null)
             {
                 await ApplyCraftAsync(session, actor, delta, delta.Craft);
             }

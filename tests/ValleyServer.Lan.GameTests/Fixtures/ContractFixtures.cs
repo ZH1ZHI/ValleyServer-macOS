@@ -58,6 +58,12 @@ internal static class ContractFixtures
     public static void Validate(string path)
     {
         byte[] Read(string name) => File.ReadAllBytes(Path.Combine(path, name));
+        FarmerDelta? Input(string key) => FarmerDelta.ReadFrame(LobbyProtocol.Frame(0, w =>
+            { w.Write(1L); w.Write(Read(key)); }, 1), 1, 1);
+        if (Input("npc-talk") is not { Resident: { Name: "Pierre", GiftDay: null, Insert: true } } ||
+            Input("npc-gift") is not { Resident: { Name: "Pierre", GiftDay: 1, Insert: false }, Items.Counts.Count: 1 })
+            throw new InvalidDataException("Missing resident interactions");
+        Console.WriteLine("PASS independent reader accepts original NPC dialogue and a one-item gift");
         var bag = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read("refill")); }, 1);
         if (FarmerDelta.ReadFrame(bag, 1, 1) is not { RefillSlot: 3 }) throw new InvalidDataException("Refill request");
         var mixed = LobbyProtocol.Frame(6, w => { w.Write(false); w.Write("Farm"); w.Write(Read("dig")); }, 1);

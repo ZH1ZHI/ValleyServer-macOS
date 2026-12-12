@@ -187,11 +187,11 @@ internal static class Contracts
         map.debris.Add(new Debris("(O)330", target * 64 + new Vector2(32, 32), target * 64));
         using (var output = new BinaryWriter(File.Create("data/dig"))) farm.Write(output);
         Game1.serverHost = host;
-        CheckLocations();
+        CheckLocations(player);
         Console.WriteLine("PASS original Netcode read all frames");
     }
 
-    private static void CheckLocations()
+    private static void CheckLocations(NetFarmerRoot player)
     {
         Game1.characterData = DataLoader.Characters(Game1.content);
         var destinations = new[] { "SamHouse", "HaleyHouse", "Hospital", "ScienceHouse", "AnimalShop",
@@ -222,7 +222,7 @@ internal static class Contracts
             {
                 var npc = scene.characters.Single();
                 var before = npc.Tile;
-                CheckConversation(scene, villager);
+                CheckConversation(scene, villager, player);
                 Read("resident-" + id, 6, r =>
                 {
                     Check(!r.ReadBoolean() && r.ReadString() == id, "scheduled location " + id);
@@ -230,7 +230,7 @@ internal static class Contracts
                 });
                 for (int tick = 0; tick < 30; tick++) root.TickTree();
                 Check(scene.characters.Single() == npc && npc.Tile != before, "resident identity and tile " + id);
-                CheckConversation(scene, villager);
+                CheckConversation(scene, villager, player, false);
             }
         }
         Console.WriteLine("PASS 14 destination frames with client types, scene flags and exits");
@@ -256,7 +256,7 @@ internal static class Contracts
         Console.WriteLine("PASS client mine damage and elimination");
     }
 
-    private static void CheckConversation(GameLocation scene, string name)
+    private static void CheckConversation(GameLocation scene, string name, NetFarmerRoot player, bool first = true)
     {
         Check(scene.characters.Count == 1 && scene.characters.Single().Name == name, "missing NPC " + name);
         var villager = scene.characters.Single();
@@ -272,6 +272,8 @@ internal static class Contracts
         Game1.year = 1;
         Game1.timeOfDay = 1000;
         Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
+        player.MarkClean();
+        player.TickTree();
         Check(villager.checkAction(Game1.player, scene) && Game1.currentSpeaker == villager &&
             Game1.activeClickableMenu is StardewValley.Menus.DialogueBox, "dialogue with " + name);
         // No game loop closes this test menu or unfreezes the player between locations.
@@ -279,6 +281,24 @@ internal static class Contracts
         Game1.player.CanMove = true;
         Game1.currentSpeaker = null;
         Game1.dialogueUp = false;
+        if (first && scene.Name == "SeedShop")
+        {
+            using (var output = new BinaryWriter(File.Create("data/npc-talk"))) player.Write(output);
+            int originalSlot = Game1.player.CurrentToolIndex;
+            Game1.player.CurrentToolIndex = 0;
+            player.MarkClean();
+            player.TickTree();
+            int before = Game1.player.ActiveObject.Stack;
+            Check(villager.checkAction(Game1.player, scene) && Game1.player.ActiveObject.Stack == before - 1 &&
+                Game1.player.friendshipData[name].GiftsToday == 1, "client gift to resident");
+            using (var output = new BinaryWriter(File.Create("data/npc-gift"))) player.Write(output);
+            Game1.player.CurrentToolIndex = originalSlot;
+            Game1.activeClickableMenu = null;
+            Game1.player.CanMove = true;
+            Game1.currentSpeaker = null;
+            Game1.dialogueUp = false;
+            Console.WriteLine("PASS client gift and dialogue through NPC.checkAction");
+        }
         Console.WriteLine("PASS client NPC conversation " + scene.Name + " " + name);
     }
 
@@ -303,6 +323,8 @@ internal static class Contracts
                     case "pair": Pair.Test(port); break;
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;
+                    case "resident": Pair.Resident(port, false); break;
+                    case "resident-resume": Pair.Resident(port, true); break;
                     case "gift": Pair.Gift(port); break;
                     case "four": Pair.Four(port, args.Length == 3 ? System.Net.IPAddress.Parse(args[2]) : null); break;
                     case "cabin": Pair.Cabin(port); break;

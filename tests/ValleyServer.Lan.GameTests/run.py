@@ -20,7 +20,7 @@ DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
-SOLO = ("intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+SOLO = ("intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
@@ -100,14 +100,14 @@ def contracts(work, output, network, server):
         (output / "resume").mkdir()
         resumed = network_pair(work, output / "resume", fixtures, server, env, "resume", output / "world")
         check(resumed == original, "Restart created a new world")
-        for case in ("separate", "gift", "four", "cabin", "craft", "barriers", "workshop"):
+        for case in ("separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop"):
             (output / case).mkdir()
             created = network_pair(work, output / case, fixtures, server, env, case)
-            if case == "craft":
-                (output / "craft-resume").mkdir()
-                saved = network_pair(work, output / "craft-resume", fixtures, server, env,
-                                     "craft-resume", output / case / "world")
-                check(created == saved, "Crafting restart changed world")
+            if case in ("craft", "resident"):
+                restart = case + "-resume"
+                (output / restart).mkdir()
+                saved = network_pair(work, output / restart, fixtures, server, env, restart, output / case / "world")
+                check(created == saved, f"{case} restart changed world")
 
 
 def network_pair(work, output, fixtures, executable, env, case="pair", world=None):
@@ -282,6 +282,26 @@ def validate_world(case, save, logs, initial=None):
               "Four-player bed allocation")
         check(world["Calendar"]["DayId"] == 2 and world["LastSettlement"]["DayId"] == 1 and
               all(p["ResumeLocationId"] == "Cabin" for p in players.values()), "Four-player settlement")
+    elif case in ("resident", "resident-resume", "resident-gift", "resident-gift-resume"):
+        bond, = world["Bonds"]
+        key = "dialogue." + bond["Other"]["NpcId"].replace("-", "")
+        check(bond["PlayerId"] == 1 and bond["Points"] == 12 and bond["WeeklyGifts"] == 1 and
+              bond["LastGiftDay"] == 1 and count("wood") == [9, 10] and
+              players[1]["PersonalFlags"][key]["Value"] == "1/Greeting" and key not in players[2]["PersonalFlags"],
+              "Resident friendship history is per role")
+        if case.startswith("resident-gift"):
+            flow, = world["ItemFlows"]
+            check(initial and world["WorldId"] == initial["WorldId"] and world["Calendar"]["DayId"] == 1 and
+                  players[1]["ResumeLocationId"] == "SeedShop" and
+                  all(world[k] == initial[k] for k in ("Wallet", "Shop", "TeamFlags")),
+                  "Same farm, day and store without purchases")
+            check(flow["RuleReference"] == "gift:" + key.split(".")[1] and
+                  flow["Change"]["InventoryId"] == "player:1" and flow["Change"]["Slot"] == 0 and
+                  flow["Item"]["DefinitionId"] == "wood" and flow["Item"]["Quantity"] == 1,
+                  "One held gift reached the correct resident")
+            if case == "resident-gift-resume":
+                check(initial["Bonds"] == world["Bonds"] and initial["ItemFlows"] == world["ItemFlows"],
+                      "Same-day repeat changed a saved bond or charged the player twice")
     elif case == "gift":
         check(count("wood") == [9, 11] and not entities["Drops"], "Gift conservation")
         bond, = world["Bonds"]
@@ -364,14 +384,15 @@ def validate_world(case, save, logs, initial=None):
 def run(case, work, output, executable):
     folder = output / case
     folder.mkdir()
-    source = {"intro-return": "intro-complete", "rejoin": "cultivate", "store-resume": "store"}.get(case, case)
+    source = {"intro-return": "intro-complete", "rejoin": "cultivate", "store-resume": "store",
+              "resident-gift-resume": "resident-gift"}.get(case, case)
     save = output / source / "world"
     log = folder / "server.log"
     print(f"Running {case}", flush=True)
     if case == source and case != "demo":
         subprocess.run(["dotnet", work / "fixtures/ValleyServer.Lan.GameTests.Fixtures.dll", case, save],
                        cwd=work, check=True)
-    initial = read_snapshot(save) if case in DENIED else None
+    initial = read_snapshot(save) if case in DENIED or case.startswith("resident-gift") else None
     command = [executable] if executable else ["dotnet", work / "server/ValleyServer.Lan.dll"]
     if case == "demo":
         command.extend(["--new-scenes", "--new-wallet", "separate", "--new-players", "4"])
@@ -458,6 +479,8 @@ def main():
         cases.add("intro-complete")
     if "store-resume" in cases:
         cases.add("store")
+    if "resident-gift-resume" in cases:
+        cases.add("resident-gift")
     if "rejoin" in cases:
         cases.add("cultivate")
     base = ROOT / "dist/lan-game-tests"

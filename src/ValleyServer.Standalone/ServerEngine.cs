@@ -157,6 +157,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             GatherCommand c => Gather(c),
             EnterDungeonLevel c => EnterMine(c), DungeonCommand c => Explore(c),
             ReadMail c => Inbox(c, c.MailId), ClaimMailAttachment c => Inbox(c, c.MailId),
+            InteractWithResident c => Interact(c),
             GiveGift c => GiftNpc(c),
             TransferGiftToPlayer c => Invite(c.SessionId, Partner.Player(c.RecipientId), c.ExpectedVersion, c.ExpectedMovementEpoch, InvitationKind.Gift, c),
             ProposeRelationship c => Invite(c.SessionId, c.Other, c.ExpectedVersion, c.ExpectedMovementEpoch, InvitationKind.Dating),

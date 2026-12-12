@@ -124,11 +124,51 @@ sealed partial class Client
         yield return 36;
         Check(Game1.activeClickableMenu is DialogueBox && Game1.currentSpeaker == owner, "storekeeper dialogue");
         foreach (var delay in FinishConversation()) yield return delay;
+        if (Scenario == "resident-gift")
+        {
+            foreach (var delay in GiveWood(owner, retry: false)) yield return delay;
+            yield break;
+        }
         Me.Position = new Vector2(4, 19.25f) * 64;
         Me.FacingDirection = 0;
         yield return 42;
         Check(Me.Money == 100 && Quantity("(O)472") == 10, "before purchase");
         foreach (var delay in BuySeed("(O)472", 5, 80, 11)) yield return delay;
+    }
+
+    private static IEnumerable<int> GiftAfterRestart()
+    {
+        foreach (var delay in WaitScene("SeedShop")) yield return delay;
+        Check(Me.Tile == new Vector2(5, 17) && Game1.dayOfMonth == 1, "same day and spot after restart");
+        var owner = Map.characters.Single(n => n.Name == "Pierre");
+        foreach (var delay in GiveWood(owner, retry: true)) yield return delay;
+    }
+
+    private static IEnumerable<int> GiveWood(NPC owner, bool retry)
+    {
+        // The client's local predictions use different points. Wait for the
+        // authoritative response before selecting the gift or exiting the game.
+        bool Matches(bool gifted) =>
+            Me.friendshipData.TryGetValue(owner.Name, out var bond) && bond.TalkedToToday &&
+            bond.Points == (gifted ? 12 : 2) && bond.GiftsToday == (gifted ? 1 : 0) &&
+            bond.GiftsThisWeek == bond.GiftsToday && (!gifted || bond.LastGiftDate?.DayOfMonth == 1) &&
+            Quantity("(O)388") == (gifted ? 9 : 10);
+        for (int i = 0; i < 100 && !Matches(retry); i++) yield return 2;
+        Check(Matches(retry), retry ? "saved greeting, gift and score" : "server acknowledged greeting");
+        Me.CurrentToolIndex = 0;
+        Me.FacingDirection = 3;
+        yield return 48;
+        Check(Me.ActiveObject?.QualifiedItemId == "(O)388", "selected wood");
+        bool handled = owner.checkAction(Me, Map);
+        yield return 48;
+        if (!retry)
+            Check(handled && Game1.activeClickableMenu is DialogueBox && Game1.currentSpeaker == owner, "gift dialogue");
+        // A second offer can be refused locally with a short HUD message.
+        foreach (var delay in FinishConversation()) yield return delay;
+        yield return 48;
+        for (int i = 0; i < 100 && !Matches(true); i++) yield return 2;
+        Check(Matches(true), retry ? "same-day repeat kept one gift" : "one wood consumed and friendship saved");
+        Console.WriteLine($"RESIDENT retry={retry} points={Me.friendshipData[owner.Name].Points} wood={Quantity("(O)388")}");
     }
 
     private static IEnumerable<int> ShopAfterRestart()

@@ -47,7 +47,7 @@ if (args[0] is "intro-probe" or "intro-complete")
     if (!world.TeamFlags.IsEmpty || world.Conditions.Regions.Values.Any(r => r.Today.Kind != WeatherKind.Sunny))
         throw new InvalidOperationException("Invalid intro preconditions.");
 }
-if (args[0] is "store" or "unavailable" or "town-tour" or "coast" or "inland")
+if (args[0] is "store" or "resident-gift" or "unavailable" or "town-tour" or "coast" or "inland")
 {
     world = world with
     {
@@ -113,6 +113,8 @@ if (args[0] == "pair")
             bag with { ActiveSlot = 3, Slots = bag.Slots.SetItem(3, dry) }) }
     };
 }
+if (args[0] == "resident")
+    world = world with { Calendar = world.Calendar with { TimeOfDay = 1000 } };
 if (args[0] == "craft")
 {
     var entities = world.Entities!;

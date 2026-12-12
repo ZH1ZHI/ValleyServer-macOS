@@ -110,8 +110,9 @@ sealed partial class Client : GameComponent
     {
         var solo = Scenario switch
         {
-            "store" or "unavailable" or "demo" => EnterStore(Scenario == "unavailable"),
+            "store" or "unavailable" or "demo" or "resident-gift" => EnterStore(Scenario == "unavailable"),
             "store-resume" => ShopAfterRestart(),
+            "resident-gift-resume" => GiftAfterRestart(),
             "intro-probe" or "intro-complete" => IntroProbe(),
             "intro-return" => RevisitCenter(),
             "center-resume" => LeaveCenter(),

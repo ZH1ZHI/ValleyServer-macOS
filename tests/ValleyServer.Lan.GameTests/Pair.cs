@@ -317,6 +317,79 @@ internal sealed class Pair : IDisposable
         Require(new NetFarmerRef { UID = id }.Value == Actor, "local farmer lookup");
     }
 
+    // This action is performed by the installed client. Only the map-change
+    // request uses the existing test helper's direct LAN transport.
+    public static void Resident(int port, bool resume)
+    {
+        using var viewer = new Pair();
+        viewer.Join(port, 1);
+        var actor = viewer.Actor;
+        if (resume)
+        {
+            Require(actor.friendshipData.TryGetValue("Pierre", out var saved) && saved.TalkedToToday &&
+                saved.Points == 12 && saved.GiftsToday == 1 && saved.GiftsThisWeek == 1 &&
+                saved.LastGiftDate?.DayOfMonth == 1 && actor.Items[0].Stack == 9, "saved private NPC friendship");
+            Console.WriteLine("PASS loopback private resident dialogue, gifts and points after server restart");
+            return;
+        }
+
+        using var observer = new Pair();
+        observer.Join(port, 2);
+        viewer.Peer(2);
+        observer.Peer(1);
+        viewer.Activate();
+        Game1.characterData = DataLoader.Characters(Game1.content);
+        Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
+        Game1.dayOfMonth = 1;
+        Game1.year = 1;
+        Game1.timeOfDay = 1000;
+        var shop = new NetRoot<GameLocation>();
+        viewer.Send(5, w => { w.Write((short)5); w.Write((short)17); w.Write("SeedShop"); w.Write((byte)36); });
+        viewer.Expect(3, 0, r =>
+        {
+            Require(r.ReadBoolean(), "active shop");
+            shop.ReadConnectionPacket(r);
+        });
+        observer.PeerEdit(1);
+        var resident = shop.Value.characters.Single();
+        Game1.locations.Add(shop.Value);
+        Game1.currentLocation = shop.Value;
+        actor.currentLocation = shop.Value;
+        actor.Position = resident.Position + new Vector2(64, 16);
+        actor.FacingDirection = 3;
+        void Interact()
+        {
+            viewer.owner.MarkClean();
+            viewer.owner.TickTree();
+            Require(resident.checkAction(actor, shop.Value), "resident interaction");
+            viewer.SendBag();
+            Game1.activeClickableMenu = null;
+            actor.CanMove = true;
+            Game1.currentSpeaker = null;
+            Game1.dialogueUp = false;
+            viewer.ReceiveBag();
+        }
+        Interact();
+        Require(actor.friendshipData.TryGetValue(resident.Name, out var talked) && talked.TalkedToToday &&
+            talked.Points == 2 && talked.GiftsToday == 0, "talk projection");
+        actor.CurrentToolIndex = 0;
+        viewer.SendBag();
+        viewer.ReceiveBag();
+        observer.PeerEdit(1);
+        Interact();
+        Require(actor.friendshipData.TryGetValue(resident.Name, out var gifted) &&
+            gifted.TalkedToToday && gifted.Points == 12 && gifted.GiftsToday == 1 && gifted.GiftsThisWeek == 1 &&
+            actor.Items[0].Stack == 9 && !observer.Actor.friendshipData.ContainsKey(resident.Name),
+            "gift projection and role isolation");
+        viewer.Send(5, w => { w.Write((short)60); w.Write((short)17); w.Write("Farm"); w.Write((byte)36); });
+        viewer.Expect(3, 0, r =>
+        {
+            Require(r.ReadBoolean(), "farm return");
+            new NetRoot<GameLocation>().ReadConnectionPacket(r);
+        });
+        Console.WriteLine("PASS loopback real NPC.checkAction talk and held gift with server correction");
+    }
+
     public static void Gift(int port)
     {
         using var a = new Pair();
