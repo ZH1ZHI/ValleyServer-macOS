@@ -111,6 +111,11 @@ internal static class PlayerProtocolTests
         CheckBag(LobbyProtocol.PrivateUpdate(player.Id, initial, fields), player.Id, 6);
         Check(LobbyProtocol.PlayerChanges(state, state, initial).Empty && !LobbyProtocol.Mapped(new("unknown", 2)),
             "identical farmer or unmapped stack");
+        var paid = state with { Backpack = bag with { Slots = bag.Slots.SetItem(0, null), Version = bag.Version + 1 } };
+        Check(LobbyProtocol.PlayerChanges(state, paid, initial, predictedBackpack: true).Empty &&
+            !LobbyProtocol.PlayerChanges(state, paid, initial).Empty &&
+            !LobbyProtocol.PlayerChanges(null, paid, initial, predictedBackpack: true).Empty,
+            "acknowledge an exact offering without replacing the open menu's inventory");
         var view = PublicLoadout.From(state with { Backpack = bag with { ActiveSlot = 0 } });
         Check(view.Hand == new ItemStack("wood", 1) &&
             PublicLoadout.From(state with { Backpack = bag with { ActiveSlot = 3 } }).Hand?.Instance?.Charge == null,

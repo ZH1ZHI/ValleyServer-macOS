@@ -52,7 +52,7 @@ internal static partial class LobbyProtocol
 
     private static void WriteDrops(BinaryWriter w, EntryMapSnapshot snapshot, string location)
     {
-        var drops = snapshot.Drops.Where(d => d.LocationId == location && VisibleDrop(d)).ToArray();
+        var drops = snapshot.Drops.Where(d => d.LocationId == location && (VisibleDrop(d) || VisibleMineDrop(d))).ToArray();
         w.Write(drops.Length);
         foreach (var drop in drops)
         {

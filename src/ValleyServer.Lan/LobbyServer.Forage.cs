@@ -28,7 +28,8 @@ internal sealed partial class LobbyServer
     {
         string name = maps.ResumeLocationId;
         bool Enqueue(uint tick) => Send(connection, activate
-            ? LobbyProtocol.ActivateMap(maps, tick) : LobbyProtocol.RefreshLocation(maps, name, tick));
+            ? LobbyProtocol.ActivateMap(maps, tick, encounter.Health)
+            : LobbyProtocol.RefreshLocation(maps, name, tick, encounter.Health));
         if (session.Outdoors.TryGetValue(name, out var scene))
         {
             if (!scene.Clock.Replace(Enqueue)) return false;

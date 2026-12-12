@@ -9,6 +9,8 @@ internal sealed partial class LobbyServer
     {
         public Guid Id { get; } = id;
         public LobbySnapshot Offer { get; } = offer;
+        public ResidentSync Residents { get; } = new();
+        public Calendar Date { get; set; } = offer.Calendar;
         public DailyConditions? Conditions { get; set; }
         public OnlinePlayer? Actor { get; set; }
         public Dictionary<string, LocationDefinition> Destinations { get; } = new(StringComparer.Ordinal);
@@ -20,24 +22,38 @@ internal sealed partial class LobbyServer
         public PublicLoadout? Look { get; set; }
         public PrivatePlayerState? Private { get; set; }
         public DropPair? Discard { get; set; }
+        public ResidentBook ResidentBonds { get; } = new();
         public CraftBook Recipes { get; } = new();
         public BackpackDraft? Drag { get; set; }
+        public SalePair? Sale { get; set; }
+        public FareApproval? Fare { get; set; }
+        public long ArrivalUntil { get; set; }
         public uint BagSent { get; set; }
+        public NoteSession Note { get; set; } = new();
+        public long? NoteEpoch { get; set; }
+        public long RestoringUntil { get; set; }
         public bool CorrectPlayer { get; set; }
         public bool CorrectPosition { get; set; }
         public NetVersion PersonalWallet { get; set; }
         public Position? WakeDefault { get; set; }
         public FarmerDelta? WakeLocation { get; set; }
+        public bool AwaitingMineLanding { get; set; }
+        public PendingContact? Contact { get; set; }
+        public int EncounterHealth { get; set; }
+        public ReplicaClock MineClock { get; set; } = new();
+        public ReplicaMap<Guid, WorldDropState> MineDrops { get; } = new();
         public ReplicaClock Host { get; } = new();
         public ReplicaClock Team { get; } = new();
+        public int WorldMineDepth { get; set; }
         public ReplicaClock World { get; } = new();
         public ReplicaClock Farmer { get; } = new();
         public Dictionary<long, PeerView> Peers { get; } = new();
 
-        // Both halves of a discard, and the held cursor, belong to the map
-        // and inventory on which they started. Never finish across a reset.
+        // Discards, sales and held items belong to the map and inventory
+        // on which they started. Never finish across a reset.
         public void CancelPendingItems()
         {
+            CancelSale(this);
             if (Discard == null && Drag == null) return;
             Discard = null;
             Drag = null;
@@ -78,16 +94,22 @@ internal sealed partial class LobbyServer
             session.Discard = null;
             session.CorrectPlayer = true;
         }
+        if (session.Sale?.Expired(actor, session.Private, tradeClock.ElapsedMilliseconds) == true) CancelSale(session);
         bool restorePeers = false;
         bool refresh = session.CorrectPlayer;
         bool checkChests = false;
+        bool checkMineDrops = MineSite.At(actor.LocationId) != null && events.Any(e =>
+            e.Payload is JoinBaseline or EventUpdate { Event.Payload: WorldDropSpawned or WorldDropPickedUp
+                or WorldDropRemoved or WorldDropPositionChanged or WorldDropClaimChanged });
         bool checkObjects = false;
         bool checkForage = false;
         bool checkShipping = false;
         bool checkPlayer = false;
+        bool timeChanged = false;
         bool weather = false;
         bool luck = false;
         Calendar? date = null;
+        int worldMineDepth = session.WorldMineDepth;
         // The engine already filters hearing by location and distance. Join a
         // one-shot signal only to its own committed tile change in this drain.
         HashSet<(long Revision, Guid Cause, Position Tile, string Cue)>? audible = null;
@@ -109,8 +131,9 @@ internal sealed partial class LobbyServer
                 session.CancelPendingItems();
                 if (baseline.World.ViewerId != actor.PlayerId ||
                     !await RefreshFarmAsync(connection, session, actor)) return;
+                worldMineDepth = Math.Max(worldMineDepth, baseline.World.Players.Max(p => p.Mine.Deepest));
                 RestoreIncomingGifts(connection, session, baseline);
-                date = baseline.World.Calendar;
+                date = session.Date = baseline.World.Calendar;
                 session.Conditions = baseline.World.Conditions;
                 weather = luck = true;
                 if (sleep is { } vote && vote.Check.Id == baseline.ReadyCheck?.Id)
@@ -159,7 +182,12 @@ internal sealed partial class LobbyServer
                     session.Conditions = session.Conditions! with { Luck = change.After };
                     luck = true;
                     break;
+                case MineProgressChanged progress:
+                    worldMineDepth = Math.Max(worldMineDepth, progress.After.Deepest);
+                    break;
                 case GameTimeAdvanced time:
+                    timeChanged = true;
+                    session.Date = time.Current;
                     if (date != null) { date = time.Current; break; }
                     session.World.Send(tick => Send(connection, LobbyProtocol.WorldTime(tick, time.Current.TimeOfDay)));
                     break;
@@ -209,15 +237,22 @@ internal sealed partial class LobbyServer
                     break;
             }
         }
+        if (worldMineDepth > session.WorldMineDepth)
+        {
+            if (!session.World.Send(tick => Send(connection, LobbyProtocol.WorldMineDepth(tick, worldMineDepth)))) return;
+            session.WorldMineDepth = worldMineDepth;
+        }
         if (weather && !SendWeather(connection, session, actor.LocationId, date)) return;
+        if ((weather || timeChanged) && !SyncResident(connection, session, actor.LocationId)) return;
         if (luck && !SendLuck(connection, session)) return;
-        if (checkObjects || checkChests || checkShipping || checkForage)
+        if (checkObjects || checkChests || checkShipping || checkForage || checkMineDrops)
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (maps == null || checkShipping && !SyncSharedBin(connection, session.Farm, maps) ||
                 checkForage && (!SyncForage(connection, session.Farm, maps) ||
                     session.Outdoors.TryGetValue(actor.LocationId, out var outside) && !SyncForage(connection, outside, maps)) ||
                 checkObjects && !SyncObjects(connection, session.Farm, maps) ||
+                checkMineDrops && !SyncMineDrops(connection, session, maps) ||
                 checkChests && !await SyncChestsAsync(connection, session, actor, maps: maps)) return;
         }
         if (refresh || checkPlayer || session.CorrectPosition)
@@ -305,12 +340,33 @@ internal sealed partial class LobbyServer
 
     private async Task<bool> RefreshFarmAsync(NetConnection connection, PeerSession session, OnlinePlayer actor)
     {
+        ReleaseNote(session);
+        session.Fare = null;
         if (actor.LocationId == "Cabin") return await ReconcileFarmAsync(connection, session, actor);
         var snapshot = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (snapshot == null || !snapshot.Locations.Any(l => l.Id == "Farm" && l.InstanceId == null) ||
             !await ReplaceFarmAsync(connection, session, actor, snapshot, activate: false)) return false;
         return actor.LocationId == "Farm" ||
-            SendOutdoorMap(connection, session, snapshot, activate: false);
+            ReplaceOutdoorMap(connection, session, snapshot, activate: false);
+    }
+
+    // NPCs, forage, room locks and mine drops are fields on the same location
+    // root. Bind them to this viewer's clock on every new or replaced baseline.
+    private void BindOutdoorRoot(PeerSession session, EntryMapSnapshot maps)
+    {
+        var clock = session.Outdoors[maps.ResumeLocationId].Clock;
+        session.Residents.Reset(maps, clock);
+        if (maps.ResumeLocationId == "CommunityCenter") session.Note = new() { Clock = clock };
+        if (maps.ResumeLocationId == "Mine") session.EncounterHealth = encounter.Health;
+        session.MineClock = clock;
+        ResetMineDrops(session, maps);
+    }
+
+    private bool ReplaceOutdoorMap(NetConnection connection, PeerSession session, EntryMapSnapshot maps, bool activate)
+    {
+        if (!SendOutdoorMap(connection, session, maps, activate)) return false;
+        BindOutdoorRoot(session, maps);
+        return maps.ResumeLocationId != "CommunityCenter" || ReplayNoteOwners(connection, session);
     }
 
     private async Task<bool> ReplaceFarmAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,

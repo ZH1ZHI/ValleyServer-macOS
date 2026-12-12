@@ -7,10 +7,15 @@ public sealed partial class ServerEngine
     private ImmutableDictionary<string, WorldFlagState> _teamFlags;
 
     public Task<CommandResult> SetWorldFlagAsync(SetWorldFlag command) => InvokeAsync(() =>
+        ReservedMineFlag(command.Target, command.Key) ? Reject(ErrorCode.AccessDenied) :
         UpdateFlag(command.Target, command.Key, command.Value, command.ExpectedVersion, command.Source, clear: false));
 
     public Task<CommandResult> ClearWorldFlagAsync(ClearWorldFlag command) => InvokeAsync(() =>
+        ReservedMineFlag(command.Target, command.Key) ? Reject(ErrorCode.AccessDenied) :
         UpdateFlag(command.Target, command.Key, null, command.ExpectedVersion, command.Source, clear: true));
+
+    private static bool ReservedMineFlag(FlagTarget target, string key) =>
+        target == FlagTarget.Team && (key == MineSite.First.Key || key == MineSite.Second.Key);
 
     private CommandResult UpdateFlag(FlagTarget target, string key, string? value, long expectedVersion, string source, bool clear)
     {

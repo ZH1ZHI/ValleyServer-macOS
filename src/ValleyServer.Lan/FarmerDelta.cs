@@ -7,7 +7,8 @@ namespace ValleyServer.Lan;
 internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint Acknowledged = 0,
     int? Slot = null, bool CheckState = false, bool? InBed = null, InventoryDelta? Items = null, string? Scene = null,
     string? Emote = null, int? RefillSlot = null, ItemHint? Meal = null,
-    bool PersonalBinChanged = false, ShippingDelta? Shipment = null, CraftDelta? Craft = null)
+    bool PersonalBinChanged = false, ShippingDelta? Shipment = null, CraftDelta? Craft = null, ResidentDelta? Resident = null,
+    bool SawScroll = false, bool LearnedScript = false)
 {
     public static FarmerDelta? Read(ReadOnlySpan<byte> packet, long playerId)
         => ReadFrame(LobbyProtocol.Unpack(packet), playerId);
@@ -47,7 +48,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         if (r.Int64() != playerId) return null;
         var fields = r.Root(NetSchema.Farmer, out var clock);
         if (clock.Client > sent || !fields.Only(1, 2, 3, 4, 7, 25, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49,
-                50, 51, 52, 58, 59, 61, 63, 74, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 109, 114,
+                50, 51, 52, 58, 59, 61, 62, 63, 74, 76, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 107, 109, 114,
                 131, 132, 134, 137, 143, 150, 151, 152, 153, 154, 155)) return null;
         Position? tile = null;
         if (fields.Has(1))
@@ -101,18 +102,29 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         bool? bed = fields.Has(52) ? r.Boolean() : null;
         // Local mail and trigger bookkeeping can accompany the wake-up step.
         // Consume the bounded set edits without importing client-authored progress.
-        foreach (int index in (ReadOnlySpan<int>)[58, 59, 61, 63])
+        bool scroll = false, learned = false;
+        foreach (int index in (ReadOnlySpan<int>)[58, 59, 61, 62, 63])
         {
             if (!fields.Has(index)) continue;
             int count = r.Count(32);
             for (int i = 0; i < count; i++)
             {
-                r.Boolean();
+                bool removal = r.Boolean();
                 if (!r.Boolean()) return null;
-                r.String(256);
+                string key = r.String(256);
+                if (removal) continue;
+                if (index == 58 && key == "seenJunimoNote") scroll = true;
+                if (index == 58 && key == "canReadJunimoText" || index == 62 && key == "112") learned = true;
             }
         }
         if (fields.Has(74)) r.Int64();
+        ResidentDelta? resident = null;
+        if (fields.Has(76))
+        {
+            if (unsupported || items.RefillSlot != null || fields.Has(78) || fields.Has(88) || fields.Has(114) ||
+                (resident = ResidentDelta.Read(ref r, clock)) == null) return null;
+            check = true;
+        }
         ItemHint? meal = null;
         if (fields.Has(78))
         {
@@ -157,6 +169,9 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             check = true;
         }
         if (fields.Has(106)) { r.Boolean(); check = true; }
+        // A local depth prediction can share a frame with the first step.
+        // Only a committed visit advances progress; reassert the owner's value.
+        if (fields.Has(107)) { r.Int32(); check = true; }
         if (fields.Has(109)) r.Boolean();
         bool personalBin = fields.Has(114);
         ShippingDelta? shipment = null;
@@ -177,10 +192,10 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         for (int i = 152; i <= 154; i++) if (fields.Has(i)) r.Int32();
         if (fields.Has(155)) r.Boolean();
         return r.End && facing is not (< 0 or > 3) && slot is not (< -1 or >= 36) &&
-            (tile != null || facing != null || slot != null || check || bed != null || fields.Has(39) || !items.Empty || emote != null)
+            (tile != null || facing != null || slot != null || check || bed != null || fields.Has(39) || !items.Empty || emote != null || scroll || learned)
             ? new(clock.Host, tile, facing, clock.Client, unsupported ? null : slot, check, bed,
                 unsupported || items.Empty ? null : items, scene, emote,
                 unsupported ? null : items.RefillSlot, unsupported ? null : meal, personalBin, unsupported ? null : shipment,
-                unsupported ? null : craft) : null;
+                unsupported ? null : craft, resident, scroll, learned) : null;
     }
 }

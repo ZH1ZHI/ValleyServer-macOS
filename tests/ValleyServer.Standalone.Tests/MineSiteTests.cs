@@ -1,0 +1,180 @@
+using ValleyServer.Standalone;
+using static FarmFixture;
+
+static class MineSiteTests
+{
+    private static WorldSnapshot Farm(int players = 2)
+    {
+        var start = InitialWorld.Create(playerCount: players);
+        return start with
+        {
+            Locations = start.Locations.Add(new(MineSite.First.LocationId, 20, 20, false))
+                .Add(new(MineSite.Second.LocationId, 35, 35, false))
+        };
+    }
+
+    private static async Task<long> Enter(ServerEngine e, Guid session, MineSite site, int offset = 0)
+    {
+        await Travel(e, session, site.LocationId, (int)site.Target.X + offset, (int)site.Target.Y);
+        return (await Actor(e, session)).MovementEpoch;
+    }
+
+    public static async Task Contact()
+    {
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: Farm());
+        var a = await JoinFarm(e);
+        var b = await JoinFarm(e, 2);
+        var site = MineSite.First;
+        await Host(e.TouchMineTargetAsync(Guid.Empty, 0, site), ErrorCode.InvalidSession);
+        await Host(e.StrikeMineTargetAsync(a, 0, site), ErrorCode.InvalidLocation);
+        long far = await Enter(e, a, site, 3);
+        await Host(e.StrikeMineTargetAsync(a, far, site), ErrorCode.OutOfReach);
+        long epoch = await Enter(e, a, site, 2);
+        await Host(e.TouchMineTargetAsync(a, epoch, site), ErrorCode.OutOfReach);
+        await Host(e.StrikeMineTargetAsync(a, far, site), ErrorCode.StaleUpdate);
+        await Host(e.StrikeMineTargetAsync(a, epoch, site with { Target = new(1, 1) }), ErrorCode.InvalidLocation);
+        epoch = await Enter(e, a, site, 1);
+        long other = await Enter(e, b, site);
+        await Host(e.TouchMineTargetAsync(a, epoch, site));
+        await Host(e.TouchMineTargetAsync(a, epoch, site), ErrorCode.InvalidPhase);
+        await Host(e.TouchMineTargetAsync(b, other, site));
+        var w = await Snapshot(e);
+        Require(w.Players.All(p => p.Vitals!.Health == 99), "contact cooldown must be per player");
+        Require((await e.GetActiveMapsAsync(a, 1))!.State.Health == 99, "scene health not refreshed");
+        await Host(e.StrikeMineTargetAsync(a, epoch, site));
+        await Host(e.StrikeMineTargetAsync(a, epoch, site), ErrorCode.InvalidPhase);
+        Require((await e.GetActiveMapsAsync(b, 2))!.State.MineTargetHealth == 1, "second viewer missed a strike");
+        await Host(e.StrikeMineTargetAsync(b, other, site));
+        await Host(e.TouchMineTargetAsync(b, other, site), ErrorCode.StaleEntity);
+        await Host(e.StrikeMineTargetAsync(a, epoch, site), ErrorCode.StaleEntity);
+        var done = await Snapshot(e);
+        Require(site.Health(done) == 0 && MineSite.Second.Health(done) == 2, "cross-floor damage");
+        await Travel(e, a, "Town");
+        Require((await e.GetActiveMapsAsync(a, 1))!.State.MineTargetHealth == null, "mine state outside a floor");
+        InitialWorld.Validate(await Snapshot(e));
+        var entry = done.TeamFlags.Single();
+        Invalid(done with { TeamFlags = done.TeamFlags.SetItem(entry.Key, entry.Value with { Value = "1/-1" }) });
+        Invalid(done with { TeamFlags = done.TeamFlags.SetItem(entry.Key, entry.Value with { Value = "2/1" }) });
+        await Host(e.ClearWorldFlagAsync(new(FlagTarget.Team, entry.Key, entry.Value.Version, "fixture")),
+            ErrorCode.AccessDenied);
+        await Host(e.SetWorldFlagAsync(new(FlagTarget.Team, entry.Key, "1/1", entry.Value.Version, "fixture")),
+            ErrorCode.AccessDenied);
+    }
+
+    public static async Task Resume()
+    {
+        var store = new MemoryStore();
+        var site = MineSite.First;
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: Farm()))
+        {
+            var a = await JoinFarm(e);
+            long epoch = await Enter(e, a, site, 1);
+            await Host(e.ApplyDamageAsync(new(1, 98, 0, "fixture")));
+            await Host(e.TouchMineTargetAsync(a, epoch, site));
+            await Host(e.StrikeMineTargetAsync(a, epoch, site));
+            await e.ShutdownAsync();
+        }
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var session = await JoinFarm(restored);
+        var actor = await Actor(restored, session);
+        var maps = await restored.GetActiveMapsAsync(session, 1);
+        Require(maps!.State is { Health: 1, MineTargetHealth: 1 } && actor.LocationId == site.LocationId,
+            "same-day restart lost the active floor or health");
+        Require((await restored.TouchMineTargetAsync(session, actor.MovementEpoch, site)).Kind == ResultKind.NoChange,
+            "host must not strand a player at zero health");
+        await Travel(restored, session, "Town");
+        await Morning(restored);
+        Require(site.Health(await Snapshot(restored)) == 2, "new day must restore the target");
+    }
+
+    public static Task Rewards() => WithDisk(async store =>
+    {
+        var site = MineSite.First;
+        WorldDropState drop;
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: Farm(3)))
+        {
+            var a = await JoinFarm(e);
+            var b = await JoinFarm(e, 2);
+            var c = await JoinFarm(e, 3);
+            long first = await Enter(e, a, site);
+            long second = await Enter(e, b, site, 1);
+            long third = await Enter(e, c, site, -1);
+            await Host(e.StrikeMineTargetAsync(a, first, site));
+            var results = await Task.WhenAll(e.StrikeMineTargetAsync(b, second, site), e.StrikeMineTargetAsync(c, third, site));
+            Require(results.Count(r => r.Kind == ResultKind.Applied) == 1 &&
+                results.Count(r => r.Error == ErrorCode.StaleEntity) == 1, "two final hits must have a single winner");
+            var world = await Snapshot(e);
+            drop = world.Entities!.Drops.Single();
+            long winner = results[0].Kind == ResultKind.Applied ? 2 : 3;
+            Require(site.Health(world) == 0 && drop.DroppedByPlayerId == winner && drop.LocationId == site.LocationId &&
+                drop.Item == new ItemStack("ore", 1) && drop.Position == site.Target, "defeat did not spawn one shared drop");
+            Require(world.Players.Single(p => p.Id == winner).Skills[SkillKind.Combat].Experience == 5 &&
+                world.Players.Sum(p => p.Skills[SkillKind.Combat].Experience) == 5 &&
+                world.Players.Sum(p => p.Activity.Counter(PlayerStat.MonstersDefeated).Value) == 1, "wrong experience owner");
+            Require((await e.GetActiveMapsAsync(a, 1))!.Drops.Single() == drop &&
+                (await e.GetActiveMapsAsync(b, 2))!.Drops.Single() == drop, "viewers saw different drops");
+            await e.ShutdownAsync();
+        }
+        await using (var e = await ServerEngine.CreateAsync(store))
+        {
+            var a = await JoinFarm(e);
+            var b = await JoinFarm(e, 2);
+            var world = await Snapshot(e);
+            Require(world.Entities!.Drops.Single() == drop && site.Health(world) == 0, "restart respawned target or lost drop");
+            await Host(e.StrikeMineTargetAsync(b, (await Actor(e, b)).MovementEpoch, site), ErrorCode.StaleEntity);
+            var picks = await Task.WhenAll(e.PickUpStackAsync(a, drop.Id, drop.Version, 12),
+                e.PickUpStackAsync(b, drop.Id, drop.Version, 12));
+            Require(picks.Count(ok => ok) == 1, "a shared drop can have only one recipient");
+            await e.ShutdownAsync();
+        }
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var player = await JoinFarm(restored);
+        Require(!await restored.PickUpStackAsync(player, drop.Id, drop.Version, 12), "duplicate pickup after restart");
+        var after = await Snapshot(restored);
+        Require(after.Entities!.Drops.IsEmpty && after.Entities.Inventories.Sum(bag => bag.Slots
+            .Where(x => x?.DefinitionId == "ore").Sum(x => x!.Quantity)) == 1 &&
+            after.Players.Sum(p => p.Skills[SkillKind.Combat].Experience) == 5, "duplicate kill or ore");
+        InitialWorld.Validate(after);
+    });
+
+    public static async Task Progress()
+    {
+        var store = new MemoryStore();
+        var floor = MineSite.Second;
+        await using (var e = await ServerEngine.CreateAsync(store, new() { MaxWorldDrops = 1 }, Farm()))
+        {
+            var a = await JoinFarm(e);
+            var b = await JoinFarm(e, 2);
+            await Apply(e, new DropItems(a, 0, 1, 0));
+            var blocked = (await Snapshot(e)).Entities!.Drops.Single();
+            long old = await Enter(e, a, MineSite.First);
+            await Host(e.VisitMineFloorAsync(a, old, MineSite.First));
+            await Host(e.VisitMineFloorAsync(a, old, floor), ErrorCode.InvalidLocation);
+            long epoch = await Enter(e, a, floor);
+            long second = await Enter(e, b, floor);
+            await Host(e.VisitMineFloorAsync(a, old, floor), ErrorCode.StaleUpdate);
+            await Host(e.VisitMineFloorAsync(a, epoch, floor));
+            Require((await e.VisitMineFloorAsync(a, epoch, floor)).Kind == ResultKind.NoChange, "repeat floor progress");
+            await Host(e.StrikeMineTargetAsync(a, epoch, floor));
+            var before = await Snapshot(e);
+            await Host(e.StrikeMineTargetAsync(b, second, floor), ErrorCode.CapacityExceeded);
+            var after = await Snapshot(e);
+            Require(before.Revision == after.Revision && floor.Health(after) == 1 &&
+                after.Players.Sum(p => p.Skills[SkillKind.Combat].Experience) == 0, "failed drop changed state");
+            await Host(e.CleanupDropAsync(new(blocked.Id, blocked.Version)));
+            await Host(e.StrikeMineTargetAsync(b, second, floor));
+            await e.ShutdownAsync();
+        }
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var session = await JoinFarm(restored);
+        var firstEpoch = await Enter(restored, session, MineSite.First);
+        Require((await restored.VisitMineFloorAsync(session, firstEpoch, MineSite.First)).Kind == ResultKind.NoChange &&
+            (await restored.GetActiveMapsAsync(session, 1))!.State.DeepestMineFloor == 2 &&
+            (await restored.GetPrivatePlayerStateAsync(session, 1))!.DeepestMineFloor == 2, "revisiting floor downgraded progress");
+        var w = await Snapshot(restored);
+        Require(w.Players[0].Mine.Deepest == 2 && w.Players[0].Skills[SkillKind.Mining].Experience == 10 &&
+            w.Players[1].Mine.Deepest == 0 && w.Players[1].Skills[SkillKind.Combat].Experience == 5 &&
+            w.Entities!.Drops.Single().LocationId == floor.LocationId, "incorrect per-player progress");
+        InitialWorld.Validate(w);
+    }
+}

@@ -31,6 +31,11 @@ var tests = new (string Name, Func<Task> Run)[]
     ("server-verified perfection including offline players and failed overnight commit", DiscoveryTests.Evaluation),
     ("island visitor schedule, closure and failed day retry", IslandTests.Visitors),
     ("walnut sources, puzzle and durable workshop requests", IslandTests.Requests),
+    ("standard scroll, next-day invitation and individual reading", RestorationTests.Scroll),
+    ("standard deposits, shared slot race, quality, thresholds and restart", RestorationTests.Contributions),
+    ("vault threshold, shared charge race, overnight bus repair and restart", RestorationTests.Vault),
+    ("boat invitation, three repairs, split payment, race, overnight and reload", RestorationTests.Boat),
+    ("two players complete all 30 bundles, bus and boat with four committed nights", RestorationTests.Journey),
     ("community contributions and route gating", CommunityTests.Restoration),
     ("mutually exclusive township routes and concurrent project payment", CommunityTests.Membership),
     ("museum layouts, item ledger and durable reward", CommunityTests.Museum),
@@ -43,6 +48,14 @@ var tests = new (string Name, Func<Task> Run)[]
     ("mail idempotency, privacy, read and attachment retries", ObjectiveTests.Mail),
     ("NPC schedules, interrupted dialogue, persistence, home and removal", ResidentTests.Schedule),
     ("dialogue ownership, one outcome per day and timeout", ResidentTests.Dialogue),
+    ("bus driver, counter range, route, hours and funds", PassengerTests.BusRules),
+    ("bus shared fare race, passenger isolation, reload and free return", PassengerTests.BusRace),
+    ("ferry shop access, price and repair requirement", FerryTests.Schedule),
+    ("ferry separate wallets, double send and return after restart", FerryTests.Separate),
+    ("mine floor reach, player and target health, cooldowns and stale sessions", MineSiteTests.Contact),
+    ("nonlethal mine damage, same-day restore and new day", MineSiteTests.Resume),
+    ("ore and combat experience exactly once across simultaneous final hits and disk reload", MineSiteTests.Rewards),
+    ("per-player deepest floor, drop capacity rollback and retries", MineSiteTests.Progress),
     ("two magic orbs, one defeat, one ladder and one reward", EncounterTests.Competition),
     ("contact cooldown, old floor input and orb cancellation", EncounterTests.Contact),
     ("bounded secondary creature effect, passout and evacuation", EncounterTests.Pulse),
@@ -288,6 +301,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("host cleanup and pickup orders", DropTests.Cleanup),
     ("persisted claim deadlines and v4 migration", DropTests.ClaimPersistence)
 };
+if (args is ["--restoration"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(RestorationTests)).ToArray();
+if (tests.Length == 0) throw new InvalidOperationException("No tests selected.");
 int failed = 0;
 foreach (var test in tests)
 {

@@ -14,13 +14,17 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
         new("acorn", 8, 4, 3, BarterItem: "wood")
     ];
 
-    public static ShopOffer? Find(string id) => Catalog.FirstOrDefault(o => o.ItemId == id);
+    internal static readonly ImmutableArray<ShopOffer> RetailOnly =
+        [new("ore", 20, 12, 75), new("bait", 20, 12, 5)];
+    public static ShopOffer? Find(string id) => Catalog.FirstOrDefault(o => o.ItemId == id)
+        ?? RetailOnly.FirstOrDefault(o => o.ItemId == id);
     public bool Available(IReadOnlyDictionary<string, ItemDefinition> definitions)
     {
         if (!definitions.TryGetValue(ItemId, out var product) || product.IsInstance || product.ChestCapacity.HasValue
             || product.MaxStack < PerPlayer) return false;
         return ItemId switch
         {
+            "ore" or "bait" => InventoryModel.SupportsResource(product, PerPlayer),
             "preserver" => product.Machine == MachineKind.Preserver,
             "fertilizer" => product.Fertilizer == FertilizerKind.Basic,
             "retaining-soil" => product.Fertilizer == FertilizerKind.Retaining,
@@ -55,9 +59,10 @@ public sealed record ShopState(long DayId, [property: JsonRequired] long Version
         }
         if (shop == null || shop.DayId != world.Calendar.DayId || shop.Purchases.IsDefault
             || shop.Version != shop.Purchases.Length || shop.Version > world.Revision
-            || shop.Version > ShopOffer.Catalog.Sum(o => o.DailyStock))
+            || shop.Version > ShopOffer.Catalog.Concat(ShopOffer.RetailOnly).Sum(o => o.DailyStock))
             throw new InvalidDataException("Invalid shop day or version.");
-        if (world.ItemFlows!.Any(f => f.ShopDayId == shop.DayId && !shop.Purchases.Any(p => p.GrantId == f.OperationId)))
+        RetailReceipt.Validate(world);
+        if (world.ItemFlows!.Any(f => f.ShopDayId == shop.DayId && !shop.Purchases.Any(p => p.GrantId == (f.Retail?.Id ?? f.OperationId))))
             throw new InvalidDataException("Unaccounted shop grant.");
         if (shop.Purchases.IsEmpty) return;
         var pending = new Dictionary<Guid, ShopPurchase>();
@@ -76,7 +81,8 @@ public sealed record ShopState(long DayId, [property: JsonRequired] long Version
         {
             if (!pending.Remove(flow.OperationId, out var p)) continue;
             var offer = ShopOffer.Find(p.ItemId)!;
-            if (flow.Kind != ItemFlowKind.Grant || flow.Item != new ItemStack(p.ItemId, p.Quantity)
+            if (flow.Kind != ItemFlowKind.Grant || flow.Retail != null && flow.Retail.Id != p.GrantId
+                || (flow.Item with { Quantity = flow.Retail?.Quantity ?? flow.Item.Quantity }) != new ItemStack(p.ItemId, p.Quantity)
                 || flow.RuleReference != Source(offer, shop.DayId) || flow.Change.InventoryId != InventoryModel.BackpackId(p.PlayerId)
                 || flow.BarterOfferId != (offer.BarterItem != null ? offer.ItemId : null))
                 throw new InvalidDataException("Shop grant mismatch.");

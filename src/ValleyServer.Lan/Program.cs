@@ -4,17 +4,22 @@ using ValleyServer.Standalone;
 
 string data = "lan-data";
 int port = 24642;
+bool extendMaps = false;
+bool newScenes = false;
 int autosaveSeconds = 60;
 var newWallet = WalletMode.Shared;
 int newPlayers = 2;
 string bindAddress = "127.0.0.1";
 const string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
-    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4]";
-for (int i = 0; i < args.Length; i += 2)
+    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes]";
+for (int i = 0; i < args.Length; i++)
 {
     if (args[i] is "--help" or "-h") { Console.WriteLine(usage); return 0; }
-    string? value = i + 1 < args.Length ? args[i + 1] : null;
-    switch (args[i])
+    if (args[i] == "--new-scenes") { newScenes = true; continue; }
+    if (args[i] == "--extend-maps") { extendMaps = true; continue; }
+    string option = args[i];
+    string? value = ++i < args.Length ? args[i] : null;
+    switch (option)
     {
         case "--data" when !string.IsNullOrWhiteSpace(value) && !value.StartsWith("--", StringComparison.Ordinal):
             data = value;
@@ -51,7 +56,9 @@ try
         Console.Error.WriteLine("LAN clients on this subnet may claim any available character. No account authentication.");
     using var lease = LanDataDirectory.Acquire(data);
     var storage = new FileSnapshotStore(data, retainNewGenerations: 16);
-    await using var engine = await LobbySnapshot.OpenAsync(storage, LobbySnapshot.NewFarm(newWallet, newPlayers));
+    if (extendMaps) await LobbySnapshot.ExtendMapsAsync(storage);
+    var initial = newScenes ? LobbySnapshot.PracticeWorld(newWallet, newPlayers) : LobbySnapshot.NewFarm(newWallet, newPlayers);
+    await using var engine = await LobbySnapshot.OpenAsync(storage, initial);
     var recovery = await engine.AdvanceClockAsync(TimeSpan.Zero);
     if (recovery.Kind == ResultKind.Rejected) throw new InvalidOperationException($"World recovery failed: {recovery.Error}");
     await engine.CheckpointAsync("initialize LAN world");

@@ -55,6 +55,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
         _worldEvents = snapshot.Events;
         _festivals = snapshot.Festivals;
         _island = snapshot.Island;
+        _restoration = snapshot.Restoration;
         _community = snapshot.Community;
         _bonds = snapshot.Bonds;
         _orders = snapshot.Orders;
@@ -157,6 +158,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             GatherCommand c => Gather(c),
             EnterDungeonLevel c => EnterMine(c), DungeonCommand c => Explore(c),
             ReadMail c => Inbox(c, c.MailId), ClaimMailAttachment c => Inbox(c, c.MailId),
+            InteractWithResident c => Interact(c),
             GiveGift c => GiftNpc(c),
             TransferGiftToPlayer c => Invite(c.SessionId, Partner.Player(c.RecipientId), c.ExpectedVersion, c.ExpectedMovementEpoch, InvitationKind.Gift, c),
             ProposeRelationship c => Invite(c.SessionId, c.Other, c.ExpectedVersion, c.ExpectedMovementEpoch, InvitationKind.Dating),
@@ -426,6 +428,8 @@ public sealed partial class ServerEngine : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(command.LocationId) || !_locations.TryGetValue(command.LocationId, out var location)) return Reject(ErrorCode.InvalidLocation);
         if (!location.Contains(command.Position) || command.Facing is < 0 or > 3) return Reject(ErrorCode.InvalidPayload);
         if (IsLevel(location.Id)) return Reject(ErrorCode.AccessDenied);
+        var travel = CheckTravel(player.LocationId, location.Id, player.PlayerId);
+        if (travel != ErrorCode.None) return Reject(travel);
         if (location.Id == _community.IslandId && player.LocationId != location.Id
             && (!_community.Ferry || player.LocationId != "Town" || !CanReachPosition(player, TownCounter)))
             return Reject(ErrorCode.AccessDenied);
@@ -526,7 +530,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
         _players.Values.OrderBy(p => p.Id).Select(p =>
             _online.TryGetValue(p.Id, out var online) ? Project(online) : p).ToImmutableArray(),
         _locations.Values.Where(l => !IsLevel(l.Id)).OrderBy(l => l.Id, StringComparer.Ordinal).ToImmutableArray(), CaptureEntities(), _itemFlows)
-        { Events = _worldEvents, Festivals = _festivals, Island = _island, Community = _community, Bonds = _bonds, Orders = _orders, Dungeon = _dungeon, RetiredPlayers = _retiredPlayers, Shop = _shop, Shipping = _shipping, Wallet = _wallet, TeamFlags = _teamFlags, LastSettlement = _lastSettlement, Conditions = _conditions };
+        { Restoration = _restoration, Events = _worldEvents, Festivals = _festivals, Island = _island, Community = _community, Bonds = _bonds, Orders = _orders, Dungeon = _dungeon, RetiredPlayers = _retiredPlayers, Shop = _shop, Shipping = _shipping, Wallet = _wallet, TeamFlags = _teamFlags, LastSettlement = _lastSettlement, Conditions = _conditions };
     private PlayerRecord Project(OnlinePlayer online) => _players[online.PlayerId] with
     {
         // Dynamic levels are run-local. A reconnect resumes at the permanent mine entrance.

@@ -14,5 +14,7 @@ release="$trial/unpacked/$name"
 test -s "$release/licenses/dotnet.txt"
 test -s "$release/licenses/dotnet-third-party.txt"
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动独立服.command" --help
+env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动场景测试.command" --help
+test ! -e "$release/scene-test-data"
 test ! -e "$release/lan-data"
 echo "PASS clean-cache build and extracted LAN launcher"

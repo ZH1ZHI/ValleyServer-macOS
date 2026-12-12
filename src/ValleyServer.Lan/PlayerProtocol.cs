@@ -23,12 +23,12 @@ internal static partial class LobbyProtocol
     // The owner of this particular root is the client. The server must acknowledge the
     // latest client version before overriding a locally changed value such as stamina.
     internal static NetChanges PlayerChanges(PrivatePlayerState? previous, PrivatePlayerState next, NetVersion version,
-        bool refresh = false)
+        bool refresh = false, bool predictedBackpack = false)
     {
         var prior = refresh ? null : previous;
         var changes = new NetChanges(NetSchema.Farmer);
         var bag = next.Backpack;
-        if (prior == null || prior.Backpack.Slots != bag.Slots)
+        if (prior == null || !predictedBackpack && prior.Backpack.Slots != bag.Slots)
             changes.Add(39, w => { w.Write(true); w.Block(b => Backpack(b, bag, version)); });
         if (prior == null || SelectedSlot(prior.Backpack) != SelectedSlot(bag))
             changes.Add(40, w => w.Write(SelectedSlot(bag)));
@@ -58,6 +58,8 @@ internal static partial class LobbyProtocol
             changes.Add(102, w => w.Write(SlotCount(bag)));
         if (prior?.Vitals.Exhausted != next.Vitals.Exhausted)
             changes.Add(106, w => w.Write(next.Vitals.Exhausted));
+        if (prior?.DeepestMineFloor != next.DeepestMineFloor)
+            changes.Add(107, w => w.Write(next.DeepestMineFloor));
         if ((next.PersonalShipping != null || previous?.PersonalShipping != null) &&
             (prior?.PersonalShipping == null || next.PersonalShipping == null ||
              !prior.PersonalShipping.Pending.SequenceEqual(next.PersonalShipping.Pending)))
@@ -66,6 +68,7 @@ internal static partial class LobbyProtocol
                 w.Write(true);
                 w.Block(bin => WriteShipping(bin, next.PersonalShipping ?? ShippingState.Empty, version));
             });
+        TravelMail(changes, prior, next);
         return changes;
     }
 

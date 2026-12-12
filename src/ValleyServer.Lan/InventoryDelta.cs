@@ -77,8 +77,9 @@ internal sealed class InventoryDelta
         else if (type == 42)
         {
             var flags = body.Take(6);
-            if (flags is not [0 or 64, 0 or 4, 0, 0, 0 or 4, 0]) return false;
-            if (flags[0] != 0)
+            if (flags is not [0 or 16 or 64 or 80, 0 or 4, 0, 0, 0 or 4, 0]) return false;
+            if ((flags[0] & 16) != 0) body.Boolean(); // hasBeenInInventory, cosmetic only
+            if ((flags[0] & 64) != 0)
             {
                 int quantity = body.Int32();
                 if (quantity < 1) return false;
