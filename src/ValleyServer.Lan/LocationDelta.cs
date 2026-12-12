@@ -3,7 +3,7 @@ using ValleyServer.Standalone;
 namespace ValleyServer.Lan;
 
 internal enum FarmImpact { None, Hoe, Water }
-internal enum FarmAction { Till, Water, Plant, Fertilize, ClearFertilizer, Harvest, RemoveSoil }
+internal enum FarmAction { Till, Water, Plant, Fertilize, ClearFertilizer, Harvest, RemoveSoil, CacheOnly }
 
 internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVersion Version,
     FarmAction Action, bool Wet = false, string? Input = null)
@@ -47,11 +47,18 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
         {
             var operation = structural == 0 ? NetEdit.Update : r.Boolean() ? NetEdit.Remove : NetEdit.Add;
             var edit = ReadEntry(ref r, clock, operation);
-            if (edit == null || i > 0 && (edits[0].Action != edit.Action || edits[0].Input != edit.Input)) return null;
+            if (edit == null) return null;
             for (int j = 0; j < i; j++)
                 if (edits[j].Tile == edit.Tile) return null;
             edits[i] = edit;
         }
+        // Watering or planting beside a recently updated tile can send the
+        // neighbour's cache field in this same dictionary. Validate every
+        // key and payload above, but never issue an action for the cache.
+        if (structural == 0 && Array.Exists(edits, e => e.Action == FarmAction.CacheOnly))
+            edits = Array.FindAll(edits, e => e.Action != FarmAction.CacheOnly);
+        if (edits.Length == 0 || edits.Any(e => e.Action != edits[0].Action || e.Input != edits[0].Input))
+            return null;
         if (structural == 0) return edits;
         int caches = r.Count(edits[0].Add ? count : 0);
         var seen = 0;
@@ -98,7 +105,9 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
                 var dirt = update.Block();
                 var changes = dirt.Fields(NetSchema.HoeDirt);
                 if (!update.End) return null;
-                if (changes.Only(2, 5) && changes.Has(2))
+                if (changes.Only(5) && changes.Has(5))
+                    action = FarmAction.CacheOnly;
+                else if (changes.Only(2, 5) && changes.Has(2))
                 {
                     if (dirt.Int32() != 1) return null;
                     wet = true;
