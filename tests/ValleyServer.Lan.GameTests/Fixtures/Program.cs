@@ -19,7 +19,7 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
-if (args[0] == "intro-probe")
+if (args[0] is "intro-probe" or "intro-complete")
 {
     // This stable ID generates sunshine for both the farm region and town on day 5.
     var sunnyId = Guid.Parse("00000000-0000-0000-0000-000000000093");

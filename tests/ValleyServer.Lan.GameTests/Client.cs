@@ -83,7 +83,7 @@ sealed partial class Client : GameComponent
             Check(Me.UniqueMultiplayerID == (First ? 1 : 2), "role");
             script = Run().GetEnumerator();
         }
-        if (Scenario == "intro-probe") ObserveIntro();
+        if (Scenario is "intro-probe" or "intro-complete") ObserveIntro();
         if (wait > 0) { wait--; return; }
         if (script.MoveNext()) { wait = script.Current; return; }
         exiting = true;
@@ -112,7 +112,8 @@ sealed partial class Client : GameComponent
         {
             "store" or "unavailable" or "demo" => EnterStore(Scenario == "unavailable"),
             "store-resume" => ShopAfterRestart(),
-            "intro-probe" => IntroProbe(),
+            "intro-probe" or "intro-complete" => IntroProbe(),
+            "intro-return" => RevisitCenter(),
             "center-resume" => LeaveCenter(),
             "locked-center" => LockedExit("Town", 53, 22, 0, "CommunityCenter", "Community Center"),
             "locked-desert" => LockedExit("BusStop", 29, 16, 0, "Desert", "Desert"),

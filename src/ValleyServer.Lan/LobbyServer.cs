@@ -161,6 +161,11 @@ internal sealed partial class LobbyServer
                     session.WakeLocation = incoming;
                 return true;
             }
+            if (!packetData.IsEmpty && packetData[0] == 33)
+            {
+                if (CenterIntro.Completed(packetData, actor.PlayerId)) await CompleteIntroAsync(actor);
+                return true;
+            }
             if (!packetData.IsEmpty && packetData[0] == 13)
             {
                 if (ApplyShopMoney(connection, session, actor, packetData)) return true;
@@ -390,6 +395,16 @@ internal sealed partial class LobbyServer
         if (!WarpRequest.InBounds(warp.Location, warp.Tile) ||
             !session.Destinations.TryGetValue(warp.Location, out var destination) || !destination.Contains(landing))
             return await RestoreSceneAsync(connection, session, actor);
+        if (intro is { } request && request.Session == session.Id && actor.LocationId == "Town" &&
+            actor.MovementEpoch == request.Epoch && request.Expires > Environment.TickCount64)
+        {
+            // Event-only camera transitions must never move a saved player
+            // inside the locked building, or change the completion epoch.
+            if (warp is { Location: "CommunityCenter", Tile: { X: 0, Y: 0 }, NeedsMap: true, Facing: 0 })
+                return await ShowIntroInteriorAsync(connection, actor, destination, request);
+            if (request.Interior && warp is { Location: "Town", Tile: { X: 31, Y: 11 }, NeedsMap: false, Facing: 2 })
+                return true;
+        }
         var command = new ChangePlayerLocation(session.Id, warp.Location, landing, warp.Facing, actor.MovementEpoch);
         var farm = ClientMap.Supported["Farm"];
         var (result, actual) = await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height);
@@ -423,7 +438,7 @@ internal sealed partial class LobbyServer
         if (actual != landing && !session.Farmer.Send(tick => Send(connection,
             LobbyProtocol.PositionCorrection(moved, new(session.Farmer.Received ?? 0, tick))))) return false;
         Console.WriteLine($"Player {actor.PlayerId}: {actor.LocationId} -> {moved.LocationId} ({actual.X}, {actual.Y})");
-        return JoinScene(connection, session, moved);
+        return JoinScene(connection, session, moved) && await OfferIntroAsync(connection, actor, moved);
     }
 
     // An ignored map request leaves vanilla clients waiting behind a black screen.
@@ -464,6 +479,7 @@ internal sealed partial class LobbyServer
     private async Task CloseAsync(NetConnection connection)
     {
         if (!sessions.Remove(connection, out var session)) return;
+        if (intro?.Session == session.Id) intro = null;
         if (session.Actor is { } departing && peer.Status == NetPeerStatus.Running)
         {
             foreach (var (target, viewer) in sessions)

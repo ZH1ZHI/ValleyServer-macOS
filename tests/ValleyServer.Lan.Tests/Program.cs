@@ -48,6 +48,7 @@ MovementTests.Decode();
 WorldProtocolTests.Decode();
 await UnavailableTravelTests.Run();
 await TravelAccessTests.Run();
+await CenterIntroTests.Run();
 await WorldProtocolTests.Conditions();
 await TravelTests.Run();
 NpcProtocolTests.Run();

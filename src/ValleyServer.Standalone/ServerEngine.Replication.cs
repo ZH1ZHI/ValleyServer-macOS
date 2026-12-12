@@ -11,7 +11,10 @@ public sealed record MapChest(string LocationId, Position Position, int? ColorRg
 public sealed record FarmMember(long Id, string Name, string Home);
 public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long PlayerId, Position ResumePosition,
     long Gold, WalletMode WalletMode,
-    DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100);
+    DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100)
+{
+    public bool CenterIntroduced { get; init; }
+}
 public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
     ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
 {
@@ -95,7 +98,8 @@ public sealed partial class ServerEngine
             new EntryWorldState(_calendar, _options.MaxPlayers, playerId, player.ResumePosition,
                 _wallet.Balance(playerId), _wallet.Mode,
                 _conditions, _dungeon.Difficulty, _island.Balance, _island.Finds.Count,
-                player.Vitals!.Health, player.Vitals.MaxHealth))
+                player.Vitals!.Health, player.Vitals.MaxHealth)
+                { CenterIntroduced = HasTravelFlag(TravelProgress.Center) })
         {
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
                 .ToImmutableArray(),

@@ -40,7 +40,11 @@ internal sealed partial class LobbyServer
         ClearSleep();
         await ExpireGiftsAsync();
         startedDay = view.World.Calendar.DayId;
-        overnight = new(view.World.WorldId, view.World.Calendar, active);
+        intro = null;
+        overnight = new(view.World.WorldId, view.World.Calendar, active)
+        {
+            CenterIntroduced = view.World.TeamFlags.GetValueOrDefault(TravelProgress.Center)?.Value == TravelProgress.Enabled
+        };
         foreach (var (target, member) in Members(overnight))
         {
             if (!fromSleep)
@@ -98,7 +102,7 @@ internal sealed partial class LobbyServer
                 {
                     SendWeather(target, viewer, viewer.Actor!.LocationId, round.Date);
                     SendLuck(target, viewer);
-                    viewer.Host.Send(tick => Send(target, LobbyProtocol.HostDay(tick, round.Date.DayId)));
+                    viewer.Host.Send(tick => Send(target, LobbyProtocol.HostDay(tick, round.Date.DayId, round.CenterIntroduced)));
                 }
                 else Send(target, LobbyProtocol.Barrier(key));
                 foreach (var (_, participant) in peers)

@@ -57,11 +57,23 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case town-tour --ca
 
 五项拒绝测试都按物品栏标识比较开服前和停服后每个格子。另核对了世界标识、地图、角色移动后的落点、钱包、交易记录和团队标记。跨机包的 SHA-256 为 `e9a6a24f413bd5df6aafb59dd274f9542388bbe1a919e4a29193c69418bacb46`。
 
-### 主机事件
+### 2026-12-13 更新 · 社区中心开放
+
+春 5 日起，城镇非雨天 08:00–13:00，从巴士站东侧步行进镇可以触发开场事件。服务器只向一位符合条件的在线玩家发送事件编号，由玩家自己的原版客户端读取和播放。服务端没有游戏文件。加载剧情内景时角色的存档位置留在城镇，其他人无法借此提前进入。服务器按会话、地点、移动序号、当日和进度版本核对完成回执，通过后为团队保存开放状态，并在重连及过夜时同步主机记录。
+
+测试用普通独立服规则和专门生成的春 5 日晴天存档，起点在巴士站东侧。图形驱动点击对话框，没有跳过剧情，没有提前设置开放标记。客户端完成事件、收到团队记录、再次步行进入社区中心并回镇。本机解压包从该存档副本重启后，角色仍可进出。双人协议测试还验证了重复、错人和离开后迟到的回执。临时剧情会话上限为五分钟，离线或跨天会取消，超时后需重新进镇。
+
+```sh
+python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case intro-return
+```
+
+此命令先执行 `intro-complete`，再重启并运行 `intro-return`。这两项会打开游戏窗口，并占用 UDP 24642。已验证的是社区中心开场。巴士与船的完整解锁、乘坐和结算仍待验收。
+
+### 修复前的主机事件观察
 
 按[社区中心的开放条件](https://stardewvalleywiki.com/Community_Center)，多人模式需要主机在春 5 日或之后的非雨天，上午 8 时到下午 1 时之间从巴士站进镇。独立服的主机编号为 `-2`，仅用于网络同步。1 号玩家仍是加入农场的助手。
 
-本机和双机各做一次观察。两个地区均为晴天，第一年春 5 日 10:00，从巴士站 (42, 24) 向东走到城镇 (2, 54)。两个客户端均报告 `IsMasterGame=False`。从进入巴士站到进镇后约 10:10 的观察期间，均未发现剧情开始。角色恢复移动，停服后世界没有新增团队标记。尚不能断定主机身份是唯一原因。
+修复前本机和双机各做一次观察。两个地区均为晴天，第一年春 5 日 10:00，从巴士站 (42, 24) 向东走到城镇 (2, 54)。两个客户端均报告 `IsMasterGame=False`。从进入巴士站到进镇后约 10:10 的观察期间，均未发现剧情开始。角色恢复移动，停服后世界没有新增团队标记。尚不能断定主机身份是唯一原因。
 
 ```sh
 python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case intro-probe
@@ -77,7 +89,7 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case unticketed-des
 
 测试档仅预设相应线路处于可用状态。玩家没有购票凭据。另用引擎测试写盘并重载两次，核对团队进度、不同玩家先后加入、权限撤销后能离开和个人标记不能覆盖团队状态。测试不会启动真实解锁任务。
 
-后续按[巴士](https://stardewvalleywiki.com/Bus_Stop#The_Bus)和[威利的船](https://stardewvalleywiki.com/Fish_Shop#Willy.27s_Boat)的流程验证。除主机事件，还需要验证金库或 Joja 修车进度、司机与售票条件、船坞邀请和三项修理、过夜恢复，再核对每位玩家的付款、往返落点和异常退出。当前版本不能完成正式的购买和乘坐流程。
+后续按[巴士](https://stardewvalleywiki.com/Bus_Stop#The_Bus)和[威利的船](https://stardewvalleywiki.com/Fish_Shop#Willy.27s_Boat)的流程验证。还需要验证金库或 Joja 修车进度、司机与售票条件、船坞邀请和三项修理、过夜恢复，再核对每位玩家的付款、往返落点和异常退出。当前版本不能完成正式的购买和乘坐流程。
 
 ## English
 
@@ -90,3 +102,9 @@ In the first round, engine checks passed 275/275, LAN checks 118/118 and package
 **Transport prerequisites remain in progress.** The sample town projects cannot unlock the LAN routes. A route flag alone never proves payment. The `intro-probe` diagnostic observed player 1 entering Town from the Bus Stop on a sunny Spring 5 at 10 AM, both locally and across two Macs. The player was a farmhand and no event was observed. The diagnostic verifies entry into Town only. The normal host event, repair progression, ticket purchase and actual vehicle travel remain unverified.
 
 The second build passed 275 engine checks, 119 LAN checks, 10 packaged loopback cases and 8 two-Mac graphical regressions. The two no-ticket cases also passed locally. The town-entry observation is separate from those eight cases.
+
+**2026-12-13 update.** The server now requests the center introduction on a qualifying walk from the Bus Stop. The installed client plays the event and reports completion. The team permission and the host record survive a restart. Run `--windowed --case intro-return` for the introduction and restart. This leaves the full repair and passenger ticket flows open.
+
+两台 Mac 实测通过。Mac mini M4 运行独立包，MacBook Pro 图形客户端分别验证未解锁拦截、正常触发开场和完成后往返。本机使用同一份测试存档重启复验成功。LAN 回归 120/120。
+
+The M4 Mac mini hosted the standalone package for both graphical checks. The MacBook Pro client confirmed denial before the introduction and a round trip after the event. The local packaged restart reused the same test save and passed. All 120 LAN checks passed.

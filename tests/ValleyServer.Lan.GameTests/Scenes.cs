@@ -33,6 +33,14 @@ sealed partial class Client
         }
     }
 
+    private static IEnumerable<int> RevisitCenter()
+    {
+        foreach (var delay in WaitScene("Town")) yield return delay;
+        Check(Game1.MasterPlayer.eventsSeen.Contains("611439"), "community center persisted on the host after restart");
+        foreach (var delay in Cross(53, 22, 0, "CommunityCenter")) yield return delay;
+        foreach (var delay in Cross(32, 23, 2, "Town")) yield return delay;
+    }
+
     private static IEnumerable<int> IntroProbe()
     {
         for (int i = 0; i < 240 && !(Me.CanMove && !Game1.fadeToBlack && !Game1.eventUp && Game1.locationRequest == null); i++)
@@ -41,6 +49,24 @@ sealed partial class Client
             && Game1.year == 1 && Game1.currentSeason == "spring" && Game1.dayOfMonth == 5 && Game1.timeOfDay == 1000 &&
             !Game1.isRaining && !Game1.eventUp && Me.CanMove, "sunny spring day 5 at 10:00 on BusStop");
         foreach (var delay in WalkToExit(Map, 1)) yield return delay;
+        if (Scenario == "intro-complete")
+        {
+            for (int i = 0; i < 420 && Game1.CurrentEvent?.id != "611439"; ++i) yield return 0;
+            Check(Game1.CurrentEvent?.id == "611439", "dedicated host event reached joining player");
+            for (int i = 0; i < 9000 && (Game1.CurrentEvent != null || Game1.eventUp); ++i)
+            {
+                if (i % 20 == 0 && Game1.activeClickableMenu is DialogueBox dialog)
+                    dialog.receiveLeftClick(0, 0);
+                yield return 0;
+            }
+            yield return 90;
+            Check(Game1.CurrentEvent == null && !Game1.eventUp && Me.CanMove && Map.NameOrUniqueName == "Town",
+                "ordinary host event completed with control restored");
+            Check(Game1.MasterPlayer.eventsSeen.Contains("611439"), "shared host event recorded");
+            foreach (var delay in Cross(53, 22, 0, "CommunityCenter")) yield return delay;
+            foreach (var delay in Cross(32, 23, 2, "Town")) yield return delay;
+            yield break;
+        }
         for (int i = 0; i < 600; i++) yield return 0;
         Console.WriteLine($"RESULT observedTown={introTown} observedEvent={introEvent} frames={introFrames}");
         Check(introTown && Game1.multiplayerMode == 1, "observed LAN entry into Town");

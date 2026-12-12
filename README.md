@@ -21,7 +21,7 @@
 
 **快速试场景**　解压后双击 `启动场景测试.command`，在游戏里连接 `127.0.0.1`。首次创建的独立测试档位于 `scene-test-data/`，春季第 2 天 12:30 从杂货店门外开始。四名玩家各有 100g。普通启动器仍使用 `lan-data/`。两个启动器默认共用一个端口，请先停服再切换。[测试路线与已知限制](docs/scene-testing.md)
 
-**普通农场的出行限制**　新建农场默认锁定社区中心、沙漠和姜岛南部。未解锁时会收到私聊提示，角色留在原地图。只有新建的场景测试档能直接试走三条路线。补图和重开旧档不会自动解锁，正式公交和乘船流程仍在开发。[访问条件与复测](docs/travel-access.md)
+**普通农场的出行限制**　新建农场默认锁定社区中心、沙漠和姜岛南部。未解锁时会收到私聊提示，角色留在原地图。春 5 日起，非雨天 08:00–13:00 从巴士站步行进镇可触发社区中心开场，完成后全队可进入。新建场景测试档能直接试走三条路线。补图和重开旧档不会自动解锁，正式公交和乘船流程仍在开发。[访问条件与复测](docs/travel-access.md)
 
 **已有独立包**　将 `ValleyServer-Lan-osx-arm64.zip` 完整解压到可写目录，即可选择下方的启动方式。仓库 `packages/` 中的 3.1.1 是游戏依赖版。
 
@@ -72,7 +72,7 @@
 
 | 截至 2026-12-12 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 275/275、LAN 119/119、解压包无窗口回环联测 10/10 |
+| 独立版自动化测试 | 引擎 275/275、LAN 120/120、解压包无窗口回环联测 10/10 |
 | 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | Mac mini 开服，MacBook 用原版 1.6.15.24356 网络库建立 4 个无窗口会话。四人同步进入第二天，读回存档并校验当前和上一代快照 |
 | 游戏依赖版 | M1 Pro 上原版客户端同机加入、保存、重启、同一角色重连 |
@@ -96,7 +96,7 @@ The standalone host runs its own world simulation. You can try travel, farming, 
 
 **Try the new locations** by running `启动场景测试.command` and joining `127.0.0.1`. A new practice world in `scene-test-data/` starts outside the general store on Spring 2 at 12:30 with four separate 100g purses. The usual launcher still uses `lan-data/`. Stop one before starting the other. To add missing maps to a backup copy of an older standalone world, start with `./启动独立服.command --data ./farm-copy --extend-maps`. [Scene notes](docs/scene-testing.md#english)
 
-**Travel on regular farms** starts with the Community Center, Desert and Island South locked. A private message explains a denied trip and the player stays on the original map. New practice worlds allow all three test routes. Restarting an older world or adding missing maps keeps its access rules. Bus and ferry progression is still in development. [Tests and limitations](docs/travel-access.md#english)
+**Travel on regular farms** starts with the Community Center, Desert and Island South locked. A private message explains a denied trip and the player stays on the original map. From Spring 5, walking into Town from the Bus Stop between 8 AM and 1 PM on a non-rainy day can trigger the introduction. Completing it opens the Community Center for the team. New practice worlds allow all three test routes. Restarting an older world or adding missing maps keeps its access rules. Bus and ferry progression is still in development. [Tests and limitations](docs/travel-access.md#english)
 
 If you **already have the standalone ZIP**, extract `ValleyServer-Lan-osx-arm64.zip` to a writable folder and skip to the launch options below. The 3.1.1 ZIP in `packages/` is the game-dependent edition.
 
@@ -147,7 +147,7 @@ Subsequent launches reuse `runtime/`. Steam updates leave that copy unchanged. T
 
 | As of 2026-12-12 | Verified |
 | --- | --- |
-| Standalone automated tests | 275/275 engine checks, 119/119 LAN checks and 10/10 headless loopback scenarios with the extracted package |
+| Standalone automated tests | 275/275 engine checks, 120/120 LAN checks and 10/10 headless loopback scenarios with the extracted package |
 | Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | A Mac mini hosted four headless sessions from one MacBook using the original 1.6.15.24356 network libraries. All four reached day two together. Both the current and previous snapshots passed checksum verification. |
 | Game-dependent server | On an M1 Pro, a vanilla client joined locally and reconnected with the same farmhand after the server saved and restarted. |

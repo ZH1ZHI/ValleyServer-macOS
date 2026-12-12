@@ -20,7 +20,7 @@ DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
-SOLO = ("intro-probe", *DENIED, "unavailable", "store", "store-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+SOLO = ("intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
@@ -302,6 +302,10 @@ def validate_world(case, save, logs, initial=None):
     elif case == "chat":
         check(all(text not in data for text in (b"orchard-team", b"orchard-whisper")),
               "Chat should never enter saved player data")
+    elif case in ("intro-complete", "intro-return"):
+        check(world["TeamFlags"].get("travel.community-center", {}).get("Value") == "open"
+              and "travel.practice" not in world["TeamFlags"] and players[1]["ResumeLocationId"] == "Town",
+              "Confirmed community center event did not persist")
     elif case == "intro-probe":
         observation = re.search(r"^RESULT observedTown=True observedEvent=(True|False) frames=(\d+)$", logs[0], re.MULTILINE)
         check(observation and int(observation[2]) >= 600, "No complete town observation")
@@ -356,7 +360,7 @@ def validate_world(case, save, logs, initial=None):
 def run(case, work, output, executable):
     folder = output / case
     folder.mkdir()
-    source = {"rejoin": "cultivate", "store-resume": "store"}.get(case, case)
+    source = {"intro-return": "intro-complete", "rejoin": "cultivate", "store-resume": "store"}.get(case, case)
     save = output / source / "world"
     log = folder / "server.log"
     print(f"Running {case}", flush=True)
@@ -384,7 +388,7 @@ def run(case, work, output, executable):
                 clients[name] = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll"],
                     env=env, cwd=work, stdout=stream, stderr=subprocess.STDOUT)
             wait_for(clients[name], name, f"JOINED {role} ", 35)
-        deadline = time.monotonic() + (165 if case in ("harvest", "travel", "town-tour", "coast", "inland") else 80)
+        deadline = time.monotonic() + (200 if case in ("intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
         while any(proc.poll() is None for proc in clients.values()):
             check(server.poll() is None, f"Server stopped. See {log}")
             for name, proc in clients.items():
@@ -442,6 +446,8 @@ def main():
         cases.discard("intro-probe")
     if "locked-travel" in cases:
         cases.update(LOCKED)
+    if "intro-return" in cases:
+        cases.add("intro-complete")
     if "store-resume" in cases:
         cases.add("store")
     if "rejoin" in cases:
@@ -464,6 +470,10 @@ def main():
             if case == "rejoin":
                 shutil.copytree(output / "cultivate/world", output / "before-restart")
             world = run(case, work, output, server)
+            if case == "intro-complete":
+                center_id = world
+            if case == "intro-return":
+                check(world == center_id, "Host progress changed farms on restart")
             if case == "store":
                 store_id = world
             if case == "store-resume":
