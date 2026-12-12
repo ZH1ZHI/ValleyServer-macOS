@@ -24,6 +24,10 @@ public sealed record ResourceNode(string LocationId, Position Position, [propert
                 && land.WaterSource != target && !(land.Id == "Town" && target == new Position(2, 3))
             : SoilTile.CanTill(land, target);
 
+    internal bool Expired(LocationDefinition land, Calendar calendar) =>
+        Kind == ResourceNodeKind.Forage && land.ForageAt(Position).Season is int season &&
+        (season != calendar.Season || CreatedDayId < calendar.DayId - calendar.Day + 1);
+
     internal static void Validate(WorldSnapshot world, Dictionary<string, ItemDefinition> definitions,
         Dictionary<string, LocationDefinition> locations, HashSet<(string, Position)> occupied)
     {
@@ -39,7 +43,7 @@ public sealed record ResourceNode(string LocationId, Position Position, [propert
                 || !CanPlace(land, node.Position, node.Kind) || !occupied.Add((node.LocationId, node.Position))
                 || (world.SchemaVersion < 30 && node.Kind is ResourceNodeKind.Forage or ResourceNodeKind.ArtifactSpot)
                 || !Enum.IsDefined(node.Kind) || node.CreatedDayId < 1 || node.CreatedDayId > world.Calendar.DayId
-                || node.Version < 1 || node.Version > world.Revision
+                || node.Version < 1 || node.Version > world.Revision || node.Expired(land, world.Calendar)
                 || !definitions.TryGetValue(Output(node.Kind), out var item) || !InventoryModel.SupportsResource(item, 1))
                 throw new InvalidDataException("Invalid terrain resource.");
     }

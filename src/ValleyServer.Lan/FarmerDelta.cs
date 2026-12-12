@@ -42,13 +42,34 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             list.Take(10).IndexOfAnyExcept((byte)0) < 0 && list.End;
     }
 
+    // A local pickup can cross a skill threshold. The client's pending
+    // level-up list shares a frame with the predicted item and XP. Consume
+    // only edits to the ten-point array installed by the lobby. All awards
+    // come from an accepted action on the host.
+    private static bool ReadLevelHints(ref NetReader r)
+    {
+        const int capacity = 10;
+        int count = r.Int32();
+        if (count is < 0 or > capacity || r.Boolean()) return false;
+        var points = r.Block();
+        var changed = points.Fields(capacity);
+        for (int i = 0; i < capacity; i++)
+        {
+            if (!changed.Has(i)) continue;
+            int skill = points.Int32(), level = points.Int32();
+            if (i >= count ? skill != 0 || level != 0 : skill is < 0 or > 5 || level is < 1 or > 10)
+                return false;
+        }
+        return points.End;
+    }
+
     internal static FarmerDelta? ReadFrame(ReadOnlySpan<byte> data, long playerId, uint sent = 0)
     {
         var r = NetReader.Frame(data, 0, playerId, out _);
         if (r.Int64() != playerId) return null;
         var fields = r.Root(NetSchema.Farmer, out var clock);
         if (clock.Client > sent || !fields.Only(1, 2, 3, 4, 7, 25, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49,
-                50, 51, 52, 58, 59, 61, 62, 63, 74, 76, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 107, 109, 114,
+                50, 51, 52, 58, 59, 61, 62, 63, 74, 76, 78, 81, 84, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 107, 109, 114,
                 131, 132, 134, 137, 143, 150, 151, 152, 153, 154, 155)) return null;
         Position? tile = null;
         if (fields.Has(1))
@@ -138,6 +159,11 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             if (r.Count(1) != 1 || r.UInt32() != 0 || !r.Boolean()) return null;
             string cue = r.String(24);
             if (LobbyProtocol.KnownEmote(cue)) emote = cue;
+        }
+        if (fields.Has(84))
+        {
+            if (!ReadLevelHints(ref r)) return null;
+            check = true;
         }
         if (fields.Has(85))
         {

@@ -37,6 +37,8 @@
 
 - 出生点西南侧有四个拾取点。上排 (56, 20) 和 (57, 20) 分别提供 5 份木材和 3 份石头，下排 (56, 22) 和 (57, 22) 分别提供 3 份防风草种子和 1 份青豆种子。物品由所有人共享。已取走的物品在次日空地上重新出现。
 - 室外地图也有共享物资。巴士站 (13, 23)、偏僻森林 (15, 36) 和铁路 (30, 60) 有木材，山区 (16, 37) 和海滩 (39, 3) 有石头。城镇 (3, 53) 的防风草和森林 (70, 3) 的青豆可用于进食，拾取时各得 7 点采集经验。
+- 另有 15 个季节采集点，夏季启用 3 个，其余季节各 4 个。山里的是银星，其余是普通品质。每次拾取 1 件，采集经验增加 7 点。可献祭或出货。春季从森林 (68, 3)、巴士站 (11, 23)、山区 (14, 37)、偏僻森林 (13, 36) 集齐第一包。
+- 连续采集前建议多留一格。客户端可能临时按不同品质判断能否入包。换季时过季采集物从地面消失，背包和箱中已入库的物品保留。
 - 小屋初始箱在 (3, 3)。新建世界的普通箱有 36 格。开箱者可以整理或一次存入、取出多组物品。一次同时存入和取出不同物品时，服务端会退回操作并刷新库存。
 - 手持物品与木牌互动可以更换图标。展示不消耗手里的物品，回收木牌只会取回木牌。
 - 原有独立存档保留原先的箱子容量和采集点。想体验全部新配置，可以另选空目录开服。
@@ -68,7 +70,9 @@
 
 ## New farms
 
-New worlds have 11 daily forage sites across eight outdoor maps, including four piles southwest of the spawn point. All players share these items. Empty sites refill the next morning if the tile is free. Regular chests have 36 slots and support sorting and batch transfers. Older standalone saves keep their own chest sizes and forage sites. Back up the entire data directory before upgrading.
+Seasonal sites supply all four seasonal Crafts Room bundles. Three are active in summer and four in each other season. For the spring bundle, visit Forest (68, 3), BusStop (11, 23), Mountain (14, 37) and Backwoods (13, 36). Each pickup grants one item and 7 XP. Mountain items have silver quality. Keep a spare inventory slot for client predictions. Items can be offered or shipped. A season change clears uncollected seasonal items on the ground and preserves stored stacks.
+
+New worlds have 11 year-round forage sites across eight outdoor maps, including four piles southwest of the spawn point. All players share these items. Empty sites refill the next morning if the tile is free. Regular chests have 36 slots and support sorting and batch transfers. Older standalone saves keep their own chest sizes and forage sites. Back up the entire data directory before upgrading.
 
 ## Scene test in English
 

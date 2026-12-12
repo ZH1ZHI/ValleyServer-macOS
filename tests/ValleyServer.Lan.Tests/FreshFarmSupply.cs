@@ -1,0 +1,81 @@
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+using static TestClients;
+
+// A supply audit, separate from menu/transport acceptance. Only count repeatable
+// sources exposed to ordinary players. A number in the item registry is not a source.
+internal static class FreshFarmSupply
+{
+    private static readonly string[] Rooms = ["茶水间", "工艺室", "鱼缸", "锅炉房", "金库", "布告栏"];
+
+    public static void Run(bool print = false)
+    {
+        var farm = LobbySnapshot.NewFarm();
+        var definitions = farm.Entities!.ItemDefinitions.ToDictionary(d => d.Id);
+        var sites = farm.Locations.Where(l => !l.ForageSites.IsDefaultOrEmpty)
+            .SelectMany(l => l.ForageSites.Select(site => (l.Id, Site: site))).ToArray();
+        var sources = new Dictionary<string, ItemQuality>();
+        foreach (var (map, site) in sites)
+        {
+            var node = new ResourceNode(map, site.Tile, ResourceNodeKind.Forage, 1, 1);
+            if (!LobbyProtocol.VisibleForage(new(node, site.Reward)) || !LobbyProtocol.Mapped(site.Reward)) continue;
+            var reward = site.Reward;
+            if (!sources.TryGetValue(reward.DefinitionId, out var quality) || reward.Quality > quality)
+                sources[reward.DefinitionId] = reward.Quality;
+        }
+        // Starter seeds alone wouldn't establish a renewable crop. The two
+        // recurring seed piles do. Fertilized harvests reach silver, never gold.
+        foreach (var seed in definitions.Values.Where(d => d.Crop != null && sources.ContainsKey(d.Id)))
+        {
+            string id = seed.Crop!.Id;
+            if (LobbyProtocol.Mapped(new(id, 1)) && sources.GetValueOrDefault(id) < ItemQuality.Silver)
+                sources[id] = ItemQuality.Silver;
+        }
+        bool Available(StandardIngredient need)
+        {
+            string id = StandardBundles.ItemId(need.ObjectId);
+            return sources.TryGetValue(id, out var quality) && quality >= need.Minimum &&
+                definitions[id].MaxStack >= need.Count;
+        }
+
+        var materials = StandardBundles.All.Where(b => b.Price == 0).ToArray();
+        var vault = StandardBundles.All.Where(b => b.Price > 0).ToArray();
+        var parts = StandardBundles.ObjectIds.Select(id => new StandardIngredient(id, StandardBundles.BoatCost(id)))
+            .Where(x => x.Count > 0).ToArray();
+        Check(materials.Length == 26 && materials.Sum(b => b.Items.Length) == 125 &&
+            materials.Sum(b => b.Needed) == 106 && vault.Length == 4 && vault.Sum(b => b.Price) == 42500 &&
+            parts.Length == 3, "standard bundle and repair inventory");
+        for (int season = 0; season < 4; season++)
+        {
+            var bundle = StandardBundles.Find(13 + season)!;
+            var products = sites.Where(x => x.Site.Season == season).Select(x => x.Site.Reward).ToArray();
+            Check(products.Length == bundle.Needed && bundle.Items.All(need => Available(need) &&
+                products.Count(p => p.DefinitionId == StandardBundles.ItemId(need.ObjectId) &&
+                    p.Quality >= need.Minimum && p.Quantity == need.Count) == 1) &&
+                products.Sum(ShippingState.Quote) == new[] { 195, 230, 250, 417 }[season],
+                "seasonal availability, amounts or shipping prices");
+        }
+        Check(ShippingState.Quote(new("cc-709", 1)) == 0 && ShippingState.Quote(new("cc-999", 1)) == 0,
+            "registry-only items must not become saleable");
+        if (!print)
+        {
+            Console.WriteLine("PASS fresh farm supply audit, seasonal bundle quantities, quality and sale prices");
+            return;
+        }
+
+        static string Format(StandardIngredient item) => item.ObjectId +
+            (item.Count == 1 ? "" : "×" + item.Count) + (item.Minimum == ItemQuality.Normal ? "" : " " + item.Minimum);
+        string List(IEnumerable<StandardIngredient> items) => string.Join("、", items.Select(Format).DefaultIfEmpty("—"));
+        Console.WriteLine("| 包号 | 房间 | 可供槽数 / 需交槽数 | 已有可重复来源 | 尚缺来源或品质的候选项 |");
+        Console.WriteLine("|---|---|---|---|---|");
+        foreach (var b in StandardBundles.All)
+        {
+            string prefix = $"| {b.Id} | {Rooms[b.Room]} |";
+            if (b.Price > 0) Console.WriteLine($"{prefix} {b.Price}g | 出货结算 | — |");
+            else Console.WriteLine($"{prefix} {b.Items.Count(Available)} / {b.Needed} | " +
+                $"{List(b.Items.Where(Available))} | {List(b.Items.Where(i => !Available(i)))} |");
+        }
+        Console.WriteLine($"| 修船 | 船坞 | {parts.Count(Available)} / {parts.Length} | {List(parts.Where(Available))} | " +
+            $"{List(parts.Where(i => !Available(i)))} |");
+    }
+}

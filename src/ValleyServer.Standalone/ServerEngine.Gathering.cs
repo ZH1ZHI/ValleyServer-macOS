@@ -33,6 +33,7 @@ public sealed partial class ServerEngine
         if (bag.Version != command.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
         var key = (actor.LocationId, command.Target);
         var searches = player.Searches;
+        bool seasonal = false;
         var id = Guid.NewGuid();
         string source;
         ItemStack reward;
@@ -44,6 +45,7 @@ public sealed partial class ServerEngine
             if (forage.ExpectedNodeVersion != node.Version) return Reject(ErrorCode.StaleEntity);
             source = FormattableString.Invariant($"forage:{node.LocationId}:{node.Position.X}:{node.Position.Y}");
             var site = _locations[node.LocationId].ForageAt(node.Position);
+            seasonal = site.Season.HasValue;
             reward = site.Reward;
             experience = site.ForagingExperience;
         }
@@ -69,7 +71,7 @@ public sealed partial class ServerEngine
             source = DailySearches.Source(pan, day);
             reward = new(pan ? "ore" : "wood", 1);
         }
-        if (!_itemDefinitions.TryGetValue(reward.DefinitionId, out var item) || !ForageSite.ValidReward(item, reward))
+        if (!_itemDefinitions.TryGetValue(reward.DefinitionId, out var item) || !ForageSite.ValidReward(item, reward, seasonal))
             return Reject(ErrorCode.InvalidResource);
         var activity = PlanCollection(player, CollectionKind.Found, reward.DefinitionId, reward.Quantity, reward.Quality, source);
         if (activity is null) return Reject(ErrorCode.CapacityExceeded);

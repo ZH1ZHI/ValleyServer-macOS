@@ -15,11 +15,17 @@ static async Task RunTransport()
     await CenterIntroTests.Run();
     await TravelTests.Run();
     BundleTests.Run();
+    FreshFarmSupply.Run();
     await BundleNetworkTests.Run();
     await BundleNetworkTests.Vault();
     await BusPassengerTests.Run();
     await BoatRepairTests.Run();
     await FerryPassengerTests.Run();
+}
+if (args is ["--supply"])
+{
+    FreshFarmSupply.Run(print: true);
+    return;
 }
 if (args is ["--transport"])
 {
@@ -81,6 +87,7 @@ await FarmObjectTests.Run();
 await SignTests.Run();
 await ForageTests.Run();
 await ForageTests.Outdoors();
+await ForageTests.SeasonalRace();
 await SocialTests.Run();
 await PresenceTests.Run();
 await GiftTests.Run();

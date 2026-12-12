@@ -32,13 +32,17 @@ internal static partial class LobbyProtocol
 
     static LobbyProtocol()
     {
-        // Only map explicit offering IDs. Client object names are localized by
-        // the installed game. No price, sale or food action is inferred here.
+        // The installed client localizes these IDs. Use the same base price as
+        // the shipping ledger. Quality is transmitted separately.
         foreach (int number in StandardBundles.ObjectIds)
         {
             string id = StandardBundles.ItemId(number);
             if (id.StartsWith("cc-", StringComparison.Ordinal))
-                Objects.Add(id, new(number, "Offering " + number.ToString(CultureInfo.InvariantCulture), 0, 0));
+            {
+                int category = SeasonalForage.ByItem.TryGetValue(id, out var forage) ? forage.Category : 0;
+                Objects.Add(id, new(number, "Offering " + number.ToString(CultureInfo.InvariantCulture),
+                    category, ShippingState.Quote(new(id, 1))));
+            }
         }
     }
 

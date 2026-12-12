@@ -58,8 +58,15 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         }).ToImmutableArray();
     }
 
+    private static ImmutableArray<ForageSite> Sites(string location)
+    {
+        var sites = PermanentSites(location);
+        if (sites.IsDefault) return sites;
+        return sites.AddRange(SeasonalForage.All.Where(s => s.Location == location).Select(s => s.Site));
+    }
+
     // The piles are near, but clear of, the sample arrival and exit tiles.
-    private static ImmutableArray<ForageSite> Sites(string location) => location switch
+    private static ImmutableArray<ForageSite> PermanentSites(string location) => location switch
     {
         "Farm" =>
         [
@@ -75,6 +82,38 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         "Railroad" => [new(new(30, 60), new("wood", 3))],
         _ => default
     };
+}
+
+// Fixed server-side locations for the four seasonal Crafts Room bundles.
+// The client supplies only the tile and its network version on collection.
+internal sealed record SeasonalForage(string Location, int X, int Y, int Season, int ObjectId, int Category,
+    ItemQuality Quality = ItemQuality.Normal)
+{
+    public string ItemId => StandardBundles.ItemId(ObjectId);
+    public ForageSite Site => new(new(X, Y), new(ItemId, 1, Quality))
+        { Season = Season, ForagingExperience = 7 };
+
+    public static ImmutableArray<SeasonalForage> All { get; } =
+    [
+        new("Forest",    68,  3, 0,  16, -81),
+        new("BusStop",   11, 23, 0,  18, -81),
+        new("Mountain",  14, 37, 0,  20, -81, ItemQuality.Silver),
+        new("Backwoods", 13, 36, 0,  22, -81),
+        new("Mountain",  14, 36, 1, 396, -79, ItemQuality.Silver),
+        new("Backwoods", 13, 35, 1, 398, -79),
+        new("BusStop",   11, 22, 1, 402, -80),
+        new("Forest",    68,  4, 2, 404, -81),
+        new("Mountain",  17, 36, 2, 406, -79, ItemQuality.Silver),
+        new("Backwoods", 15, 35, 2, 408, -81),
+        new("BusStop",   14, 23, 2, 410, -79),
+        new("Forest",    71,  3, 3, 412, -81),
+        new("Mountain",  17, 37, 3, 414, -79, ItemQuality.Silver),
+        new("Backwoods", 13, 34, 3, 416, -81),
+        new("BusStop",   15, 23, 3, 418, -80)
+    ];
+
+    public static readonly FrozenDictionary<string, SeasonalForage> ByItem =
+        All.ToFrozenDictionary(x => x.ItemId, StringComparer.Ordinal);
 }
 
 internal readonly record struct TravelLink(int X, int Y, string Destination, int ToX, int ToY);

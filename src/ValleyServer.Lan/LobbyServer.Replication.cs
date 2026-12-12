@@ -202,6 +202,9 @@ internal sealed partial class LobbyServer
                 case ForageSpawned spawned:
                     checkForage |= spawned.Node.LocationId == "Farm" || spawned.Node.LocationId == actor.LocationId;
                     break;
+                case ForageExpired expired:
+                    checkForage |= expired.Node.LocationId == "Farm" || expired.Node.LocationId == actor.LocationId;
+                    break;
                 case ForageCollected pickup:
                     checkForage |= pickup.Node.LocationId == "Farm" || pickup.Node.LocationId == actor.LocationId;
                     break;

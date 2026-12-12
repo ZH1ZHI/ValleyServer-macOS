@@ -160,6 +160,7 @@ if (args[0] is "boat-repair" or "boat-ferry")
             { ResumeLocationId = "FishShop", ResumePosition = new(4, 4.25), Facing = 0 }),
         Entities = world.Entities with
         {
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, 200),
             Inventories = world.Entities.Inventories.Replace(bag, bag with
             {
                 Slots = bag.Slots.SetItem(9, new(StandardBundles.ItemId(709), 200))

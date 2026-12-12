@@ -22,8 +22,8 @@ internal static class ForageTests
     {
         var world = LobbySnapshot.NewFarm();
         var sites = world.Locations.Where(l => l.Id != "Farm" && !l.ForageSites.IsDefaultOrEmpty)
-            .ToDictionary(l => l.Id, l => l.ForageSites.Single());
-        Check(sites.Count == 7 && world.Entities!.Resources.Length == 11, "new outdoor sites");
+            .ToDictionary(l => l.Id, l => l.ForageSites.Single(s => s.Season == null));
+        Check(sites.Count == 7 && world.Entities!.Resources.Length == 15, "new outdoor sites");
         foreach (var (id, site) in sites)
         {
             var request = Request(1, site.Tile, new(0, 9), location: id);
@@ -71,7 +71,7 @@ internal static class ForageTests
         await lan.Expect(1, 0, 2);
         var state = await engine.InspectAsync();
         Check(state.World.ItemFlows!.Single().RuleReference == "forage:BusStop:13:23" &&
-            state.World.Entities!.Resources.Length == 10, "off-map claim, replay or missing award");
+            state.World.Entities!.Resources.Length == 14, "off-map claim, replay or missing award");
         Console.WriteLine("PASS independent outdoor clocks, no remote pickup broadcast and cached removal on return");
 
         lan.Send(1, WorldProtocolTests.Warp(1, "Town", 2, 54, 36));
@@ -104,6 +104,88 @@ internal static class ForageTests
             state.World.Entities!.Resources.Count(n => n.LocationId == "Farm") == 4, "resync lost a pickup");
         InitialWorld.Validate(state.World);
         Console.WriteLine("PASS outdoor resync restores both roots and rejects old epochs without suppressing a fresh pickup");
+    }
+
+    public static async Task SeasonalRace()
+    {
+        const string location = "Mountain";
+        var world = LobbySnapshot.NewFarm();
+        var site = world.Locations.Single(l => l.Id == location).ForageSites.Single(s => s.Season == 0);
+        Check(site.Reward == new ItemStack("cc-20", 1, ItemQuality.Silver), "spring leek");
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        byte[] Hint(int count = 1, int index = 0, int skill = 2, int level = 3, bool replace = false, bool extra = false) =>
+            LobbyProtocol.Frame(0, w =>
+            {
+                w.Write(1L);
+                w.Root(new(1, 1), root =>
+                {
+                    root.Fields(NetSchema.Farmer, 84, 85, 97);
+                    root.Write(count);
+                    root.Write(replace);
+                    root.Block(points =>
+                    {
+                        points.Fields(10, index);
+                        points.Write(skill);
+                        points.Write(level);
+                        if (extra) points.Write(false);
+                    });
+                    root.Fields(6, 2);
+                    root.Write(770);
+                    root.Write(level);
+                });
+            }, 1);
+        var prediction = Hint();
+        Check(FarmerDelta.ReadFrame(prediction, 1, 1) is { CheckState: true, Items: null } &&
+            new[] { Hint(-1), Hint(11), Hint(index: 1), Hint(skill: 6), Hint(level: 0), Hint(level: 11),
+                Hint(replace: true), Hint(extra: true) }.All(bytes => FarmerDelta.ReadFrame(bytes, 1, 1) == null),
+            "bounded pending level-up hints");
+        for (int n = 0; n < prediction.Length; n++)
+            Check(FarmerDelta.ReadFrame(prediction.AsSpan(0, n), 1, 1) == null, "truncated level-up");
+        lan.Send(1, prediction);
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        Check((await engine.InspectAsync()).World.Players.All(p => p.Skills[SkillKind.Foraging].Experience == 0),
+            "predicted skill gain credited before the map edit");
+        Console.WriteLine("PASS level-up predictions correct the owner's state without granting XP");
+        foreach (int id in new[] { 1, 2 })
+        {
+            lan.Send(id, WorldProtocolTests.Warp(id, location, 15, 38, 36));
+            await lan.Expect(id, 3, 0);
+            await lan.Expect(id, 12, -2);
+            if (id == 2) await lan.Expect(2, 0, 1);
+            await lan.Expect(3 - id, 0, id);
+        }
+        foreach (int id in new[] { 1, 2 })
+        {
+            var claim = Request(id, site.Tile, new(0, 1), location: location);
+            lan.Send(id, claim);
+            lan.Send(id, SelectionTests.Compress(claim));
+            // Drain each ordered stream through a message following both copies.
+            lan.Send(id, LobbyProtocol.Frame(10, w => { w.Write(0L); w.Write((short)0); w.Write("done"); }, id));
+        }
+        await lan.Expect(1, 10, 2, true);
+        await lan.Expect(2, 10, 1, true);
+        var view = await engine.InspectAsync();
+        var grant = view.World.ItemFlows!.Single();
+        var pickup = (ForageCollected)(await engine.EventsAsync()).Single(e => e.Payload is ForageCollected).Payload;
+        Check(pickup.GrantId == grant.OperationId && grant.Item == site.Reward &&
+            grant.Change.InventoryId == InventoryModel.BackpackId(pickup.PlayerId) &&
+            view.World.Entities!.Inventories.SelectMany(i => i.Slots).Count(item => item == site.Reward) == 1 &&
+            view.World.Players.All(p => p.Skills[SkillKind.Foraging].Experience == (p.Id == pickup.PlayerId ? 7 : 0)),
+            "two seasonal claims and retries must credit exactly one owner");
+        await lan.Drop(2);
+        await lan.Expect(1, 19, 2, true);
+        await lan.Join(2, scenes: 2);
+        foreach (var player in (await engine.InspectAsync()).OnlinePlayers)
+        {
+            var maps = await engine.GetActiveMapsAsync(player.SessionId, player.PlayerId);
+            Check(maps!.Forage.All(f => f.Node.LocationId != location || f.Node.Position != site.Tile),
+                "rejoined player saw an already claimed seasonal item");
+        }
+        InitialWorld.Validate(view.World);
+        Console.WriteLine("PASS two UDP peers race for a silver leek, duplicate claims, unique XP and reconnect");
     }
 
     public static async Task Run()

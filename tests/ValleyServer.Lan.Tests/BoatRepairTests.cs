@@ -42,7 +42,8 @@ internal static class BoatRepairTests
             },
             Players = world.Players.Select(p => p with
                 { ResumeLocationId = "BoatTunnel", ResumePosition = new(4, 10.25) }).ToImmutableArray(),
-            Entities = world.Entities with { Inventories = bags }
+            Entities = world.Entities with { Inventories = bags,
+                Resources = LobbySnapshot.InitialForage(world.Locations, calendar, 200) }
         };
         await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
         await using var lan = new LanFixture(engine);

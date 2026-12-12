@@ -6,6 +6,9 @@ using ValleyServer.Standalone;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("seasonal forage definitions and inactive generation", SeasonalForageTests.Validate),
+    ("seasonal claims, silver stacks and stale input on disk restart", SeasonalForageTests.Quality),
+    ("season rollover after a failed save, permanent sites and occupancy", SeasonalForageTests.Rollover),
     ("renewable forage, two collectors, blocked site, failed night retry and stale generation", GatheringTests.Sites),
     ("grouped till, water, removal and stale, hidden, duplicate or unaffordable tools", SoilTests.GroupedTools),
     ("leased chest batches, slot conservation, lock rotation, version races and atomic rollback", InventoryTests.Bulk),
