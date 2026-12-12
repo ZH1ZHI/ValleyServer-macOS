@@ -13,7 +13,22 @@ internal static class ContractFixtures
         await server.ExecuteAsync(new ReservePlayer(session, 1, 0));
         var maps = await server.GetEntryMapsAsync(session, 1) ?? throw new InvalidOperationException("Reservation");
         Write("farm", LobbyProtocol.IntroduceLocations(maps).Single());
+        // A returning player receives the saved location before the host is known.
+        var center = maps.StaticLocations.Single(l => l.Id == "CommunityCenter");
+        Write("preload-cc", LobbyProtocol.IntroduceLocations(maps with
+        {
+            ResumeLocationId = center.Id,
+            Locations = [center]
+        }).Single());
         Write("host", LobbyProtocol.IntroduceServer(maps));
+        foreach (var location in maps.StaticLocations.Where(l => l.Id is not ("Farm" or "Cabin")))
+            Write("scene-" + location.Id, LobbyProtocol.ActivateMap(maps with
+            {
+                ResumeLocationId = location.Id,
+                Locations = [location]
+            }, MineEncounter.MaxHealth));
+        Write("mine-hit", LobbyProtocol.EncounterUpdate(1));
+        Write("mine-defeat", LobbyProtocol.EncounterUpdate(0));
         Write("clock", LobbyProtocol.WorldTime(1, 610));
         await server.ExecuteAsync(new JoinPlayer(session, 1));
         var state = (await server.GetPrivatePlayerStateAsync(session, 1))!;

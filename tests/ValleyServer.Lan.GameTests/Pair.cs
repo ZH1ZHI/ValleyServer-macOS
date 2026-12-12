@@ -104,6 +104,8 @@ internal sealed class Pair : IDisposable
         });
         Require(owner != null, "missing available role");
         var selected = owner.Value;
+        Require(selected.eventsSeen.Contains("100162") && selected.eventsSeen.Count == 1,
+            "offered LAN farmhand skips only the mine introduction");
         owner.Value = null;
         // Assign to a new root after construction to establish the initial
         // single-peer version used when selecting an offered character.

@@ -17,7 +17,7 @@ using (var reader = new BinaryReader(new MemoryStream(encoded)))
     var xml = XElement.Parse(Encoding.UTF8.GetString(reader.ReadBytes(reader.ReadInt32())));
     Check(xml.Element("name")?.Value == name && (long?)xml.Element("UniqueMultiplayerID") == 42, "profile mismatch");
     // Verified 1.6.15 positional layout, excluding the variable UTF-8 name, home and farm strings.
-    Check(reader.BaseStream.Length - reader.BaseStream.Position == 1883 + Encoding.UTF8.GetByteCount(name)
+    Check(reader.BaseStream.Length - reader.BaseStream.Position == 1891 + Encoding.UTF8.GetByteCount(name)
         + "Cabin".Length + "ValleyServer".Length, "unexpected full-field size");
     reader.BaseStream.Position += 58;
     Check(reader.ReadBoolean() && reader.ReadString() == name, "binary name mismatch");
@@ -46,8 +46,12 @@ await MapTests.Scope();
 await IntroductionTests.World();
 MovementTests.Decode();
 WorldProtocolTests.Decode();
+await UnavailableTravelTests.Run();
 await WorldProtocolTests.Conditions();
 await TravelTests.Run();
+NpcProtocolTests.Run();
+await ShopProtocolTests.Run();
+await EncounterTests.Run();
 await FarmObjectTests.Run();
 await SocialTests.Run();
 await GiftTests.Run();

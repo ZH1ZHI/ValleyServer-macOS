@@ -6,13 +6,21 @@ internal sealed record WarpRequest(string Location, Position Tile, int Facing, b
 {
     public static WarpRequest? Read(ReadOnlySpan<byte> frame, long player)
     {
+        var request = ReadEnvelope(frame, player);
+        return request != null && InBounds(request.Location, request.Tile) ? request : null;
+    }
+
+    // Distinguish a valid client request for an unavailable destination from a
+    // malformed packet. Never resolve a client-supplied name as an asset path.
+    internal static WarpRequest? ReadEnvelope(ReadOnlySpan<byte> frame, long player)
+    {
         var r = NetReader.Frame(frame, 5, player, out _);
         var tile = new Position(r.Int16(), r.Int16());
-        var location = r.String(16);
+        var location = r.String(128);
         byte flags = r.Byte();
         int facing = (flags & ~7) switch { 8 => 0, 16 => 1, 32 => 2, 64 => 3, _ => -1 };
-        if (!r.End || !InBounds(location, tile) || facing < 0 ||
-            ((flags & 1) != 0) != (location == "Cabin")) return null;
+        if (!r.End || location.Length == 0 || location.Any(char.IsControl) || facing < 0 ||
+            (ClientMap.Supported.ContainsKey(location) && ((flags & 1) != 0) != (location == "Cabin"))) return null;
         return new(location, tile, facing, (flags & 4) != 0);
     }
 
@@ -31,11 +39,11 @@ internal static partial class LobbyProtocol
         });
     }, HostId);
 
-    public static byte[] ActivateMap(EntryMapSnapshot snapshot) => Frame(3, w =>
+    public static byte[] ActivateMap(EntryMapSnapshot snapshot, int mineHealth = 0) => Frame(3, w =>
     {
         var id = snapshot.ResumeLocationId == "Cabin" ? "Farm" : snapshot.ResumeLocationId;
         w.Write(true);
         RootHeader(w);
-        WriteScene(w, snapshot.Locations.Single(l => l.Id == id), snapshot);
+        WriteScene(w, snapshot.Locations.Single(l => l.Id == id), snapshot, mineHealth);
     });
 }

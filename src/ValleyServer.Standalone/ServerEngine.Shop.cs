@@ -12,7 +12,18 @@ public sealed partial class ServerEngine
         if (!TryPlayer(command.SessionId, out var actor)) return Reject(ErrorCode.InvalidSession);
         if (_phase != WorldPhase.Running || _revision == long.MaxValue || actor.Power != null) return Reject(ErrorCode.InvalidPhase);
         if (actor.MovementEpoch != command.ExpectedMovementEpoch) return Reject(ErrorCode.StaleUpdate);
-        if (actor.LocationId != "Town" || !CanReachPosition(actor, TownCounter)) return Reject(ErrorCode.OutOfReach);
+        // The LAN shop uses a physical counter with its own opening hours and retail
+        // prices. Town retains its independent demonstration catalog and services.
+        int? retailPrice = null;
+        if (actor.LocationId == "SeedShop" && command is BuyItem seed)
+        {
+            if (!CanReachPosition(actor, new(4, 18)) && !CanReachPosition(actor, new(5, 18)))
+                return Reject(ErrorCode.OutOfReach);
+            if (_calendar.TimeOfDay is < 900 or >= 1700) return Reject(ErrorCode.InvalidPhase);
+            retailPrice = seed.ItemId switch { "turnip-seed" => 20, "bean-seed" => 60, _ => null };
+            if (!retailPrice.HasValue) return Reject(ErrorCode.InvalidPayload);
+        }
+        else if (actor.LocationId != "Town" || !CanReachPosition(actor, TownCounter)) return Reject(ErrorCode.OutOfReach);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         if (bag.Version != command.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
         if (bag.Version == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
@@ -24,14 +35,14 @@ public sealed partial class ServerEngine
             UnforgeItem unforge => ModifyRing(actor.PlayerId, bag, unforge.GearSlot, unforge.TargetSlot, false),
             StartToolUpgrade start => StartUpgrade(start, actor.PlayerId, bag),
             CollectToolUpgrade collect => CollectUpgrade(collect, actor.PlayerId, bag),
-            ShopCommand purchase => Purchase(purchase, actor.PlayerId, bag),
+            ShopCommand purchase => Purchase(purchase, actor.PlayerId, bag, retailPrice),
             SellItem sell => Sell(sell, actor.PlayerId, bag),
             PurchaseService service => BuyService(service, actor.PlayerId, bag),
             _ => Reject(ErrorCode.InvalidPayload)
         };
     }
 
-    private CommandResult Purchase(ShopCommand command, long playerId, InventoryState bag)
+    private CommandResult Purchase(ShopCommand command, long playerId, InventoryState bag, int? retailPrice)
     {
         if (_shop.DayId != command.ExpectedDayId || _shop.Version != command.ExpectedShopVersion) return Reject(ErrorCode.StaleEntity);
         if (command.Quantity <= 0 || ShopOffer.Find(command.ItemId) is not { } offer || !offer.Available(_itemDefinitions))
@@ -46,7 +57,7 @@ public sealed partial class ServerEngine
             return Barter(barter, offer, bag, purchase, product, source, nextStock);
         if (command is not BuyItem buy || offer.BarterItem != null) return Reject(ErrorCode.InvalidPayload);
         if (_wallet.Version != buy.ExpectedWalletVersion) return Reject(ErrorCode.StaleEntity);
-        long total = (long)offer.UnitCost * command.Quantity;
+        long total = (long)(retailPrice ?? offer.UnitCost) * command.Quantity;
         var error = _wallet.Plan(playerId, offer.Currency, -total, out var next);
         if (error != ErrorCode.None) return Reject(error);
         var result = ApplyItemFlow(ItemFlowKind.Grant, purchase.GrantId, bag.Id, command.TargetSlot, product, bag.Version, source, shopDayId: _shop.DayId);

@@ -75,7 +75,17 @@ internal static class TravelTests
         var actor = (await engine.InspectAsync()).OnlinePlayers.Single();
         var entry = (await engine.GetActiveMapsAsync(actor.SessionId, 1))!;
         var scenes = ClientMap.Supported;
-        Check(entry.Locations.Length == 2 && entry.StaticLocations.Length == 9, "static scene scope");
+        Check(entry.Locations.Length == 2 && entry.StaticLocations.Length == scenes.Count, "static scene scope");
+        // These use the client map's door interaction on the way in. The other
+        // destinations are reached by walking onto a server-advertised exit.
+        var doors = new Dictionary<string, (string Street, int X, int Y)>
+        {
+            ["SeedShop"] = ("Town", 6, 29), ["SamHouse"] = ("Town", 4, 23),
+            ["HaleyHouse"] = ("Town", 2, 24), ["Saloon"] = ("Town", 14, 24),
+            ["Blacksmith"] = ("Town", 5, 19), ["Hospital"] = ("Town", 10, 19),
+            ["FishShop"] = ("Beach", 5, 9), ["ScienceHouse"] = ("Mountain", 6, 24),
+            ["AnimalShop"] = ("Forest", 13, 19)
+        };
         foreach (var (name, map) in scenes)
         {
             var routes = Travel.From(name, entry);
@@ -86,7 +96,10 @@ internal static class TravelTests
                 Check(dest.Contains(new(link.ToX, link.ToY + 0.25)) &&
                     link.X >= -1 && link.X <= map.Width && link.Y >= -1 && link.Y <= map.Height, "out-of-range exit");
                 if (name == "Cabin") continue; // entered through the building
-                Check(Travel.From(dest.Id, entry).Any(reverse => reverse.Destination == name), "one-way " + dest.Id);
+                if (doors.TryGetValue(name, out var door))
+                    Check(door.Street == dest.Id && map.Indoors, "wrong door return " + name);
+                else
+                    Check(Travel.From(dest.Id, entry).Any(reverse => reverse.Destination == name), "one-way " + dest.Id);
             }
             Check(WarpRequest.Read(WorldProtocolTests.Warp(1, name, map.Width, 0, 32), 1) == null &&
                   WarpRequest.Read(WorldProtocolTests.Warp(1, name, 0, map.Height, 32), 1) == null, "bounds");
@@ -99,10 +112,19 @@ internal static class TravelTests
 
         string current = "Farm";
         uint weather = 0;
-        foreach (string next in new[] { "BusStop", "Town", "Beach", "Town", "Mountain", "Railroad",
-                                        "Mountain", "Backwoods", "Farm", "Forest", "Town", "BusStop", "Farm" })
+        string[] route = [
+            "Backwoods", "BusStop", "Backwoods", "Mountain", "Town", "Forest", "Farm",
+            "BusStop", "Desert", "BusStop", "Town", "SeedShop", "Town", "Hospital", "Town",
+            "SamHouse", "Town", "HaleyHouse", "Town", "Blacksmith", "Town", "Saloon", "Town",
+            "CommunityCenter", "Town", "Beach", "FishShop", "Beach", "IslandSouth", "Beach", "Town",
+            "Mountain", "Mine", "Mountain", "ScienceHouse", "Mountain", "Railroad", "Mountain",
+            "Backwoods", "Farm", "Forest", "Woods", "Forest", "AnimalShop", "Forest", "Town", "BusStop", "Farm"
+        ];
+        foreach (string next in route)
         {
-            var link = Travel.From(current, entry).First(l => l.Destination == next);
+            var link = doors.TryGetValue(next, out var door) && door.Street == current
+                ? new TravelLink(0, 0, next, door.X, door.Y)
+                : Travel.From(current, entry).First(l => l.Destination == next);
             lan.Send(1, WorldProtocolTests.Warp(1, next, link.ToX, link.ToY, (byte)(next == "Farm" ? 32 : 36)));
             if (next != "Farm") CheckActive(await lan.Expect(1, 3), scenes[next]);
             if (scenes[next].Region != scenes[current].Region)
@@ -111,8 +133,8 @@ internal static class TravelTests
                 player.LocationId == next && player.Position == new Position(link.ToX, link.ToY + 0.25));
             current = next;
         }
-        Check((await engine.InspectAsync()).OnlinePlayers.Single().MovementEpoch == 13,
+        Check((await engine.InspectAsync()).OnlinePlayers.Single().MovementEpoch == route.Length,
             "travel did not advance the epoch for each map");
-        Console.WriteLine("PASS thirteen UDP warps, map activation, region changes and farm return");
+        Console.WriteLine($"PASS {route.Length} UDP warps, door entries, special maps, region changes and farm return");
     }
 }

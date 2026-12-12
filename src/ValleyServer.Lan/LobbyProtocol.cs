@@ -110,7 +110,12 @@ internal static partial class LobbyProtocol
         w.Write(-1); w.Write(false);
         Zeros(w, 2 * 4); // mail sets
         StringList(w);
-        Zeros(w, 4 * 4 + 2 + 10); // progress sets, mount and dance partner
+        w.Write(0); // trigger actions
+        // The first mine cutscene expects a scripted host. Only the independent
+        // LAN farmhand projection skips it. No event is written to a save.
+        w.Write(p.Id > 0 ? 1 : 0);
+        if (p.Id > 0) Text(w, "100162");
+        Zeros(w, 2 * 4 + 2 + 10); // visited locations, secret notes, mount and dance partner
         w.Write(false); w.Write(false); w.Write(true);
         Text(w, p.Home); Text(w, ServerName);
         Zeros(w, 2 + 8 + 4 + 4 + 2 * 4); // favorite, horse, play time, score, friendships and events

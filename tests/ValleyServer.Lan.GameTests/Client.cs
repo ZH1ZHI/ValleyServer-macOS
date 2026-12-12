@@ -14,7 +14,7 @@ using StardewValley.Tools;
 
 // This observer runs inside the installed game's normal update/render loop.
 // It uses the LAN menu and game interactions. No packets are built by the test.
-sealed class Client : GameComponent
+sealed partial class Client : GameComponent
 {
     private sealed class Neutral : InputState
     {
@@ -107,6 +107,20 @@ sealed class Client : GameComponent
 
     private static IEnumerable<int> Run()
     {
+        var solo = Scenario switch
+        {
+            "store" or "unavailable" or "demo" => EnterStore(Scenario == "unavailable"),
+            "store-resume" => ShopAfterRestart(),
+            "center-resume" => LeaveCenter(),
+            "town-tour" or "coast" or "inland" => Tour(),
+            _ => null
+        };
+        if (solo != null)
+        {
+            foreach (var delay in solo) yield return delay;
+            Console.WriteLine("PASS " + Scenario);
+            yield break;
+        }
         while (Map == null || Map.farmers.Count() < 2 || !Me.CanMove || Game1.fadeToBlack) yield return 2;
         foreach (var delay in Meet("ready")) yield return delay;
         Check(Map.NameOrUniqueName == "Farm" && Map.farmers.Any(p => p.UniqueMultiplayerID == (First ? 2 : 1)), "peer");
@@ -393,7 +407,10 @@ sealed class Client : GameComponent
         // triggered by the client's movement and warp collision code.
         var route = new (int X, int Y, int Direction, string To)[]
         {
-            (3,10,2,"Farm"), (77,17,1,"BusStop"), (42,24,1,"Town"), (54,107,2,"Beach"), (38,2,0,"Town"),
+            (3,10,2,"Farm"),
+            (40,2,0,"Backwoods"), (47,30,1,"BusStop"), (13,8,3,"Backwoods"),
+            (47,13,1,"Mountain"), (15,38,2,"Town"), (2,91,3,"Forest"), (69,2,0,"Farm"),
+            (77,17,1,"BusStop"), (42,24,1,"Town"), (54,107,2,"Beach"), (38,2,0,"Town"),
             (81,2,0,"Mountain"), (9,2,0,"Railroad"), (29,59,2,"Mountain"), (2,13,3,"Backwoods"),
             (14,37,2,"Farm"), (40,62,2,"Forest"), (117,25,1,"Town"), (2,54,3,"BusStop"),
             (12,24,3,"Farm")

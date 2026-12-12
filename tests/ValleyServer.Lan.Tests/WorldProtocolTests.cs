@@ -88,7 +88,7 @@ internal static class WorldProtocolTests
             WarpRequest.Read(Warp(1, "Farm", 60, 17, 32), 1) is not { NeedsMap: false } ||
             WarpRequest.Read(Warp(1, "Cabin", 4, 8, 33), 1) is not { Location: "Cabin" })
             throw new Exception("warp decoding");
-        foreach (var invalid in new[] { town[..^1], Warp(1, "Mine", 5, 5, 32), Warp(1, "Farm", -1, 3, 32),
+        foreach (var invalid in new[] { town[..^1], Warp(1, "UnopenedInterior", 5, 5, 32), Warp(1, "Farm", -1, 3, 32),
             Warp(1, "Farm", 80, 0, 32), Warp(1, "Cabin", 5, 8, 32), Warp(1, "Town", 4, 8, 48) })
             if (WarpRequest.Read(invalid, 1) != null) throw new Exception("invalid warp");
         Console.WriteLine("PASS warp identity, length, map, flags and tile bounds");

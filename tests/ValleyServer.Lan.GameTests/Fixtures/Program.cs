@@ -19,6 +19,26 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+if (args[0] is "store" or "unavailable" or "town-tour" or "coast" or "inland")
+{
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 1230 },
+        Revision = world.Revision + 1,
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(0, 100) },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "Town", ResumePosition = new(44, 57.25) })
+    };
+    // The original client shows a note on the fish shop door on Spring 1.
+    if (args[0] == "coast")
+        world = world with { Calendar = world.Calendar with { Day = 2 },
+            Conditions = DailyConditions.Create(id, 2), Shop = ShopState.Fresh(2) };
+    if (args[0] == "unavailable")
+        world = world with { Locations = world.Locations.RemoveAll(l => l.Id == "SeedShop") };
+}
+if (args[0] == "center-resume")
+    world = world with { Players = world.Players.SetItem(0, world.Players[0] with
+        { ResumeLocationId = "CommunityCenter", ResumePosition = new(32, 23.25) }) };
 if (args[0] == "separate")
     world = world with { Players = world.Players.Select(p => p with
         { ResumePosition = p.Id == 1 ? new(63, 17) : new(66, 17) }).ToImmutableArray() };

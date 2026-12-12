@@ -62,6 +62,8 @@ internal static class PersistenceTests
                 (await old.LoadAsync())!.Revision == 5, "overzealous generation rotation");
             Console.WriteLine("PASS bounded new snapshots preserve previously existing files and latest state");
             await ProcessRecovery(directory, world);
+            await ScenePreset(Directory.CreateDirectory(Path.Combine(directory, "scenes")).FullName);
+            await ExtendOldWorld(Directory.CreateDirectory(Path.Combine(directory, "legacy")).FullName);
             await LaunchOptions(Directory.CreateDirectory(Path.Combine(directory, "options")).FullName);
         }
         finally { Directory.Delete(directory, true); }
@@ -115,6 +117,48 @@ internal static class PersistenceTests
     {
         if (!server.HasExited) server.Kill();
         await server.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private static async Task ScenePreset(string directory)
+    {
+        var store = new FileSnapshotStore(directory);
+        using var server = Launch(directory, 0, "--new-scenes", "--new-wallet", "separate", "--new-players", "4");
+        try
+        {
+            await Ready(server);
+            var world = (await store.LoadAsync())!;
+            Check(world.Calendar.DayId == 2 && world.Calendar.TimeOfDay == 1230 && world.Shop.DayId == 2 &&
+                world.Players.Length == 4 && world.Players.All(p => p.ResumeLocationId == "Town" &&
+                    world.Wallet.Balance(p.Id) == 100) && world.Players.Select(p => p.ResumePosition).Distinct().Count() == 4,
+                "scene practice world needs separate purses and four distinct starts outside the store");
+        }
+        finally { await StopTestServer(server); }
+        Console.WriteLine("PASS optional Spring 2 scene world, noon store access, four 100g purses");
+    }
+
+    private static async Task ExtendOldWorld(string directory)
+    {
+        var store = new FileSnapshotStore(directory);
+        var world = LobbySnapshot.NewFarm(WalletMode.Separate, 4);
+        world = world with { Locations = world.Locations.RemoveAll(l => l.Id is not
+            ("Farm" or "Cabin" or "BusStop" or "Backwoods" or "Forest" or "Town" or "Mountain" or "Railroad" or "Beach")) };
+        await store.WriteAsync(Guid.NewGuid(), world);
+        foreach (var pass in new[] { 0, 1, 2 })
+        {
+            using var server = Launch(directory, 0, pass == 0 ? [] : ["--extend-maps"]);
+            try
+            {
+                await Ready(server);
+                var loaded = (await store.LoadAsync())!;
+                Check(loaded.WorldId == world.WorldId && loaded.Players.Length == 4 && loaded.Wallet.Mode == WalletMode.Separate &&
+                    world.Locations.All(l => loaded.Locations.Contains(l)) &&
+                    loaded.Locations.Length == (pass == 0 ? 9 : ClientMap.Supported.Count) &&
+                    loaded.Revision == world.Revision + Math.Min(pass, 1),
+                    "map extension must be additive, optional and idempotent");
+            }
+            finally { await StopTestServer(server); }
+        }
+        Console.WriteLine("PASS opt-in map extension preserves old farm, four players, locations and separate wallets");
     }
 
     private static async Task LaunchOptions(string data)

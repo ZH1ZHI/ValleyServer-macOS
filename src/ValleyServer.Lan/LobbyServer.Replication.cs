@@ -22,6 +22,7 @@ internal sealed partial class LobbyServer
         public CraftBook Recipes { get; } = new();
         public BackpackDraft? Drag { get; set; }
         public uint BagSent { get; set; }
+        public long RestoringUntil { get; set; }
         public bool CorrectPlayer { get; set; }
         public NetVersion PersonalWallet { get; set; }
         public Position? WakeDefault { get; set; }

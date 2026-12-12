@@ -63,7 +63,7 @@ internal static class IntroductionTests
             string name = r.ReadString();
             r.BaseStream.Position += 36;
             Check(r.ReadInt64() == id, "member ID");
-            r.BaseStream.Position = record + 1883 + Encoding.UTF8.GetByteCount(name) + "Cabin".Length + "ValleyServer".Length;
+            r.BaseStream.Position = record + 1891 + Encoding.UTF8.GetByteCount(name) + "Cabin".Length + "ValleyServer".Length;
         }
         Check(packet.Length - r.BaseStream.Position == 41 &&
             packet.AsSpan().IndexOf("StardewValley.Tools.WateringCan"u8) < 0, "world tail or private inventory");

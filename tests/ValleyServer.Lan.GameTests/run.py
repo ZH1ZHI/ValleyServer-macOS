@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional local Netcode contract tests. Only --windowed starts the two interactive clients."""
+"""Optional local Netcode contract tests. Only --windowed starts interactive clients."""
 import argparse
 import hashlib
 import ipaddress
@@ -17,7 +17,8 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
-CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat")
+SOLO = ("unavailable", "store", "store-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
 def check(ok, description):
@@ -48,7 +49,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs = [f"-r:{dll}" for dll in game.glob("System*.dll")]
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
-    source = [HERE / "Client.cs"] if windowed else [HERE / "Contracts.cs", HERE / "Pair.cs"]
+    source = [HERE / "Client.cs", HERE / "Scenes.cs"] if windowed else [HERE / "Contracts.cs", HERE / "Pair.cs"]
     if not windowed:
         refs.append(f"-r:{game / 'Lidgren.Network.dll'}")
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],
@@ -294,6 +295,26 @@ def validate_world(case, save, logs):
     elif case == "chat":
         check(all(text not in data for text in (b"orchard-team", b"orchard-whisper")),
               "Chat should never enter saved player data")
+    elif case in ("town-tour", "coast", "inland", "center-resume"):
+        check(players[1]["ResumeLocationId"] == "Town", "Return to Town")
+    elif case == "demo":
+        check(len(players) == 4 and world["Calendar"]["DayId"] == 2 and
+              count("turnip-seed") == [11, 10] and len(world["Shop"]["Purchases"]) == 1 and
+              world["Wallet"]["Gold"] == {"1": 80, "2": 100, "3": 100, "4": 100}, "Demo purchase and separate purses")
+    elif case == "store-resume":
+        check(count("turnip-seed") == [11, 10] and count("bean-seed") == [4, 3] and
+              world["Wallet"]["Gold"] == {"0": 20} and
+              [p["ItemId"] for p in world["Shop"]["Purchases"]] == ["turnip-seed", "bean-seed"],
+              "Both purchases registered once after restart")
+    elif case in ("store", "unavailable"):
+        bought = case == "store"
+        check(count("turnip-seed") == [11 if bought else 10, 10] and
+              world["Wallet"]["Gold"] == {"0": 80 if bought else 100} and
+              len(world["Shop"]["Purchases"]) == int(bought), "Saved seeds, wallet and purchase count")
+        if not bought:
+            pos = players[1]["ResumePosition"]
+            check(players[1]["ResumeLocationId"] == "Town" and pos["X"] == 44 and pos["Y"] == 57.25,
+                  "Original position after unavailable door")
     elif case == "travel":
         check(all(p["ResumeLocationId"] == "Farm" and p["ResumePosition"]["X"] == 77
                   and p["ResumePosition"]["Y"] == 17.25 for p in players.values()), "Return to farm")
@@ -304,13 +325,16 @@ def validate_world(case, save, logs):
 def run(case, work, output, executable):
     folder = output / case
     folder.mkdir()
-    save = output / ("cultivate" if case == "rejoin" else case) / "world"
+    source = {"rejoin": "cultivate", "store-resume": "store"}.get(case, case)
+    save = output / source / "world"
     log = folder / "server.log"
     print(f"Running {case}", flush=True)
-    if case != "rejoin":
+    if case == source and case != "demo":
         subprocess.run(["dotnet", work / "fixtures/ValleyServer.Lan.GameTests.Fixtures.dll", case, save],
                        cwd=work, check=True)
     command = [executable] if executable else ["dotnet", work / "server/ValleyServer.Lan.dll"]
+    if case == "demo":
+        command.extend(["--new-scenes", "--new-wallet", "separate", "--new-players", "4"])
     with log.open("w") as stream:
         server = subprocess.Popen([*command, "--data", save], cwd=folder,
                                   stdout=stream, stderr=subprocess.STDOUT)
@@ -318,7 +342,7 @@ def run(case, work, output, executable):
     logs = []
     try:
         wait_for(server, log, "UDP 127.0.0.1:24642", 20)
-        for role in ("1", "2"):
+        for role in (("1",) if case in SOLO else ("1", "2")):
             name = folder / f"client-{role}.log"
             home = work / f"{case}-{role}"
             home.mkdir()
@@ -328,7 +352,7 @@ def run(case, work, output, executable):
                 clients[name] = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll"],
                     env=env, cwd=work, stdout=stream, stderr=subprocess.STDOUT)
             wait_for(clients[name], name, f"JOINED {role} ", 35)
-        deadline = time.monotonic() + (165 if case in ("harvest", "travel") else 80)
+        deadline = time.monotonic() + (165 if case in ("harvest", "travel", "town-tour", "coast", "inland") else 80)
         while any(proc.poll() is None for proc in clients.values()):
             check(server.poll() is None, f"Server stopped. See {log}")
             for name, proc in clients.items():
@@ -362,7 +386,7 @@ def main():
     parser.add_argument("--lan-four", type=ipaddress.IPv4Address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
     parser.add_argument("--windowed", action="store_true",
-                        help="Launch two real game windows with audio. May take keyboard focus and requires UDP 24642.")
+                        help="Launch one or two game windows with audio. May take keyboard focus and requires UDP 24642.")
     parser.add_argument("--game", type=Path, default=DEFAULT_GAME)
     parser.add_argument("--server", type=Path, help="Run the network suite against a published server, or use it with --windowed")
     parser.add_argument("--case", action="append", choices=CASES, help="Repeat to select cases")
@@ -380,6 +404,8 @@ def main():
     if not args.windowed:
         os.nice(10)
     cases = set(args.case or CASES)
+    if "store-resume" in cases:
+        cases.add("store")
     if "rejoin" in cases:
         cases.add("cultivate")
     base = ROOT / "dist/lan-game-tests"
@@ -400,6 +426,10 @@ def main():
             if case == "rejoin":
                 shutil.copytree(output / "cultivate/world", output / "before-restart")
             world = run(case, work, output, server)
+            if case == "store":
+                store_id = world
+            if case == "store-resume":
+                check(world == store_id, "Store restart switched farms")
             if case == "cultivate":
                 original = world
             if case == "rejoin":

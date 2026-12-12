@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using StardewValley;
+using StardewValley.Menus;
+
+sealed partial class Client
+{
+    private static IEnumerable<int> WaitScene(string name)
+    {
+        bool skipped = false;
+        for (int i = 0; i < 240; ++i)
+        {
+            if (i % 60 == 59)
+                Console.WriteLine($"WAIT scene={Map?.NameOrUniqueName} event={Game1.eventUp} menu={Game1.activeClickableMenu?.GetType().Name} move={Me?.CanMove} tile={Me?.Tile}");
+            if (!skipped && Game1.eventUp && Game1.CurrentEvent is { skippable: true } cutscene)
+            {
+                Console.WriteLine("SKIP opening event in " + name);
+                skipped = cutscene.skipped = true;
+                cutscene.skipEvent();
+                yield return 30;
+                continue;
+            }
+            if (!Game1.eventUp && Map?.NameOrUniqueName == name && Me.CanMove && !Game1.fadeToBlack && Game1.locationRequest == null)
+            {
+                yield return 18;
+                Check(Map?.NameOrUniqueName == name && Game1.multiplayerMode == 1 && Me.CanMove, "scene " + name);
+                yield break;
+            }
+            yield return 1;
+        }
+        throw new InvalidOperationException($"FAILED waiting for {name}, got {Map?.NameOrUniqueName} {Me?.Tile}");
+    }
+
+    private static IEnumerable<int> EnterStore(bool blocked)
+    {
+        foreach (var delay in WaitScene("Town")) yield return delay;
+        Check(Me.Tile == new Vector2(44, 57), "outside store");
+        Me.FacingDirection = 0;
+        Check(Map.checkAction(new xTile.Dimensions.Location(44, 56), Game1.viewport, Me), "open general store");
+        yield return 120;
+        foreach (var delay in WaitScene(blocked ? "Town" : "SeedShop")) yield return delay;
+        if (blocked)
+        {
+            Check(Me.Tile == new Vector2(44, 57), "unavailable door retains position");
+            yield break;
+        }
+        Check(Me.Tile == new Vector2(6, 29), "shop landing");
+        var owner = Map.characters.Single(n => n.Name == "Pierre");
+        // Each step is shorter than the normal server displacement limit.
+        foreach (var y in new[] { 26, 23, 20, 17 })
+        {
+            Me.Position = new Vector2(5, y + .25f) * 64;
+            yield return 18;
+        }
+        Me.FacingDirection = 3;
+        Check(owner.checkAction(Me, Map), "storekeeper interaction");
+        yield return 36;
+        Check(Game1.activeClickableMenu is DialogueBox && Game1.currentSpeaker == owner, "storekeeper dialogue");
+        foreach (var delay in FinishConversation()) yield return delay;
+        Me.Position = new Vector2(4, 19.25f) * 64;
+        Me.FacingDirection = 0;
+        yield return 42;
+        Check(Me.Money == 100 && Quantity("(O)472") == 10, "before purchase");
+        foreach (var delay in BuySeed("(O)472", 5, 80, 11)) yield return delay;
+    }
+
+    private static IEnumerable<int> ShopAfterRestart()
+    {
+        foreach (var delay in WaitScene("SeedShop")) yield return delay;
+        Check(Me.Tile == new Vector2(4, 19) && Me.Money == 80 && Quantity("(O)472") == 11 &&
+            Quantity("(O)473") == 3, "one saved purchase on rejoin");
+        Me.FacingDirection = 0;
+        yield return 24;
+        foreach (var delay in BuySeed("(O)473", 6, 20, 4)) yield return delay;
+    }
+
+    private static IEnumerable<int> LeaveCenter()
+    {
+        foreach (var delay in WaitScene("CommunityCenter")) yield return delay;
+        foreach (var delay in Cross(32, 23, 2, "Town")) yield return delay;
+    }
+
+    private static IEnumerable<int> BuySeed(string id, int bagSlot, int gold, int seeds)
+    {
+        Check(Map.checkAction(new xTile.Dimensions.Location(4, 18), Game1.viewport, Me), "counter action");
+        yield return 48;
+        Check(Game1.activeClickableMenu is ShopMenu, "vanilla shop menu");
+        var shop = (ShopMenu)Game1.activeClickableMenu;
+        int index = shop.forSale.FindIndex(item => item.QualifiedItemId == id);
+        Check(index >= 0 && index < shop.forSaleButtons.Count, "seed listing");
+        var buy = shop.forSaleButtons[index].bounds.Center;
+        shop.receiveLeftClick(buy.X, buy.Y);
+        yield return 24;
+        Check(shop.heldItem?.QualifiedItemId == id && shop.heldItem.Stack == 1, "one seed on cursor");
+        var slot = shop.inventory.inventory[bagSlot].bounds.Center;
+        shop.receiveLeftClick(slot.X, slot.Y);
+        yield return 90;
+        Console.WriteLine($"SHOP after gold={Me.Money} seeds={Quantity(id)} held={shop.heldItem?.Stack}");
+        Check(shop.heldItem == null && Me.Money == gold && Quantity(id) == seeds, "purchased one seed");
+        Game1.exitActiveMenu();
+        yield return 30;
+    }
+
+    private static IEnumerable<int> Cross(int x, int y, int facing, string to)
+    {
+        var start = Map;
+        Console.WriteLine($"CROSS {start.NameOrUniqueName} -> {to} from {x},{y}");
+        Me.Position = new Vector2(x, y + .25f) * 64;
+        Me.FacingDirection = facing;
+        yield return 14;
+        for (int i = 0; i < 90 && Map == start && Me.CanMove && !Game1.fadeToBlack; ++i)
+        {
+            Me.SetMovingUp(facing == 0);
+            Me.SetMovingRight(facing == 1);
+            Me.SetMovingDown(facing == 2);
+            Me.SetMovingLeft(facing == 3);
+            Me.MovePosition(Game1.currentGameTime, Game1.viewport, start);
+            yield return 0;
+        }
+        Me.Halt();
+        foreach (var delay in WaitScene(to)) yield return delay;
+    }
+
+    private static IEnumerable<int> FinishConversation()
+    {
+        for (int i = 0; i < 18 && Game1.activeClickableMenu is DialogueBox dialog; i++)
+        {
+            dialog.receiveLeftClick(0, 0);
+            yield return 22;
+        }
+        yield return 25;
+        Check(Me.CanMove && !Game1.dialogueUp && Game1.activeClickableMenu == null, "dialogue released player");
+    }
+
+    private static IEnumerable<int> Visit(string name, int doorX, int doorY, int insideX, int insideY)
+    {
+        var street = Map.NameOrUniqueName;
+        Console.WriteLine($"DOOR {street} -> {name}");
+        Me.Position = new Vector2(doorX, doorY + 1.25f) * 64;
+        Me.FacingDirection = 0;
+        yield return 18;
+        Check(Map.checkAction(new xTile.Dimensions.Location(doorX, doorY), Game1.viewport, Me), "open " + name);
+        foreach (var delay in WaitScene(name)) yield return delay;
+        Check(Me.Tile == new Vector2(insideX, insideY), "landing " + name);
+        if (name != "SeedShop")
+        {
+            var npc = Map.characters.Single();
+            Me.Position = npc.Position + new Vector2(64, 16);
+            Me.FacingDirection = 3;
+            yield return 18;
+            Check(npc.checkAction(Me, Map), "interact " + npc.Name);
+            yield return 36;
+            Check(Game1.activeClickableMenu is DialogueBox && Game1.currentSpeaker == npc, "dialogue " + npc.Name);
+            foreach (var delay in FinishConversation()) yield return delay;
+        }
+        foreach (var delay in Cross(insideX, insideY, 2, street)) yield return delay;
+    }
+
+    private static IEnumerable<int> Tour()
+    {
+        foreach (var delay in WaitScene("Town")) yield return delay;
+        if (Scenario == "town-tour")
+        {
+            foreach (var delay in Visit("SeedShop", 44, 56, 6, 29)) yield return delay;
+            foreach (var delay in Visit("Hospital", 36, 55, 10, 19)) yield return delay;
+            foreach (var delay in Visit("SamHouse", 10, 85, 4, 23)) yield return delay;
+            foreach (var delay in Visit("HaleyHouse", 20, 88, 2, 24)) yield return delay;
+            foreach (var delay in Visit("Blacksmith", 94, 81, 5, 19)) yield return delay;
+            foreach (var delay in Visit("Saloon", 45, 70, 14, 24)) yield return delay;
+            foreach (var delay in Cross(53, 22, 0, "CommunityCenter")) yield return delay;
+            foreach (var delay in Cross(32, 23, 2, "Town")) yield return delay;
+        }
+        else if (Scenario == "coast")
+        {
+            foreach (var delay in Cross(2, 54, 3, "BusStop")) yield return delay;
+            foreach (var delay in Cross(29, 16, 0, "Desert")) yield return delay;
+            foreach (var delay in Cross(33, 29, 0, "BusStop")) yield return delay;
+            foreach (var delay in Cross(42, 24, 1, "Town")) yield return delay;
+            foreach (var delay in Cross(54, 107, 2, "Beach")) yield return delay;
+            foreach (var delay in Visit("FishShop", 30, 33, 5, 9)) yield return delay;
+            foreach (var delay in Cross(12, 37, 2, "IslandSouth")) yield return delay;
+            foreach (var delay in Cross(21, 41, 2, "Beach")) yield return delay;
+            foreach (var delay in Cross(38, 2, 0, "Town")) yield return delay;
+        }
+        else
+        {
+            foreach (var delay in Cross(81, 2, 0, "Mountain")) yield return delay;
+            foreach (var delay in Visit("ScienceHouse", 12, 25, 6, 24)) yield return delay;
+            foreach (var delay in Cross(54, 5, 0, "Mine")) yield return delay;
+            var monster = Map.characters.OfType<StardewValley.Monsters.Monster>().Single();
+            Check(monster.Health == 2, "training target");
+            Game1.chatBox.textBoxEnter("!attack");
+            yield return 76;
+            Check(monster.Health == 1, "first hit");
+            Game1.chatBox.textBoxEnter("!attack");
+            yield return 60;
+            Check(!Map.characters.OfType<StardewValley.Monsters.Monster>().Any(), "target defeated");
+            foreach (var delay in Cross(18, 13, 2, "Mountain")) yield return delay;
+            foreach (var delay in Cross(15, 38, 2, "Town")) yield return delay;
+            foreach (var delay in Cross(2, 91, 3, "Forest")) yield return delay;
+            foreach (var delay in Visit("AnimalShop", 90, 15, 13, 19)) yield return delay;
+            foreach (var delay in Cross(2, 7, 3, "Woods")) yield return delay;
+            foreach (var delay in Cross(57, 15, 1, "Forest")) yield return delay;
+            foreach (var delay in Cross(117, 25, 1, "Town")) yield return delay;
+        }
+    }
+}

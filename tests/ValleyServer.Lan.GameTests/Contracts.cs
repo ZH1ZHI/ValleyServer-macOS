@@ -24,7 +24,15 @@ internal static class Contracts
     private sealed class Data : LocalizedContentManager
     {
         public Data() : base(new GameServiceContainer(), "Content") { }
-        public override T Load<T>(string assetName) => typeof(T) == typeof(Texture2D) ? Blank<T>() : base.Load<T>(assetName);
+        public override T Load<T>(string assetName)
+        {
+            if (typeof(T) != typeof(Texture2D)) return base.Load<T>(assetName);
+            // AnimatedSprite computes frames from dimensions even in a non-rendering client.
+            var texture = Blank<T>();
+            typeof(Texture2D).GetField("width", Flags).SetValue(texture, 64);
+            typeof(Texture2D).GetField("height", Flags).SetValue(texture, 128);
+            return texture;
+        }
     }
 
     private sealed class Display : xTile.Display.IDisplayDevice
@@ -99,6 +107,17 @@ internal static class Contracts
         var map = (Farm)farm.Value;
         Check(map.Name == "Farm" && map.buildings.Any(b => b.indoors.Value?.NameOrUniqueName == "Cabin"), "cabin");
         Game1.locations.Add(map);
+        // Reproduce the order on a community center reconnect. The concrete
+        // CommunityCenter constructor needs Game1.serverHost to already exist.
+        var preloaded = new NetRoot<GameLocation>();
+        Read("preload-cc", 3, r =>
+        {
+            Check(!r.ReadBoolean() && Game1.serverHost == null, "community center before host");
+            preloaded.ReadConnectionPacket(r);
+        });
+        Check(preloaded.Value.NameOrUniqueName == "CommunityCenter" && !preloaded.Value.IsOutdoors &&
+            preloaded.Value.warps.Any(w => w.TargetName == "Town"), "community center reconnect exit");
+        Console.WriteLine("PASS community center preload before host introduction");
         var host = new NetFarmerRoot();
         var team = new NetRoot<FarmerTeam>();
         var world = new NetRoot<NetWorldState>();
@@ -167,7 +186,87 @@ internal static class Contracts
         map.terrainFeatures.Add(target, new HoeDirt());
         map.debris.Add(new Debris("(O)330", target * 64 + new Vector2(32, 32), target * 64));
         using (var output = new BinaryWriter(File.Create("data/dig"))) farm.Write(output);
+        Game1.serverHost = host;
+        CheckLocations();
         Console.WriteLine("PASS original Netcode read all frames");
+    }
+
+    private static void CheckLocations()
+    {
+        Game1.characterData = DataLoader.Characters(Game1.content);
+        var destinations = new[] { "SamHouse", "HaleyHouse", "Hospital", "ScienceHouse", "AnimalShop",
+            "FishShop", "Saloon", "Blacksmith", "CommunityCenter", "Woods", "Mine", "IslandSouth",
+            "Desert", "SeedShop" };
+        foreach (var id in destinations)
+        {
+            var root = new NetRoot<GameLocation>();
+            Read("scene-" + id, 3, r =>
+            {
+                Check(r.ReadBoolean(), "activate " + id);
+                root.ReadConnectionPacket(r);
+            });
+            var scene = root.Value;
+            var expectedType = Game1.locationData[id].CreateOnLoad.Type ?? typeof(GameLocation).FullName;
+            Check(scene.NameOrUniqueName == id && scene.GetType().FullName == expectedType, "client type " + id);
+            Check(scene.IsOutdoors == (id is "Desert" or "IslandSouth" or "Woods") && scene.warps.Count > 0,
+                "outdoors flag or missing exit " + id);
+            if (id == "Mine") CheckEncounter(root);
+            string villager = id switch
+            {
+                "SamHouse" => "Sam", "HaleyHouse" => "Haley", "Hospital" => "Harvey",
+                "ScienceHouse" => "Demetrius", "AnimalShop" => "Shane", "FishShop" => "Willy",
+                "Saloon" => "Emily", "Blacksmith" => "Clint", "SeedShop" => "Pierre",
+                _ => null
+            };
+            if (villager != null) CheckConversation(scene, villager);
+        }
+        Console.WriteLine("PASS 14 destination frames with client types, scene flags and exits");
+    }
+
+    private static void CheckEncounter(NetRoot<GameLocation> root)
+    {
+        var monster = (StardewValley.Monsters.Monster)root.Value.characters.Single();
+        Check(monster.Health == 2 && monster.MaxHealth == 2 && monster.DamageToFarmer == 0, "training target");
+        void Apply(string name)
+        {
+            Read(name, 6, r =>
+            {
+                Check(!r.ReadBoolean() && r.ReadString() == "Mine", "encounter map");
+                root.Read(r);
+            });
+            for (int tick = 0; tick < 30; tick++) root.TickTree();
+        }
+        Apply("mine-hit");
+        Check(monster.Health == 1, "first hit");
+        Apply("mine-defeat");
+        Check(root.Value.characters.Count == 0, "defeated target");
+        Console.WriteLine("PASS client mine damage and elimination");
+    }
+
+    private static void CheckConversation(GameLocation scene, string name)
+    {
+        Check(scene.characters.Count == 1 && scene.characters.Single().Name == name, "missing NPC " + name);
+        var villager = scene.characters.Single();
+        Check(scene.warps.All(w => w.X != villager.Tile.X || w.Y != villager.Tile.Y), "NPC on exit " + name);
+        Check(scene.Map.GetLayer("Buildings").Tiles[(int)villager.Tile.X + 1, (int)villager.Tile.Y] == null,
+            "blocked conversation tile " + name);
+        Game1.locations.Add(scene);
+        Game1.currentLocation = scene;
+        Game1.player.currentLocation = scene;
+        Game1.player.Position = villager.Position + new Vector2(64, 16);
+        Game1.player.FacingDirection = 3;
+        Game1.dayOfMonth = 1;
+        Game1.year = 1;
+        Game1.timeOfDay = 1000;
+        Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
+        Check(villager.checkAction(Game1.player, scene) && Game1.currentSpeaker == villager &&
+            Game1.activeClickableMenu is StardewValley.Menus.DialogueBox, "dialogue with " + name);
+        // No game loop closes this test menu or unfreezes the player between locations.
+        Game1.activeClickableMenu = null;
+        Game1.player.CanMove = true;
+        Game1.currentSpeaker = null;
+        Game1.dialogueUp = false;
+        Console.WriteLine("PASS client NPC conversation " + scene.Name + " " + name);
     }
 
     public static int Main(string[] args)

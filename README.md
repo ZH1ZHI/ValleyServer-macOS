@@ -17,7 +17,9 @@
 
 ### 独立联机测试版
 
-独立版使用自己的世界规则和存档。可以测试移动切图、耕种采收、箱子、制作、出货、聊天和多人过夜。当前示例世界有 9 个场景、2 种作物和 4 种制作配方。商店、钓鱼、养殖、矿洞、战斗和剧情等玩法尚未完整接入，暂不支持原版存档导入或 SMAPI 模组。
+独立版使用自己的世界规则和存档。可以测试移动切图、耕种采收、箱子、制作、出货、聊天和多人过夜。新世界有 23 个场景、9 名固定站位的 NPC、2 种作物和 4 种制作配方。可与 NPC 对话、在杂货店购买两种种子，或在矿洞入口用聊天指令练习攻击。完整商店、钓鱼、养殖、矿井下层、战斗和剧情仍在开发。暂不支持原版存档导入或 SMAPI 模组。
+
+**快速试场景**　解压后双击 `启动场景测试.command`，在游戏里连接 `127.0.0.1`。首次创建的独立测试档位于 `scene-test-data/`，春季第 2 天 12:30 从杂货店门外开始。四名玩家各有 100g。普通启动器仍使用 `lan-data/`。两个启动器默认共用一个端口，请先停服再切换。[测试路线与已知限制](docs/scene-testing.md)
 
 **已有独立包**　将 `ValleyServer-Lan-osx-arm64.zip` 完整解压到可写目录，即可选择下方的启动方式。仓库 `packages/` 中的 3.1.1 是游戏依赖版。
 
@@ -68,11 +70,12 @@
 
 | 截至 2026-12-12 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 275/275、LAN 108/108、解压包无窗口回环联测 10/10 |
+| 独立版自动化测试 | 引擎 275/275、LAN 116/116、解压包无窗口回环联测 10/10 |
+| 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | Mac mini 开服，MacBook 用原版 1.6.15.24356 网络库建立 4 个无窗口会话。四人同步进入第二天，读回存档并校验当前和上一代快照 |
 | 游戏依赖版 | M1 Pro 上原版客户端同机加入、保存、重启、同一角色重连 |
 
-双机测试没有运行图形客户端。跨机图形界面操作、弱网、长时间运行、Intel Mac、其他游戏版本及游戏依赖版的第三方模组兼容性仍待验证。两个测试包均未经 Apple 公证。
+[Mac mini 跨机复测](docs/mac-mini-scenes.md)另有 11 项图形用例通过，含双窗口同店购买、连续切图和意外断线重连。四个图形客户端同时联机、弱网、长时间运行、Intel Mac、其他游戏版本及游戏依赖版的第三方模组兼容性仍待验证。两个测试包均未经 Apple 公证。
 
 ## English
 
@@ -87,7 +90,9 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 ### Standalone LAN preview
 
-The standalone host runs its own world simulation. You can try travel, farming, chests, crafting, shipping, chat and synchronized sleep. The sample world has nine locations, two crops and four crafting recipes. Shops, fishing, livestock, mines, combat and story events still need work. Vanilla save imports and SMAPI mods are unsupported.
+The standalone host runs its own world simulation. You can try travel, farming, chests, crafting, shipping, chat and synchronized sleep. New worlds have 23 locations, nine stationary villagers, two crops and four crafting recipes. Players can talk to villagers, buy two types of seeds at the general store and practice attacks via chat at the mine entrance. Full shops, fishing, livestock, lower mine levels, combat and story events are still in development. Vanilla save imports and SMAPI mods are unsupported.
+
+**Try the new locations** by running `启动场景测试.command` and joining `127.0.0.1`. A new practice world in `scene-test-data/` starts outside the general store on Spring 2 at 12:30 with four separate 100g purses. The usual launcher still uses `lan-data/`. Stop one before starting the other. To add missing maps to a backup copy of an older standalone world, start with `./启动独立服.command --data ./farm-copy --extend-maps`. [Scene notes](docs/scene-testing.md#english)
 
 If you **already have the standalone ZIP**, extract `ValleyServer-Lan-osx-arm64.zip` to a writable folder and skip to the launch options below. The 3.1.1 ZIP in `packages/` is the game-dependent edition.
 
@@ -138,11 +143,12 @@ Subsequent launches reuse `runtime/`. Steam updates leave that copy unchanged. T
 
 | As of 2026-12-12 | Verified |
 | --- | --- |
-| Standalone automated tests | 275/275 engine checks, 108/108 LAN checks and 10/10 headless loopback scenarios with the extracted package |
+| Standalone automated tests | 275/275 engine checks, 116/116 LAN checks and 10/10 headless loopback scenarios with the extracted package |
+| Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | A Mac mini hosted four headless sessions from one MacBook using the original 1.6.15.24356 network libraries. All four reached day two together. Both the current and previous snapshots passed checksum verification. |
 | Game-dependent server | On an M1 Pro, a vanilla client joined locally and reconnected with the same farmhand after the server saved and restarted. |
 
-The two-Mac test ran without a graphical client. Cross-device GUI play, poor network conditions, extended uptime, Intel Macs, other game versions and third-party mods on the game-dependent edition remain unverified. Neither test package is notarized by Apple.
+[Mac mini follow-up tests](docs/mac-mini-scenes.md#english) also passed 11 graphical cases, including two simultaneous purchases, map transitions and recovery after an abrupt client exit. Four concurrent game windows, poor network conditions, extended uptime, Intel Macs, other game versions and third-party mods on the game-dependent edition remain unverified. Neither test package is notarized by Apple.
 
 ## 致谢与许可 · Credits and license
 

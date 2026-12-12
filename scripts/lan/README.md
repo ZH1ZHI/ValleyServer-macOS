@@ -2,6 +2,17 @@
 
 适用 Apple Silicon Mac。压缩包包含 .NET 10 运行时。服务端不读取游戏安装目录。加入游戏的玩家需使用本机已安装的 1.6.15 客户端。
 
+## 想先逛地图、找人对话或买种子？
+
+双击 **启动场景测试.command**，等终端显示 UDP 监听地址。在本机原版游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。新测试农场从春 2 日 12:30 开始，四个角色各有 100g，出生在镇上的杂货店门口。存档放在 `scene-test-data/`，后续启动会续玩。两个启动器默认使用同一端口，使用另一个前请先停服。
+
+- 和店主交谈后，在柜台前打开购买菜单。支持防风草种子 20g、青豆种子 60g。把商品放进背包的单个格子后结算。也可站在柜台前在聊天框输入 `!buy 472 1` 或 `!buy 473 1`。服务端接受购买的时间为 09:00 至 17:00 前。
+- 有 9 名固定站位的 NPC。仅杂货店上述两种商品能结算，其他商品、卖出、日程和友好度存档均未接入。
+- 在矿洞入口 (18,13) 附近，聊天框发送 `!attack` 可命中练习目标。两次攻击需间隔至少 0.8 秒。目标没有反击或掉落，重启服务后恢复。测试角色已跳过矿洞初次剧情。
+- 特殊区域有步行测试入口。从巴士站 (29,16) 向北到沙漠，返回向北走。从海滩 (12,37) 向南到姜岛南部，返回向南走。从镇上 (53,22) 向北到社区中心，返回向南走。正式交通、解锁任务、矿井下层和完整战斗仍待开发。
+
+## 普通农场与旧档
+
 1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./启动独立服.command`。本地构建未经 Apple 公证。
 2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，提供两个角色。
 3. 新角色出生在农场东北区域。东侧池塘 (71, 28) 北岸可补水，容量 6。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
@@ -13,8 +24,23 @@
 ./启动独立服.command --data "$HOME/ValleyServer-Worlds/demo" --new-players 4 --new-wallet separate
 ```
 
-仅在可信的局域网内，可以加上 `--bind` 和这台 Mac 的实际私网 IPv4 地址。玩家需在同一子网，使用这个地址加入。未提供账户认证，任何能连接的人都可以选用空闲角色。已验证 Mac mini 开服、另一台 Mac 的四个无窗口客户端同步过夜。跨机图形界面及长期运行仍待验证。
+仅在可信的局域网内，可以加上 `--bind` 和这台 Mac 的实际私网 IPv4 地址。玩家需在同一子网，使用这个地址加入。未提供账户认证，任何能连接的人都可以选用空闲角色。已验证 Mac mini 开服、另一台 Mac 用单窗口和双窗口进行场景测试，以及四个无窗口会话同步过夜。四个图形窗口同时联机及长期运行仍待验证。
 
 默认每 60 秒检查一次有改动的世界，最后一人下线、过夜和正常停服也会保存。`--autosave-seconds 0` 可关闭定期检查。运行期间最多保留本进程最近写入的 16 代，启动前已有的快照会保留。请勿使用原版存档或让另一进程同时打开此世界。
 
 本版使用独立的示例世界与配方，仅实现部分联机操作。可以测试行走切图、双人耕作和过夜、箱子存取、丢弃拾取、木牌、罐头瓶、聊天和表情。补水、进食、赠礼、共享与个人出货、四人过夜、小屋内箱子与加工、物品制作和栅栏门已做无窗口协议测试，游戏界面待确认。新世界已学会木栅栏、栅栏门、木牌和箱子四种制作配方。请勿把正式农场存档交给此版本。没有 Steam 身份验证或平台邀请。完整兼容情况和验收说明见源码中的 `src/ValleyServer.Lan/README.md`。
+
+
+### 给旧的独立服存档补充地图
+
+停服后完整备份原目录，把副本放在解压目录下并命名为 `farm-copy`，在解压目录的终端中执行
+
+```sh
+./启动独立服.command --data ./farm-copy --extend-maps
+```
+
+此选项仅追加缺少的场景，保留原位置、钱包、物品和已有地图定义。后续使用相同的 `--data` 路径即可。请使用独立服的快照目录，原版游戏和游戏依赖版存档格式不兼容。
+
+## Scene test in English
+
+Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. Only parsnip and bean seeds are supported at the counter. Place purchases in one inventory slot. Nine stationary villagers support dialogue. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Use `--extend-maps` on a backed-up copy of an older standalone world to add missing locations.

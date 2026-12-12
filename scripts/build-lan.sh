@@ -16,7 +16,8 @@ rm -f "$stage/app/ValleyServer.Standalone" "$stage/app/ValleyServer.Standalone.d
     "$stage/app/ValleyServer.Standalone.runtimeconfig.json"
 cp scripts/lan/README.md LICENSE "$stage/"
 cp scripts/lan/start.command "$stage/启动独立服.command"
-chmod +x "$stage/启动独立服.command"
+cp scripts/lan/scenes.command "$stage/启动场景测试.command"
+chmod +x "$stage/启动独立服.command" "$stage/启动场景测试.command"
 cp licenses/K4os.Compression.LZ4.txt licenses/SpaceWizards.Lidgren.Network.txt "$stage/licenses/"
 runtime=$(plutil -extract runtimeOptions.includedFrameworks.0.version raw "$stage/app/ValleyServer.Lan.runtimeconfig.json")
 packages=$(dotnet nuget locals global-packages --list --force-english-output)
