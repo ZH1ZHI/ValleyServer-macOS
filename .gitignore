@@ -11,6 +11,7 @@ ValleyServer-macOS-Personal.zip
 /saves/
 /standalone-data/
 /lan-data/
+/scene-test-data/
 /lan-four/
 __pycache__/
 *.log

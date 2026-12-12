@@ -14,7 +14,7 @@ using StardewValley.Tools;
 
 // This observer runs inside the installed game's normal update/render loop.
 // It uses the LAN menu and game interactions. No packets are built by the test.
-sealed class Client : GameComponent
+sealed partial class Client : GameComponent
 {
     private sealed class Neutral : InputState
     {
@@ -78,11 +78,14 @@ sealed class Client : GameComponent
         }
         if (script == null)
         {
+            if (frames % 600 == 0)
+                Console.WriteLine($"JOIN WAIT selected={selected} mode={Game1.gameMode} multiplayer={Game1.multiplayerMode} menu={Game1.activeClickableMenu?.GetType().Name}");
             if (Game1.gameMode != 3 || Game1.multiplayerMode != 1) return;
             Console.WriteLine($"JOINED {Me.UniqueMultiplayerID} {Map.NameOrUniqueName} day={Game1.dayOfMonth}");
             Check(Me.UniqueMultiplayerID == (First ? 1 : 2), "role");
             script = Run().GetEnumerator();
         }
+        if (Scenario is "intro-probe" or "intro-complete") ObserveIntro();
         if (wait > 0) { wait--; return; }
         if (script.MoveNext()) { wait = script.Current; return; }
         exiting = true;
@@ -107,6 +110,38 @@ sealed class Client : GameComponent
 
     private static IEnumerable<int> Run()
     {
+        var solo = Scenario switch
+        {
+            "store" or "unavailable" or "demo" or "resident-gift" => EnterStore(Scenario == "unavailable"),
+            "vault-menu" => PayAtVault(),
+            "center-offer" or "center-build" or "center-return" => DonateAtCenter(),
+            "boat-ferry" => PassengerFerry(),
+            "boat-repair" => RepairDock(),
+            "center-scroll" => CenterScroll(),
+            "wizard-visit" => WizardVisit(),
+            "passenger-bus" or "passenger-bus-separate" => PassengerBus(),
+            "mine-floor" or "mine-duo" or "mine-race" or "mine-resume" => MineFloor(),
+            "fish-counter" or "smith-counter" => Vendor(),
+            "retail" or "retail-separate" => Retail(),
+            "store-resume" => ShopAfterRestart(),
+            "resident-gift-resume" => GiftAfterRestart(),
+            "intro-probe" or "intro-complete" => IntroProbe(),
+            "intro-return" => RevisitCenter(),
+            "center-resume" => LeaveCenter(),
+            "locked-center" => LockedExit("Town", 53, 22, 0, "CommunityCenter", "Community Center"),
+            "locked-desert" => LockedExit("BusStop", 29, 16, 0, "Desert", "Desert"),
+            "unticketed-desert" => LockedExit("BusStop", 29, 16, 0, "Desert", "Ticket required"),
+            "unticketed-island" => LockedExit("Beach", 12, 37, 2, "IslandSouth", "Ticket required"),
+            "locked-island" => LockedExit("Beach", 12, 37, 2, "IslandSouth", "Island"),
+            "town-tour" or "coast" or "inland" => Tour(),
+            _ => null
+        };
+        if (solo != null)
+        {
+            foreach (var delay in solo) yield return delay;
+            Console.WriteLine("PASS " + Scenario);
+            yield break;
+        }
         while (Map == null || Map.farmers.Count() < 2 || !Me.CanMove || Game1.fadeToBlack) yield return 2;
         foreach (var delay in Meet("ready")) yield return delay;
         Check(Map.NameOrUniqueName == "Farm" && Map.farmers.Any(p => p.UniqueMultiplayerID == (First ? 2 : 1)), "peer");
@@ -130,11 +165,14 @@ sealed class Client : GameComponent
         Console.WriteLine("PASS " + Scenario);
     }
 
-    private static IEnumerable<int> Chat()
-    {
-        var messages = (List<ChatMessage>)typeof(ChatBox).GetField("messages",
+    private static List<ChatMessage> ChatMessages() =>
+        (List<ChatMessage>)typeof(ChatBox).GetField("messages",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic |
             System.Reflection.BindingFlags.Public).GetValue(Game1.chatBox);
+
+    private static IEnumerable<int> Chat()
+    {
+        var messages = ChatMessages();
         int Lines(string marker) => messages.Count(m => string.Concat(m.message.Select(part => part.message)).Contains(marker));
         var other = Map.farmers.Single(f => f != Me);
         if (First) Game1.chatBox.textBoxEnter("一起种田 orchard-team");
@@ -393,7 +431,10 @@ sealed class Client : GameComponent
         // triggered by the client's movement and warp collision code.
         var route = new (int X, int Y, int Direction, string To)[]
         {
-            (3,10,2,"Farm"), (77,17,1,"BusStop"), (42,24,1,"Town"), (54,107,2,"Beach"), (38,2,0,"Town"),
+            (3,10,2,"Farm"),
+            (40,2,0,"Backwoods"), (47,30,1,"BusStop"), (13,8,3,"Backwoods"),
+            (47,13,1,"Mountain"), (15,38,2,"Town"), (2,91,3,"Forest"), (69,2,0,"Farm"),
+            (77,17,1,"BusStop"), (42,24,1,"Town"), (54,107,2,"Beach"), (38,2,0,"Town"),
             (81,2,0,"Mountain"), (9,2,0,"Railroad"), (29,59,2,"Mountain"), (2,13,3,"Backwoods"),
             (14,37,2,"Farm"), (40,62,2,"Forest"), (117,25,1,"Town"), (2,54,3,"BusStop"),
             (12,24,3,"Farm")

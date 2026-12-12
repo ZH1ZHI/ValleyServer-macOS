@@ -8,17 +8,19 @@ internal static partial class LobbyProtocol
     // Playable roster IDs are positive. This host is a transport identity only.
     internal const long HostId = -2;
 
-    public static byte[] IntroduceServer(EntryMapSnapshot snapshot) => Frame(1, w =>
+    public static byte[] IntroduceServer(EntryMapSnapshot snapshot, int worldMineDepth = 0) => Frame(1, w =>
     {
         // Three consecutive full roots, without per-root length prefixes.
         RootHeader(w);
-        WritePreview(w, new FarmhandPreview(HostId, ServerName, "FarmHouse", 2), Math.Min(int.MaxValue, snapshot.State.Calendar.DayId));
+        WritePreview(w, new FarmhandPreview(HostId, ServerName, "FarmHouse", 2), Math.Min(int.MaxValue, snapshot.State.Calendar.DayId),
+            centerIntroduced: snapshot.State.CenterIntroduced, hostProgress: snapshot.State.Restoration);
         RootHeader(w);
         Reference(w, "StardewValley.FarmerTeam");
         WriteTeam(w, snapshot.State);
         RootHeader(w);
         Reference(w, "StardewValley.Network.NetWorldState");
-        WriteWorld(w, snapshot.WorldId, snapshot.State, Region(snapshot.ResumeLocationId), snapshot.Members);
+        WriteWorld(w, snapshot.WorldId, snapshot.State, Region(snapshot.ResumeLocationId), snapshot.Members,
+            Math.Max(worldMineDepth, snapshot.State.DeepestMineFloor));
     }, HostId);
 
     private static void RootHeader(BinaryWriter w)
@@ -71,7 +73,7 @@ internal static partial class LobbyProtocol
     }
 
     private static void WriteWorld(BinaryWriter w, Guid worldId, EntryWorldState state, WeatherRegion region,
-        IReadOnlyList<FarmMember> members)
+        IReadOnlyList<FarmMember> members, int worldMineDepth)
     {
         long seed = BinaryPrimitives.ReadInt64LittleEndian(worldId.ToByteArray()) & long.MaxValue;
         w.Write(seed == 0 ? 1L : seed);
@@ -88,9 +90,9 @@ internal static partial class LobbyProtocol
         WriteWeather(w, weather);
         WriteWeatherFlags(w, weather.Today.Kind);
         Text(w, WeatherName(weather.Forecast.Kind));
-        Zeros(w, 3 * 4); // bundle progress, rewards and data
+        WriteOfferings(w, state.Restoration);
         w.Write(2); w.Write((short)0); w.Write(-1); // raccoon bundles and season
-        Zeros(w, 3 + 4); w.Write(-1); // island flags and mine progress
+        Zeros(w, 3); w.Write(worldMineDepth); w.Write(-1); // island flags, deepest floor, no active special order
         Zeros(w, 8); // museum and lost books
         w.Write(state.Walnuts); w.Write(state.WalnutsFound);
         Zeros(w, 1 + 5 * 4); // coconut, buried nuts and counters

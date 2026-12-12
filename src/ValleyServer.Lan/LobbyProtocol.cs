@@ -56,7 +56,7 @@ internal static partial class LobbyProtocol
         NetReader.Frame(packet, PlayerIntroduction, null, out _).Left > 0;
 
     private static void WritePreview(BinaryWriter w, FarmhandPreview p, long? hostDay = null, OnlinePlayer? actor = null, PublicLoadout? look = null,
-        NetVersion revision = default)
+        NetVersion revision = default, bool centerIntroduced = false, RestorationState? hostProgress = null)
     {
         var xml = new XElement("Farmer", new XElement("name", p.Name), new XElement("UniqueMultiplayerID", p.Id),
             new XElement("farmName", ServerName), new XElement("homeLocation", p.Home));
@@ -70,11 +70,12 @@ internal static partial class LobbyProtocol
         revision.Write(w);
         w.Write(bytes.Length);
         w.Write(bytes);
-        WriteFarmerFields(w, p, actor, look);
+        WriteFarmerFields(w, p, actor, look, centerIntroduced, hostProgress);
     }
 
     // 1.6.15 full fields are positional. An empty reference has a zero version and an empty type name.
-    internal static void WriteFarmerFields(BinaryWriter w, FarmhandPreview p, OnlinePlayer? actor = null, PublicLoadout? look = null)
+    internal static void WriteFarmerFields(BinaryWriter w, FarmhandPreview p, OnlinePlayer? actor = null, PublicLoadout? look = null,
+        bool centerIntroduced = false, RestorationState? hostProgress = null)
     {
         Reference(w, "StardewValley.FarmerSprite");
         w.Write(false); w.Write(16); w.Write(32);
@@ -108,9 +109,20 @@ internal static partial class LobbyProtocol
         foreach (EquipmentSlot slot in Enum.GetValues<EquipmentSlot>()) WriteItem(w, look?.Worn(slot), default);
         Zeros(w, 3 + 3 * 4); // state flags, bobber, cave, house
         w.Write(-1); w.Write(false);
-        Zeros(w, 2 * 4); // mail sets
+        // Route access is queried on the host by the original ticket machines.
+        // Only the public, committed rewards belong on the synthetic farmer.
+        List<string> mail = p.Id == HostId && hostProgress != null ? TravelHostMail(hostProgress) : [];
+        w.Write(mail.Count);
+        foreach (string key in mail) Text(w, key);
+        w.Write(0); // unreceived mail
         StringList(w);
-        Zeros(w, 4 * 4 + 2 + 10); // progress sets, mount and dance partner
+        w.Write(0); // trigger actions
+        // The first mine cutscene expects a scripted host. Only the independent
+        // LAN farmhand projection skips it. No event is written to a save.
+        w.Write(p.Id > 0 || centerIntroduced ? 1 : 0);
+        if (p.Id > 0) Text(w, "100162");
+        else if (centerIntroduced) Text(w, CenterIntro.Event);
+        Zeros(w, 2 * 4 + 2 + 10); // visited locations, secret notes, mount and dance partner
         w.Write(false); w.Write(false); w.Write(true);
         Text(w, p.Home); Text(w, ServerName);
         Zeros(w, 2 + 8 + 4 + 4 + 2 * 4); // favorite, horse, play time, score, friendships and events

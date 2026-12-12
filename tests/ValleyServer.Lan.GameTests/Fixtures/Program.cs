@@ -10,7 +10,7 @@ if (args is ["validate-contracts", var input])
     return;
 }
 if (args.Length != 2 || Directory.Exists(args[1])) throw new ArgumentException("Expected CASE and a new data directory");
-var world = LobbySnapshot.NewFarm(args[0] == "separate" ? WalletMode.Separate : WalletMode.Shared);
+var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared);
 // Farm starts dry, has rain on day 3, then wind. Town starts with rain.
 var id = Guid.Parse("00000000-0000-0000-0000-000000000140");
 world = world with
@@ -19,6 +19,237 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+if (args[0] is "fish-counter" or "smith-counter")
+{
+    bool fish = args[0] == "fish-counter";
+    var buyer = world.Players[0];
+    world = world with
+    {
+        Calendar = world.Calendar with { Day = 2, TimeOfDay = 1230 },
+        Conditions = DailyConditions.Create(id, 2), Shop = ShopState.Fresh(2),
+        Revision = world.Revision + 1,
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(0, 500) },
+        Players = world.Players.SetItem(0, buyer with
+        {
+            ResumeLocationId = fish ? "FishShop" : "Blacksmith",
+            ResumePosition = fish ? new(5, 6.25) : new(3, 15.25),
+            Skills = fish ? buyer.Skills.SetItem(SkillKind.Fishing, new(380, 2, 1)) : buyer.Skills
+        })
+    };
+}
+if (args[0] is "retail" or "retail-separate")
+{
+    var inventories = world.Entities!.Inventories;
+    var bag = inventories.Single(b => b.Id == InventoryModel.BackpackId(1));
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 1230 },
+        Revision = world.Revision + 1,
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(world.Wallet.GoldOwner(1), 500) },
+        Entities = world.Entities with { Inventories = inventories.Replace(bag,
+            bag with { Slots = bag.Slots.SetItem(9, new("turnip", 2)) }) },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "SeedShop", ResumePosition = new(4, 19.25) })
+    };
+}
+if (args[0] is "passenger-bus" or "passenger-bus-separate")
+{
+    // A morning after the vault is restored. Donation and overnight logic are tested separately.
+    var slots = StandardBundles.All.Where(x => x.Room == 1).Take(4)
+        .Concat(StandardBundles.All.Where(x => x.Room == 4))
+        .ToImmutableDictionary(x => x.Id, x => Enumerable.Range(0, x.Needed).ToImmutableArray());
+    long version = 2 + slots.Values.Sum(x => x.Length);
+    world = world with
+    {
+        Revision = version + 2, Calendar = new(1, 0, 2, 950), Shop = ShopState.Fresh(2),
+        Conditions = DailyConditions.Create(id, 2),
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(world.Wallet.GoldOwner(1), 1000) },
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "fixture"))
+            .Add(TravelProgress.Bus, new(TravelProgress.Enabled, 1, "vault")),
+        Restoration = world.Restoration with { Version = version, ScrollDays = world.Restoration.ScrollDays.Add(1, 1),
+            Readers = [1], Slots = slots, RestoredRooms = [4] },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "BusStop", ResumePosition = new(17, 12.25) })
+    };
+}
+if (args[0] is "mine-floor" or "mine-duo" or "mine-race")
+{
+    world = world with
+    {
+        Revision = world.Revision + 1,
+        Calendar = world.Calendar with { TimeOfDay = 1100 },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Mine", ResumePosition = new(23, 10.25) }).ToImmutableArray()
+    };
+}
+if (args[0] == "npc-day")
+{
+    // Keep both mornings dry so the change of day is the sole source of the new tile.
+    var town = world.Conditions.Regions[WeatherRegion.Town];
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 850 },
+        Conditions = world.Conditions with { Regions = world.Conditions.Regions.SetItem(WeatherRegion.Town,
+            town with { Today = town.Today with { Kind = WeatherKind.Sunny },
+                Forecast = town.Forecast with { Kind = WeatherKind.Sunny } }) }
+    };
+}
+if (args[0] == "wizard-visit")
+{
+    world = world with
+    {
+        Revision = 2, Calendar = new(1, 0, 6, 1100), Shop = ShopState.Fresh(6),
+        Conditions = DailyConditions.Create(id, 6),
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "town-introduction")),
+        Restoration = new() { Version = 1, ScrollDays = ImmutableDictionary<long, long>.Empty.Add(1, 5) },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "Forest", ResumePosition = new(5, 27.25), Facing = 0 })
+    };
+}
+if (args[0] is "center-offer" or "center-build" or "vault-menu")
+{
+    // Isolate the menu from the earlier story and material gathering tests.
+    var bag = world.Entities!.Inventories.Single(x => x.Id == "player:1");
+    world = world with
+    {
+        Revision = 3,
+        Calendar = new(1, 0, 2, 1000),
+        Conditions = DailyConditions.Create(id, 2),
+        Shop = ShopState.Fresh(2),
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "fixture")),
+        Restoration = world.Restoration with { Version = 2, ScrollDays = world.Restoration.ScrollDays.Add(1, 1), Readers = [1] },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "Town", ResumePosition = new(53, 22.25) }),
+        Entities = world.Entities with { Inventories = world.Entities.Inventories.Replace(bag,
+            bag with { Slots = args[0] == "center-build"
+                ? bag.Slots.SetItem(8, new("wood", 99)).SetItem(9, new("wood", 99))
+                    .SetItem(10, new("stone", 99)).SetItem(11, new("cc-709", 10))
+                : bag.Slots.SetItem(9, new("wood", 99)) }) }
+    };
+}
+if (args[0] == "vault-menu")
+{
+    var slots = StandardBundles.All.Where(b => b.Id is 13 or 14 or 15 or 16)
+        .ToImmutableDictionary(b => b.Id, b => Enumerable.Range(0, b.Needed).ToImmutableArray());
+    world = world with
+    {
+        Revision = 19,
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 50000) },
+        Restoration = world.Restoration with { Version = 2 + slots.Values.Sum(v => v.Length), Slots = slots }
+    };
+}
+if (args[0] is "boat-repair" or "boat-ferry")
+{
+    // The repair test starts before donating. The ferry test starts after the overnight repair.
+    var date = new Calendar(2, 0, 15, 1200);
+    var completed = StandardBundles.All.ToImmutableDictionary(b => b.Id,
+        b => Enumerable.Range(0, b.Needed).ToImmutableArray());
+    var bag = world.Entities!.Inventories.Single(i => i.Id == InventoryModel.BackpackId(1));
+    world = world with
+    {
+        Calendar = date, Conditions = DailyConditions.Create(id, date.DayId), Shop = ShopState.Fresh(date.DayId),
+        Revision = 200,
+        Restoration = new()
+        {
+            Readers = [1], ScrollDays = ImmutableDictionary<long, long>.Empty.Add(1, 5),
+            Slots = completed, RestoredRooms = [0, 1, 2, 3, 4, 5], Version = 2 + completed.Sum(p => p.Value.Length)
+        },
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "fixture"))
+            .Add(TravelProgress.Bus, new(TravelProgress.Enabled, 1, "fixture")),
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "FishShop", ResumePosition = new(4, 4.25), Facing = 0 }),
+        Entities = world.Entities with
+        {
+            Inventories = world.Entities.Inventories.Replace(bag, bag with
+            {
+                Slots = bag.Slots.SetItem(9, new(StandardBundles.ItemId(709), 200))
+                    .SetItem(10, new(StandardBundles.ItemId(337), 5)).SetItem(11, new(StandardBundles.ItemId(787), 5))
+            })
+        }
+    };
+    if (args[0] == "boat-ferry")
+        world = world with
+        {
+            Restoration = world.Restoration with
+                { Repairs = [337, 709, 787], FerryReady = true, Version = world.Restoration.Version + 3 },
+            Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 2500) },
+            TeamFlags = world.TeamFlags.Add(TravelProgress.Ferry, new(TravelProgress.Enabled, 1, "fixture"))
+        };
+}
+if (args[0] == "center-scroll")
+{
+    world = world with
+    {
+        Revision = 1, Calendar = new(1, 0, 5, 1100), Shop = ShopState.Fresh(5),
+        Conditions = DailyConditions.Create(id, 5),
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "town-introduction")),
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "Town", ResumePosition = new(53, 22.25), Facing = 0 })
+    };
+}
+if (args[0] is "intro-probe" or "intro-complete")
+{
+    // This stable ID generates sunshine for both the farm region and town on day 5.
+    var sunnyId = Guid.Parse("00000000-0000-0000-0000-000000000093");
+    world = world with
+    {
+        WorldId = sunnyId,
+        Calendar = new(1, 0, 5, 1000),
+        Conditions = DailyConditions.Create(sunnyId, 5),
+        Shop = ShopState.Fresh(5),
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "BusStop", ResumePosition = new(42, 24.25), Facing = 1 })
+    };
+    if (!world.TeamFlags.IsEmpty || world.Conditions.Regions.Values.Any(r => r.Today.Kind != WeatherKind.Sunny))
+        throw new InvalidOperationException("Invalid intro preconditions.");
+}
+if (args[0] is "store" or "resident-gift" or "unavailable" or "town-tour" or "coast" or "inland")
+{
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 1230 },
+        Revision = world.Revision + 1,
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(0, 100) },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "Town", ResumePosition = new(44, 57.25) })
+    };
+    // The original client shows a note on the fish shop door on Spring 1.
+    if (args[0] == "coast")
+        world = world with { Calendar = world.Calendar with { Day = 2 },
+            Conditions = DailyConditions.Create(id, 2), Shop = ShopState.Fresh(2) };
+    if (args[0] == "unavailable")
+        world = world with { Locations = world.Locations.RemoveAll(l => l.Id == "SeedShop") };
+}
+if (args[0] is "locked-center" or "locked-desert" or "locked-island" or "unticketed-desert" or "unticketed-island")
+{
+    var (map, x, y) = args[0] switch
+    {
+        "locked-center" => ("Town", 53, 22),
+        "locked-desert" or "unticketed-desert" => ("BusStop", 29, 16),
+        _ => ("Beach", 12, 37)
+    };
+    // Exercise progression gates while the player has enough money for either ticket.
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 1230 },
+        Revision = world.Revision + 1,
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(0, 5000) },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = map, ResumePosition = new(x, y + 0.25) })
+    };
+    if (args[0] is "unticketed-desert" or "unticketed-island")
+    {
+        var key = args[0] == "unticketed-desert" ? TravelProgress.Bus : TravelProgress.Ferry;
+        world = world with { TeamFlags = world.TeamFlags.Add(key, new(TravelProgress.Enabled, 1, "fixture")) };
+    }
+}
+// Positive route tests use the explicit practice unlocks, never the normal farm defaults.
+if (args[0] is "town-tour" or "coast" or "inland" or "center-resume")
+    world = world with { Revision = Math.Max(1, world.Revision),
+        TeamFlags = LobbySnapshot.PracticeWorld(WalletMode.Shared, 2).TeamFlags };
+if (args[0] == "center-resume")
+    world = world with { Players = world.Players.SetItem(0, world.Players[0] with
+        { ResumeLocationId = "CommunityCenter", ResumePosition = new(32, 23.25) }) };
 if (args[0] == "separate")
     world = world with { Players = world.Players.Select(p => p with
         { ResumePosition = p.Id == 1 ? new(63, 17) : new(66, 17) }).ToImmutableArray() };
@@ -38,6 +269,8 @@ if (args[0] == "pair")
             bag with { ActiveSlot = 3, Slots = bag.Slots.SetItem(3, dry) }) }
     };
 }
+if (args[0] == "resident")
+    world = world with { Calendar = world.Calendar with { TimeOfDay = 1000 } };
 if (args[0] == "craft")
 {
     var entities = world.Entities!;

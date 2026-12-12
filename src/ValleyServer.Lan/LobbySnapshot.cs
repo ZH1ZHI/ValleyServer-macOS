@@ -12,10 +12,33 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
     public static Task<ServerEngine> OpenAsync(ISnapshotStore store, WorldSnapshot initialWorld) =>
         ServerEngine.CreateAsync(store, new ServerOptions { ReusableFarmTools = true }, initialWorld);
 
+    // Caller holds the LAN directory lock. Preserve existing definitions and all
+    // player and world state. The store validates and retains the previous snapshot.
+    public static async Task ExtendMapsAsync(ISnapshotStore store)
+    {
+        var load = await store.LoadWithMetadataAsync();
+        if (load.Recovered) throw new InvalidDataException("Restore a verified backup before extending this world.");
+        if (load.World is not { } world) return;
+        var upgraded = StandardBundles.WithDefinitions(world);
+        var additions = ClientMap.Supported.Values.OrderBy(m => m.Id, StringComparer.Ordinal)
+            .Where(m => !world.Locations.Any(l => l.Id == m.Id)).ToArray();
+        if (additions.Length == 0 && ReferenceEquals(upgraded, world)) return;
+        if (!world.Locations.Any(l => l.Id == "Farm") || !world.Locations.Any(l => l.Id == "Cabin"))
+            throw new InvalidDataException("Expected a LAN world with a farm and cabin.");
+        var expanded = upgraded with
+        {
+            Revision = checked(world.Revision + 1),
+            Locations = world.Locations.AddRange(additions.Select(m =>
+                new LocationDefinition(m.Id, m.Width, m.Height, false, Region: m.Region)))
+        };
+        await store.WriteAsync(Guid.NewGuid(), expanded);
+        Console.WriteLine($"Added {additions.Length} maps to {world.WorldId} at revision {expanded.Revision}.");
+    }
+
     // Existing saves keep their resume positions. These outdoor spawns are for new LAN worlds only.
     public static WorldSnapshot NewFarm(WalletMode mode = WalletMode.Shared, int playerCount = 2)
     {
-        var world = InitialWorld.Create(playerCount: playerCount);
+        var world = StandardBundles.WithDefinitions(InitialWorld.Create(playerCount: playerCount));
         if (mode == WalletMode.Separate)
             world = world with { Revision = world.Revision + 1, Wallet = world.Wallet with { Mode = mode, Version = 1 } };
         return world with
@@ -43,6 +66,29 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
                 KnownRecipes = CraftBook.Defaults,
                 BedPosition = new Position(5 + 4 * (index % 2), playerCount <= 2 ? 7 : 5 + 4 * (index / 2)),
                 ResumeLocationId = "Farm", ResumePosition = new Position(60 + index, 17)
+            }).ToImmutableArray()
+        };
+    }
+
+    // Skip the first-day fish shop notice and start during store hours. Only
+    // used as the initial snapshot for an explicitly requested practice world.
+    internal static WorldSnapshot PracticeWorld(WalletMode mode, int count)
+    {
+        var world = NewFarm(mode, count);
+        var money = world.Players.Select(p => world.Wallet.GoldOwner(p.Id)).Distinct()
+            .ToImmutableSortedDictionary(id => id, _ => 100L);
+        return world with
+        {
+            Revision = world.Revision + 1,
+            TeamFlags = world.TeamFlags.Add(TravelProgress.Practice, new(TravelProgress.Enabled, 1, "new-scenes")),
+            Calendar = new(1, 0, 2, 1230),
+            Shop = ShopState.Fresh(2),
+            Conditions = DailyConditions.Create(world.WorldId, 2),
+            Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = money },
+            Players = world.Players.Select((p, index) => p with
+            {
+                ResumeLocationId = "Town",
+                ResumePosition = new(44 - index % 2, 57.25 + index / 2)
             }).ToImmutableArray()
         };
     }

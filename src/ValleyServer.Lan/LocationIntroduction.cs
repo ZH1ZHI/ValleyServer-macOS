@@ -5,27 +5,28 @@ namespace ValleyServer.Lan;
 internal static partial class LobbyProtocol
 {
     // Only known 1.6.15 client assets can be addressed. Never turn a user location ID into a path.
-    public static IEnumerable<byte[]> IntroduceLocations(EntryMapSnapshot snapshot)
+    public static IEnumerable<byte[]> IntroduceLocations(EntryMapSnapshot snapshot, int mineHealth = 0)
     {
         foreach (var location in snapshot.Locations.OrderByDescending(l => l.Id == "Farm"))
         {
             if (location.InstanceId != null || location.BuildingId != null || location.Id == "Cabin" ||
                 !ClientMap.Supported.ContainsKey(location.Id)) continue;
-            yield return Frame(3, w => WriteLocation(w, location, snapshot));
+            yield return Frame(3, w => WriteLocation(w, location, snapshot, mineHealth));
         }
     }
 
     public static byte[] RefreshFarm(EntryMapSnapshot snapshot) =>
         Frame(3, w => WriteLocation(w, snapshot.Locations.Single(l => l.Id == "Farm"), snapshot));
 
-    private static void WriteLocation(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot)
+    private static void WriteLocation(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot, int mineHealth = 0)
     {
         w.Write(false); // Preload or replace the root without requesting a warp.
         RootHeader(w);
-        WriteScene(w, location, snapshot);
+        WriteScene(w, location, snapshot, mineHealth, preload: true);
     }
 
-    private static void WriteScene(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot)
+    private static void WriteScene(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot,
+        int mineHealth = 0, bool preload = false)
     {
         bool farm = location.Id == "Farm";
         bool cabin = location.Id == "Cabin";
@@ -33,7 +34,11 @@ internal static partial class LobbyProtocol
             !ClientMap.Supported.TryGetValue(location.Id, out var map)) throw new InvalidDataException("Unknown client map");
         bool Fits(Position pos) => location.Contains(pos) && map.Contains(pos)
             && pos.X == Math.Truncate(pos.X) && pos.Y == Math.Truncate(pos.Y);
-        Reference(w, map.Type);
+        // The 1.6.15 CommunityCenter constructor consults the host's event
+        // history. Rejoin packets arrive before the host, so preload the same
+        // interior and exits as a plain location. Active warps use the full type.
+        bool centerPreload = preload && location.Id == "CommunityCenter";
+        Reference(w, centerPreload ? "StardewValley.GameLocation" : map.Type);
         Text(w, @"Maps\" + (map.Asset ?? map.Id));
         if (cabin) Text(w, location.Id);
         else w.Write(false);
@@ -41,7 +46,7 @@ internal static partial class LobbyProtocol
         w.Write(0f); // light level
         w.Write(0); // shared lights
         w.Write(farm);
-        w.Write(!cabin); // outdoors
+        w.Write(!map.Indoors); // outdoors
         w.Write(cabin); // structure
         Zeros(w, 4); // weather, lighting and outdoor overrides
         WriteExits(w, Travel.From(location.Id, snapshot));
@@ -66,7 +71,9 @@ internal static partial class LobbyProtocol
         var tiles = snapshot.Soil.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
         w.Write(tiles.Length);
         foreach (var tile in tiles) WriteSoil(w, tile);
-        w.Write(0); // characters
+        WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions,
+            location.Id == "Mine" ? mineHealth : snapshot.State.MineTargetHealth ?? 0,
+            snapshot.State.Restoration.BusReady);
         WriteDrops(w, snapshot, location.Id);
         Zeros(w, 8); // audio and lights
         Zeros(w, 8 + 1 + 8); // splash point, frenzy species, ore pan point
@@ -108,6 +115,29 @@ internal static partial class LobbyProtocol
         }
         else switch (location.Id)
         {
+            case "UndergroundMine1": WriteMineShaft(w, 1, 10, 4, snapshot.State.MineTargetHealth is 0); break;
+            case "UndergroundMine2": WriteMineShaft(w, 2, 4, 5); break;
+            case "SeedShop":
+            case "FishShop":
+                ObjectList(w, "StardewValley.Item"); // current resale stock
+                ObjectList(w, "StardewValley.Item"); // next-day resale stock
+                break;
+            case "CommunityCenter" when !centerPreload:
+                w.Write(false); // warehouse
+                w.Write(6);
+                for (int room = 0; room < 6; room++) w.Write(snapshot.State.Restoration.RoomComplete(room));
+                Zeros(w, 8); // plaque and note event
+                WriteChest(w, null); // unclaimed rewards
+                w.Write(false);
+                for (int i = 0; i < 7; i++) w.Write(-1L); // bundle locks
+                break;
+            case "Woods": Zeros(w, 6); break; // statue state and event
+            case "IslandSouth":
+                ObjectList(w, "StardewValley.BellsAndWhistles.ParrotUpgradePerch");
+                EmptyList(w, "Microsoft.Xna.Framework.Point", "Netcode.NetPoint", 8);
+                Zeros(w, 2 + 3); // no gem bird, resort and turtle flags
+                w.Write(true); w.Write(0); // opening schedule and turtle event
+                break;
             case "Town": w.Write(0); break;
             case "Forest":
                 ObjectList(w, "StardewValley.FarmAnimal");

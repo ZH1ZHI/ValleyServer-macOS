@@ -28,6 +28,13 @@ internal sealed record ChatInput(long Recipient, string Language, string Text)
 
 internal static partial class LobbyProtocol
 {
+    internal static byte[] Notice(long player, string text) => Frame(10, w =>
+    {
+        w.Write(player);
+        w.Write((short)0);
+        w.Write(text);
+    }, HostId);
+
     internal static bool KnownEmote(string cue) => cue is "happy" or "sad" or "heart" or "exclamation" or "note" or
         "sleep" or "game" or "question" or "x" or "pause" or "blush" or "angry" or "yes" or "no" or "sick" or
         "laugh" or "surprised" or "hi" or "taunt" or "uh" or "music" or "jar";

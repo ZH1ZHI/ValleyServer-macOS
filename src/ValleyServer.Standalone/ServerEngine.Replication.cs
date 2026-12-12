@@ -11,7 +11,13 @@ public sealed record MapChest(string LocationId, Position Position, int? ColorRg
 public sealed record FarmMember(long Id, string Name, string Home);
 public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long PlayerId, Position ResumePosition,
     long Gold, WalletMode WalletMode,
-    DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100);
+    DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100)
+{
+    public RestorationState Restoration { get; init; } = new();
+    public bool CenterIntroduced { get; init; }
+    public int DeepestMineFloor { get; init; }
+    public int? MineTargetHealth { get; init; }
+}
 public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
     ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
 {
@@ -28,6 +34,10 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
     ImmutableSortedDictionary<SkillKind, SkillProgress> Skills, ImmutableDictionary<EquipmentSlot, ItemStack> Equipment,
     WalletMode WalletMode, long Gold)
 {
+    public ImmutableArray<ResidentFriendship> Friendships { get; init; } = [];
+    public long DayId { get; init; }
+    public int DeepestMineFloor { get; init; }
+    public RestorationState Restoration { get; init; } = new();
     public ShippingState? PersonalShipping { get; init; }
     public ImmutableArray<string> KnownRecipes { get; init; } = [];
     public ImmutableDictionary<string, CollectionEntry> Crafted { get; init; } =
@@ -38,12 +48,15 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         var world = baseline.World;
         var player = world.Players.Single(p => p.Id == world.ViewerId);
         var bag = world.Entities!.Inventories.Single(b => b.Id == InventoryModel.BackpackId(player.Id));
-        return Project(player, bag, world.Wallet, world.Shipping);
+        return Project(player, bag, world.Wallet, world.Shipping, world.Bonds, world.Calendar.DayId) with { Restoration = world.Restoration };
     }
 
     internal static PrivatePlayerState Project(PlayerRecord player, InventoryState bag, WalletState wallet,
-        ShippingState shipping) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
+        ShippingState shipping, ImmutableArray<Bond> bonds, long day) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
         {
+            DayId = day,
+            DeepestMineFloor = player.Mine.Deepest,
+            Friendships = ResidentFriendship.For(player, bonds, day),
             PersonalShipping = wallet.Mode == WalletMode.Separate ? shipping.ForOwner(player.Id) : null,
             KnownRecipes = player.KnownRecipes,
             Crafted = player.Activity.Collections.GetValueOrDefault(CollectionKind.Crafted)
@@ -55,7 +68,7 @@ public sealed partial class ServerEngine
 {
     public Task<PrivatePlayerState?> GetPrivatePlayerStateAsync(Guid sessionId, long playerId) => InvokeAsync(() =>
         TryPlayer(sessionId, out var actor) && actor.PlayerId == playerId
-            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet, _shipping)
+            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet, _shipping, _bonds, _calendar.DayId) with { Restoration = _restoration.For(playerId) }
             : null);
 
 
@@ -95,7 +108,14 @@ public sealed partial class ServerEngine
             new EntryWorldState(_calendar, _options.MaxPlayers, playerId, player.ResumePosition,
                 _wallet.Balance(playerId), _wallet.Mode,
                 _conditions, _dungeon.Difficulty, _island.Balance, _island.Finds.Count,
-                player.Vitals!.Health, player.Vitals.MaxHealth))
+                player.Vitals!.Health, player.Vitals.MaxHealth)
+                {
+                    Restoration = _restoration.For(player.Id),
+                    CenterIntroduced = HasTravelFlag(TravelProgress.Center),
+                    DeepestMineFloor = player.Mine.Deepest,
+                    MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site
+                        ? MineSite.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
+                })
         {
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
                 .ToImmutableArray(),

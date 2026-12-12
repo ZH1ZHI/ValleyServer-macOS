@@ -24,7 +24,15 @@ internal static class Contracts
     private sealed class Data : LocalizedContentManager
     {
         public Data() : base(new GameServiceContainer(), "Content") { }
-        public override T Load<T>(string assetName) => typeof(T) == typeof(Texture2D) ? Blank<T>() : base.Load<T>(assetName);
+        public override T Load<T>(string assetName)
+        {
+            if (typeof(T) != typeof(Texture2D)) return base.Load<T>(assetName);
+            // AnimatedSprite computes frames from dimensions even in a non-rendering client.
+            var texture = Blank<T>();
+            typeof(Texture2D).GetField("width", Flags).SetValue(texture, 64);
+            typeof(Texture2D).GetField("height", Flags).SetValue(texture, 128);
+            return texture;
+        }
     }
 
     private sealed class Display : xTile.Display.IDisplayDevice
@@ -99,6 +107,17 @@ internal static class Contracts
         var map = (Farm)farm.Value;
         Check(map.Name == "Farm" && map.buildings.Any(b => b.indoors.Value?.NameOrUniqueName == "Cabin"), "cabin");
         Game1.locations.Add(map);
+        // Reproduce the order on a community center reconnect. The concrete
+        // CommunityCenter constructor needs Game1.serverHost to already exist.
+        var preloaded = new NetRoot<GameLocation>();
+        Read("preload-cc", 3, r =>
+        {
+            Check(!r.ReadBoolean() && Game1.serverHost == null, "community center before host");
+            preloaded.ReadConnectionPacket(r);
+        });
+        Check(preloaded.Value.NameOrUniqueName == "CommunityCenter" && !preloaded.Value.IsOutdoors &&
+            preloaded.Value.warps.Any(w => w.TargetName == "Town"), "community center reconnect exit");
+        Console.WriteLine("PASS community center preload before host introduction");
         var host = new NetFarmerRoot();
         var team = new NetRoot<FarmerTeam>();
         var world = new NetRoot<NetWorldState>();
@@ -109,6 +128,7 @@ internal static class Contracts
             world.ReadConnectionPacket(r);
         });
         Check(host.Value.UniqueMultiplayerID == -2, "host ID");
+        Check(world.Value.LowestMineLevel == 2, "shared mine depth on join");
         Read("clock", 12, world.Read);
         for (int i = 0; i < 20; i++) world.TickTree();
         Check(((NetInt)typeof(NetWorldState).GetField("timeOfDay", Flags).GetValue(world.Value)).Value == 610, "clock");
@@ -121,12 +141,23 @@ internal static class Contracts
             player.Read(r);
         });
         for (int i = 0; i < 20; i++) player.TickTree();
+        Check(player.Value.deepestMineLevel == 1, "owner mine depth on join");
         var can = (WateringCan)player.Value.Items[3];
         Check(can.WaterLeft == 6 && player.Value.Items[0].Stack == 10, "item states");
         player.MarkClean();
         player.TickTree();
         can.WaterLeft = 40;
         using (var output = new BinaryWriter(File.Create("data/refill"))) player.Write(output);
+        player.MarkClean();
+        player.TickTree();
+        player.Value.Items[9] = ItemRegistry.Create("(O)378", 2);
+        player.Value.Items[11] = ItemRegistry.Create("(O)685", 3);
+        using (var output = new BinaryWriter(File.Create("data/retail-items"))) player.Write(output);
+        player.MarkClean();
+        player.TickTree();
+        player.Value.Items[9].Stack = 1;
+        player.Value.Items[11] = null;
+        using (var output = new BinaryWriter(File.Create("data/retail-sale"))) player.Write(output);
         void Edit(string name) => Read(name, 6, r =>
         {
             Check(!r.ReadBoolean() && r.ReadString() == "Farm", "farm edit");
@@ -167,7 +198,170 @@ internal static class Contracts
         map.terrainFeatures.Add(target, new HoeDirt());
         map.debris.Add(new Debris("(O)330", target * 64 + new Vector2(32, 32), target * 64));
         using (var output = new BinaryWriter(File.Create("data/dig"))) farm.Write(output);
+        Game1.serverHost = host;
+        CheckLocations(player);
+        Read("world-depth", 12, world.Read);
+        Read("owner-depth", 0, r =>
+        {
+            Check(r.ReadInt64() == 1, "owner depth recipient");
+            player.Read(r);
+        });
+        for (int i = 0; i < 20; i++) { world.TickTree(); player.TickTree(); }
+        Check(world.Value.LowestMineLevel == 3 && player.Value.deepestMineLevel == 2, "shared vs owner mine depth");
+        Console.WriteLine("PASS original mine depth on join and live world and owner updates");
+        player.MarkClean();
+        player.TickTree();
+        player.Value.Position = new Vector2(4, 6) * 64;
+        player.Value.deepestMineLevel = 120;
+        using (var output = new BinaryWriter(File.Create("data/predict-depth"))) player.Write(output);
         Console.WriteLine("PASS original Netcode read all frames");
+    }
+
+    private static void CheckLocations(NetFarmerRoot player)
+    {
+        Game1.characterData = DataLoader.Characters(Game1.content);
+        var destinations = new[] { "SamHouse", "HaleyHouse", "Hospital", "ScienceHouse", "AnimalShop",
+            "FishShop", "Saloon", "Blacksmith", "CommunityCenter", "Woods", "Mine", "IslandSouth",
+            "Desert", "SeedShop" };
+        foreach (var id in destinations)
+        {
+            var root = new NetRoot<GameLocation>();
+            Read("scene-" + id, 3, r =>
+            {
+                Check(r.ReadBoolean(), "activate " + id);
+                root.ReadConnectionPacket(r);
+            });
+            var scene = root.Value;
+            var expectedType = Game1.locationData[id].CreateOnLoad.Type ?? typeof(GameLocation).FullName;
+            Check(scene.NameOrUniqueName == id && scene.GetType().FullName == expectedType, "client type " + id);
+            Check(scene.IsOutdoors == (id is "Desert" or "IslandSouth" or "Woods") && scene.warps.Count > 0,
+                "outdoors flag or missing exit " + id);
+            if (id == "SeedShop") Check(scene.doesTileHaveProperty(4, 18, "Action", "Buildings") == "Buy General", "seed counter");
+            if (id == "FishShop") Check(scene.doesTileHaveProperty(5, 5, "Action", "Buildings") == "Buy Fish", "fish counter");
+            if (id == "Blacksmith") Check(scene.doesTileHaveProperty(3, 14, "Action", "Buildings") == "Blacksmith", "smith counter");
+            if (id == "Mine") CheckEncounter(root);
+            string villager = id switch
+            {
+                "SamHouse" => "Sam", "HaleyHouse" => "Haley", "Hospital" => "Harvey",
+                "ScienceHouse" => "Demetrius", "AnimalShop" => "Shane", "FishShop" => "Willy",
+                "Saloon" => "Emily", "Blacksmith" => "Clint", "SeedShop" => "Pierre",
+                _ => null
+            };
+            if (villager != null)
+            {
+                var npc = scene.characters.Single();
+                var before = npc.Tile;
+                CheckConversation(scene, villager, player);
+                Read("resident-" + id, 6, r =>
+                {
+                    Check(!r.ReadBoolean() && r.ReadString() == id, "scheduled location " + id);
+                    root.Read(r);
+                });
+                for (int tick = 0; tick < 30; tick++) root.TickTree();
+                Check(scene.characters.Single() == npc && npc.Tile != before, "resident identity and tile " + id);
+                CheckConversation(scene, villager, player, false);
+            }
+        }
+        foreach (var (level, x, y) in new[] { (1, 10, 4), (2, 4, 5) })
+        {
+            string id = "UndergroundMine" + level;
+            var root = new NetRoot<GameLocation>();
+            Read("scene-" + id, 3, r =>
+            {
+                Check(r.ReadBoolean(), "activate " + id);
+                root.ReadConnectionPacket(r);
+            });
+            var mine = (StardewValley.Locations.MineShaft)root.Value;
+            Check(mine.NameOrUniqueName == id && mine.mineLevel == level && !mine.IsOutdoors &&
+                mine.tileBeneathLadder == new Vector2(x, y), "mine arrival " + id);
+            Check(mine.Map.GetLayer("Buildings").Tiles[x, y - 1]?.TileIndex == 115 &&
+                mine.Map.GetLayer("Buildings").Tiles[x, y] == null, "mine exit ladder " + id);
+            if (level != 1) continue;
+            Check(mine.Map.GetLayer("Buildings").Tiles[11, 6] == null, "premature ladder");
+            Read("open-ladder", 6, r =>
+            {
+                Check(!r.ReadBoolean() && r.ReadString() == id, "mine ladder destination");
+                root.Read(r);
+            });
+            for (int i = 0; i < 30; ++i) root.TickTree();
+            Check(mine.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173, "active ladder");
+            var resumed = new NetRoot<GameLocation>();
+            Read("open-shaft", 3, r =>
+            {
+                Check(r.ReadBoolean(), "activate open mine");
+                resumed.ReadConnectionPacket(r);
+            });
+            Check(resumed.Value.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173, "ladder after reload");
+            Console.WriteLine("PASS original mine descent ladder in active and fresh scenes");
+        }
+        Console.WriteLine("PASS original mine shaft types, floor numbers, arrivals and exit ladders");
+        Console.WriteLine("PASS 14 destination frames with client types, scene flags and exits");
+    }
+
+    private static void CheckEncounter(NetRoot<GameLocation> root)
+    {
+        var monster = (StardewValley.Monsters.Monster)root.Value.characters.Single();
+        Check(monster.Health == 2 && monster.MaxHealth == 2 && monster.DamageToFarmer == 0, "training target");
+        void Apply(string name)
+        {
+            Read(name, 6, r =>
+            {
+                Check(!r.ReadBoolean() && r.ReadString() == "Mine", "encounter map");
+                root.Read(r);
+            });
+            for (int tick = 0; tick < 30; tick++) root.TickTree();
+        }
+        Apply("mine-hit");
+        Check(monster.Health == 1, "first hit");
+        Apply("mine-defeat");
+        Check(root.Value.characters.Count == 0, "defeated target");
+        Console.WriteLine("PASS client mine damage and elimination");
+    }
+
+    private static void CheckConversation(GameLocation scene, string name, NetFarmerRoot player, bool first = true)
+    {
+        Check(scene.characters.Count == 1 && scene.characters.Single().Name == name, "missing NPC " + name);
+        var villager = scene.characters.Single();
+        Check(scene.warps.All(w => w.X != villager.Tile.X || w.Y != villager.Tile.Y), "NPC on exit " + name);
+        Check(scene.Map.GetLayer("Buildings").Tiles[(int)villager.Tile.X + 1, (int)villager.Tile.Y] == null,
+            "blocked conversation tile " + name);
+        Game1.locations.Add(scene);
+        Game1.currentLocation = scene;
+        Game1.player.currentLocation = scene;
+        Game1.player.Position = villager.Position + new Vector2(64, 16);
+        Game1.player.FacingDirection = 3;
+        Game1.dayOfMonth = 1;
+        Game1.year = 1;
+        Game1.timeOfDay = 1000;
+        Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
+        player.MarkClean();
+        player.TickTree();
+        Check(villager.checkAction(Game1.player, scene) && Game1.currentSpeaker == villager &&
+            Game1.activeClickableMenu is StardewValley.Menus.DialogueBox, "dialogue with " + name);
+        // No game loop closes this test menu or unfreezes the player between locations.
+        Game1.activeClickableMenu = null;
+        Game1.player.CanMove = true;
+        Game1.currentSpeaker = null;
+        Game1.dialogueUp = false;
+        if (first && scene.Name == "SeedShop")
+        {
+            using (var output = new BinaryWriter(File.Create("data/npc-talk"))) player.Write(output);
+            int originalSlot = Game1.player.CurrentToolIndex;
+            Game1.player.CurrentToolIndex = 0;
+            player.MarkClean();
+            player.TickTree();
+            int before = Game1.player.ActiveObject.Stack;
+            Check(villager.checkAction(Game1.player, scene) && Game1.player.ActiveObject.Stack == before - 1 &&
+                Game1.player.friendshipData[name].GiftsToday == 1, "client gift to resident");
+            using (var output = new BinaryWriter(File.Create("data/npc-gift"))) player.Write(output);
+            Game1.player.CurrentToolIndex = originalSlot;
+            Game1.activeClickableMenu = null;
+            Game1.player.CanMove = true;
+            Game1.currentSpeaker = null;
+            Game1.dialogueUp = false;
+            Console.WriteLine("PASS client gift and dialogue through NPC.checkAction");
+        }
+        Console.WriteLine("PASS client NPC conversation " + scene.Name + " " + name);
     }
 
     public static int Main(string[] args)
@@ -186,9 +380,13 @@ internal static class Contracts
                 int port = int.Parse(args[0]);
                 switch (args.Length == 1 ? "pair" : args[1])
                 {
+                    case "npc-day": Pair.Residents(port, false); break;
+                    case "npc-resume": Pair.Residents(port, true); break;
                     case "pair": Pair.Test(port); break;
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;
+                    case "resident": Pair.Resident(port, false); break;
+                    case "resident-resume": Pair.Resident(port, true); break;
                     case "gift": Pair.Gift(port); break;
                     case "four": Pair.Four(port, args.Length == 3 ? System.Net.IPAddress.Parse(args[2]) : null); break;
                     case "cabin": Pair.Cabin(port); break;

@@ -83,17 +83,23 @@ public sealed partial class ServerEngine
     private void VisitLevel(OnlinePlayer actor, DungeonLevel level)
     {
         ReleaseLocks(actor, "dungeon");
-        var p = _players[actor.PlayerId];
+        RecordDepth(actor.PlayerId, level.Number);
+        Relocate(actor, level.Room, DungeonLevel.Landing, actor.Facing);
+        Broadcast(Emit(new DungeonLevelEntered(actor.PlayerId, level.Id, level.Number, _online[actor.PlayerId].MovementEpoch)));
+    }
+
+    // The caller owns the world revision and has verified the actual destination.
+    private void RecordDepth(long playerId, int floor)
+    {
+        var p = _players[playerId];
         var mine = p.Mine;
-        if (level.Number > mine.Deepest)
+        if (floor > mine.Deepest)
         {
-            var next = mine with { Deepest = level.Number, Version = mine.Version + 1 };
+            var next = mine with { Deepest = floor, Version = mine.Version + 1 };
             _players[p.Id] = p with { Mine = next };
             Broadcast(Emit(new MineProgressChanged(p.Id, mine, next)));
             AwardSkill(p.Id, SkillKind.Mining, 5, "mine:depth");
         }
-        Relocate(actor, level.Room, DungeonLevel.Landing, actor.Facing);
-        Broadcast(Emit(new DungeonLevelEntered(p.Id, level.Id, level.Number, _online[p.Id].MovementEpoch)));
     }
 
     private void RevealLadder(DungeonLevel level)

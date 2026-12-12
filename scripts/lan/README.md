@@ -2,7 +2,33 @@
 
 适用 Apple Silicon Mac。压缩包包含 .NET 10 运行时。服务端不读取游戏安装目录。加入游戏的玩家需使用本机已安装的 1.6.15 客户端。
 
-1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./启动独立服.command`。本地构建未经 Apple 公证。
+## 想先逛地图、找人对话或买种子？
+
+双击 **启动场景测试.command**，等终端显示 UDP 监听地址。在本机原版游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。新测试农场从春 2 日 12:30 开始，四个角色各有 100g，出生在镇上的杂货店门口。存档放在 `scene-test-data/`，后续启动会续玩。两个启动器默认使用同一端口，使用另一个前请先停服。
+
+- 和店主交谈后，在柜台前打开购买菜单。支持防风草种子 20g、青豆种子 60g。把商品放进背包后结算。也可在柜台前输入 `!buy 472 4` 批量购买，或用 `!sell 24 2` 卖出两个普通防风草。每单限一种物品，可跨多个格子。
+- 杂货店另收青豆，第 15 天起售初级肥料。铁匠铺交易铜矿石，鱼店交易鱼饵，购买鱼饵需要钓鱼 2 级。柜台 09:00 开始结算，铁匠铺 16:00 截止，其余 17:00 截止。原版菜单可能会显示未接入的商品。
+- 有 9 名会按日期、时段和天气在室内换位的 NPC。对话和礼物按玩家单独保存，每位居民每天最多收一件，每七天最多收两件。
+- 在矿洞入口 (18,13) 附近，聊天框发送 `!attack` 可命中练习目标。两次攻击需间隔至少 0.8 秒。目标没有反击或掉落，重启服务后恢复。测试角色已跳过矿洞初次剧情。
+- 矿井大厅 (23,9) 的梯子通往第一层。靠近目标会受伤，用锄头击中两次可将其击败，从入口上方的梯子返回。目标状态按游戏日保存，同层玩家通过聊天提示看到受击后的生命值。
+- 每层每天一个目标。最后一击获得 5 点战斗经验，并掉落一份共享铜矿石。第一层击败目标后，从 (11,6) 下到第二层，使用 (4,4) 回大厅。每人首次到达更深一层获得 5 点采矿经验。服务端保留 1 HP，未实现完整死亡和救援流程。
+- 特殊区域有步行测试入口。从巴士站 (29,16) 向北到沙漠，返回向北走。从海滩 (12,37) 向南到姜岛南部，返回向南走。从镇上 (53,22) 向北到社区中心，返回向南走。第三层及更深矿井和完整战斗仍待开发。
+
+### 交易中断时
+
+站在柜台前，输入 `!buy 472 1 spring-001` 或 `!sell 24 2 sale-001`。为每笔交易选一个新订单号。掉线或提示待保存时，回到同一柜台，使用原角色重发完全相同的命令。已完成的同号交易不会再次结算。菜单和无号命令没有跨连接订单号，重连后先核对余额和背包。待保存期间请避免强制退出。
+
+## 普通农场的出行权限
+
+查看社区中心工艺室卷轴，次日拜访法师后可以提交标准收集包材料。部分材料还没有常规来源。
+
+普通新档默认锁定社区中心、沙漠和姜岛南部。尝试进入时，服务端私聊提示缺少的条件，并让玩家留在上一个有效位置。解锁进度由世界保存。已在目的地内的旧角色仍可以离开。补地图不会授予访问权限。
+
+新建场景测试档自带独立的通行标记。之前创建的无标记存档不会被自动改成测试档。需要保留旧档并体验全部入口时，在解压目录下用新的空目录启动，例如 `./启动场景测试.command --data ./another-trial`。普通档完成四个收集包开放金库，四笔共 42,500g，睡一晚修复巴士。司机在岗时用车站售票机购票，去程 500g，回程免费。社区中心六个房间修复后，从鱼店后门进入船坞。交 5 个电池组、200 个硬木和 5 个铱锭，再过一夜开航。普通日 08:00 至 17:00 前可买船票，去姜岛 1,000g，回程免费。普通档不会因完成引擎示例捐赠或会员升级而开放三条测试路线。仅设置线路已开通也不能代替购票。
+
+## 普通农场与旧档
+
+1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./start.sh`。本地构建未经 Apple 公证。
 2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，提供两个角色。
 3. 新角色出生在农场东北区域。东侧池塘 (71, 28) 北岸可补水，容量 6。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
 4. 窗口中按 Ctrl+C 停服，看到 `Shutdown saved revision` 后再移动或备份文件。默认存档位于解压目录的 `lan-data`。升级前应停服并单独备份整个目录。
@@ -13,8 +39,32 @@
 ./启动独立服.command --data "$HOME/ValleyServer-Worlds/demo" --new-players 4 --new-wallet separate
 ```
 
-仅在可信的局域网内，可以加上 `--bind` 和这台 Mac 的实际私网 IPv4 地址。玩家需在同一子网，使用这个地址加入。未提供账户认证，任何能连接的人都可以选用空闲角色。已验证 Mac mini 开服、另一台 Mac 的四个无窗口客户端同步过夜。跨机图形界面及长期运行仍待验证。
+仅在可信的局域网内，可以加上 `--bind` 和这台 Mac 的实际私网 IPv4 地址。玩家需在同一子网，使用这个地址加入。未提供账户认证，任何能连接的人都可以选用空闲角色。已验证 Mac mini 开服、另一台 Mac 用单窗口和双窗口进行场景测试，以及四个无窗口会话同步过夜。四个图形窗口同时联机及长期运行仍待验证。
 
 默认每 60 秒检查一次有改动的世界，最后一人下线、过夜和正常停服也会保存。`--autosave-seconds 0` 可关闭定期检查。运行期间最多保留本进程最近写入的 16 代，启动前已有的快照会保留。请勿使用原版存档或让另一进程同时打开此世界。
 
 本版使用独立的示例世界与配方，仅实现部分联机操作。可以测试行走切图、双人耕作和过夜、箱子存取、丢弃拾取、木牌、罐头瓶、聊天和表情。补水、进食、赠礼、共享与个人出货、四人过夜、小屋内箱子与加工、物品制作和栅栏门已做无窗口协议测试，游戏界面待确认。新世界已学会木栅栏、栅栏门、木牌和箱子四种制作配方。请勿把正式农场存档交给此版本。没有 Steam 身份验证或平台邀请。完整兼容情况和验收说明见源码中的 `src/ValleyServer.Lan/README.md`。
+
+
+### 给旧的独立服存档补充地图
+
+停服后完整备份原目录，把副本放在解压目录下并命名为 `farm-copy`，在解压目录的终端中执行
+
+```sh
+./启动独立服.command --data ./farm-copy --extend-maps
+```
+
+此选项仅追加缺少的场景，保留原位置、钱包、物品和已有地图定义。后续使用相同的 `--data` 路径即可。请使用独立服的快照目录，原版游戏和游戏依赖版存档格式不兼容。
+
+## Scene test in English
+
+Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. At the general store, try `!buy 472 4` for parsnip seeds or `!sell 24 2` to sell two normal parsnips. Each order can span multiple slots for one product. Blacksmith trades include copper ore. Fish shop purchases of bait require Fishing level 2. The server accepts transactions from 09:00 until 16:00 at the blacksmith and 17:00 elsewhere. The menu may show unsupported items. Nine villagers support dialogue and change indoor positions with the date, time and weather. Each player has a separate friendship record with a limit of one gift per villager per day and two per week. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Take the ladder at (23,9) to enter the first shared floor. Contact hurts, two hoe hits defeat the target, and the ladder above the landing takes you back. Target health persists for the day. Players on the floor see confirmed player HP in chat. Each floor has one target per game day. A finishing blow grants 5 combat XP and drops one shared copper ore. After the first kill, take (11,6) down to floor 2. Leave via (4,4). Each new personal depth grants 5 mining XP. Full combat, death, rescue and deeper levels are in development. Use `--extend-maps` on a backed-up copy of an older standalone world to add missing locations.
+
+Inspect the Crafts Room scroll and visit the Wizard the following day to contribute items. Some materials still lack in-game sources.
+
+New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world. The sample community projects do not open these shortcuts on regular farms. Complete four bundles to open the Vault, pay 42,500g in four installments and sleep. Use the ticket machine while the driver is present. The bus costs 500g with a free return. After all six rooms have been restored, enter the dock behind the Fish Shop. Donate 5 battery packs, 200 hardwood and 5 iridium bars, then sleep. On ordinary days buy a 1,000g ticket from 8 AM until 5 PM. The return is free.
+
+
+### Terminal startup and interrupted trades
+
+Run `./start.sh` from the extracted directory. It uses the same farm as `启动独立服.command`. Each purchase or sale saves a checkpoint before confirmation. For retryable chat orders use a new ID, such as `!buy 472 1 spring-001`. If the response is lost, return to that counter with the same player and send the same command. Before repeating menu clicks or commands without an ID, check the balance and inventory. Forced shutdown can lose a transaction which is still pending a successful save.

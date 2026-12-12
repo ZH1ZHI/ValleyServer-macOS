@@ -10,14 +10,18 @@
 
 | 选择版本 | 开服机需要什么 | 启动方式 | 默认存档 |
 | --- | --- | --- | --- |
-| [独立联机测试版](#独立联机测试版) | 无需安装游戏，适合新建 1–4 人示例农场 | 解压独立包，运行 `启动独立服.command` | `lan-data/` |
+| [独立联机测试版](#独立联机测试版) | 无需安装游戏，适合新建 1–4 人示例农场 | 解压独立包，运行 `启动独立服.command` 或 `./start.sh` | `lan-data/` |
 | [游戏依赖版](#游戏依赖版) | 自己持有的 Mac 版游戏文件，适合继续运行已有的 ValleyServer 农场 | [下载 3.1.1 ARM64 包](packages/ValleyServer-3.1.1-macos-arm64.zip)，解压后运行 `启动服务器.command` 或 `./start.sh` | `saves/` |
 
 **两版存档不互通。** 两版默认都使用 UDP 24642，切换版本前请先停服。IP 直连不验证 Steam 身份，请仅在可信网络中开放。
 
 ### 独立联机测试版
 
-独立版使用自己的世界规则和存档。可以测试移动切图、耕种采收、箱子、制作、出货、聊天和多人过夜。当前示例世界有 9 个场景、2 种作物和 4 种制作配方。商店、钓鱼、养殖、矿洞、战斗和剧情等玩法尚未完整接入，暂不支持原版存档导入或 SMAPI 模组。
+独立版使用自己的世界规则和存档。可以测试移动切图、耕种采收、箱子、制作、出货、聊天和多人过夜。新世界有 25 个地面和室内场景，另有[矿井前两层](docs/mine-combat.md)、9 名[按日期、时段和天气在室内换位的 NPC](docs/resident-schedule.md)、2 种作物和 4 种制作配方。可与 NPC [对话、送礼并按玩家保存好感](docs/resident-interactions.md)、在[杂货店、铁匠铺和鱼店买卖部分商品](docs/retail.md)，或下矿用锄头攻击并查看同层受击提示。完整商店、钓鱼、养殖、更深矿层、完整战斗和剧情仍在开发。暂不支持原版存档导入或 SMAPI 模组。
+
+**快速试场景**　解压后双击 `启动场景测试.command`，在游戏里连接 `127.0.0.1`。首次创建的独立测试档位于 `scene-test-data/`，春季第 2 天 12:30 从杂货店门外开始。四名玩家各有 100g。普通启动器仍使用 `lan-data/`。两个启动器默认共用一个端口，请先停服再切换。[测试路线与已知限制](docs/scene-testing.md)
+
+**普通农场的出行限制**　新建农场默认锁定社区中心、沙漠和姜岛南部。未解锁时会收到私聊提示，角色留在原地图。春 5 日起，非雨天 08:00–13:00 从巴士站步行进镇可触发社区中心开场，完成后全队可进入。查看工艺室卷轴，次日到法师塔学习识读，就可以在原版菜单[提交献祭](docs/transport.md)。部分材料还没有常规来源。新建场景测试档能直接试走三条路线。补图和重开旧档不会自动解锁，完成四个收集包后交齐金库四笔款项，过夜修好巴士。乘车去沙漠 500g，返程免费。修复六个房间后到鱼店后门，捐齐三项修船材料并过夜，开航后去姜岛 1,000g，返程免费。[访问条件与复测](docs/travel-access.md)
 
 **已有独立包**　将 `ValleyServer-Lan-osx-arm64.zip` 完整解压到可写目录，即可选择下方的启动方式。仓库 `packages/` 中的 3.1.1 是游戏依赖版。
 
@@ -66,13 +70,18 @@
 
 ### 验证范围
 
-| 截至 2026-12-12 | 已验证 |
+[第六项验收报告](docs/stage-6-report.md)记录了两台 Mac 的库存争抢、订单重试与存档核对。[第七、八项报告](docs/mine-combat.md)记录了双人下矿、争抢最后一击、拾取和重启复验。[Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) 的 8 项验收已完成。[交通测试](docs/transport.md)从备好材料的存档开始。普通新档的材料来源和从零开荒实测在 [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) 单独跟踪。
+
+需要断线后重试时，可在柜台用带唯一订单号的命令，如 `!buy 472 1 spring-001`。普通菜单没有跨连接订单号，重连后请先核对背包和余额。
+
+| 截至 2026-12-13 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 275/275、LAN 108/108、解压包无窗口回环联测 10/10 |
+| 独立版自动化测试 | 引擎 288/288、LAN 152/152、解压包无窗口回环联测 14/14（常规 12 项、居民日程 2 项） |
+| 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | Mac mini 开服，MacBook 用原版 1.6.15.24356 网络库建立 4 个无窗口会话。四人同步进入第二天，读回存档并校验当前和上一代快照 |
 | 游戏依赖版 | M1 Pro 上原版客户端同机加入、保存、重启、同一角色重连 |
 
-双机测试没有运行图形客户端。跨机图形界面操作、弱网、长时间运行、Intel Mac、其他游戏版本及游戏依赖版的第三方模组兼容性仍待验证。两个测试包均未经 Apple 公证。
+[Mac mini 跨机复测](docs/mac-mini-scenes.md)另有 11 项图形用例通过，含双窗口同店购买、连续切图和意外断线重连。四个图形客户端同时联机、弱网、长时间运行、Intel Mac、其他游戏版本及游戏依赖版的第三方模组兼容性仍待验证。两个测试包均未经 Apple 公证。
 
 ## English
 
@@ -80,14 +89,18 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 | Edition | Host requirements | Launcher in the extracted ZIP | Default saves |
 | --- | --- | --- | --- |
-| [Standalone LAN preview](#standalone-lan-preview) | No game installation. Start a sample farm for 1–4 players. | `启动独立服.command` | `lan-data/` |
+| [Standalone LAN preview](#standalone-lan-preview) | No game installation. Start a sample farm for 1–4 players. | `启动独立服.command` or `./start.sh` | `lan-data/` |
 | [Game-dependent server](#game-dependent-server) | Your own Mac game files. Choose this to continue an existing ValleyServer farm. | [Download 3.1.1 for ARM64](packages/ValleyServer-3.1.1-macos-arm64.zip) and run `启动服务器.command` or `./start.sh` | `saves/` |
 
 **The two editions use incompatible save formats.** Both default to UDP 24642. Stop one before starting the other on the same port. Direct IP connections do not verify Steam identities. Use a trusted network.
 
 ### Standalone LAN preview
 
-The standalone host runs its own world simulation. You can try travel, farming, chests, crafting, shipping, chat and synchronized sleep. The sample world has nine locations, two crops and four crafting recipes. Shops, fishing, livestock, mines, combat and story events still need work. Vanilla save imports and SMAPI mods are unsupported.
+The standalone host runs its own world simulation. You can try travel, farming, chests, crafting, shipping, chat and synchronized sleep. New worlds include 25 locations plus the [first two mine floors](docs/mine-combat.md#english), nine villagers with [indoor schedules](docs/resident-schedule.md#english), two crops and four crafting recipes. Players can [talk to villagers, give gifts and keep individual friendship records](docs/resident-interactions.md#english), [buy and sell selected items at the general store, blacksmith and fish shop](docs/retail.md) and use a hoe in a shared mine encounter. Full shops, fishing, livestock, deeper levels, full combat and story events are still in development. Vanilla save imports and SMAPI mods are unsupported.
+
+**Try the new locations** by running `启动场景测试.command` and joining `127.0.0.1`. A new practice world in `scene-test-data/` starts outside the general store on Spring 2 at 12:30 with four separate 100g purses. The usual launcher still uses `lan-data/`. Stop one before starting the other. To add missing maps to a backup copy of an older standalone world, start with `./启动独立服.command --data ./farm-copy --extend-maps`. [Scene notes](docs/scene-testing.md#english)
+
+**Travel on regular farms** starts with the Community Center, Desert and Island South locked. A private message explains a denied trip and the player stays on the original map. From Spring 5, walking into Town from the Bus Stop between 8 AM and 1 PM on a non-rainy day can trigger the introduction. Completing it opens the Community Center for the team. Inspect the Crafts Room scroll and visit the Wizard the next day to [contribute items](docs/transport.md). Some ingredients still lack in-game sources. New practice worlds allow all three test routes. Restarting an older world or adding missing maps keeps its access rules. Complete four bundles, pay all four Vault installments and sleep to restore the bus. The desert trip costs 500g with a free return. After all six rooms are restored, use the back door in the Fish Shop, supply all three repairs and sleep. A trip to Ginger Island costs 1,000g with a free return. [Tests and limitations](docs/travel-access.md#english)
 
 If you **already have the standalone ZIP**, extract `ValleyServer-Lan-osx-arm64.zip` to a writable folder and skip to the launch options below. The 3.1.1 ZIP in `packages/` is the game-dependent edition.
 
@@ -136,13 +149,18 @@ Subsequent launches reuse `runtime/`. Steam updates leave that copy unchanged. T
 
 ### Verification
 
-| As of 2026-12-12 | Verified |
+The [stage 6 report](docs/stage-6-report.md#english) covers last-unit races, retries and saved balances on two Macs. The [mine report](docs/mine-combat.md#english) covers two players competing for a kill, a shared pickup and a restart. All eight checks in [issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) are complete within the agreed scope. The [travel tests](docs/transport.md) supplied materials. [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) tracks the missing sources and a fresh-farm playthrough.
+
+At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe retries. Menu clicks have no persistent request ID. Check your wallet and bag before repeating a purchase after reconnecting.
+
+| As of 2026-12-13 | Verified |
 | --- | --- |
-| Standalone automated tests | 275/275 engine checks, 108/108 LAN checks and 10/10 headless loopback scenarios with the extracted package |
+| Standalone automated tests | 288/288 engine checks, 152/152 LAN checks and 14/14 headless loopback scenarios with the extracted package (12 general, 2 indoor schedule tests) |
+| Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | A Mac mini hosted four headless sessions from one MacBook using the original 1.6.15.24356 network libraries. All four reached day two together. Both the current and previous snapshots passed checksum verification. |
 | Game-dependent server | On an M1 Pro, a vanilla client joined locally and reconnected with the same farmhand after the server saved and restarted. |
 
-The two-Mac test ran without a graphical client. Cross-device GUI play, poor network conditions, extended uptime, Intel Macs, other game versions and third-party mods on the game-dependent edition remain unverified. Neither test package is notarized by Apple.
+[Mac mini follow-up tests](docs/mac-mini-scenes.md#english) also passed 11 graphical cases, including two simultaneous purchases, map transitions and recovery after an abrupt client exit. Four concurrent game windows, poor network conditions, extended uptime, Intel Macs, other game versions and third-party mods on the game-dependent edition remain unverified. Neither test package is notarized by Apple.
 
 ## 致谢与许可 · Credits and license
 

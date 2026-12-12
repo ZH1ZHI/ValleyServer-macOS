@@ -72,20 +72,22 @@ internal sealed partial class LobbyServer
 
     private async Task CollectNearbyAsync(PeerSession session, OnlinePlayer previous, OnlinePlayer actor)
     {
-        if (actor.LocationId is not ("Farm" or "Cabin") || session.Private == null || session.Drag != null ||
-            session.Discard != null ||
-            session.Chest != null || previous.Position == actor.Position) return;
+        if (!CanExchange(session) || previous.Position == actor.Position) return;
+        bool mine = MineSite.At(actor.LocationId) != null;
+        if (!mine && actor.LocationId is not ("Farm" or "Cabin")) return;
         static bool Near(Position a, Position b) =>
             Math.Abs(a.X - b.X) <= 0.75 && Math.Abs(a.Y - b.Y) <= 0.75;
 
-        int visible = LobbyProtocol.SlotCount(session.Private.Backpack);
-        foreach (var (_, entry) in session.Farm.Drops.Entries)
+        int visible = LobbyProtocol.SlotCount(session.Private!.Backpack);
+        var drops = mine ? session.MineDrops : session.Farm.Drops;
+        foreach (var (_, entry) in drops.Entries)
         {
             var drop = entry.State;
             if (drop.LocationId != actor.LocationId || !Near(actor.Position, drop.Position) ||
                 drop.Claim != null && drop.Claim.PlayerId != actor.PlayerId ||
-                drop.DroppedByPlayerId == actor.PlayerId && Near(previous.Position, drop.Position)) continue;
-            await engine.PickUpStackAsync(session.Id, drop.Id, entry.Revision, visible);
+                !mine && drop.DroppedByPlayerId == actor.PlayerId && Near(previous.Position, drop.Position)) continue;
+            if (mine) await CollectMineDropAsync(session, entry);
+            else await engine.PickUpStackAsync(session.Id, drop.Id, entry.Revision, visible);
         }
     }
 

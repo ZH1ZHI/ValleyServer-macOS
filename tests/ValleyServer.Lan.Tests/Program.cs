@@ -6,6 +6,27 @@ using ValleyServer.Standalone;
 
 using static TestClients;
 
+// Runs from a self-contained test publish, including on a host without the
+// SDK. The full regression suite also starts child processes through dotnet.
+static async Task RunTransport()
+{
+    await UnavailableTravelTests.Run();
+    await TravelAccessTests.Run();
+    await CenterIntroTests.Run();
+    await TravelTests.Run();
+    BundleTests.Run();
+    await BundleNetworkTests.Run();
+    await BundleNetworkTests.Vault();
+    await BusPassengerTests.Run();
+    await BoatRepairTests.Run();
+    await FerryPassengerTests.Run();
+}
+if (args is ["--transport"])
+{
+    await RunTransport();
+    return;
+}
+
 const string name = "小雨 & <A>";
 var preview = new FarmhandPreview(42, name, "Cabin", 2);
 var encoded = LobbyProtocol.Encode(new(new(2, 3, 21, 600), [preview]));
@@ -17,7 +38,7 @@ using (var reader = new BinaryReader(new MemoryStream(encoded)))
     var xml = XElement.Parse(Encoding.UTF8.GetString(reader.ReadBytes(reader.ReadInt32())));
     Check(xml.Element("name")?.Value == name && (long?)xml.Element("UniqueMultiplayerID") == 42, "profile mismatch");
     // Verified 1.6.15 positional layout, excluding the variable UTF-8 name, home and farm strings.
-    Check(reader.BaseStream.Length - reader.BaseStream.Position == 1883 + Encoding.UTF8.GetByteCount(name)
+    Check(reader.BaseStream.Length - reader.BaseStream.Position == 1891 + Encoding.UTF8.GetByteCount(name)
         + "Cabin".Length + "ValleyServer".Length, "unexpected full-field size");
     reader.BaseStream.Position += 58;
     Check(reader.ReadBoolean() && reader.ReadString() == name, "binary name mismatch");
@@ -40,17 +61,24 @@ await CropProtocolTests.Run();
 await ChestProtocolTests.Run();
 await CabinTests.Run();
 await DropProtocolTests.Run();
+await MineDropTests.Run();
 SelectionTests.Decode();
 await SelectionTests.Claims();
 await MapTests.Scope();
 await IntroductionTests.World();
 MovementTests.Decode();
 WorldProtocolTests.Decode();
+await RunTransport();
 await WorldProtocolTests.Conditions();
-await TravelTests.Run();
+await NpcProtocolTests.Run();
+await ShopProtocolTests.Run();
+await RetailTests.Run();
+MineAttackTests.Run();
+await EncounterTests.Run();
 await FarmObjectTests.Run();
 await SocialTests.Run();
 await GiftTests.Run();
+await ResidentInteractionTests.Run();
 await RefillTests.Run();
 await MealTests.Run();
 await ShippingTests.Run();

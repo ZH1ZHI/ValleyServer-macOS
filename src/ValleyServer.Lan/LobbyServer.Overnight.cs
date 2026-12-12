@@ -23,6 +23,12 @@ internal sealed partial class LobbyServer
             if (session.Actor == null) continue;
             var player = view.OnlinePlayers.SingleOrDefault(p => p.SessionId == session.Id);
             if (player == null) continue;
+            // Passing out can move a player home without the menu release
+            // or the ordinary warp that clears location-specific state.
+            ReleaseNote(session);
+            session.Note = new();
+            session.Fare = null;
+            session.ArrivalUntil = 0;
             session.Actor = player;
             session.WakeLocation = null;
             var bed = view.World.Players.Single(p => p.Id == player.PlayerId).BedPosition;
@@ -34,13 +40,19 @@ internal sealed partial class LobbyServer
             session.Drag = null;
             session.Discard = null;
             session.Conditions = view.World.Conditions;
+            session.Date = view.World.Calendar;
             active.Add(session.Id);
         }
         if (active.Count == 0) return;
         ClearSleep();
         await ExpireGiftsAsync();
         startedDay = view.World.Calendar.DayId;
-        overnight = new(view.World.WorldId, view.World.Calendar, active);
+        intro = null;
+        overnight = new(view.World.WorldId, view.World.Calendar, active)
+        {
+            Restoration = view.World.Restoration,
+            CenterIntroduced = view.World.TeamFlags.GetValueOrDefault(TravelProgress.Center)?.Value == TravelProgress.Enabled
+        };
         foreach (var (target, member) in Members(overnight))
         {
             if (!fromSleep)
@@ -98,7 +110,8 @@ internal sealed partial class LobbyServer
                 {
                     SendWeather(target, viewer, viewer.Actor!.LocationId, round.Date);
                     SendLuck(target, viewer);
-                    viewer.Host.Send(tick => Send(target, LobbyProtocol.HostDay(tick, round.Date.DayId)));
+                    viewer.Host.Send(tick => Send(target, LobbyProtocol.HostDay(tick, round.Date.DayId,
+                        round.CenterIntroduced, round.Restoration)));
                 }
                 else Send(target, LobbyProtocol.Barrier(key));
                 foreach (var (_, participant) in peers)

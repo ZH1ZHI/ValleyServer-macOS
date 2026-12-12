@@ -161,8 +161,32 @@ internal sealed partial class LobbyServer
                     session.WakeLocation = incoming;
                 return true;
             }
+            if (!packetData.IsEmpty && packetData[0] == 22)
+            {
+                if (BoatRepair.Read(packetData, actor.PlayerId) is int part)
+                    await RepairBoatAsync(session, actor, part);
+                return true;
+            }
+            if (!packetData.IsEmpty && packetData[0] == 33)
+            {
+                if (CenterIntro.Completed(packetData, actor.PlayerId)) await CompleteIntroAsync(actor);
+                return true;
+            }
+            if (!packetData.IsEmpty && packetData[0] == 12 && actor.LocationId == "CommunityCenter")
+            {
+                if (CenterOffering.Read(packetData, actor.PlayerId) is { } offer)
+                    await OfferAsync(session, offer);
+                return true;
+            }
             if (!packetData.IsEmpty && packetData[0] == 13)
             {
+                if (ApplyShopMoney(connection, session, actor, packetData, out var sale, out var fare))
+                {
+                    if (fare != null) session.Fare = await engine.ApproveFareAsync(session.Id, actor.MovementEpoch, fare);
+                    else if (actor.LocationId == "CommunityCenter") await CommitVaultAsync(session);
+                    else if (sale != null) await SendRetailOrderAsync(connection, session, actor, sale);
+                    return true;
+                }
                 if (GiftDelta.Read(packetData, actor.PlayerId) is { } gift)
                     await GiftInputAsync(connection, session, actor, gift);
                 return true;
@@ -171,6 +195,8 @@ internal sealed partial class LobbyServer
             {
                 if (ChatInput.Read(packetData, actor.PlayerId) is { } chat)
                 {
+                    if (await ApplyEncounterChatAsync(connection, session, actor, chat)) return true;
+                    if (await ApplyShopChatAsync(connection, session, actor, chat)) return true;
                     long? target = chat.Recipient == 0 ? null : chat.Recipient;
                     await engine.ExecuteAsync(new SendChat(session.Id, ++session.ChatSequence,
                         target == null ? ChatScope.Team : ChatScope.Private, chat.Text, target)
@@ -180,7 +206,7 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 5)
             {
-                var warp = WarpRequest.Read(packetData, actor.PlayerId);
+                var warp = WarpRequest.ReadEnvelope(packetData, actor.PlayerId);
                 return warp != null && await WarpAsync(connection, session, actor, warp);
             }
             if (!packetData.IsEmpty && packetData[0] == 32)
@@ -199,6 +225,16 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 6)
             {
+                if (actor.LocationId == "CommunityCenter" && CenterLock.Read(packetData, actor.PlayerId) is { } action)
+                    return HandleNoteLock(connection, session, actor, action);
+                if (MineSite.At(actor.LocationId) is { } site)
+                {
+                    if (LobbyProtocol.ReadMineDrop(packetData, actor.PlayerId, site.LocationId) is { } mineDrop)
+                        return await ApplyMineDropAsync(connection, session, actor, mineDrop);
+                    if (MineAttackDelta.Read(packetData, actor.PlayerId, site.LocationId, LobbyProtocol.MineKey(site)) is { } impact)
+                        await MineInputAsync(session, actor, site, impact);
+                    return true;
+                }
                 if (actor.LocationId == "Farm")
                 {
                     var shipment = ShippingDelta.Read(packetData, actor.PlayerId, out var prediction);
@@ -222,11 +258,38 @@ internal sealed partial class LobbyServer
             var delta = FarmerDelta.ReadFrame(packetData, actor.PlayerId, session.Farmer.Sent);
             if (delta == null || delta.Scene != null && delta.Scene != actor.LocationId ||
                 !session.Farmer.Accept(delta.Tick, delta.Acknowledged)) return true;
+            if (delta.SawScroll || delta.LearnedScript) await ProjectSignalAsync(connection, session, actor, delta);
+            // The client may send the placeholder before loading the MineShaft.
+            // Keep the authoritative landing and any bundled tool/scene fields.
+            if (session.AwaitingMineLanding && delta.Tile is { } mineTile)
+            {
+                if (mineTile == new Position(6, 6.25)) delta = delta with { Tile = null };
+                else session.AwaitingMineLanding = false;
+            }
+            // Ignore the stock bus camera's moving sprite (and the temporary
+            // warp target) until the passenger actually steps off the vehicle.
+            if (session.ArrivalUntil != 0 && delta.Tile is { } transit)
+            {
+                if (Environment.TickCount64 < session.ArrivalUntil &&
+                    (Math.Abs(transit.X - actor.Position.X) > 1.5 || Math.Abs(transit.Y - actor.Position.Y) > 1.5))
+                    delta = delta with { Tile = null };
+                else session.ArrivalUntil = 0;
+            }
+            if (session.RestoringUntil != 0 && delta.Tile is { } arrival)
+            {
+                if (Environment.TickCount64 < session.RestoringUntil &&
+                    (Math.Abs(arrival.X - actor.Position.X) > 0.75 || Math.Abs(arrival.Y - actor.Position.Y) > 0.75))
+                    return session.Farmer.Send(tick => Send(connection, LobbyProtocol.PositionCorrection(actor,
+                        new(session.Farmer.Received ?? 0, tick))));
+                session.RestoringUntil = 0;
+            }
             if (delta.Emote is { } cue)
                 await engine.ExecuteAsync(new SendEmote(session.Id, delta.Tick, actor.MovementEpoch, cue));
             if (delta.InBed == false && sleep?.Waiting.Contains(session.Id) == true)
                 await SleepInputAsync(connection, session, new("sleep", ReadyOperation.Cancel));
-            if (delta.Craft != null)
+            if (delta.Resident is { } resident)
+                await ApplyResidentAsync(session, actor, delta, resident);
+            else if (delta.Craft != null)
             {
                 await ApplyCraftAsync(session, actor, delta, delta.Craft);
             }
@@ -241,6 +304,7 @@ internal sealed partial class LobbyServer
                 await ApplyMealAsync(session, actor, delta, delta.Meal);
             }
             else if (delta.Items != null && session.Private is { } currentBag &&
+                !await ApplyShopItemsAsync(connection, session, actor, delta) &&
                 !await ApplyLayoutAsync(connection, session, currentBag, delta.Items, delta.Acknowledged))
             {
                 session.Drag = null;
@@ -286,6 +350,8 @@ internal sealed partial class LobbyServer
             session.Actor = updated;
             if (outcome.Kind == ResultKind.Applied)
             {
+                if (session.Contact != null && MineSite.At(updated.LocationId) is { } contactSite)
+                    await ApplyMineContactAsync(session, updated, contactSite);
                 await CollectNearbyAsync(session, actor, updated);
                 foreach (var (target, viewerSession) in sessions)
                 {
@@ -312,9 +378,8 @@ internal sealed partial class LobbyServer
         foreach (var location in snapshot.StaticLocations.Where(l => ClientMap.Supported.ContainsKey(l.Id)))
             session.Destinations.Add(location.Id, location);
         if (!session.Destinations.ContainsKey(snapshot.ResumeLocationId)) return false;
-        var scenes = LobbyProtocol.IntroduceLocations(snapshot).ToArray();
+        var scenes = LobbyProtocol.IntroduceLocations(snapshot, encounter.Health).ToArray();
         if (scenes.Length == 0) return false;
-        var introduction = LobbyProtocol.IntroduceServer(snapshot);
         var join = new JoinPlayer(session.Id, player.Id) { ExpectedRevision = snapshot.Revision };
         if ((await engine.ExecuteAsync(join)).Kind != ResultKind.Applied) return false;
 
@@ -323,11 +388,16 @@ internal sealed partial class LobbyServer
         var baseline = outbound.Select(m => m.Payload).OfType<JoinBaseline>().SingleOrDefault();
         var viewer = baseline?.OnlinePlayers.SingleOrDefault(p => p.PlayerId == player.Id);
         if (baseline?.World.ViewerId != player.Id || viewer == null) return false;
+        session.WorldMineDepth = baseline.World.Players.Max(p => p.Mine.Deepest);
+        var introduction = LobbyProtocol.IntroduceServer(snapshot, session.WorldMineDepth);
         foreach (var frame in scenes.Append(introduction))
             if (!Send(connection, frame)) return false;
         session.Actor = viewer;
         if (sleep != null) ClearSleep();
         session.Conditions = snapshot.State.Conditions;
+        session.Date = snapshot.State.Calendar;
+        session.Residents.Reset(snapshot);
+        ResetMineDrops(session, snapshot);
         session.Farm.Reset(snapshot);
         if (!SyncPrivate(connection, session, PrivatePlayerState.FromBaseline(baseline), refresh: true)) return false;
         // A role can be released by the engine before the transport notices a ban.
@@ -374,29 +444,107 @@ internal sealed partial class LobbyServer
     {
         // 1.6.15 aligns the 32px farmer sprite 16 world pixels below the requested tile.
         // The shared base cabin always places arrivals at its door.
+        bool ladderOpen = actor.LocationId == MineSite.First.LocationId && warp.Location == MineSite.Second.LocationId &&
+            (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId))?.State.MineTargetHealth == 0;
+        if (!MineRoute(actor, ref warp, ladderOpen))
+            return await RestoreSceneAsync(connection, session, actor, "Use the mine ladder / 请在矿梯旁操作");
         var landing = warp.Location == "Cabin" ? new Position(3, 11) : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
-        if (!session.Destinations.TryGetValue(warp.Location, out var destination) || !destination.Contains(landing))
-            return false;
+        if (!WarpRequest.InBounds(warp.Location, warp.Tile) ||
+            !session.Destinations.TryGetValue(warp.Location, out var destination) || !destination.Contains(landing))
+            return await RestoreSceneAsync(connection, session, actor);
+        if (intro is { } request && request.Session == session.Id && actor.LocationId == "Town" &&
+            actor.MovementEpoch == request.Epoch && request.Expires > Environment.TickCount64)
+        {
+            // Event-only camera transitions must never move a saved player
+            // inside the locked building, or change the completion epoch.
+            if (warp is { Location: "CommunityCenter", Tile: { X: 0, Y: 0 }, NeedsMap: true, Facing: 0 })
+                return await ShowIntroInteriorAsync(connection, actor, destination, request);
+            if (request.Interior && warp is { Location: "Town", Tile: { X: 31, Y: 11 }, NeedsMap: false, Facing: 2 })
+                return true;
+        }
         var command = new ChangePlayerLocation(session.Id, warp.Location, landing, warp.Facing, actor.MovementEpoch);
         var farm = ClientMap.Supported["Farm"];
-        var (result, actual) = await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height);
-        if (result.Kind == ResultKind.Rejected) return false;
-        var moved = actor with { LocationId = warp.Location, Position = actual, Facing = warp.Facing,
+        // The first sailing includes a local warp back to the ticket machine
+        // before the journey animation. Carry only the original, unexpired
+        // intent across that transition. Never start a fresh timer here.
+        var approval = session.Fare;
+        bool transfer = actor.LocationId == "BoatTunnel" &&
+            warp is { Location: "BoatTunnel", Tile: { X: 4, Y: 10 } } &&
+            approval?.Matches(session.Id, actor.MovementEpoch, session.Date.DayId, PassengerRoute.Ferry) == true;
+        var passenger = BoardPassenger(session, actor, warp);
+        var (result, actual) = passenger == null
+            ? await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height)
+            : (await engine.RideAsync(session.Id, actor.MovementEpoch, passenger,
+                passenger.Fare > 0 ? approval : null), passenger.Landing);
+        if (result.Kind == ResultKind.Rejected)
+        {
+            string? message = (result.Error, warp.Location) switch
+            {
+                (ErrorCode.MissingPrerequisite, "CommunityCenter") => "Community Center is locked / 社区中心尚未开放",
+                (ErrorCode.MissingPrerequisite, "Desert") => "Desert bus needs repairs / 前往沙漠的巴士尚未修复",
+                (ErrorCode.MissingPrerequisite, "IslandSouth") => "Island ferry unavailable / 姜岛航线尚未开通或已停航",
+                (ErrorCode.AccessDenied, "CommunityCenter") => "Enter from Town / 请从城镇进入社区中心",
+                (ErrorCode.AccessDenied, "Desert") => "Ticket required. Buy a bus ticket at the stop / 请在车站购票乘车",
+                (ErrorCode.AccessDenied, "IslandSouth") =>
+                    "Ticket required. Buy a ferry ticket at the dock / 请在船坞购票乘船",
+                _ => null
+            };
+            return await RestoreSceneAsync(connection, session, actor, message);
+        }
+        if (passenger != null) checkpoints?.Request("passenger trip");
+        var moved = actor with { LocationId = warp.Location, Position = actual, Facing = passenger?.Facing ?? warp.Facing,
             MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
+        if (transfer) session.Fare = approval;
+        session.ArrivalUntil = passenger == PassengerRoute.Bus || passenger == PassengerRoute.BusReturn
+            ? Environment.TickCount64 + 20_000 : 0;
+        session.RestoringUntil = 0;
+        ReleaseNote(session);
+        session.Note = new();
         session.Actor = moved;
+        var mine = MineSite.At(moved.LocationId);
+        session.AwaitingMineLanding = mine != null;
+        if (mine != null && (await engine.VisitMineFloorAsync(session.Id, moved.MovementEpoch, mine)).Kind == ResultKind.Applied)
+            checkpoints?.Request("mine depth");
+        session.Contact = null;
+        session.MineClock = new();
         if (warp.NeedsMap)
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (maps == null || maps.ResumeLocationId != warp.Location ||
-                !Send(connection, LobbyProtocol.ActivateMap(maps))) return false;
+                !Send(connection, LobbyProtocol.ActivateMap(maps, encounter.Health))) return false;
+            session.Residents.Reset(maps);
+            ResetMineDrops(session, maps);
             if (warp.Location is "Farm" or "Cabin") session.Farm.Reset(maps);
         }
+        else if (!SyncResident(connection, session, moved.LocationId)) return false;
         if (LobbyProtocol.Region(actor.LocationId) != LobbyProtocol.Region(moved.LocationId) &&
             !SendWeather(connection, session, moved.LocationId)) return false;
         if (actual != landing && !session.Farmer.Send(tick => Send(connection,
             LobbyProtocol.PositionCorrection(moved, new(session.Farmer.Received ?? 0, tick))))) return false;
         Console.WriteLine($"Player {actor.PlayerId}: {actor.LocationId} -> {moved.LocationId} ({actual.X}, {actual.Y})");
-        return JoinScene(connection, session, moved);
+        return JoinScene(connection, session, moved) && await OfferIntroAsync(connection, actor, moved);
+    }
+
+    // An ignored map request leaves vanilla clients waiting behind a black screen.
+    // Finish the pending load on the last known scene, then repair predicted movement.
+    private async Task<bool> RestoreSceneAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
+        string? message = null)
+    {
+        var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
+        if (maps == null || maps.ResumeLocationId != actor.LocationId ||
+            !Send(connection, LobbyProtocol.ActivateMap(maps, encounter.Health))) return false;
+        ReleaseNote(session);
+        session.Note = new();
+        session.Residents.Reset(maps);
+        ResetMineDrops(session, maps);
+        session.Contact = null;
+        session.MineClock = new();
+        if (actor.LocationId is "Farm" or "Cabin") session.Farm.Reset(maps);
+        if (!session.Farmer.Send(tick => Send(connection, LobbyProtocol.PositionCorrection(actor,
+                new(session.Farmer.Received ?? 0, tick))))) return false;
+        session.RestoringUntil = Environment.TickCount64 + 2500;
+        Console.WriteLine($"Player {actor.PlayerId}: unavailable destination, restored {actor.LocationId}");
+        return Send(connection, LobbyProtocol.Notice(actor.PlayerId, message ?? "Location unavailable / 此地点暂未开放"));
     }
 
     private bool Send(NetConnection target, byte[] frame)
@@ -421,6 +569,8 @@ internal sealed partial class LobbyServer
     private async Task CloseAsync(NetConnection connection)
     {
         if (!sessions.Remove(connection, out var session)) return;
+        ReleaseNote(session);
+        if (intro?.Session == session.Id) intro = null;
         if (session.Actor is { } departing && peer.Status == NetPeerStatus.Running)
         {
             foreach (var (target, viewer) in sessions)

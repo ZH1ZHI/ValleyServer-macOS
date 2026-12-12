@@ -13,12 +13,48 @@ internal static class ContractFixtures
         await server.ExecuteAsync(new ReservePlayer(session, 1, 0));
         var maps = await server.GetEntryMapsAsync(session, 1) ?? throw new InvalidOperationException("Reservation");
         Write("farm", LobbyProtocol.IntroduceLocations(maps).Single());
-        Write("host", LobbyProtocol.IntroduceServer(maps));
+        // A returning player receives the saved location before the host is known.
+        var center = maps.StaticLocations.Single(l => l.Id == "CommunityCenter");
+        Write("preload-cc", LobbyProtocol.IntroduceLocations(maps with
+        {
+            ResumeLocationId = center.Id,
+            Locations = [center]
+        }).Single());
+        Write("host", LobbyProtocol.IntroduceServer(maps with
+        {
+            State = maps.State with { DeepestMineFloor = 1 }
+        }, worldMineDepth: 2));
+        Write("world-depth", LobbyProtocol.WorldMineDepth(2, 3));
+        foreach (var location in maps.StaticLocations.Where(l => l.Id is not ("Farm" or "Cabin")))
+            Write("scene-" + location.Id, LobbyProtocol.ActivateMap(maps with
+            {
+                ResumeLocationId = location.Id,
+                Locations = [location]
+            }, MineEncounter.MaxHealth));
+        foreach (var location in maps.StaticLocations)
+        {
+            var date = maps.State.Calendar with { TimeOfDay = 900 };
+            if (ResidentSchedule.ResidentAt(location.Id, date, maps.State.Conditions) is { } resident)
+                Write("resident-" + location.Id, LobbyProtocol.ResidentMove(location.Id, resident, 1));
+        }
+        var shaft = maps.StaticLocations.Single(l => l.Id == "UndergroundMine1");
+        Write("open-shaft", LobbyProtocol.ActivateMap(maps with
+        {
+            ResumeLocationId = shaft.Id,
+            Locations = [shaft],
+            State = maps.State with { MineTargetHealth = 0 }
+        }));
+        Write("open-ladder", LobbyProtocol.MineLadder(1));
+        Write("mine-hit", LobbyProtocol.EncounterUpdate(1));
+        Write("mine-defeat", LobbyProtocol.EncounterUpdate(0));
         Write("clock", LobbyProtocol.WorldTime(1, 610));
         await server.ExecuteAsync(new JoinPlayer(session, 1));
         var state = (await server.GetPrivatePlayerStateAsync(session, 1))!;
         var version = new NetVersion(0, 1);
+        state = state with { DeepestMineFloor = 1 };
         Write("bag", LobbyProtocol.PrivateUpdate(1, version, LobbyProtocol.PlayerChanges(null, state, version)));
+        Write("owner-depth", LobbyProtocol.PrivateUpdate(1, new(0, 2),
+            LobbyProtocol.PlayerChanges(state, state with { DeepestMineFloor = 2 }, new(0, 2))));
         var tile = new SoilTile("Farm", new(60, 18), 1, false, 1);
         Write("till", LobbyProtocol.SoilUpdate(tile, true, 1, new(1, 0)));
         Write("water", LobbyProtocol.SoilUpdate(tile with { IsWet = true, Version = 2 }, false, 2, new(1, 0), tile));
@@ -37,8 +73,31 @@ internal static class ContractFixtures
     public static void Validate(string path)
     {
         byte[] Read(string name) => File.ReadAllBytes(Path.Combine(path, name));
+        FarmerDelta? Input(string key) => FarmerDelta.ReadFrame(LobbyProtocol.Frame(0, w =>
+            { w.Write(1L); w.Write(Read(key)); }, 1), 1, 1);
+        if (Input("npc-talk") is not { Resident: { Name: "Pierre", GiftDay: null, Insert: true } } ||
+            Input("npc-gift") is not { Resident: { Name: "Pierre", GiftDay: 1, Insert: false }, Items.Counts.Count: 1 })
+            throw new InvalidDataException("Missing resident interactions");
+        Console.WriteLine("PASS independent reader accepts original NPC dialogue and a one-item gift");
+        var prediction = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read("predict-depth")); }, 1);
+        if (FarmerDelta.ReadFrame(prediction, 1, 2) is not { Tile: { X: 4, Y: 6 }, CheckState: true })
+            throw new InvalidDataException("Dropped movement or trusted client mine depth");
+        Console.WriteLine("PASS depth predictions from the original client preserve concurrent movement");
         var bag = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read("refill")); }, 1);
         if (FarmerDelta.ReadFrame(bag, 1, 1) is not { RefillSlot: 3 }) throw new InvalidDataException("Refill request");
+        InventoryDelta? Inventory(string name)
+        {
+            var edit = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read(name)); }, 1);
+            return FarmerDelta.ReadFrame(edit, 1, 1)?.Items;
+        }
+        var purchase = Inventory("retail-items");
+        if (purchase?.Replaced.GetValueOrDefault(9) is not { Id: "ore", Quantity: 2 } ||
+            purchase.Replaced.GetValueOrDefault(11) is not { Id: "bait", Quantity: 3 })
+            throw new InvalidDataException("Retail items");
+        var sale = Inventory("retail-sale");
+        if (sale?.Counts.GetValueOrDefault(9) != 1 || !sale.Replaced.TryGetValue(11, out var empty) || empty != null)
+            throw new InvalidDataException("Retail decreases");
+        Console.WriteLine("PASS independent reader accepts original ore, bait, partial and full stack changes");
         var mixed = LobbyProtocol.Frame(6, w => { w.Write(false); w.Write("Farm"); w.Write(Read("dig")); }, 1);
         if (LocationDelta.Read(mixed, 1) is not { Add: true, Tile: { X: 62, Y: 19 }, DigPrediction: not null })
             throw new InvalidDataException("Combined till and local debris request");
