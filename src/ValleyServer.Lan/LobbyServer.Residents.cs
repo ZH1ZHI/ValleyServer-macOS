@@ -16,16 +16,32 @@ internal sealed partial class LobbyServer
         }
 
         private readonly Dictionary<string, Room> rooms = new(StringComparer.Ordinal);
+        private readonly ReplicaClock stop = new();
+        private NetVersion? driver; // null if absent, default version if present in the baseline
 
         public void Reset(EntryMapSnapshot snapshot)
         {
             string id = snapshot.ResumeLocationId;
+            if (id == "BusStop")
+            {
+                stop.Reset();
+                driver = snapshot.State.Restoration.BusReady && PassengerRoute.PamOnDuty(snapshot.State.Calendar)
+                    ? new NetVersion() : null;
+            }
             if (ResidentSchedule.ResidentAt(id, snapshot.State.Calendar, snapshot.State.Conditions) is { } resident)
                 rooms[id] = new(resident);
         }
 
-        public bool Publish(string id, Calendar date, DailyConditions conditions, Func<byte[], bool> send)
+        public bool Publish(string id, Calendar date, DailyConditions conditions, bool busReady, Func<byte[], bool> send)
         {
+            if (id == "BusStop")
+            {
+                bool onDuty = busReady && PassengerRoute.PamOnDuty(date);
+                if (onDuty == driver.HasValue) return true;
+                if (!stop.Send(tick => send(LobbyProtocol.DriverShift(tick, onDuty, driver ?? new(tick, 0))))) return false;
+                driver = onDuty ? new NetVersion(stop.Sent, 0) : null;
+                return true;
+            }
             if (!rooms.TryGetValue(id, out var room)) return true;
             var current = ResidentSchedule.ResidentAt(id, date, conditions);
             if (current == null || current == room.Last) return true;
@@ -36,5 +52,6 @@ internal sealed partial class LobbyServer
     }
 
     private bool SyncResident(NetConnection connection, PeerSession session, string scene) =>
-        session.Residents.Publish(scene, session.Date, session.Conditions!, packet => Send(connection, packet));
+        session.Residents.Publish(scene, session.Date, session.Conditions!,
+            session.Private?.Restoration.BusReady == true, packet => Send(connection, packet));
 }

@@ -113,9 +113,11 @@ sealed partial class Client : GameComponent
         var solo = Scenario switch
         {
             "store" or "unavailable" or "demo" or "resident-gift" => EnterStore(Scenario == "unavailable"),
+            "vault-menu" => PayAtVault(),
             "center-offer" or "center-build" or "center-return" => DonateAtCenter(),
             "center-scroll" => CenterScroll(),
             "wizard-visit" => WizardVisit(),
+            "passenger-bus" or "passenger-bus-separate" => PassengerBus(),
             "mine-floor" or "mine-duo" or "mine-race" or "mine-resume" => MineFloor(),
             "fish-counter" or "smith-counter" => Vendor(),
             "retail" or "retail-separate" => Retail(),

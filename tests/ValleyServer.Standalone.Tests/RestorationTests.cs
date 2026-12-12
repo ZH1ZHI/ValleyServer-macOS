@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using ValleyServer.Standalone;
 using static FarmFixture;
 
-static class RestorationTests
+static partial class RestorationTests
 {
     private static WorldSnapshot Farm()
     {

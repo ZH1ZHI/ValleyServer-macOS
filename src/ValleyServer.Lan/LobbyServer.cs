@@ -176,7 +176,8 @@ internal sealed partial class LobbyServer
             {
                 if (ApplyShopMoney(connection, session, actor, packetData, out var sale))
                 {
-                    if (sale != null) await SendRetailOrderAsync(connection, session, actor, sale);
+                    if (actor.LocationId == "CommunityCenter") await CommitVaultAsync(session);
+                    else if (sale != null) await SendRetailOrderAsync(connection, session, actor, sale);
                     return true;
                 }
                 if (GiftDelta.Read(packetData, actor.PlayerId) is { } gift)
@@ -257,6 +258,15 @@ internal sealed partial class LobbyServer
             {
                 if (mineTile == new Position(6, 6.25)) delta = delta with { Tile = null };
                 else session.AwaitingMineLanding = false;
+            }
+            // Ignore the stock bus camera's moving sprite (and the temporary
+            // warp target) until the passenger actually steps off the vehicle.
+            if (session.ArrivalUntil != 0 && delta.Tile is { } transit)
+            {
+                if (Environment.TickCount64 < session.ArrivalUntil &&
+                    (Math.Abs(transit.X - actor.Position.X) > 1.5 || Math.Abs(transit.Y - actor.Position.Y) > 1.5))
+                    delta = delta with { Tile = null };
+                else session.ArrivalUntil = 0;
             }
             if (session.RestoringUntil != 0 && delta.Tile is { } arrival)
             {
@@ -447,7 +457,10 @@ internal sealed partial class LobbyServer
         }
         var command = new ChangePlayerLocation(session.Id, warp.Location, landing, warp.Facing, actor.MovementEpoch);
         var farm = ClientMap.Supported["Farm"];
-        var (result, actual) = await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height);
+        var passenger = BoardPassenger(session, actor, warp);
+        var (result, actual) = passenger == null
+            ? await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height)
+            : (await engine.RideAsync(session.Id, actor.MovementEpoch, passenger), passenger.Landing);
         if (result.Kind == ResultKind.Rejected)
         {
             string? message = (result.Error, warp.Location) switch
@@ -456,14 +469,17 @@ internal sealed partial class LobbyServer
                 (ErrorCode.MissingPrerequisite, "Desert") => "Desert bus needs repairs / 前往沙漠的巴士尚未修复",
                 (ErrorCode.MissingPrerequisite, "IslandSouth") => "Island ferry unavailable / 姜岛航线尚未开通或已停航",
                 (ErrorCode.AccessDenied, "CommunityCenter") => "Enter from Town / 请从城镇进入社区中心",
-                (ErrorCode.AccessDenied, "Desert" or "IslandSouth") =>
+                (ErrorCode.AccessDenied, "Desert") => "Ticket required. Buy a bus ticket at the stop / 请在车站购票乘车",
+                (ErrorCode.AccessDenied, "IslandSouth") =>
                     "Ticket required. Ticketing not yet available / 需购票，售票功能尚未开放",
                 _ => null
             };
             return await RestoreSceneAsync(connection, session, actor, message);
         }
-        var moved = actor with { LocationId = warp.Location, Position = actual, Facing = warp.Facing,
+        if (passenger != null) checkpoints?.Request("passenger trip");
+        var moved = actor with { LocationId = warp.Location, Position = actual, Facing = passenger?.Facing ?? warp.Facing,
             MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
+        session.ArrivalUntil = passenger != null ? Environment.TickCount64 + 20_000 : 0;
         session.RestoringUntil = 0;
         ReleaseNote(session);
         session.Note = new();

@@ -12,7 +12,7 @@
 - 在矿洞入口 (18,13) 附近，聊天框发送 `!attack` 可命中练习目标。两次攻击需间隔至少 0.8 秒。目标没有反击或掉落，重启服务后恢复。测试角色已跳过矿洞初次剧情。
 - 矿井大厅 (23,9) 的梯子通往第一层。靠近目标会受伤，用锄头击中两次可将其击败，从入口上方的梯子返回。目标状态按游戏日保存，同层玩家通过聊天提示看到受击后的生命值。
 - 每层每天一个目标。最后一击获得 5 点战斗经验，并掉落一份共享铜矿石。第一层击败目标后，从 (11,6) 下到第二层，使用 (4,4) 回大厅。每人首次到达更深一层获得 5 点采矿经验。服务端保留 1 HP，未实现完整死亡和救援流程。
-- 特殊区域有步行测试入口。从巴士站 (29,16) 向北到沙漠，返回向北走。从海滩 (12,37) 向南到姜岛南部，返回向南走。从镇上 (53,22) 向北到社区中心，返回向南走。正式交通、解锁任务、第三层及更深矿井和完整战斗仍待开发。
+- 特殊区域有步行测试入口。从巴士站 (29,16) 向北到沙漠，返回向北走。从海滩 (12,37) 向南到姜岛南部，返回向南走。从镇上 (53,22) 向北到社区中心，返回向南走。渡船解锁、第三层及更深矿井和完整战斗仍待开发。
 
 ### 交易中断时
 
@@ -24,7 +24,7 @@
 
 普通新档默认锁定社区中心、沙漠和姜岛南部。尝试进入时，服务端私聊提示缺少的条件，并让玩家留在上一个有效位置。解锁进度由世界保存。已在目的地内的旧角色仍可以离开。补地图不会授予访问权限。
 
-新建场景测试档自带独立的通行标记。之前创建的无标记存档不会被自动改成测试档。需要保留旧档并体验全部入口时，在解压目录下用新的空目录启动，例如 `./启动场景测试.command --data ./another-trial`。正式公交和乘船流程仍在开发。普通档不会因完成引擎示例捐赠或会员升级而开放三条测试路线。仅设置线路已开通也不能代替购票。
+新建场景测试档自带独立的通行标记。之前创建的无标记存档不会被自动改成测试档。需要保留旧档并体验全部入口时，在解压目录下用新的空目录启动，例如 `./启动场景测试.command --data ./another-trial`。普通档完成四个收集包开放金库，四笔共 42,500g，睡一晚修复巴士。司机在岗时用车站售票机购票，去程 500g，回程免费。渡船仍在开发。普通档不会因完成引擎示例捐赠或会员升级而开放三条测试路线。仅设置线路已开通也不能代替购票。
 
 ## 普通农场与旧档
 
@@ -62,7 +62,7 @@ Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Ga
 
 Inspect the Crafts Room scroll and visit the Wizard the following day to contribute items. Some materials still lack in-game sources.
 
-New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world. The sample community projects do not open these shortcuts on regular farms. Ticketing is still in development.
+New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world. The sample community projects do not open these shortcuts on regular farms. Complete four bundles to open the Vault, pay 42,500g in four installments and sleep. Use the ticket machine while the driver is present. The bus costs 500g with a free return. Ferry travel is in development.
 
 
 ### Terminal startup and interrupted trades

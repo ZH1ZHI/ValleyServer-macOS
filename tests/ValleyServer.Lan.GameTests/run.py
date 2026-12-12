@@ -20,7 +20,7 @@ DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
-SOLO = ("center-build", "center-scroll", "wizard-visit", "center-offer", "center-return", "mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+SOLO = ("passenger-bus", "passenger-bus-separate", "vault-menu", "center-build", "center-scroll", "wizard-visit", "center-offer", "center-return", "mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("mine-race", "mine-resume", "mine-duo", "cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
@@ -399,6 +399,10 @@ def validate_world(case, save, logs, initial=None):
         check(world["Restoration"]["Slots"] == {"17": [0, 1, 2, 3]} and count("wood")[0] == 10
               and count("cc-709")[0] == 0 and [f["Item"]["Quantity"] for f in world["ItemFlows"]] == [99, 99, 99, 10],
               "Four consecutive construction donations from a single menu")
+    elif case == "vault-menu":
+        state = world["Restoration"]
+        check(world["Wallet"]["Gold"]["0"] == 7500 and 4 not in state["RestoredRooms"]
+              and all(state["Slots"][str(i)] == [0] for i in range(23, 27)), "Vault charged once, awaiting sleep")
     elif case in ("center-offer", "center-return"):
         check(world["Restoration"]["Slots"] == {"17": [0]} and count("wood") == [10, 10],
               "One 99-wood donation with no duplicate withdrawal")
@@ -406,6 +410,11 @@ def validate_world(case, save, logs, initial=None):
         state = world["Restoration"]
         check(state["ScrollDays"] == {"1": 5} and state["Readers"] == ([1] if case == "wizard-visit" else []),
               "Authoritative note and translation progress")
+    elif case in ("passenger-bus", "passenger-bus-separate"):
+        owner = "1" if case.endswith("-separate") else "0"
+        pos = players[1]["ResumePosition"]
+        check(players[1]["ResumeLocationId"] == "BusStop" and pos["X"] == 22 and 10 <= pos["Y"] <= 10.25 and
+              world["Wallet"]["Gold"] == {owner: 500}, "One paid bus ride, free return and saved balance")
     elif case in ("mine-race", "mine-resume"):
         check(all(p["ResumeLocationId"] == "Mine" and p["Mine"]["Deepest"] == 2 and
                   p["Skills"]["Mining"]["Experience"] == 10 for p in players.values()), "Saved mining progress")

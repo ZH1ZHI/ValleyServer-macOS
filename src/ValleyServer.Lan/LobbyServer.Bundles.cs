@@ -12,6 +12,8 @@ internal sealed partial class LobbyServer
         public int? Room;
         public long Epoch;
         public CenterOffering? Offer;
+        public (int Price, long Time)? VaultDebit;
+        public long OfferedAt;
         public (long Version, int Slot, ItemHint Item)? Loss;
     }
 
@@ -57,6 +59,7 @@ internal sealed partial class LobbyServer
         session.NoteEpoch = null;
         if (note.Loss != null || note.Offer != null) session.CorrectPlayer = true;
         note.Room = null;
+        note.VaultDebit = null;
         note.Loss = null;
         note.Offer = null;
         PublishOwner(room, -1);
@@ -67,7 +70,7 @@ internal sealed partial class LobbyServer
     private async Task<bool> NoteWithdrawalAsync(PeerSession session, int slot, ItemHint item)
     {
         var note = session.Note;
-        if (session.Private == null || note.Room == null || note.Loss != null) return false;
+        if (session.Private == null || note.Room is null or 4 || note.Loss != null) return false;
         note.Loss = (session.Private.Backpack.Version, slot, item);
         if (note.Offer != null) await CommitOfferingAsync(session);
         return true;
@@ -79,7 +82,27 @@ internal sealed partial class LobbyServer
         if (!session.World.Accept(offer.Clock.Client, offer.Clock.Host) ||
             note.Room != offer.Bundle.Room || note.Epoch != session.Actor?.MovementEpoch) return;
         note.Offer = offer;
-        if (note.Loss != null) await CommitOfferingAsync(session);
+        note.OfferedAt = tradeClock.ElapsedMilliseconds;
+        if (offer.Bundle.Price > 0) await CommitVaultAsync(session);
+        else if (note.Loss != null) await CommitOfferingAsync(session);
+    }
+
+    // A Vault click predicts a team debit as well as marking one bundle.
+    // Only pair edits from this note in the same short window. The catalog and
+    // the server's current wallet supply the price and actual funds.
+    private async Task CommitVaultAsync(PeerSession session)
+    {
+        var note = session.Note;
+        if (note.Room != 4 || note.Offer is not { Bundle.Price: > 0 } offer || note.VaultDebit is not { } debit ||
+            session.Actor is not { LocationId: "CommunityCenter" } actor) return;
+        note.Offer = null;
+        note.VaultDebit = null;
+        var world = (await engine.InspectAsync()).World;
+        bool applied = offer.Bits == 1 && Math.Abs(note.OfferedAt - debit.Time) <= 1000 && CanExchange(session) &&
+            note.Epoch == actor.MovementEpoch && debit.Price == offer.Bundle.Price &&
+            (await engine.DepositGoldAsync(session.Id, actor.MovementEpoch, offer.Bundle.Id,
+                world.Wallet.Version, world.Restoration.Version)).Kind == ResultKind.Applied;
+        await PublishOfferingAsync(session, offer.Bundle, applied);
     }
 
     private async Task CommitOfferingAsync(PeerSession session)

@@ -51,14 +51,16 @@ internal static partial class LobbyProtocol
 
     // DaysPlayed in the synthetic host profile belongs to the XML portion
     // of its farmer root. Its version is independent of every playable farmer.
-    internal static byte[] HostDay(uint tick, long day, bool centerIntroduced = false) => Frame(0, w =>
+    internal static byte[] HostDay(uint tick, long day, bool centerIntroduced = false,
+        RestorationState? hostProgress = null) => Frame(0, w =>
     {
         var revision = new NetVersion(tick, 0);
         w.Write(HostId);
         revision.Write(w, root: true);
         w.Write(true);
         w.Block(b => WritePreview(b, new(HostId, ServerName, "FarmHouse", 2),
-            Math.Min(day, int.MaxValue), revision: revision, centerIntroduced: centerIntroduced));
+            Math.Min(day, int.MaxValue), revision: revision, centerIntroduced: centerIntroduced,
+            hostProgress: hostProgress));
     }, HostId);
 
     internal static byte[] TeamLuck(NetVersion version, decimal luck) =>

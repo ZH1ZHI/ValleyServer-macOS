@@ -15,6 +15,11 @@ internal static class BundleTests
         Check(CenterOffering.Read(delta, 2) == null, "foreign donation");
         for (int n = 0; n < delta.Length; n++)
             Check(CenterOffering.Read(delta.AsSpan(0, n), LobbyProtocol.HostId) == null, "truncated offering");
+        var vault = StandardBundles.Find(23)!;
+        byte[] gold = LobbyProtocol.BundleProgress(new(1, 9), vault, new RestorationState
+            { Slots = System.Collections.Immutable.ImmutableDictionary<int, System.Collections.Immutable.ImmutableArray<int>>.Empty.Add(23, [0]) });
+        Check(CenterOffering.Read(gold, LobbyProtocol.HostId) is { Bundle.Price: 2500, Bits: 1 },
+            "one paid vault slot");
         byte[] Lock(int room, long owner) => LobbyProtocol.Frame(6, w =>
         {
             w.Write(false); w.Write("CommunityCenter");

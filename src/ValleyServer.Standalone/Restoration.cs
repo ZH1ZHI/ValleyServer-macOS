@@ -110,6 +110,8 @@ public sealed partial record RestorationState
             state.ScrollDays.Any(p => !world.WasPlayer(p.Key) || p.Value < 1 || p.Value > world.Calendar.DayId) ||
             state.Readers.Any(id => !state.HasWizardInvitation(id, world.Calendar.DayId)))
             throw new InvalidDataException("Invalid restoration progress.");
+        if (state.RestoredRooms == null || state.RestoredRooms.Any(room => !state.RoomComplete(room)))
+            throw new InvalidDataException("Invalid restoration rewards.");
         long changes = state.ScrollDays.Count + state.Readers.Count;
         // Replay the room thresholds using completed sets only. A locked room
         // cannot supply the completion count needed to open itself.

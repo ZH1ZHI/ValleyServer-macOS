@@ -77,7 +77,8 @@ internal sealed partial class LobbyServer
         checkpoints?.Request();
         foreach (var (target, peerSession) in sessions)
             if (peerSession.Actor != null)
-                peerSession.Host.Send(tick => Send(target, LobbyProtocol.HostDay(tick, pending.Day, centerIntroduced: true)));
+                peerSession.Host.Send(tick => Send(target, LobbyProtocol.HostDay(tick, pending.Day,
+                    centerIntroduced: true, hostProgress: peerSession.Private?.Restoration)));
         Console.WriteLine($"Community center introduction completed by player {actor.PlayerId}");
     }
 }

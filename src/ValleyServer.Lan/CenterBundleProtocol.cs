@@ -127,7 +127,7 @@ internal static partial class LobbyProtocol
 
     private static void WriteSlots(BinaryWriter w, StandardBundle bundle, RestorationState progress)
     {
-        bool done = progress.Completed(bundle.Id);
+        bool done = bundle.Price == 0 && progress.Completed(bundle.Id);
         var filled = progress.Slots.GetValueOrDefault(bundle.Id, []);
         for (int i = 0; i < CenterOffering.Length(bundle); i++)
             w.Write(done || filled.Contains(i));

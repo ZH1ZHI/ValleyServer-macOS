@@ -13,7 +13,7 @@ internal static partial class LobbyProtocol
         // Three consecutive full roots, without per-root length prefixes.
         RootHeader(w);
         WritePreview(w, new FarmhandPreview(HostId, ServerName, "FarmHouse", 2), Math.Min(int.MaxValue, snapshot.State.Calendar.DayId),
-            centerIntroduced: snapshot.State.CenterIntroduced);
+            centerIntroduced: snapshot.State.CenterIntroduced, hostProgress: snapshot.State.Restoration);
         RootHeader(w);
         Reference(w, "StardewValley.FarmerTeam");
         WriteTeam(w, snapshot.State);

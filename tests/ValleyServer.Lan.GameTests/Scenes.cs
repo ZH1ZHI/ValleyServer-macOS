@@ -111,6 +111,43 @@ sealed partial class Client
         yield return 15;
     }
 
+    private static IEnumerable<int> PayAtVault()
+    {
+        foreach (var d in WaitScene("Town")) yield return d;
+        foreach (var d in Cross(53, 22, 0, "CommunityCenter")) yield return d;
+        var center = (StardewValley.Locations.CommunityCenter)Map;
+        Check(Me.mailReceived.Contains("canReadJunimoText"), "can read the Vault note");
+        while (Me.Tile.X < 55 || Me.Tile.Y > 7)
+        {
+            Me.Position = new Vector2(Math.Min(55, Me.Tile.X + 3), Math.Max(7, Me.Tile.Y - 3) + 0.25f) * 64;
+            yield return 18;
+        }
+        Me.FacingDirection = 0;
+        yield return 30;
+        Check(Map.checkAction(new xTile.Dimensions.Location(55, 6), Game1.viewport, Me), "open vault note");
+        yield return 75;
+        var note = (JunimoNoteMenu)Game1.activeClickableMenu;
+        int balance = 50000;
+        int[] prices = { 2500, 5000, 10000, 25000 };
+        for (int id = 23; id <= 26; id++)
+        {
+            note = (JunimoNoteMenu)Game1.activeClickableMenu;
+            var bundle = note.bundles.Single(b => b.bundleIndex == id);
+            Check(bundle.depositsAllowed && !center.bundles[id].Any(b => b), "fresh vault bundle "+id);
+            note.receiveLeftClick(bundle.bounds.Center.X, bundle.bounds.Center.Y);
+            yield return 24;
+            var pay = note.purchaseButton.bounds.Center;
+            Check(Me.Money == balance, "vault balance");
+            note.receiveLeftClick(pay.X, pay.Y);
+            balance -= prices[id - 23];
+            yield return 180;
+            Console.WriteLine($"VAULT {Me.Money} {string.Join(',', center.bundles[id])} {Game1.activeClickableMenu?.GetType().Name}");
+            Check(center.bundles[id][0] && Me.Money == balance, "vault payment "+id);
+        }
+        if (Game1.activeClickableMenu is JunimoNoteMenu current) current.exitThisMenu();
+        yield return 90;
+    }
+
     private static IEnumerable<int> DonateAtCenter()
     {
         foreach (var d in WaitScene("Town")) yield return d;
@@ -208,6 +245,53 @@ sealed partial class Client
         yield return 60;
         Console.WriteLine($"LEARNED {string.Join(",", Me.mailReceived)}");
         Check(Me.mailReceived.Contains("canReadJunimoText") && Me.eventsSeen.Contains("112"), "can translate");
+    }
+
+    private static IEnumerable<int> PassengerBus()
+    {
+        static void Confirm(string key)
+        {
+            Check(Map.lastQuestionKey == key && Game1.activeClickableMenu is DialogueBox { responseCC.Count: > 0 },
+                "vanilla ticket question " + key);
+            var dialog = (DialogueBox)Game1.activeClickableMenu;
+            var yes = dialog.responseCC[0].bounds.Center;
+            dialog.performHoverAction(yes.X, yes.Y);
+            dialog.receiveLeftClick(yes.X, yes.Y);
+        }
+
+        static IEnumerable<int> Arrive(string name, int x, int y)
+        {
+            // CanMove briefly becomes true before the bus finishes driving across the screen.
+            for (int frame = 0; frame < 1400; ++frame)
+            {
+                if (Map?.NameOrUniqueName == name && Me.Tile == new Vector2(x, y) &&
+                    Me.CanMove && !Game1.fadeToBlack && Game1.locationRequest == null) break;
+                yield return 1;
+            }
+            foreach (var delay in WaitScene(name)) yield return delay;
+            yield return 30;
+            Check(Me.Tile == new Vector2(x, y) && Me.Money == 500, "arrived at " + name + " with 500g");
+        }
+
+        foreach (var delay in WaitScene("BusStop")) yield return delay;
+        Check(Game1.MasterPlayer.mailReceived.Contains("ccVault") && Me.Money == 1000 &&
+            !Map.characters.Any(n => n.Name == "Pam"), "repaired stop before service");
+        for (int i = 0; i < 1000 && !Map.characters.Any(n => n.Name == "Pam"); i++) yield return 1;
+        Check(Map.characters.Any(n => n.Name == "Pam" && n.Tile == new Vector2(21, 10)), "driver arrived");
+        Me.FacingDirection = 0;
+        yield return 20;
+        Check(Map.checkAction(new xTile.Dimensions.Location(17, 11), Game1.viewport, Me), "bus ticket machine");
+        yield return 80;
+        Confirm("Bus");
+        foreach (var delay in Arrive("Desert", 18, 27)) yield return delay;
+        // Leave the disembarkation tile, then step back onto the stock DesertBus trigger.
+        Me.Position = new Vector2(18, 29.25f) * 64;
+        yield return 55;
+        Me.FacingDirection = 0;
+        Me.Position = new Vector2(18, 27.25f) * 64;
+        yield return 85;
+        Confirm("DesertBus");
+        foreach (var delay in Arrive("BusStop", 22, 10)) yield return delay;
     }
 
     private static IEnumerable<int> MineFloor()

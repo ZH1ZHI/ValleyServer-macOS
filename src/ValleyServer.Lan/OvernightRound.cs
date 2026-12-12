@@ -22,6 +22,7 @@ internal sealed class OvernightRound
     public Calendar Date { get; }
     public int Seed { get; }
     public bool CenterIntroduced { get; init; }
+    public RestorationState Restoration { get; init; } = new();
     public long LastProgress { get; private set; } = Environment.TickCount64;
     public int Count => members.Count;
     public int Reached => reached.Count;

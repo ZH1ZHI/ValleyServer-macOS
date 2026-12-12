@@ -1,15 +1,16 @@
+using System.Collections.Immutable;
 using ValleyServer.Lan;
 using ValleyServer.Standalone;
 using static TestClients;
 
 internal static class BundleNetworkTests
 {
-    private static byte[] Note(long player, uint tick, bool acquire = true) => LobbyProtocol.Frame(6, w =>
+    private static byte[] Note(long player, uint tick, bool acquire = true, int room = 1) => LobbyProtocol.Frame(6, w =>
     {
         w.Write(false); w.Write("CommunityCenter");
         w.Root(new(0, tick), f =>
         {
-            f.Fields(60, 54); f.Fields(2, acquire ? 1 : 0);
+            f.Fields(60, 53 + room); f.Fields(2, acquire ? 1 : 0);
             if (acquire) { f.Write((byte)1); f.Write(0u); }
             f.Write(acquire ? player : -1L);
         });
@@ -101,5 +102,81 @@ internal static class BundleNetworkTests
         lan.Send(2, Note(2, 2));
         await Owner(2, 2);
         Console.WriteLine("PASS concurrent room ownership, refusal, four consecutive deposits, peer progress and release");
+    }
+
+    public static async Task Vault()
+    {
+        foreach (var mode in new[] { WalletMode.Shared, WalletMode.Separate })
+        {
+            var farm = RetailTests.Farm(50000, mode);
+            var slots = StandardBundles.All.Where(b => b.Id is >= 13 and <= 16)
+                .ToImmutableDictionary(b => b.Id, b => Enumerable.Range(0, b.Needed).ToImmutableArray());
+            var world = farm with
+            {
+                Revision = 20, Calendar = new(1, 0, 2, 1000), Shop = ShopState.Fresh(2),
+                Conditions = DailyConditions.Create(farm.WorldId, 2),
+                TeamFlags = farm.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "fixture")),
+                Restoration = farm.Restoration with
+                {
+                    Version = 2 + slots.Values.Sum(v => v.Length), Slots = slots,
+                    ScrollDays = farm.Restoration.ScrollDays.Add(1, 1), Readers = [1]
+                }
+            };
+            await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+            await using var lan = new LanFixture(engine);
+            await lan.Join(1);
+            await RetailTests.Enter(lan, 1, "Town", 53, 22);
+            await RetailTests.Enter(lan, 1, "CommunityCenter", 55, 7);
+            lan.Send(1, Note(1, 1, room: 4));
+            await lan.Expect(1, 6, LobbyProtocol.HostId, true);
+
+            uint sequence = 0;
+            async Task Pay(int id, int price, long expected)
+            {
+                var version = new NetVersion(0, ++sequence);
+                var debit = LobbyProtocol.Frame(13, w => w.Root(version, f =>
+                {
+                    if (mode == WalletMode.Shared) { f.Fields(NetSchema.Team, 0); f.Write(-price); }
+                    else
+                    {
+                        f.Fields(NetSchema.Team, 17);
+                        f.Edit(NetEdit.Update, default, k => k.Write(1L), entry =>
+                        {
+                            entry.Write(false);
+                            entry.Block(v => v.Write(-price));
+                        });
+                    }
+                }), 1);
+                var bit = LobbyProtocol.Frame(12, w => w.Root(version, f =>
+                {
+                    f.Fields(NetSchema.World, 23);
+                    f.Edit(NetEdit.Update, default, k => k.Write(id),
+                        v => { v.Fields(3, 0); v.Write(true); });
+                }), 1);
+                lan.Send(1, sequence % 2 == 0 ? debit : bit);
+                lan.Send(1, sequence % 2 == 0 ? bit : debit);
+                var result = await lan.Expect(1, 12, LobbyProtocol.HostId, true);
+                var r = NetReader.Frame(result, 12, LobbyProtocol.HostId, out _);
+                Check(r.Root(NetSchema.World, out var clock).Has(23) && clock.Client == sequence, "vault acknowledgement");
+                var current = (await engine.InspectAsync()).World;
+                Check(current.Wallet.Balance(1) == expected && current.Wallet.Balance(2) ==
+                    (mode == WalletMode.Shared ? expected : 50000), "wrong vault charge or wallet");
+                Check(result.SequenceEqual(LobbyProtocol.BundleProgress(clock, StandardBundles.Find(id)!,
+                    current.Restoration)), "client projection differs from the vault");
+            }
+            await Pay(23, 5000, 50000); // Mismatched debit.
+            await Pay(23, 2500, 47500);
+            await Pay(23, 2500, 47500); // Duplicate contribution.
+            await Pay(24, 5000, 42500);
+            await Pay(25, 10000, 32500);
+            await Pay(26, 25000, 7500);
+            var final = (await engine.InspectAsync()).World;
+            Check(final.Restoration.RoomComplete(4) && !final.Restoration.BusReady &&
+                final.Wallet.Version == world.Wallet.Version + 4, "premature repair or repeat charge");
+            await lan.Expect(1, 6, LobbyProtocol.HostId, true);
+            var released = await lan.Expect(1, 6, LobbyProtocol.HostId, true);
+            Check(CenterLock.Read(released, LobbyProtocol.HostId) is { Room: 4, Acquire: false }, "vault stayed locked");
+        }
+        Console.WriteLine("PASS four Vault payments, duplicate and price refusal, shared and personal accounts, lock release");
     }
 }

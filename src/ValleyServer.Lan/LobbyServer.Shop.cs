@@ -27,7 +27,9 @@ internal sealed partial class LobbyServer
         out RetailOrder? sale)
     {
         sale = null;
-        if (!RetailCatalog.IsShop(actor.LocationId) || session.Private is not { } state) return false;
+        var route = FareAt(actor.LocationId);
+        if (route == null && actor.LocationId != "CommunityCenter" && !RetailCatalog.IsShop(actor.LocationId) ||
+            session.Private is not { } state) return false;
         var r = NetReader.Frame(frame, 13, actor.PlayerId, out _);
         var fields = r.Root(NetSchema.Team, out var clock);
         if (clock.Client == 0) return false;
@@ -60,6 +62,17 @@ internal sealed partial class LobbyServer
         var undo = state with { Gold = Math.Max(0, -amount) };
         session.Team.Send(tick => Send(connection,
             LobbyProtocol.MoneyUpdate(local, undo, new(tick, clock.Client), session.PersonalWallet)));
+        if (route != null)
+        {
+            ApplyFareMoney(session, actor, state, route, amount);
+            return true;
+        }
+        if (actor.LocationId == "CommunityCenter")
+        {
+            if (session.Note.Room == 4 && CanExchange(session) && amount < 0)
+                session.Note.VaultDebit = (-amount, tradeClock.ElapsedMilliseconds);
+            return true;
+        }
         if (CanExchange(session)) sale = MatchSale(session, actor, state, amount, null);
         else CancelSale(session);
         return true;

@@ -72,7 +72,8 @@ internal static partial class LobbyProtocol
         w.Write(tiles.Length);
         foreach (var tile in tiles) WriteSoil(w, tile);
         WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions,
-            location.Id == "Mine" ? mineHealth : snapshot.State.MineTargetHealth ?? 0);
+            location.Id == "Mine" ? mineHealth : snapshot.State.MineTargetHealth ?? 0,
+            snapshot.State.Restoration.BusReady);
         WriteDrops(w, snapshot, location.Id);
         Zeros(w, 8); // audio and lights
         Zeros(w, 8 + 1 + 8); // splash point, frenzy species, ore pan point

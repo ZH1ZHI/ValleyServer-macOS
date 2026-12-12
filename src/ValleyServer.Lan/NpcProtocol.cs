@@ -4,14 +4,20 @@ namespace ValleyServer.Lan;
 
 internal static partial class LobbyProtocol
 {
-    internal static void WriteSceneNpcs(BinaryWriter w, string location, Calendar date, DailyConditions conditions, int mineHealth = 0)
+    private static readonly StationaryCharacter BusDriver =
+        new("Pam", 21, 10, new("4b24cca8-2c56-4776-8615-d71083dcdec5"), Female: true);
+
+    internal static void WriteSceneNpcs(BinaryWriter w, string location, Calendar date, DailyConditions conditions,
+        int mineHealth = 0, bool busReady = false)
     {
         if (mineHealth > 0 && (location == "Mine" || MineSite.At(location) != null))
         {
             WriteEncounterTarget(w, mineHealth, MineSite.At(location));
             return;
         }
-        if (ResidentSchedule.ResidentAt(location, date, conditions) is not { } resident) { w.Write(0); return; }
+        var resident = location == "BusStop" && busReady && PassengerRoute.PamOnDuty(date)
+            ? BusDriver : ResidentSchedule.ResidentAt(location, date, conditions);
+        if (resident == null) { w.Write(0); return; }
 
         w.Write(1);
         w.Write(resident.Key.ToByteArray());
@@ -20,6 +26,21 @@ internal static partial class LobbyProtocol
 
         WriteStationaryNpc(w, location, resident, monster: false);
     }
+
+    internal static byte[] DriverShift(uint tick, bool arriving, NetVersion created) => Frame(6, w =>
+    {
+        w.Write(false);
+        w.Write("BusStop");
+        w.Root(new(tick, 0), fields =>
+        {
+            fields.Fields(44, 20);
+            fields.Edit(arriving ? NetEdit.Add : NetEdit.Remove, created, key => key.Write(BusDriver.Key.ToByteArray()), entry =>
+            {
+                Reference(entry, "StardewValley.NPC");
+                WriteStationaryNpc(entry, "BusStop", BusDriver, monster: false);
+            });
+        });
+    }, HostId);
 
     // The collection key and entry version come from the scene baseline. Update
     // only the position field, leaving active dialogue and client references intact.

@@ -10,7 +10,7 @@ if (args is ["validate-contracts", var input])
     return;
 }
 if (args.Length != 2 || Directory.Exists(args[1])) throw new ArgumentException("Expected CASE and a new data directory");
-var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" ? WalletMode.Separate : WalletMode.Shared);
+var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared);
 // Farm starts dry, has rain on day 3, then wind. Town starts with rain.
 var id = Guid.Parse("00000000-0000-0000-0000-000000000140");
 world = world with
@@ -52,6 +52,26 @@ if (args[0] is "retail" or "retail-separate")
             { ResumeLocationId = "SeedShop", ResumePosition = new(4, 19.25) })
     };
 }
+if (args[0] is "passenger-bus" or "passenger-bus-separate")
+{
+    // A morning after the vault is restored. Donation and overnight logic are tested separately.
+    var slots = StandardBundles.All.Where(x => x.Room == 1).Take(4)
+        .Concat(StandardBundles.All.Where(x => x.Room == 4))
+        .ToImmutableDictionary(x => x.Id, x => Enumerable.Range(0, x.Needed).ToImmutableArray());
+    long version = 2 + slots.Values.Sum(x => x.Length);
+    world = world with
+    {
+        Revision = version + 2, Calendar = new(1, 0, 2, 950), Shop = ShopState.Fresh(2),
+        Conditions = DailyConditions.Create(id, 2),
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(world.Wallet.GoldOwner(1), 1000) },
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "fixture"))
+            .Add(TravelProgress.Bus, new(TravelProgress.Enabled, 1, "vault")),
+        Restoration = world.Restoration with { Version = version, ScrollDays = world.Restoration.ScrollDays.Add(1, 1),
+            Readers = [1], Slots = slots, RestoredRooms = [4] },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "BusStop", ResumePosition = new(17, 12.25) })
+    };
+}
 if (args[0] is "mine-floor" or "mine-duo" or "mine-race")
 {
     world = world with
@@ -86,7 +106,7 @@ if (args[0] == "wizard-visit")
             { ResumeLocationId = "Forest", ResumePosition = new(5, 27.25), Facing = 0 })
     };
 }
-if (args[0] is "center-offer" or "center-build")
+if (args[0] is "center-offer" or "center-build" or "vault-menu")
 {
     // Isolate the menu from the earlier story and material gathering tests.
     var bag = world.Entities!.Inventories.Single(x => x.Id == "player:1");
@@ -105,6 +125,17 @@ if (args[0] is "center-offer" or "center-build")
                 ? bag.Slots.SetItem(8, new("wood", 99)).SetItem(9, new("wood", 99))
                     .SetItem(10, new("stone", 99)).SetItem(11, new("cc-709", 10))
                 : bag.Slots.SetItem(9, new("wood", 99)) }) }
+    };
+}
+if (args[0] == "vault-menu")
+{
+    var slots = StandardBundles.All.Where(b => b.Id is 13 or 14 or 15 or 16)
+        .ToImmutableDictionary(b => b.Id, b => Enumerable.Range(0, b.Needed).ToImmutableArray());
+    world = world with
+    {
+        Revision = 19,
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 50000) },
+        Restoration = world.Restoration with { Version = 2 + slots.Values.Sum(v => v.Length), Slots = slots }
     };
 }
 if (args[0] == "center-scroll")

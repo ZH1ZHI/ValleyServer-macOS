@@ -95,6 +95,7 @@ public sealed partial class ServerEngine
             Conditions = DailyConditions.Create(world.WorldId, world.Calendar.DayId, world.Conditions)
         }),
         new(DayStage.Overnight, WorldEvents.Morning),
+        new(DayStage.Overnight, RestorationState.Morning),
         new(DayStage.Overnight, ToolUpgradeOrder.Complete),
         new(DayStage.Overnight, FishPondState.Advance),
         new(DayStage.Overnight, BuildingState.Advance),
@@ -184,6 +185,7 @@ public sealed partial class ServerEngine
         if (previous.Year != _calendar.Year) Broadcast(Emit(new YearChanged(previous.Year, _calendar.Year)));
         if (previous.Season != _calendar.Season) Broadcast(Emit(new SeasonChanged(previous.Season, _calendar.Season)));
         PublishEconomy(draft);
+        PublishRestoration(draft);
         PublishConstruction(draft);
         PublishWeathering(draft);
         PublishLivestock(draft);
