@@ -2,6 +2,7 @@
 """Optional local Netcode contract tests. Only --windowed starts the two interactive clients."""
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -24,7 +25,7 @@ def check(ok, description):
         raise RuntimeError(description)
 
 
-def stage(game, work, server, windowed):
+def stage(game, work, server, windowed, lan_only=False):
     check((game / "Stardew Valley.dll").is_file(), "Use --game to point to Contents/MacOS.")
     sdk = subprocess.check_output(["dotnet", "--list-sdks"], text=True)
     versions = re.findall(r"^(10\.\S+) \[(.*)\]$", sdk, re.MULTILINE)
@@ -52,6 +53,8 @@ def stage(game, work, server, windowed):
         refs.append(f"-r:{game / 'Lidgren.Network.dll'}")
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],
                    cwd=work, check=True)
+    if lan_only:
+        return
     if windowed and server is None:
         subprocess.run(["dotnet", "build", ROOT / "src/ValleyServer.Lan", "-c", "Release",
                         "-o", work / "server"], cwd=ROOT, check=True)
@@ -59,14 +62,29 @@ def stage(game, work, server, windowed):
                     "-o", work / "fixtures"], cwd=ROOT, check=True)
 
 
+def client_environment(work):
+    home = work / "home"
+    home.mkdir()
+    return dict(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), PATH="/usr/bin:/bin",
+                SDL_VIDEODRIVER="disabled", SDL_AUDIODRIVER="dummy", ALSOFT_DRIVERS="null",
+                DYLD_LIBRARY_PATH=str(work))
+
+
+def lan_four(work, output, address):
+    print(f"Four test players joining {address} on UDP 24642", flush=True)
+    run = subprocess.run(["./runner", "./libhostfxr.dylib", "./client.dll", "24642", "four", str(address)],
+                         cwd=work, env=client_environment(work), stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
+    (output / "lan-four.log").write_text(run.stdout)
+    print(run.stdout, end="", flush=True)
+    check(run.returncode == 0 and "PASS LAN four " in run.stdout,
+          f"Four-player LAN session failed (exit {run.returncode})")
+
+
 def contracts(work, output, network, server):
     fixtures = ["dotnet", work / "fixtures/ValleyServer.Lan.GameTests.Fixtures.dll"]
     subprocess.run([*fixtures, "contracts", work / "data"], cwd=work, check=True)
-    home = work / "home"
-    home.mkdir()
-    env = dict(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), PATH="/usr/bin:/bin",
-               SDL_VIDEODRIVER="disabled", SDL_AUDIODRIVER="dummy", ALSOFT_DRIVERS="null",
-               DYLD_LIBRARY_PATH=str(work))
+    env = client_environment(work)
     result = subprocess.run(["./runner", "./libhostfxr.dylib", "./client.dll"], cwd=work, env=env,
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
     (output / "contracts.log").write_text(result.stdout)
@@ -341,12 +359,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--network", action="store_true",
                         help="Also test two and four headless loopback sessions on temporary ports")
+    parser.add_argument("--lan-four", type=ipaddress.IPv4Address, metavar="PRIVATE_IP",
+                        help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
     parser.add_argument("--windowed", action="store_true",
                         help="Launch two real game windows with audio. May take keyboard focus and requires UDP 24642.")
     parser.add_argument("--game", type=Path, default=DEFAULT_GAME)
     parser.add_argument("--server", type=Path, help="Run the network suite against a published server, or use it with --windowed")
     parser.add_argument("--case", action="append", choices=CASES, help="Repeat to select cases")
     args = parser.parse_args()
+    if args.lan_four:
+        if args.windowed or args.network or args.server or args.case:
+            parser.error("--lan-four connects to an existing test host. Only --game can be combined with it.")
+        if not any(args.lan_four in ipaddress.ip_network(cidr)
+                   for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+            parser.error("--lan-four requires the private IPv4 address of your test server")
     if not args.windowed and args.case:
         parser.error("--case selects the interactive suite. Use --windowed to open game windows.")
     if args.network and args.windowed:
@@ -363,7 +389,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="valley-game-test-") as tmp:
         work = Path(tmp)
         server = args.server.expanduser().resolve(strict=True) if args.server else None
-        stage(args.game.expanduser().resolve(), work, server, args.windowed)
+        stage(args.game.expanduser().resolve(), work, server, args.windowed, lan_only=bool(args.lan_four))
+        if args.lan_four:
+            return lan_four(work, output, args.lan_four)
         if not args.windowed:
             return contracts(work, output, args.network or server, server)
         for case in CASES:

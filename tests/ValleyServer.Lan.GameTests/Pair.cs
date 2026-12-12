@@ -16,8 +16,19 @@ using StardewValley.Tools;
 // libraries. No second copy of the server codecs is used for the payloads.
 internal sealed class Pair : IDisposable
 {
-    private readonly NetClient client = new NetClient(new NetPeerConfiguration("StardewValley")
-        { LocalAddress = IPAddress.Loopback, UseMessageRecycling = false });
+    private readonly NetClient client;
+    private readonly IPAddress server;
+
+    private Pair(IPAddress address = null)
+    {
+        server = address ?? IPAddress.Loopback;
+        client = new NetClient(new NetPeerConfiguration("StardewValley")
+        {
+            LocalAddress = IPAddress.IsLoopback(server) ? IPAddress.Loopback : IPAddress.Any,
+            UseMessageRecycling = false
+        });
+    }
+
     private readonly NetRoot<GameLocation> scene = new NetRoot<GameLocation>();
     private readonly Dictionary<long, NetFarmerRoot> peers = new();
     private NetFarmerRoot peer => peers.Values.Single();
@@ -79,7 +90,7 @@ internal sealed class Pair : IDisposable
     {
         id = actor;
         client.Start();
-        client.Connect(new IPEndPoint(IPAddress.Loopback, port));
+        client.Connect(new IPEndPoint(server, port));
         Expect(9, 0, r =>
         {
             r.ReadInt32(); r.ReadInt32(); r.ReadInt32();
@@ -715,12 +726,12 @@ internal sealed class Pair : IDisposable
         r.BaseStream.Position = r.BaseStream.Length;
     });
 
-    public static void Four(int port)
+    public static void Four(int port, IPAddress server = null)
     {
-        using var one = new Pair();
-        using var two = new Pair();
-        using var three = new Pair();
-        using var four = new Pair();
+        using var one = new Pair(server);
+        using var two = new Pair(server);
+        using var three = new Pair(server);
+        using var four = new Pair(server);
         var players = new[] { one, two, three, four };
         for (int i = 0; i < players.Length; i++)
         {
@@ -732,6 +743,7 @@ internal sealed class Pair : IDisposable
                 current.Peer(other.id);
             }
             var home = current.Map.buildings.Single(b => b.indoors.Value != null).indoors.Value;
+            Require(current.host.Value.stats.DaysPlayed == 1, "Use a fresh four-player test farm on day one");
             Require(current.world.Value.farmhandData.Count() == 4 &&
                 home.furniture.OfType<StardewValley.Objects.BedFurniture>().Count() == 4, "four beds or profiles");
         }
@@ -758,7 +770,8 @@ internal sealed class Pair : IDisposable
             }
         }
         Settle(players, null, false);
-        Console.WriteLine("PASS loopback four occupied beds, 12 peer roots and synchronized morning");
+        string transport = server == null ? "loopback" : "LAN";
+        Console.WriteLine($"PASS {transport} four occupied beds, 12 peer roots and synchronized morning");
     }
 
     private static void MeetIndoors(Pair a, Pair b)

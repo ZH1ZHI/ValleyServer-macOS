@@ -2,9 +2,11 @@
 
 [English](#english) · [简体中文](#简体中文)
 
-## 独立联机测试版
+## 独立联机测试版 · Standalone LAN preview
 
-[独立服务端](src/ValleyServer.Lan/README.md)使用 .NET 10 和独立世界存档，服务端无需安装或加载星露谷物语。客户端使用自己安装的 1.6.15 版本。本机双人已验证选角、跨图移动、背包与箱子、掉落拾取、种植、多人过夜、收获、加工和聊天。无窗口联测还验证了补水、进食、赠礼、共享与个人出货、小屋库存与加工、制作、栅栏、四人过夜和重启恢复。默认只监听 `127.0.0.1`，可显式绑定私网地址供同一子网使用。跨机连接尚未实测。详细范围见[联机验收记录](docs/lan-acceptance.md)及[内部事件路线图](docs/implementation-roadmap.md)。
+The [standalone host](src/ValleyServer.Lan/README.md) runs on Apple Silicon without Steam or game files. Build it with `./scripts/build-lan.sh` and open `启动独立服.command` in the extracted folder. The default is local access only. We tested four headless 1.6.15 client sessions on a MacBook against a Mac mini over LAN, including a synchronized night. Gameplay coverage is partial. This host keeps separate saves and cannot load a vanilla farm or SMAPI mods. The original `start.sh` path remains available below.
+
+[独立服务端](src/ValleyServer.Lan/README.md)使用 .NET 10 和独立世界存档，服务端无需安装或加载星露谷物语。客户端使用自己安装的 1.6.15 版本。本机双人已验证选角、跨图移动、背包与箱子、掉落拾取、种植、多人过夜、收获、加工和聊天。无窗口联测还验证了补水、进食、赠礼、共享与个人出货、小屋库存与加工、制作、栅栏、四人过夜和重启恢复。默认只监听 `127.0.0.1`，可显式绑定私网地址供同一子网使用。已通过 MacBook 到 Mac mini 的四会话无窗口联机及过夜验证。独立版使用示例规则，暂不能导入原版存档或加载 SMAPI 模组。详细范围见[联机验收记录](docs/lan-acceptance.md)及[内部事件路线图](docs/implementation-roadmap.md)。
 
 ```sh
 dotnet run --project src/ValleyServer.Lan -c Release -- --data ./lan-data

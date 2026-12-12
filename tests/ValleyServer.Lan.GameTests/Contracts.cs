@@ -13,7 +13,7 @@ using StardewValley.TerrainFeatures;
 using StardewValley.Tools;
 
 // Managed serialization only. No Game constructor, window, input polling, audio,
-// Steam or title screen. Pair uses only loopback when given a port. All protocol files are temporary.
+// Steam or title screen. Only the explicit four-player LAN test uses a remote endpoint.
 internal static class Contracts
 {
     private const BindingFlags Flags = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
@@ -89,9 +89,6 @@ internal static class Contracts
 
     private static void Run()
     {
-        var version = typeof(Game1).Assembly.GetName().Version;
-        Console.WriteLine("ASSEMBLY " + version);
-        Check(version.ToString().StartsWith("1.6.15."), "Expected game 1.6.15");
         Setup();
         var farm = new NetRoot<GameLocation>();
         Read("farm", 3, r =>
@@ -177,11 +174,15 @@ internal static class Contracts
     {
         try
         {
+            var version = typeof(Game1).Assembly.GetName().Version;
+            Console.WriteLine("ASSEMBLY " + version);
+            Check(version.ToString().StartsWith("1.6.15."), "Expected game 1.6.15");
             if (args.Length == 0) Run();
             else
             {
                 Setup();
-                if (args.Length > 2) throw new ArgumentException("Expected a port and optional case");
+                if (args.Length > 2 && (args.Length != 3 || args[1] != "four"))
+                    throw new ArgumentException("Only the four-player test accepts a LAN address");
                 int port = int.Parse(args[0]);
                 switch (args.Length == 1 ? "pair" : args[1])
                 {
@@ -189,7 +190,7 @@ internal static class Contracts
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;
                     case "gift": Pair.Gift(port); break;
-                    case "four": Pair.Four(port); break;
+                    case "four": Pair.Four(port, args.Length == 3 ? System.Net.IPAddress.Parse(args[2]) : null); break;
                     case "cabin": Pair.Cabin(port); break;
                     case "workshop": Pair.Workshop(port); break;
                     case "craft": Pair.Craft(port); break;
