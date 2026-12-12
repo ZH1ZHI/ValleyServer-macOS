@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using Lidgren.Network;
 using ValleyServer.Standalone;
@@ -6,24 +7,40 @@ namespace ValleyServer.Lan;
 
 internal sealed partial class LobbyServer
 {
+    // Store debits can precede inventory updates by the time the item spends
+    // on the cursor. Other predictions should arrive together in either order.
+    private sealed record SalePair(long Epoch, long BagVersion, long Started, int? Prediction, RetailOrder? Order)
+    {
+        public bool Expired(OnlinePlayer player, PrivatePlayerState? state) => player.MovementEpoch != Epoch ||
+            state?.Backpack.Version != BagVersion || Environment.TickCount64 - Started > (Prediction < 0 ? 30_000 : 500);
+    }
+
     // Vanilla predicts a NetIntDelta when the shop puts an item on the cursor.
     // Undo that prediction for the sender only. Never forward a client wallet
     // edit. The actual debit is broadcast by SyncPrivate after an atomic grant.
-    private bool ApplyShopMoney(NetConnection connection, PeerSession session, OnlinePlayer actor, ReadOnlySpan<byte> frame)
+    private bool ApplyShopMoney(NetConnection connection, PeerSession session, OnlinePlayer actor, ReadOnlySpan<byte> frame,
+        out RetailOrder? sale)
     {
-        if (actor.LocationId != "SeedShop" || session.Private is not { } state) return false;
+        sale = null;
+        if (!RetailCatalog.IsShop(actor.LocationId) || session.Private is not { } state) return false;
         var r = NetReader.Frame(frame, 13, actor.PlayerId, out _);
         var fields = r.Root(NetSchema.Team, out var clock);
         if (clock.Client == 0) return false;
+        // Vanilla 1.6.15 can report both a cash delta and matching earnings.
+        // Field 1 follows the shared wallet (0) and precedes a personal one (17).
         int amount;
+        int? earnings = null;
         if (state.WalletMode == WalletMode.Shared)
         {
-            if (!fields.Has(0) || !fields.Only(0)) return false;
+            if (!fields.Has(0) || !fields.Only(0, 1)) return false;
             amount = r.Int32();
+            if (fields.Has(1)) earnings = r.Int32();
         }
         else
         {
-            if (!fields.Has(17) || !fields.Only(17) || !NetDictionary.Single(ref r, out var op) ||
+            if (!fields.Has(17) || !fields.Only(1, 17)) return false;
+            if (fields.Has(1)) earnings = r.Int32();
+            if (!NetDictionary.Single(ref r, out var op) ||
                 op != NetEdit.Update || r.Int64() != actor.PlayerId || r.Version() != session.PersonalWallet) return false;
             var entry = r.Block();
             if (entry.Boolean()) return false;
@@ -31,65 +48,119 @@ internal sealed partial class LobbyServer
             amount = value.Int32();
             if (!entry.End || !value.End) return false;
         }
-        if (!r.End || amount == 0 || amount == int.MinValue) return false;
+        if (!r.End || amount == 0 || amount == int.MinValue ||
+            earnings.HasValue && (amount <= 0 || earnings != amount)) return false;
         if (!session.Team.Accept(clock.Client, clock.Host)) return true;
         var local = state with { Gold = Math.Max(0, amount) };
         var undo = state with { Gold = Math.Max(0, -amount) };
         session.Team.Send(tick => Send(connection,
             LobbyProtocol.MoneyUpdate(local, undo, new(tick, clock.Client), session.PersonalWallet)));
+        if (CanExchange(session)) sale = MatchSale(session, actor, state, amount, null);
+        else CancelSale(session);
         return true;
     }
 
-    // A single extra stack or increase in one visible slot at the counter is
-    // a purchase request. The engine decides the price, stock and affordability.
+    private static void CancelSale(PeerSession session)
+    {
+        if (session.Sale?.Order != null) session.CorrectPlayer = true;
+        session.Sale = null;
+    }
+
+    private static RetailOrder? MatchSale(PeerSession session, OnlinePlayer actor, PrivatePlayerState state,
+        int? prediction, RetailOrder? order)
+    {
+        var pair = session.Sale ?? new(actor.MovementEpoch, state.Backpack.Version, Environment.TickCount64, null, null);
+        // Repeated clicks can add units to the same stack on the cursor. Sum
+        // debits only. Opposite signs or two item requests are ambiguous.
+        bool accumulate = pair.Prediction is < 0 && prediction is < 0 &&
+            (long)pair.Prediction + prediction > int.MinValue;
+        if (pair.Expired(actor, state) || pair.Prediction.HasValue && prediction.HasValue && !accumulate ||
+            pair.Order != null && order != null)
+        {
+            CancelSale(session);
+            if (order != null) session.CorrectPlayer = true;
+            return null;
+        }
+        pair = pair with
+        {
+            Prediction = accumulate ? pair.Prediction + prediction : pair.Prediction ?? prediction,
+            Order = pair.Order ?? order
+        };
+        if (pair.Prediction is not int amount || pair.Order is not { } request)
+        {
+            session.Sale = pair;
+            return null;
+        }
+        session.Sale = null;
+        // The engine also checks the actual inventory, day, hours, stock and funds.
+        int price = RetailCatalog.UnitPrice(actor.LocationId, request.ItemId, request.Selling, request.Quality, session.Farm.DayId);
+        if (price > 0 && (long)price * request.Quantity == (request.Selling ? amount : -amount)) return request;
+        session.CorrectPlayer = true;
+        return null;
+    }
+
     private async Task<bool> ApplyShopItemsAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
         FarmerDelta delta)
     {
-        if (actor.LocationId != "SeedShop" || !CanExchange(session) || session.Private is not { } state ||
+        if (!RetailCatalog.IsShop(actor.LocationId) || !CanExchange(session) || session.Private is not { } state ||
             delta.Acknowledged < session.BagSent || delta.Items is not { Cursor: null } items ||
             items.Size != LobbyProtocol.SlotCount(state.Backpack) || items.Worn.Count != 0 ||
-            items.Replaced.Count + items.Counts.Count != 1) return false;
+            items.RefillSlot.HasValue) return false;
+
         var bag = state.Backpack;
-        int slot = items.Replaced.Count == 1 ? items.Replaced.Keys.Single() : items.Counts.Keys.Single();
-        if (slot < 0 || slot >= items.Size || slot >= bag.Slots.Length) return false;
-        var previous = bag.Slots[slot];
-        ItemHint? requested = items.Replaced.GetValueOrDefault(slot);
-        if (items.Counts.TryGetValue(slot, out int count) && previous != null)
-            requested = ItemHint.From(previous)! with { Quantity = count };
-        if (requested is not { Id: "turnip-seed" or "bean-seed", Quality: ItemQuality.Normal } ||
-            previous != null && !requested.Matches(previous)) return false;
-        int quantity = requested.Quantity - (previous?.Quantity ?? 0);
-        if (quantity <= 0) return false;
-        await PurchaseSeedsAsync(connection, session, actor, state, requested.Id, quantity, slot);
+        ItemHint? product = null;
+        bool selling = false;
+        int quantity = 0;
+        var slots = ImmutableArray.CreateBuilder<RetailSlot>();
+        foreach (int slot in items.Replaced.Keys.Concat(items.Counts.Keys))
+        {
+            if (slot < 0 || slot >= items.Size || slot >= bag.Slots.Length) return false;
+            var before = bag.Slots[slot];
+            if (before?.Instance != null) return false;
+            ItemHint? after = items.Replaced.GetValueOrDefault(slot);
+            if (items.Counts.TryGetValue(slot, out int count))
+            {
+                if (before == null) return false;
+                after = ItemHint.From(before)! with { Quantity = count };
+            }
+            if (after != null && before != null && !after.Matches(before)) return false;
+            int change = (after?.Quantity ?? 0) - (before?.Quantity ?? 0);
+            if (change == 0) continue;
+            var item = (after ?? ItemHint.From(before))! with { Quantity = 1 };
+            if (product != null && (item != product || selling != (change < 0))) return false;
+            selling = change < 0;
+            product = item;
+            int units = Math.Abs(change);
+            if (units > int.MaxValue - quantity) return false;
+            quantity += units;
+            slots.Add(new(slot, units));
+        }
+        if (product == null) return false;
+        var request = new RetailOrder(session.Id, product.Id, selling, quantity, product.Quality, slots.ToImmutable(),
+            bag.Version, actor.MovementEpoch);
+        if (MatchSale(session, actor, state, null, request) is { } trade)
+            await SendRetailOrderAsync(connection, session, actor, trade);
         return true;
     }
 
-    // Non-slash commands reach the server through the unmodified game chat.
     private async Task<bool> ApplyShopChatAsync(NetConnection connection, PeerSession session, OnlinePlayer actor, ChatInput chat)
     {
-        if (chat.Recipient != 0 || !chat.Text.StartsWith("!buy", StringComparison.OrdinalIgnoreCase)) return false;
+        if (chat.Recipient != 0 || !chat.Text.StartsWith('!')) return false;
         var parts = chat.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (!parts[0].Equals("!buy", StringComparison.OrdinalIgnoreCase)) return false;
-        string? id = parts.Length == 3 ? parts[1] switch { "472" => "turnip-seed", "473" => "bean-seed", _ => null } : null;
-        if (id == null || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int qty) || qty < 1)
-            return Reply("Use !buy 472 1 (20g) or !buy 473 1 (60g).");
-        if (actor.LocationId != "SeedShop" || session.Private is not { } state || !CanExchange(session))
-            return Reply("Visit the general store counter between 09:00 and 17:00.");
-        var bag = state.Backpack;
-        int slots = Math.Min(LobbyProtocol.SlotCount(bag), bag.Slots.Length);
-        int slot = -1;
-        for (int i = 0; i < slots; i++)
+        bool selling = parts[0].Equals("!sell", StringComparison.OrdinalIgnoreCase);
+        if (!selling && !parts[0].Equals("!buy", StringComparison.OrdinalIgnoreCase)) return false;
+        string? id = parts.Length == 3 ? parts[1] switch
         {
-            if (bag.Slots[i] == null && slot < 0) slot = i;
-            if (bag.Slots[i] is { Quality: ItemQuality.Normal } stack && stack.DefinitionId == id)
-            {
-                slot = i;
-                break;
-            }
-        }
-        if (slot < 0) return Reply("No space in backpack.");
-        var result = await PurchaseSeedsAsync(connection, session, actor, state, id, qty, slot);
-        return Reply(result.Kind == ResultKind.Applied ? $"Purchased {qty} x {parts[1]}." : $"Purchase declined: {result.Error}.");
+            "472" => "turnip-seed", "473" => "bean-seed", "368" => "fertilizer",
+            "24" => "turnip", "188" => "bean", "378" => "ore", "685" => "bait", _ => null
+        } : null;
+        if (id == null || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int qty) || qty < 1)
+            return Reply("Use !buy 472 1 or !sell 24 1 at a counter.");
+        if (!RetailCatalog.IsShop(actor.LocationId) || session.Private is not { } state || !CanExchange(session) ||
+            session.Sale != null) return Reply("Visit the appropriate shop counter with an empty cursor.");
+        var order = new RetailOrder(session.Id, id, selling, qty, ItemQuality.Normal, [], state.Backpack.Version, actor.MovementEpoch);
+        var result = await SendRetailOrderAsync(connection, session, actor, order);
+        return result.Kind == ResultKind.Rejected || Reply($"{(selling ? "Sold" : "Purchased")} {qty} x {parts[1]}.");
 
         bool Reply(string message)
         {
@@ -98,14 +169,14 @@ internal sealed partial class LobbyServer
         }
     }
 
-    private async Task<CommandResult> PurchaseSeedsAsync(NetConnection connection, PeerSession session,
-        OnlinePlayer actor, PrivatePlayerState state, string item, int quantity, int slot)
+    private async Task<CommandResult> SendRetailOrderAsync(NetConnection connection, PeerSession session,
+        OnlinePlayer actor, RetailOrder request)
     {
-        var world = (await engine.InspectAsync()).World;
-        var result = await engine.ExecuteAsync(new BuyItem(session.Id, item, quantity, slot, state.Backpack.Version,
-            actor.MovementEpoch, world.Calendar.DayId, world.Shop.Version, world.Wallet.Version));
+        var result = await engine.ExecuteAsync(request);
         var current = await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId);
         if (current != null) SyncPrivate(connection, session, current, result.Kind != ResultKind.Applied);
+        if (result.Kind == ResultKind.Rejected)
+            Send(connection, LobbyProtocol.Notice(actor.PlayerId, $"Trade declined: {result.Error}."));
         return result;
     }
 }

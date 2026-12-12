@@ -8,6 +8,7 @@ internal sealed partial class LobbyServer
     {
         // Reconcile the predicted friendship entry and the inventory even if
         // a stale/out-of-range attempt was refused.
+        CancelSale(session);
         session.CorrectPlayer = true;
         if (!session.ResidentBonds.Accept(edit) || session.Private is not { } state ||
             session.Chest != null || session.Drag != null || session.Discard != null ||

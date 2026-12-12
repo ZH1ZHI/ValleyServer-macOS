@@ -12,6 +12,8 @@ internal static partial class LobbyProtocol
 
     private static readonly Dictionary<string, ObjectInfo> Objects = new(StringComparer.Ordinal)
     {
+        ["ore"] = new(378, "Copper Ore", -15, 5),
+        ["bait"] = new(685, "Bait", -21, 1),
         ["wood"] = new(388, "Wood", -16, 2),
         ["fence"] = new(322, "Wood Fence", -8, 1, "Crafting"),
         ["gate"] = new(325, "Gate", -8, 4, "Crafting"),

@@ -1,6 +1,6 @@
 # 独立服居民日程 · Issue #2 第三项
 
-九位居民使用服务端的室内站位规则。09:00 至 17:00 前保留原对话和营业位置。早间和傍晚按世界日期、时段及所在地区的实际天气切换位置，雨、雷暴和雪会改变选点。修改次日预报不会提前移动角色。角色身份保持不变。
+九位居民使用服务端的室内站位规则。09:00 至 17:00 前采用日间对话和营业位置。早间和傍晚按世界日期、时段及所在地区的实际天气切换位置，雨、雷暴和雪会改变选点。修改次日预报不会提前移动角色。角色身份保持不变。
 
 地图首次加载、进门、恢复失败的切图和重连都从世界快照计算站位。房间内发生时段或天气变化时，服务端只更新该房间中原有角色的位置。每个客户端分别记录房间版本，玩家回到缓存房间时也会补上离开期间的变化。存档已经保存日期、时钟和地区天气，无需额外保存站位。
 
@@ -22,7 +22,7 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --npc-network
 
 ## English
 
-Nine residents switch indoor positions according to the world date, time and local weather. Their regular daytime positions stay in effect from 09:00 until 17:00. Identity survives position updates, map changes and reconnects. The server derives positions from saved world conditions. It does not reproduce the original timetables, walking animations or travel between buildings.
+Nine residents switch indoor positions according to the world date, time and local weather. Their daytime positions stay in effect from 09:00 until 17:00. Identity survives position updates, map changes and reconnects. The server derives positions from saved world conditions. It does not reproduce the original timetables, walking animations or travel between buildings.
 
 The commands above cover weather and cached rooms, dialogue before and after position changes, and two separate UDP clients joining a store, observing its opening, sleeping overnight and rejoining after a server restart. The headless cases use the locally installed client libraries. They do not verify graphics or movement collision.
 

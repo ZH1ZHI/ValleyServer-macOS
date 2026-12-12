@@ -20,7 +20,7 @@ DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
-SOLO = ("intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+SOLO = ("intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
@@ -360,6 +360,27 @@ def validate_world(case, save, logs, initial=None):
         check(len(players) == 4 and world["Calendar"]["DayId"] == 2 and
               count("turnip-seed") == [11, 10] and len(world["Shop"]["Purchases"]) == 1 and
               world["Wallet"]["Gold"] == {"1": 80, "2": 100, "3": 100, "4": 100}, "Demo purchase and separate purses")
+    elif case in ("fish-counter", "smith-counter"):
+        name, shop, price = ("bait", "FishShop", 5) if case == "fish-counter" else ("ore", "Blacksmith", 75)
+        entry, = world["Shop"]["Purchases"]
+        trade, = world["ItemFlows"]
+        check(world["Wallet"]["Gold"] == {"0": 500 - price} and count(name) == [1, 0] and
+              entry["ItemId"] == name and entry["Quantity"] == 1 and trade["Retail"]["Shop"] == shop and
+              trade["Retail"]["UnitPrice"] == price, "Vendor settlement")
+    elif case in ("retail", "retail-separate"):
+        purchase, sale = world["ItemFlows"]
+        entry, = world["Shop"]["Purchases"]
+        check(world["Wallet"]["Gold"] == {"0" if case == "retail" else "1": 550} and count("turnip-seed") == [11, 10] and
+              not bags["player:1"][9] and entry["ItemId"] == "turnip-seed" and entry["Quantity"] == 1,
+              "One purchase and a sale of two parsnips")
+        for flow, item, quantity, price in ((purchase, "turnip-seed", 1, 20), (sale, "turnip", 2, 35)):
+            receipt = flow["Retail"]
+            check(receipt["Shop"] == "SeedShop" and receipt["PlayerId"] == 1 and
+                  receipt["UnitPrice"] == price and receipt["Quantity"] == quantity and
+                  flow["Item"]["DefinitionId"] == item and flow["Item"]["Quantity"] == quantity and
+                  flow["Change"]["InventoryId"] == "player:1", "Unexpected shop receipt")
+        check(sale["RuleReference"] == "shop:sale" and sale["Retail"]["WalletVersion"] ==
+              purchase["Retail"]["WalletVersion"] + 1 == world["Wallet"]["Version"], "Wallet sequence")
     elif case == "store-resume":
         check(count("turnip-seed") == [11, 10] and count("bean-seed") == [4, 3] and
               world["Wallet"]["Gold"] == {"0": 20} and

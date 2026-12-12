@@ -168,7 +168,11 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 13)
             {
-                if (ApplyShopMoney(connection, session, actor, packetData)) return true;
+                if (ApplyShopMoney(connection, session, actor, packetData, out var sale))
+                {
+                    if (sale != null) await SendRetailOrderAsync(connection, session, actor, sale);
+                    return true;
+                }
                 if (GiftDelta.Read(packetData, actor.PlayerId) is { } gift)
                     await GiftInputAsync(connection, session, actor, gift);
                 return true;

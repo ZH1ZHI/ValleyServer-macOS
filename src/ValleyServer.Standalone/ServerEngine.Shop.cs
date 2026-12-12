@@ -12,6 +12,13 @@ public sealed partial class ServerEngine
         if (!TryPlayer(command.SessionId, out var actor)) return Reject(ErrorCode.InvalidSession);
         if (_phase != WorldPhase.Running || _revision == long.MaxValue || actor.Power != null) return Reject(ErrorCode.InvalidPhase);
         if (actor.MovementEpoch != command.ExpectedMovementEpoch) return Reject(ErrorCode.StaleUpdate);
+        if (command is RetailOrder order)
+        {
+            var backpack = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
+            if (backpack.Version != command.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
+            if (backpack.Version == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
+            return Trade(order, actor, backpack);
+        }
         // The LAN shop uses a physical counter with its own opening hours and retail
         // prices. Town retains its independent demonstration catalog and services.
         int? retailPrice = null;
@@ -20,8 +27,8 @@ public sealed partial class ServerEngine
             if (!CanReachPosition(actor, new(4, 18)) && !CanReachPosition(actor, new(5, 18)))
                 return Reject(ErrorCode.OutOfReach);
             if (_calendar.TimeOfDay is < 900 or >= 1700) return Reject(ErrorCode.InvalidPhase);
-            retailPrice = seed.ItemId switch { "turnip-seed" => 20, "bean-seed" => 60, _ => null };
-            if (!retailPrice.HasValue) return Reject(ErrorCode.InvalidPayload);
+            retailPrice = RetailCatalog.UnitPrice(actor.LocationId, seed.ItemId, false, ItemQuality.Normal, _calendar.DayId);
+            if (retailPrice == 0) return Reject(ErrorCode.InvalidPayload);
         }
         else if (actor.LocationId != "Town" || !CanReachPosition(actor, TownCounter)) return Reject(ErrorCode.OutOfReach);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
@@ -45,7 +52,7 @@ public sealed partial class ServerEngine
     private CommandResult Purchase(ShopCommand command, long playerId, InventoryState bag, int? retailPrice)
     {
         if (_shop.DayId != command.ExpectedDayId || _shop.Version != command.ExpectedShopVersion) return Reject(ErrorCode.StaleEntity);
-        if (command.Quantity <= 0 || ShopOffer.Find(command.ItemId) is not { } offer || !offer.Available(_itemDefinitions))
+        if (command.Quantity <= 0 || ShopOffer.Find(command.ItemId) is not { } offer || ShopOffer.RetailOnly.Contains(offer) || !offer.Available(_itemDefinitions))
             return Reject(ErrorCode.InvalidPayload);
         if (command.Quantity > _shop.Remaining(offer)) return Reject(ErrorCode.OutOfStock);
         if (command.Quantity > _shop.Allowance(offer, playerId)) return Reject(ErrorCode.PurchaseLimit);

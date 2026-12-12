@@ -4,7 +4,7 @@
 
 **建议继续保留两个版本。** 独立服可用于测试联机、切图、对话和有限购物。需要按原版流程解锁地图、推进剧情或正常战斗的农场，请继续用游戏依赖版。此次未覆盖已有安装、正式存档或 Mac mini 上的服务，也未推送 GitHub。
 
-后续已在 Mac mini 开服、MacBook Pro 运行图形客户端。双人购物、突然断线重连和资源数据见[跨机复测报告](mac-mini-scenes.md)。下文保留第一轮本机结果。
+后续已在 Mac mini 开服、MacBook Pro 运行图形客户端。双人购物、突然断线重连和资源数据见[跨机复测报告](mac-mini-scenes.md)。下文保留第一轮本机结果。当前版本另有[室内日程](resident-schedule.md)、[对话与赠礼](resident-interactions.md)和[三家商店的柜台交易](retail.md)记录。
 
 **后续变更**　下表中的社区中心、沙漠和姜岛路线需要新建场景测试档。普通农场默认锁定这三处，旧档不会因补图自动解锁。[出行限制与复测](travel-access.md)
 
@@ -93,6 +93,8 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case coast --case i
 **Keep both editions.** This standalone preview on Apple Silicon provides 23 locations. Fourteen new destinations passed entrance and return checks. An unavailable door kept the player connected at the original position. The community center, desert and south island use test entrances. The server marks the first mine event as seen. Transport, unlock quests, deeper mine floors and the rest of the island remain outside the tested scope.
 
 Run `启动场景测试.command` and join `127.0.0.1` over UDP 24642. A new practice farm starts outside the general store on Spring 2 at 12:30 with four separate 100g purses. Stop with Ctrl+C and wait for the saved revision. Practice and regular worlds use separate folders. The server includes .NET 10 and runs without the game. Players need their own installation. Vanilla saves cannot be imported.
+
+For later builds see [indoor schedules](resident-schedule.md), [conversations and gifts](resident-interactions.md) and [counter trades](retail.md). The results below describe the first local build.
 
 Nine stationary villagers opened the correct dialogue and released player control. No schedules or relationship progress are persisted. In a shared-wallet world, the client bought parsnip seeds for 20g and then a bean starter for 60g after restarting. The wallet went from 100 to 80 to 20g with exactly two purchases. Only these two products in a single inventory slot are supported. The training target responds to two `!attack` commands at least 0.8 seconds apart. Standard combat and loot are pending.
 

@@ -13,7 +13,7 @@ public static class ResidentSchedule
     {
         ["SeedShop"] = new(new("Pierre", 4, 17, new("8b40f629-7cbf-46ae-93a7-b4225c5b4dc4")), (3, 17), (5, 17), (6, 17)),
         ["Saloon"] = new(new("Emily", 13, 21, new("203a7c81-9846-462d-9f90-dd0ee8b6f4cb"), Female: true), (12, 21), (14, 21), (15, 21)),
-        ["FishShop"] = new(new("Willy", 4, 7, new("526577ae-b30d-4879-8b37-f4adc26cdf81")), (4, 6), (5, 6), (5, 7)),
+        ["FishShop"] = new(new("Willy", 5, 4, new("526577ae-b30d-4879-8b37-f4adc26cdf81")), (4, 6), (5, 6), (5, 7)),
         ["Hospital"] = new(new("Harvey", 9, 16, new("7c939382-4b3b-40cb-b6a9-9a541d7ca195")), (9, 15), (9, 14), (10, 14)),
         ["AnimalShop"] = new(new("Shane", 12, 17, new("bbd6c91c-c44f-4d43-90a7-534590de9f07")), (12, 16), (13, 16), (14, 16), WeatherRegion.Farm),
         ["Blacksmith"] = new(new("Clint", 4, 16, new("55491e63-acb6-46e9-865c-e0e7120ef120")), (3, 16), (4, 15), (5, 15)),

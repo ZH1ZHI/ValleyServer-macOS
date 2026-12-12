@@ -1,0 +1,105 @@
+using System.Collections.Immutable;
+
+namespace ValleyServer.Standalone;
+
+public sealed partial class ServerEngine
+{
+    private CommandResult Trade(RetailOrder order, OnlinePlayer actor, InventoryState bag)
+    {
+        bool atCounter = actor.LocationId switch
+        {
+            "SeedShop" => CanReachPosition(actor, new(4, 18)) || CanReachPosition(actor, new(5, 18)),
+            "Blacksmith" => CanReachPosition(actor, new(3, 14)),
+            "FishShop" => CanReachPosition(actor, new(4, 5)) || CanReachPosition(actor, new(6, 5)),
+            _ => false
+        };
+        if (!atCounter) return Reject(ErrorCode.OutOfReach);
+        if (_calendar.TimeOfDay < 900 || _calendar.TimeOfDay >= (actor.LocationId == "Blacksmith" ? 1600 : 1700))
+            return Reject(ErrorCode.InvalidPhase);
+        if (order.Quantity <= 0 || order.Slots.IsDefault || order.Slots.Length > 36 ||
+            string.IsNullOrEmpty(order.ItemId) || !_itemDefinitions.TryGetValue(order.ItemId, out var def) ||
+            def.IsInstance || def.ChestCapacity != null || def.PlaceableObject)
+            return Reject(ErrorCode.InvalidPayload);
+        var price = RetailCatalog.UnitPrice(actor.LocationId, order.ItemId, order.Selling, order.Quality, _calendar.DayId);
+        if (price <= 0) return Reject(ErrorCode.InvalidPayload);
+        if (actor.LocationId == "FishShop" && !order.Selling && _players[actor.PlayerId].Skills[SkillKind.Fishing].Level < 2)
+            return Reject(ErrorCode.SkillLevelTooLow);
+        var offer = ShopOffer.Find(order.ItemId);
+        if (!order.Selling)
+        {
+            if (offer == null || !offer.Available(_itemDefinitions)) return Reject(ErrorCode.InvalidPayload);
+            if (order.Quantity > _shop.Remaining(offer)) return Reject(ErrorCode.OutOfStock);
+            if (order.Quantity > _shop.Allowance(offer, actor.PlayerId)) return Reject(ErrorCode.PurchaseLimit);
+        }
+
+        long total = (long)price * order.Quantity;
+        if (order.Selling && total > AvailableGoldCapacity) return Reject(ErrorCode.CapacityExceeded);
+        var error = _wallet.Plan(actor.PlayerId, CurrencyKind.Gold, order.Selling ? total : -total, out var wallet);
+        if (error != ErrorCode.None) return Reject(error);
+        int limit = Math.Min(bag.Slots.Length, 36);
+        var slots = order.Slots;
+        bool Matches(ItemStack? stack) => stack != null && stack.DefinitionId == order.ItemId &&
+            stack.Quality == order.Quality && stack.Instance == null;
+        if (slots.IsEmpty)
+        {
+            // Chat has no layout prediction. Top up matching stacks before opening new ones.
+            var plan = ImmutableArray.CreateBuilder<RetailSlot>();
+            int remaining = order.Quantity;
+            foreach (int i in Enumerable.Range(0, limit).OrderBy(i => bag.Slots[i] == null))
+            {
+                var stack = bag.Slots[i];
+                if (stack != null && !Matches(stack)) continue;
+                int quantity = Math.Min(remaining, order.Selling ? stack?.Quantity ?? 0 : def.MaxStack - (stack?.Quantity ?? 0));
+                if (quantity == 0) continue;
+                plan.Add(new(i, quantity));
+                remaining -= quantity;
+                if (remaining == 0) break;
+            }
+            if (remaining != 0) return Reject(order.Selling ? ErrorCode.InsufficientItems : ErrorCode.InventoryFull);
+            slots = plan.ToImmutable();
+        }
+        if (slots.Any(s => s.Index < 0 || s.Index >= limit || s.Quantity <= 0) ||
+            slots.DistinctBy(s => s.Index).Count() != slots.Length || slots.Sum(s => (long)s.Quantity) != order.Quantity)
+            return Reject(ErrorCode.InvalidPayload);
+
+        string source = order.Selling ? "shop:sale" : ShopState.Source(offer!, _shop.DayId);
+        var receipt = new RetailReceipt(Guid.NewGuid(), actor.PlayerId, actor.LocationId, _shop.DayId,
+            price, order.Quantity, wallet.Version);
+        var version = new InventoryVersion(bag.Id, bag.Version, bag.Version + 1);
+        var updated = bag with { Version = version.After };
+        var flows = new List<ItemFlow>();
+        var product = new ItemStack(order.ItemId, order.Quantity, order.Quality);
+        foreach (var slot in slots)
+        {
+            var before = bag.Slots[slot.Index];
+            if (before != null && !Matches(before)) return Reject(ErrorCode.IncompatibleStack);
+            int count = before?.Quantity ?? 0;
+            if (order.Selling && count < slot.Quantity) return Reject(ErrorCode.InsufficientItems);
+            if (!order.Selling && def.MaxStack - count < slot.Quantity) return Reject(ErrorCode.InventoryFull);
+            count += order.Selling ? -slot.Quantity : slot.Quantity;
+            var after = count == 0 ? null : product with { Quantity = count };
+            updated = updated with { Slots = updated.Slots.SetItem(slot.Index, after),
+                ActiveSlot = after == null && updated.ActiveSlot == slot.Index ? null : updated.ActiveSlot };
+            flows.Add(new ItemFlow(flows.Count == 0 ? receipt.Id : Guid.NewGuid(),
+                order.Selling ? ItemFlowKind.Consume : ItemFlowKind.Grant, source, product with { Quantity = slot.Quantity },
+                new(bag.Id, slot.Index, before, after), version, _revision + 1,
+                ShopDayId: order.Selling ? null : _shop.DayId) { Retail = receipt });
+        }
+
+        // No observable mutation until every slot, the whole stock and the wallet are valid.
+        _revision++;
+        _inventories[bag.Id] = updated;
+        _itemFlows = _itemFlows.AddRange(flows);
+        foreach (var flow in flows) _flowsById.Add(flow.OperationId, flow);
+        var purchase = new ShopPurchase(receipt.Id, actor.PlayerId, order.ItemId, order.Quantity);
+        if (!order.Selling)
+            _shop = _shop with { Version = _shop.Version + 1, Purchases = _shop.Purchases.Add(purchase) };
+        CommitWallet(wallet, source);
+        foreach (var flow in flows) Broadcast(Emit(order.Selling ? new ItemsConsumed(flow) : new ItemsGranted(flow)));
+        PublishSelection(actor.PlayerId, bag, updated);
+        Broadcast(Emit(order.Selling
+            ? new ShopSaleCompleted(actor.PlayerId, product, receipt.Id, total, wallet.Version)
+            : new ShopPurchaseCompleted(purchase, _shop.Version, CurrencyKind.Gold, total, wallet.Version)));
+        return Applied();
+    }
+}

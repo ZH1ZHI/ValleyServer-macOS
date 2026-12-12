@@ -11,7 +11,11 @@ public enum ItemFlowKind { Grant, Consume }
 // For consumption the slot is the source and RuleReference is the destination.
 public sealed record ItemFlow(Guid OperationId, ItemFlowKind Kind, string RuleReference,
     ItemStack Item, SlotChange Change, InventoryVersion InventoryVersion, long WorldRevision, string? RecipeId = null,
-    string? BarterOfferId = null, Guid? ClosedOperationId = null, long? ShopDayId = null, MealContext? Meal = null);
+    string? BarterOfferId = null, Guid? ClosedOperationId = null, long? ShopDayId = null, MealContext? Meal = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RetailReceipt? Retail { get; init; }
+}
 public sealed record ItemsGranted(ItemFlow Flow) : ServerEvent;
 public sealed record ItemsConsumed(ItemFlow Flow) : ServerEvent;
 
@@ -39,6 +43,7 @@ internal static class ItemFlowModel
             bool sameBatch = f is not null && previous is not null && f.WorldRevision == previous.WorldRevision
                 && ((f.RecipeId != null && f.RecipeId == previous.RecipeId && f.Meal == previous.Meal
                         && (f.Meal != null || f.InventoryVersion == previous.InventoryVersion))
+                    || (f.Retail != null && f.Retail == previous.Retail && f.InventoryVersion == previous.InventoryVersion)
                     || (f.BarterOfferId != null && f.BarterOfferId == previous.BarterOfferId && f.InventoryVersion == previous.InventoryVersion));
             if (f is null || !Enum.IsDefined(f.Kind) || f.OperationId == Guid.Empty || !seen.TryAdd(f.OperationId, f)
                 || (!sameBatch && f.WorldRevision <= revision) || f.WorldRevision > world.Revision || !ValidReference(f.RuleReference)
@@ -58,6 +63,8 @@ internal static class ItemFlowModel
                     || cost.WorldRevision >= f.WorldRevision || !ValidClosure(cost, f))
                     throw new InvalidDataException("Invalid or repeated settlement of an item flow.");
             }
+            if (f.Retail != null && world.SchemaVersion < 35)
+                throw new InvalidDataException("Unexpected retail receipt.");
             if (f.ShopDayId is long day && (world.SchemaVersion < 35 || day < 1 || day > world.Calendar.DayId
                 || f.Kind != ItemFlowKind.Grant || ShopOffer.Find(f.Item.DefinitionId) is not { } offer
                 || f.RuleReference != ShopState.Source(offer, day)))

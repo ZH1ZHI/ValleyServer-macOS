@@ -66,6 +66,19 @@ internal static class ContractFixtures
         Console.WriteLine("PASS independent reader accepts original NPC dialogue and a one-item gift");
         var bag = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read("refill")); }, 1);
         if (FarmerDelta.ReadFrame(bag, 1, 1) is not { RefillSlot: 3 }) throw new InvalidDataException("Refill request");
+        InventoryDelta? Inventory(string name)
+        {
+            var edit = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read(name)); }, 1);
+            return FarmerDelta.ReadFrame(edit, 1, 1)?.Items;
+        }
+        var purchase = Inventory("retail-items");
+        if (purchase?.Replaced.GetValueOrDefault(9) is not { Id: "ore", Quantity: 2 } ||
+            purchase.Replaced.GetValueOrDefault(11) is not { Id: "bait", Quantity: 3 })
+            throw new InvalidDataException("Retail items");
+        var sale = Inventory("retail-sale");
+        if (sale?.Counts.GetValueOrDefault(9) != 1 || !sale.Replaced.TryGetValue(11, out var empty) || empty != null)
+            throw new InvalidDataException("Retail decreases");
+        Console.WriteLine("PASS independent reader accepts original ore, bait, partial and full stack changes");
         var mixed = LobbyProtocol.Frame(6, w => { w.Write(false); w.Write("Farm"); w.Write(Read("dig")); }, 1);
         if (LocationDelta.Read(mixed, 1) is not { Add: true, Tile: { X: 62, Y: 19 }, DigPrediction: not null })
             throw new InvalidDataException("Combined till and local debris request");

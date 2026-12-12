@@ -27,6 +27,7 @@ internal sealed partial class LobbyServer
     private async Task<bool> ApplyLayoutAsync(NetConnection connection, PeerSession session,
         PrivatePlayerState state, InventoryDelta input, uint acknowledged)
     {
+        CancelSale(session);
         var draft = session.Drag ??= new(state);
         if (acknowledged < session.BagSent || draft.Version != state.Backpack.Version) return false;
         if (!draft.Apply(input))
@@ -64,6 +65,7 @@ internal sealed partial class LobbyServer
             state.PersonalShipping == null || !old.PersonalShipping.Pending.SequenceEqual(state.PersonalShipping.Pending);
         if (changedBag || refresh || changedBin)
         {
+            session.Sale = null;
             if (session.Discard is { Spawn: null }) session.Discard = null;
             session.BagSent = clock.Sent;
             session.Drag = null;

@@ -24,6 +24,7 @@ internal sealed partial class LobbyServer
         public ResidentBook ResidentBonds { get; } = new();
         public CraftBook Recipes { get; } = new();
         public BackpackDraft? Drag { get; set; }
+        public SalePair? Sale { get; set; }
         public uint BagSent { get; set; }
         public long RestoringUntil { get; set; }
         public bool CorrectPlayer { get; set; }
@@ -55,6 +56,7 @@ internal sealed partial class LobbyServer
             session.Discard = null;
             session.CorrectPlayer = true;
         }
+        if (session.Sale?.Expired(actor, session.Private) == true) CancelSale(session);
         bool refresh = session.CorrectPlayer;
         bool checkChests = false;
         bool checkObjects = false;

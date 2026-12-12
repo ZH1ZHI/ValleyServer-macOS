@@ -53,6 +53,7 @@ await WorldProtocolTests.Conditions();
 await TravelTests.Run();
 await NpcProtocolTests.Run();
 await ShopProtocolTests.Run();
+await RetailTests.Run();
 await EncounterTests.Run();
 await FarmObjectTests.Run();
 await SocialTests.Run();

@@ -10,7 +10,7 @@ if (args is ["validate-contracts", var input])
     return;
 }
 if (args.Length != 2 || Directory.Exists(args[1])) throw new ArgumentException("Expected CASE and a new data directory");
-var world = LobbySnapshot.NewFarm(args[0] == "separate" ? WalletMode.Separate : WalletMode.Shared);
+var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" ? WalletMode.Separate : WalletMode.Shared);
 // Farm starts dry, has rain on day 3, then wind. Town starts with rain.
 var id = Guid.Parse("00000000-0000-0000-0000-000000000140");
 world = world with
@@ -19,6 +19,39 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+if (args[0] is "fish-counter" or "smith-counter")
+{
+    bool fish = args[0] == "fish-counter";
+    var buyer = world.Players[0];
+    world = world with
+    {
+        Calendar = world.Calendar with { Day = 2, TimeOfDay = 1230 },
+        Conditions = DailyConditions.Create(id, 2), Shop = ShopState.Fresh(2),
+        Revision = world.Revision + 1,
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(0, 500) },
+        Players = world.Players.SetItem(0, buyer with
+        {
+            ResumeLocationId = fish ? "FishShop" : "Blacksmith",
+            ResumePosition = fish ? new(5, 6.25) : new(3, 15.25),
+            Skills = fish ? buyer.Skills.SetItem(SkillKind.Fishing, new(380, 2, 1)) : buyer.Skills
+        })
+    };
+}
+if (args[0] is "retail" or "retail-separate")
+{
+    var inventories = world.Entities!.Inventories;
+    var bag = inventories.Single(b => b.Id == InventoryModel.BackpackId(1));
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 1230 },
+        Revision = world.Revision + 1,
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(world.Wallet.GoldOwner(1), 500) },
+        Entities = world.Entities with { Inventories = inventories.Replace(bag,
+            bag with { Slots = bag.Slots.SetItem(9, new("turnip", 2)) }) },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "SeedShop", ResumePosition = new(4, 19.25) })
+    };
+}
 if (args[0] == "npc-day")
 {
     // Keep both mornings dry so the change of day is the sole source of the new tile.

@@ -171,6 +171,66 @@ sealed partial class Client
         Console.WriteLine($"RESIDENT retry={retry} points={Me.friendshipData[owner.Name].Points} wood={Quantity("(O)388")}");
     }
 
+    private static IEnumerable<int> Vendor()
+    {
+        bool fish = Scenario == "fish-counter";
+        foreach (var delay in WaitScene(fish ? "FishShop" : "Blacksmith")) yield return delay;
+        Me.FacingDirection = 0;
+        yield return 24;
+        string id = fish ? "(O)685" : "(O)378";
+        Check(Me.Money == 500 && Quantity(id) == 0 && Me.Items[9] == null, "vendor starting state");
+        var tile = fish ? new xTile.Dimensions.Location(5, 5) : new xTile.Dimensions.Location(3, 14);
+        Check(Map.checkAction(tile, Game1.viewport, Me), "open vendor");
+        yield return 45;
+        Console.WriteLine($"MENU {Game1.activeClickableMenu?.GetType().Name} {Map.lastQuestionKey}");
+        if (!fish && Game1.activeClickableMenu is DialogueBox)
+        {
+            Check(Map.lastQuestionKey == "Blacksmith", "vendor question");
+            Game1.exitActiveMenu();
+            Check(Map.answerDialogue(new Response("Shop", "")), "select shop");
+            yield return 50;
+        }
+        Check(Game1.activeClickableMenu is ShopMenu, "shop menu " + id);
+        var shop = (ShopMenu)Game1.activeClickableMenu;
+        int index = shop.forSale.FindIndex(item => item.QualifiedItemId == id);
+        Console.WriteLine($"LIST index={index} slots={shop.forSaleButtons.Count}");
+        Check(index >= 0 && index < shop.forSaleButtons.Count, "vendor product");
+        var buy = shop.forSaleButtons[index].bounds.Center;
+        shop.receiveLeftClick(buy.X, buy.Y);
+        yield return 24;
+        Check(shop.heldItem?.QualifiedItemId == id && shop.heldItem.Stack == 1, "vendor purchase on cursor");
+        var slot = shop.inventory.inventory[9].bounds.Center;
+        shop.receiveLeftClick(slot.X, slot.Y);
+        yield return 90;
+        Console.WriteLine($"SHOP gold={Me.Money} quantity={Quantity(id)} held={shop.heldItem?.Stack}");
+        Check(shop.heldItem == null && Me.Money == (fish ? 495 : 425) && Quantity(id) == 1, "vendor settlement");
+        Game1.exitActiveMenu();
+        yield return 30;
+    }
+
+    private static IEnumerable<int> Retail()
+    {
+        foreach (var delay in WaitScene("SeedShop")) yield return delay;
+        Me.FacingDirection = 0;
+        yield return 24;
+        Check(Me.Tile == new Vector2(4, 19) && Me.Money == 500 && Quantity("(O)24") == 2 &&
+              Quantity("(O)472") == 10, "retail initial state");
+        foreach (var delay in BuySeed("(O)472", 5, 480, 11)) yield return delay;
+        Check(Map.checkAction(new xTile.Dimensions.Location(4, 18), Game1.viewport, Me), "reopen counter");
+        yield return 48;
+        Check(Game1.activeClickableMenu is ShopMenu, "sale menu");
+        var shop = (ShopMenu)Game1.activeClickableMenu;
+        Check(Me.Items[9]?.QualifiedItemId == "(O)24", "two parsnips in sale slot");
+        var slot = shop.inventory.inventory[9].bounds.Center;
+        shop.receiveLeftClick(slot.X, slot.Y);
+        yield return 120;
+        Console.WriteLine($"SALE gold={Me.Money} parsnips={Quantity("(O)24")} held={shop.heldItem?.Stack}");
+        Check(shop.heldItem == null && Me.Money == 550 && Quantity("(O)24") == 0 &&
+              Quantity("(O)472") == 11, "one purchase and one two-item sale");
+        Game1.exitActiveMenu();
+        yield return 30;
+    }
+
     private static IEnumerable<int> ShopAfterRestart()
     {
         foreach (var delay in WaitScene("SeedShop")) yield return delay;

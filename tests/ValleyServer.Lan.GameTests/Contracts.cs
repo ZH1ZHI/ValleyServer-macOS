@@ -146,6 +146,16 @@ internal static class Contracts
         player.TickTree();
         can.WaterLeft = 40;
         using (var output = new BinaryWriter(File.Create("data/refill"))) player.Write(output);
+        player.MarkClean();
+        player.TickTree();
+        player.Value.Items[9] = ItemRegistry.Create("(O)378", 2);
+        player.Value.Items[11] = ItemRegistry.Create("(O)685", 3);
+        using (var output = new BinaryWriter(File.Create("data/retail-items"))) player.Write(output);
+        player.MarkClean();
+        player.TickTree();
+        player.Value.Items[9].Stack = 1;
+        player.Value.Items[11] = null;
+        using (var output = new BinaryWriter(File.Create("data/retail-sale"))) player.Write(output);
         void Edit(string name) => Read(name, 6, r =>
         {
             Check(!r.ReadBoolean() && r.ReadString() == "Farm", "farm edit");
@@ -210,6 +220,9 @@ internal static class Contracts
             Check(scene.NameOrUniqueName == id && scene.GetType().FullName == expectedType, "client type " + id);
             Check(scene.IsOutdoors == (id is "Desert" or "IslandSouth" or "Woods") && scene.warps.Count > 0,
                 "outdoors flag or missing exit " + id);
+            if (id == "SeedShop") Check(scene.doesTileHaveProperty(4, 18, "Action", "Buildings") == "Buy General", "seed counter");
+            if (id == "FishShop") Check(scene.doesTileHaveProperty(5, 5, "Action", "Buildings") == "Buy Fish", "fish counter");
+            if (id == "Blacksmith") Check(scene.doesTileHaveProperty(3, 14, "Action", "Buildings") == "Blacksmith", "smith counter");
             if (id == "Mine") CheckEncounter(root);
             string villager = id switch
             {

@@ -34,6 +34,7 @@ internal sealed partial class LobbyServer
     private async Task GiftInputAsync(NetConnection source, PeerSession session, OnlinePlayer actor, GiftDelta request)
     {
         if (!session.Team.Accept(request.Clock.Client, request.Clock.Host)) return;
+        CancelSale(session);
         if (request.Edit == GiftEdit.Offer)
         {
             var (target, other) = sessions.FirstOrDefault(s => s.Value.Actor?.PlayerId == request.Recipient);

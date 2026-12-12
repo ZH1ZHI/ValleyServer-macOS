@@ -1,0 +1,77 @@
+using System.Collections.Immutable;
+
+namespace ValleyServer.Standalone;
+
+// A request describes one product. The actor, counter, prices, remaining stock,
+// wallet and all slot contents are resolved in the engine's serialized turn.
+public readonly record struct RetailSlot(int Index, int Quantity);
+public sealed record RetailOrder(Guid SessionId, string ItemId, bool Selling, int Quantity, ItemQuality Quality,
+    ImmutableArray<RetailSlot> Slots, long ExpectedBackpackVersion, long ExpectedMovementEpoch)
+    : TownCommand(SessionId, ExpectedBackpackVersion, ExpectedMovementEpoch);
+
+public static class RetailCatalog
+{
+    public static bool IsShop(string location) => location is "SeedShop" or "Blacksmith" or "FishShop";
+
+    // A zero price means this vendor does not trade in that direction.
+    public static int UnitPrice(string location, string id, bool selling, ItemQuality quality, long day)
+    {
+        if (!selling)
+        {
+            if (quality != ItemQuality.Normal) return 0;
+            return (location, id) switch
+            {
+                ("SeedShop", "turnip-seed") => 20,
+                ("SeedShop", "bean-seed") => 60,
+                ("SeedShop", "fertilizer") when day >= 15 => 100,
+                ("Blacksmith", "ore") => day > 112 ? 150 : 75,
+                ("FishShop", "bait") => 5,
+                _ => 0
+            };
+        }
+
+        int price = (location, id) switch
+        {
+            ("SeedShop", "turnip") => 35, ("SeedShop", "bean") => 40,
+            ("SeedShop", "turnip-seed") => 10, ("SeedShop", "bean-seed") => 30,
+            ("SeedShop", "fertilizer") => 2, ("Blacksmith", "ore") => 5,
+            ("FishShop", "bait") => 1, _ => 0
+        };
+        return quality switch
+        {
+            ItemQuality.Normal => price, ItemQuality.Silver => price * 5 / 4,
+            ItemQuality.Gold => price * 3 / 2, ItemQuality.Iridium => price * 2, _ => 0
+        };
+    }
+}
+
+// Every touched slot retains its own flow, with a shared receipt and revision.
+// The first flow ID is the receipt ID and (for purchases) the daily stock key.
+public sealed record RetailReceipt(Guid Id, long PlayerId, string Shop, long Day, int UnitPrice, int Quantity,
+    long WalletVersion)
+{
+    internal static void Validate(WorldSnapshot world)
+    {
+        long lastWallet = 0;
+        foreach (var group in world.ItemFlows!.Where(f => f.Retail != null).GroupBy(f => f.WorldRevision))
+        {
+            var first = group.First();
+            var receipt = first.Retail!;
+            var item = first.Item;
+            bool selling = first.Kind == ItemFlowKind.Consume;
+            if (receipt.Id != first.OperationId || !world.WasPlayer(receipt.PlayerId) ||
+                receipt.Day < 1 || receipt.Day > world.Calendar.DayId || receipt.UnitPrice <= 0 ||
+                receipt.UnitPrice != RetailCatalog.UnitPrice(receipt.Shop, item.DefinitionId, selling, item.Quality, receipt.Day) ||
+                receipt.Quantity != group.Sum(f => (long)f.Item.Quantity) ||
+                receipt.WalletVersion <= lastWallet || receipt.WalletVersion > world.Wallet.Version ||
+                group.Select(f => f.Change.Slot).Distinct().Count() != group.Count() ||
+                group.Any(f => f.Retail != receipt || f.Kind != first.Kind || f.InventoryVersion != first.InventoryVersion ||
+                    f.Change.InventoryId != InventoryModel.BackpackId(receipt.PlayerId) || f.Change.Slot >= 36 ||
+                    f.Item.DefinitionId != item.DefinitionId || f.Item.Quality != item.Quality || f.Item.Instance != null ||
+                    f.BarterOfferId != null || f.RecipeId != null || f.ClosedOperationId != null ||
+                    (selling ? f.ShopDayId != null || f.RuleReference != "shop:sale" : f.ShopDayId != receipt.Day)))
+                throw new InvalidDataException("Invalid retail receipt.");
+            lastWallet = receipt.WalletVersion;
+        }
+    }
+}
