@@ -29,6 +29,9 @@ public sealed partial class ServerEngine : IAsyncDisposable
     private readonly Dictionary<string, LocationDefinition> _locations;
     private readonly Dictionary<string, HashSet<long>> _members;
     private readonly Dictionary<Guid, Session> _sessions = [];
+    // Keep recent close retries idempotent without retaining queues or scanning old connections on broadcast.
+    private const int ClosedSessionHistoryCapacity = 64;
+    private readonly OrderedDictionary<Guid, SessionView> _recentlyClosed = [];
     private readonly Dictionary<long, Guid> _claims = [];
     private readonly Dictionary<long, OnlinePlayer> _online = [];
     private readonly Queue<EventEnvelope> _journal = new();
@@ -193,7 +196,8 @@ public sealed partial class ServerEngine : IAsyncDisposable
 
     public Task<ServerView> InspectAsync() => InvokeAsync(() => new ServerView(Capture(), _phase, _tick,
         _online.Values.OrderBy(p => p.PlayerId).ToImmutableArray(),
-        _sessions.Values.Select(s => new SessionView(s.Id, s.Phase, s.PlayerId)).ToImmutableArray(),
+        _sessions.Values.Select(s => new SessionView(s.Id, s.Phase, s.PlayerId))
+            .Concat(_recentlyClosed.Values).ToImmutableArray(),
         _locations.Values.Select(l => new LocationView(l, _members[l.Id].Order().ToImmutableArray(),
             IsActive(l.Id), _manualLocations.Contains(l.Id))).ToImmutableArray(),
         new(_saveJob?.Id, _saveJob?.Snapshot.Revision, _lastSavedRevision, _revision > _lastSavedRevision),
@@ -236,8 +240,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             {
                 _phase = WorldPhase.Stopping;
                 Emit(new ServerStopping(_worldId, _online.Count));
-                foreach (var session in _sessions.Values.Where(s => s.Phase != SessionPhase.Closed).ToArray())
-                    Leave(session.Id, "server stopping");
+                foreach (var id in _sessions.Keys.ToArray()) Leave(id, "server stopping");
             }
             // Storage failure can be retried without reopening the world to new writes.
             if (_stopSave is null || _stopSave.IsFaulted) _stopSave = RequestSave("shutdown");
@@ -273,8 +276,8 @@ public sealed partial class ServerEngine : IAsyncDisposable
     private CommandResult Open(OpenSession command)
     {
         if (command.SessionId == Guid.Empty) return Reject(ErrorCode.InvalidPayload);
-        if (_sessions.TryGetValue(command.SessionId, out var existing))
-            return existing.Phase == SessionPhase.Closed ? Reject(ErrorCode.InvalidSession) : NoChange();
+        if (_recentlyClosed.ContainsKey(command.SessionId)) return Reject(ErrorCode.InvalidSession);
+        if (_sessions.ContainsKey(command.SessionId)) return NoChange();
         var session = new Session(command.SessionId);
         _sessions.Add(session.Id, session);
         Emit(new ConnectionOpened(session.Id));
@@ -341,8 +344,8 @@ public sealed partial class ServerEngine : IAsyncDisposable
 
     private CommandResult Leave(Guid sessionId, string reason)
     {
-        if (!_sessions.TryGetValue(sessionId, out var session)) return Reject(ErrorCode.InvalidSession);
-        if (session.Phase == SessionPhase.Closed) return NoChange();
+        if (!_sessions.TryGetValue(sessionId, out var session))
+            return _recentlyClosed.ContainsKey(sessionId) ? NoChange() : Reject(ErrorCode.InvalidSession);
         if (session.Phase == SessionPhase.Reserved && session.PlayerId is long pending)
         {
             _claims.Remove(pending);
@@ -378,6 +381,9 @@ public sealed partial class ServerEngine : IAsyncDisposable
             Emit(new ReplicationScopeChanged(session.Id, session.Subscriptions.Order(StringComparer.Ordinal).ToImmutableArray(), []));
         session.Subscriptions.Clear();
         session.Outbox.Clear();
+        _sessions.Remove(sessionId);
+        if (_recentlyClosed.Count == ClosedSessionHistoryCapacity) _recentlyClosed.RemoveAt(0);
+        _recentlyClosed.Add(sessionId, new SessionView(sessionId, SessionPhase.Closed, null));
         Emit(new SessionClosed(sessionId, reason));
         return Applied();
     }

@@ -29,7 +29,13 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
     private async Task<(SnapshotLoad Load, Entry? Verified)> LoadGenerationAsync()
     {
         string pointer = Path.Combine(_directory, "current.json");
-        if (!File.Exists(pointer)) return (new(null), null);
+        if (!File.Exists(pointer))
+        {
+            // Without the manifest we cannot tell a committed save from an interrupted write.
+            if (Directory.Exists(_directory) && Directory.EnumerateFiles(_directory, "snapshot-*.json").Any())
+                throw new InvalidDataException("Found snapshots without current.json. Restore the matching manifest from backup or choose an empty world directory.");
+            return (new(null), null);
+        }
         var manifest = JsonSerializer.Deserialize<Manifest>(await File.ReadAllBytesAsync(pointer), Json)
             ?? throw new InvalidDataException("Invalid snapshot manifest.");
         List<Exception> errors = [];
@@ -82,7 +88,7 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
     }
 
     // Only this store's own committed files are eligible for rotation.
-    // Never scan the directory or delete saves from a previous process.
+    // Never collect files from a previous process for deletion.
     private void TrimNewGenerations(string current, string? previous)
     {
         _written.Enqueue(current);

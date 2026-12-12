@@ -225,12 +225,14 @@ var tests = new (string Name, Func<Task> Run)[]
     ("movement validation and immutable snapshots", Movement),
     ("scene atomicity, epoch and baseline", Warp),
     ("disconnect and reconnect isolation", Reconnect),
+    ("closed session history stays bounded and protects recent retries", SessionHistory),
     ("clock pauses, rollover and day boundary", Clock),
     ("save R while world advances, single writer and final shutdown", SaveRace),
     ("storage failure and retry", SaveFailure),
     ("shutdown failure can be retried", ShutdownRetry),
     ("clock budget discards excessive debt", ClockBudget),
     ("disk roundtrip and corrupted generation fallback", Disk),
+    ("missing manifest cannot replace an existing world", MissingManifest),
     ("bounded outbound queue closes slow session", Overflow),
     ("capacity and invalid world validation", Validation),
     ("inventory transfer conservation, split, merge and replay", InventoryTests.Transfer),
@@ -369,6 +371,25 @@ static async Task Reconnect()
     Equal(new Position(5, 5), view.OnlinePlayers.Single().Position, "resume location preserved");
     Equal(1, (await server.EventsAsync()).Count(e => e.Payload is PlayerLeft), "single leave event");
 }
+static async Task SessionHistory()
+{
+    await using var server = await ServerEngine.CreateAsync(new MemoryStore());
+    var active = await Connect(server);
+    var closed = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToArray();
+    foreach (var id in closed)
+    {
+        Equal(ResultKind.Applied, (await server.ExecuteAsync(new OpenSession(id))).Kind, "open lobby");
+        Equal(ResultKind.Applied, (await server.ExecuteAsync(new LeavePlayer(id))).Kind, "close lobby");
+    }
+    var view = await server.InspectAsync();
+    Equal(active, view.Sessions.Single(s => s.Phase == SessionPhase.Active).Id, "active player preserved");
+    var recent = view.Sessions.Where(s => s.Phase == SessionPhase.Closed).Select(s => s.Id);
+    Check(recent.SequenceEqual(closed.TakeLast(64)), "only recent closed session IDs should remain");
+    Equal(ResultKind.NoChange, (await server.ExecuteAsync(new LeavePlayer(closed[^1]))).Kind, "duplicate close");
+    Equal(ErrorCode.InvalidSession, (await server.ExecuteAsync(new OpenSession(closed[^1]))).Error, "recent ID reuse");
+    Equal(ErrorCode.InvalidSession, (await server.ExecuteAsync(new JoinPlayer(closed[0], 2))).Error, "expired join");
+    Check((await server.DrainOutboundAsync(closed[^1])).IsEmpty, "closed session retained outbound data");
+}
 static async Task Clock()
 {
     await using var server = await ServerEngine.CreateAsync(new MemoryStore(), new() { TimePerTenMinutes = TimeSpan.FromMilliseconds(1) });
@@ -466,6 +487,30 @@ static async Task Disk()
         Equal(0L, (await store.LoadAsync())!.Revision, "save after recovery retains a valid previous generation");
     }
     finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+}
+static async Task MissingManifest()
+{
+    var folder = Directory.CreateTempSubdirectory("valley-manifest-");
+    try
+    {
+        var store = new FileSnapshotStore(folder.FullName);
+        Check(await store.LoadAsync() == null, "empty directory must still allow a new world");
+        var world = InitialWorld.Create();
+        await store.WriteAsync(Guid.NewGuid(), world);
+        await store.WriteAsync(Guid.NewGuid(), world with { Revision = 1 });
+        string pointer = Path.Combine(folder.FullName, "current.json");
+        File.Move(pointer, pointer + ".bak");
+        var restart = new FileSnapshotStore(folder.FullName);
+        try { await restart.LoadAsync(); throw new Exception("missing manifest treated as empty world"); }
+        catch (InvalidDataException ex) when (ex.Message.Contains("current.json")) { }
+        try { await restart.WriteAsync(Guid.NewGuid(), InitialWorld.Create()); throw new Exception("new world published"); }
+        catch (InvalidDataException ex) when (ex.Message.Contains("current.json")) { }
+        Check(!File.Exists(pointer) && folder.GetFiles("snapshot-*.json").Length == 2, "original generations changed");
+        File.Move(pointer + ".bak", pointer);
+        var loaded = await restart.LoadAsync();
+        Check(loaded?.WorldId == world.WorldId && loaded.Revision == 1, "restoring manifest did not resume original world");
+    }
+    finally { folder.Delete(recursive: true); }
 }
 static async Task ShutdownRetry()
 {

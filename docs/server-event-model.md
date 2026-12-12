@@ -40,7 +40,7 @@
 
 LocationId 使用稳定且唯一的内部标识；协议中的 name/uniqueName/isStructure 在适配层转换。场景标识与网络根标识不是一回事，建筑内部可能属于父场景的网络根。
 
-SessionId 每次连接生成，不复用；重连只复用 PlayerId。连接与角色绑定不代表完成了 Steam 等外部账号认证。
+SessionId 每次连接生成，不复用。重连只复用 PlayerId。关闭后立即从活动集合移除，引擎保留最近 64 条关闭记录以识别重复请求。连接与角色绑定不代表完成了 Steam 等外部账号认证。
 
 WorldPhase 包含 Running、TransitionPending、Stopping。跨天期间暂停日内操作，保留旧日期。次日快照成功提交后才恢复 Running。
 
