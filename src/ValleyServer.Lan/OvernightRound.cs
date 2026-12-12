@@ -68,6 +68,7 @@ internal sealed class OvernightRound
         if (!All || Vote == null || Lock != 0 || id <= 0) throw new InvalidOperationException();
         Lock = id;
         reached.Clear();
+        LastProgress = Environment.TickCount64;
     }
 
     public void Advance()
@@ -76,5 +77,6 @@ internal sealed class OvernightRound
         index++;
         Lock = 0;
         reached.Clear();
+        LastProgress = Environment.TickCount64;
     }
 }

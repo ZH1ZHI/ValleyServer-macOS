@@ -225,6 +225,7 @@ internal sealed partial class LobbyServer
 
         public bool Blocked(string location, Position tile) =>
             !WarpRequest.InBounds(location, tile) ||
+            location == "Farm" && Travel.IsFarmArrival(tile) ||
             location == "Cabin" && (furniture.Contains(tile) || tile is { X: 3, Y: 11 });
         public ReplicaMap<(string Location, Position Tile), WorldObjectState> Objects { get; } = new();
         public ReplicaMap<Position, SoilTile> Tiles { get; } = new();

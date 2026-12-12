@@ -377,10 +377,11 @@ internal sealed partial class LobbyServer
         var landing = warp.Location == "Cabin" ? new Position(3, 11) : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
         if (!session.Destinations.TryGetValue(warp.Location, out var destination) || !destination.Contains(landing))
             return false;
-        var result = await engine.ExecuteAsync(new ChangePlayerLocation(session.Id, warp.Location, landing,
-            warp.Facing, actor.MovementEpoch));
+        var command = new ChangePlayerLocation(session.Id, warp.Location, landing, warp.Facing, actor.MovementEpoch);
+        var farm = ClientMap.Supported["Farm"];
+        var (result, actual) = await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height);
         if (result.Kind == ResultKind.Rejected) return false;
-        var moved = actor with { LocationId = warp.Location, Position = landing, Facing = warp.Facing,
+        var moved = actor with { LocationId = warp.Location, Position = actual, Facing = warp.Facing,
             MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
         session.Actor = moved;
         if (warp.NeedsMap)
@@ -392,7 +393,9 @@ internal sealed partial class LobbyServer
         }
         if (LobbyProtocol.Region(actor.LocationId) != LobbyProtocol.Region(moved.LocationId) &&
             !SendWeather(connection, session, moved.LocationId)) return false;
-        Console.WriteLine($"Player {actor.PlayerId}: {actor.LocationId} -> {moved.LocationId} ({landing.X}, {landing.Y})");
+        if (actual != landing && !session.Farmer.Send(tick => Send(connection,
+            LobbyProtocol.PositionCorrection(moved, new(session.Farmer.Received ?? 0, tick))))) return false;
+        Console.WriteLine($"Player {actor.PlayerId}: {actor.LocationId} -> {moved.LocationId} ({actual.X}, {actual.Y})");
         return JoinScene(connection, session, moved);
     }
 

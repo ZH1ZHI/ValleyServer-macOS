@@ -12,8 +12,62 @@ internal static class TravelTests
             !r.Boolean() && r.Boolean() && r.String(32) == map.Id && r.Valid, "wrong active location " + map.Id);
     }
 
+    private static async Task BlockedArrival()
+    {
+        var world = LobbySnapshot.NewFarm();
+        var fence = new WorldObjectState("old-fence", "Farm", new(77, 17), new("fence", 1))
+            { Fixture = new(FixtureKind.Fence, Durability: FixtureState.Life) };
+        world = world with { Entities = world.Entities! with { Objects = [fence] } };
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        lan.Send(1, WorldProtocolTests.Warp(1, "BusStop", 12, 24, 36));
+        CheckActive(await lan.Expect(1, 3), ClientMap.Supported["BusStop"]);
+        lan.Send(1, WorldProtocolTests.Warp(1, "Farm", 77, 17, 32));
+        await Until(async () => !(await engine.InspectAsync()).OnlinePlayers.Any(p => p.LocationId == "BusStop"));
+        var view = await engine.InspectAsync();
+        Check(view.OnlinePlayers is [{ LocationId: "Farm", MovementEpoch: 2 }], "blocked landing disconnected the player");
+        var tile = view.OnlinePlayers.Single().Position;
+        Check(Math.Abs(tile.X - 77) + Math.Abs(tile.Y - 17.25) == 1 &&
+            view.World.Entities!.Objects.Single() == fence, "expected a nearby landing without moving the fence");
+        var r = NetReader.Frame(await lan.Expect(1, 0, -2), 0, -2, out _);
+        Check(r.Int64() == 1 && r.Root(NetSchema.Farmer, out _).Has(1) &&
+            r.Fields(NetSchema.Position).Has(0) && r.Single() == tile.X * 64 && r.Single() == tile.Y * 64,
+            "authoritative position not sent to owner");
+        Console.WriteLine("PASS UDP return to an obstructed farm entrance preserves the session and corrects the landing");
+    }
+
+    private static async Task ReserveArrival()
+    {
+        var world = LobbySnapshot.NewFarm();
+        world = world with { Players = world.Players.SetItem(0, world.Players[0] with { ResumePosition = new(76, 17) }) };
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        var sign = new WorldObjectState("predicted", "Farm", new(77, 17), new("sign", 1));
+        var place = LobbyProtocol.Frame(6, w =>
+        {
+            w.Write(false); w.Write("Farm");
+            w.Root(new(0, 12), root =>
+            {
+                root.Fields(51, 16);
+                root.Edit(NetEdit.Add, new(0, 12), key => { key.Write(77f); key.Write(17f); },
+                    obj => LobbyProtocol.WriteObjectAt(obj, sign, 1));
+            });
+        }, 1);
+        Check(FarmObjectDelta.Read(place, 1)?.Item == "sign", "bad placement frame");
+        lan.Send(1, place);
+        await lan.Expect(1, 0, -2, true);
+        var result = (await engine.InspectAsync()).World.Entities!;
+        Check(result.Objects.IsEmpty && result.Inventories.Single(b => b.Id == InventoryModel.BackpackId(1))
+            .Slots[10]?.DefinitionId == "sign", "entrance placement consumed an item or blocked the arrival");
+        Console.WriteLine("PASS UDP placement protects farm arrival tiles without consuming the item");
+    }
+
     public static async Task Run()
     {
+        await ReserveArrival();
+        await BlockedArrival();
         var world = LobbySnapshot.NewFarm();
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
         await using var lan = new LanFixture(engine);

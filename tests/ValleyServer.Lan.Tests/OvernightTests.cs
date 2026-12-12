@@ -93,6 +93,32 @@ internal static class OvernightTests
         Console.WriteLine("PASS version-only save acknowledgement without importing client save data");
     }
 
+    private static async Task CheckStageDeadlines()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var round = new OvernightRound(Guid.NewGuid(), new(1, 0, 2, 600), [a, b]);
+        Check(round.Arrive(a, "start"), "first player's overnight confirmation");
+        await Until(() => Task.FromResult(Environment.TickCount64 > round.LastProgress));
+        var beforeAdvance = Environment.TickCount64;
+        round.Remove(b);
+        round.Advance();
+        Check(round.LastProgress >= beforeAdvance && round.Missing.Single() == a,
+            "survivor inherited the missing player's timeout");
+        foreach (var step in Steps.Skip(1))
+        {
+            Check(round.Arrive(a, step), "barrier " + step);
+            round.Advance();
+        }
+        Check(round.Arrive(a, "ready_for_save", new("ready_for_save", ReadyOperation.Ready)), "save vote");
+        await Until(() => Task.FromResult(Environment.TickCount64 > round.LastProgress));
+        var beforeLock = Environment.TickCount64;
+        round.RequestLock(1);
+        Check(round.LastProgress >= beforeLock && round.Missing.Single() == a,
+            "lock acknowledgement inherited the vote timeout");
+        Console.WriteLine("PASS overnight barriers and lock acknowledgements each get a fresh deadline");
+    }
+
     private static async Task GoToBed(LanFixture lan, long id)
     {
         lan.Send(id, WorldProtocolTests.Warp(id, "Cabin", 3, 8, 33));
@@ -121,6 +147,7 @@ internal static class OvernightTests
     public static async Task Run()
     {
         ValidateProtocol();
+        await CheckStageDeadlines();
         await FourPlayers();
         await RetrySettlement(sleep: true);
         await RetrySettlement(sleep: false);

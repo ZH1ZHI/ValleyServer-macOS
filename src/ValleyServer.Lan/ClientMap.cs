@@ -76,6 +76,12 @@ internal static class Travel
         for (int x = low; x <= high; x++) yield return new(x, y, to, tx, ty);
     }
 
+    // A chest or fence on a return tile can strand a player arriving from another scene.
+    private static readonly FrozenSet<Position> FarmArrivals = ClientMap.Supported.Keys.SelectMany(Exits)
+        .Where(link => link.Destination == "Farm").Select(link => new Position(link.ToX, link.ToY)).ToFrozenSet();
+
+    public static bool IsFarmArrival(Position tile) => FarmArrivals.Contains(tile);
+
     public static TravelLink[] From(string scene, EntryMapSnapshot snapshot) => Exits(scene)
         .Where(link => snapshot.StaticLocations.Any(l => l.Id == link.Destination &&
             l.Contains(new(link.ToX, link.ToY + 0.25)))).ToArray();
