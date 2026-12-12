@@ -90,7 +90,13 @@ internal sealed partial class Pair
         items.Add(ItemRegistry.Create("(O)390", 3));
         a.Actor.Items[0].Stack -= 4;
         a.Actor.Items[1].Stack -= 3;
+        // Force the two client deltas into different host updates. A backpack
+        // prediction alone must be corrected before the chest request commits.
         a.SendBag();
+        a.ReceiveBag();
+        Require(a.Actor.Items[0].Stack == 10 && a.Actor.Items[1].Stack == 5 &&
+            b.Starter.GetItemsForPlayer().Count == 0, "unpaired bulk prediction changed inventory");
+        Console.WriteLine("CHECK rejected unpaired bag prediction before chest update");
         Apply();
         items = a.Starter.GetItemsForPlayer();
         Require(items.Count == 3 && items[0].Stack == 9 && items[1] is Hoe && items[2].Stack == 3 &&

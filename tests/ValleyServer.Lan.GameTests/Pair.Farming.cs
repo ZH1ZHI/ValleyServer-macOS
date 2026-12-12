@@ -8,6 +8,26 @@ using StardewValley.TerrainFeatures;
 
 internal sealed partial class Pair
 {
+    private void SendGather(int slot, int before, Action sendMap, bool split)
+    {
+        // Exercise both immediate sends and a separate host update between
+        // the predicted gain and the map edit. Only the edit can grant items.
+        SendBag();
+        if (!split) sendMap();
+        ReceiveBag();
+        bool corrected = (Actor.Items[slot]?.Stack ?? 0) == before;
+        if (split)
+        {
+            Require(corrected, "backpack prediction alone granted forage");
+            sendMap();
+        }
+        if (corrected)
+        {
+            Console.WriteLine($"CHECK peer {id} received a correction before the forage grant");
+            ReceiveBag();
+        }
+    }
+
     public static void Forage(int port)
     {
         using var a = new Pair();
@@ -16,7 +36,7 @@ internal sealed partial class Pair
         b.Join(port, 2);
         b.Peer(1);
         a.Peer(2);
-        void Gather(Pair who, Pair partner, int x, int y, int slot, int amount)
+        void Gather(Pair who, Pair partner, int x, int y, int slot, int amount, bool split = false)
         {
             who.Activate();
             Game1.currentLocation = who.Map;
@@ -33,14 +53,12 @@ internal sealed partial class Pair
                 new xTile.Dimensions.Rectangle(), who.Actor), "local pickup");
             Require(!who.Map.objects.ContainsKey(key) && who.Actor.Items[slot].Stack == before + 1,
                 "client prediction");
-            who.SendBag();
-            who.SendFarm();
-            who.ReceiveBag();
+            who.SendGather(slot, before, who.SendFarm, split);
             partner.ReceiveFarm();
             Require(!partner.Map.objects.ContainsKey(key) && who.Actor.Items[slot].Stack == before + amount,
                 "authoritative pickup and removal");
         }
-        Gather(a, b, 56, 20, 0, 5);
+        Gather(a, b, 56, 20, 0, 5, split: true);
         Gather(b, a, 57, 20, 1, 3);
         Gather(a, b, 56, 22, 5, 3);
         Gather(b, a, 57, 22, 6, 1);
@@ -131,15 +149,19 @@ internal sealed partial class Pair
             who.owner.MarkClean();
             who.owner.TickTree();
             int before = who.Actor.Items[slot]?.Stack ?? 0;
+            int experience = who.Actor.experiencePoints[2];
             Require(area.checkAction(new xTile.Dimensions.Location(tx, ty), new xTile.Dimensions.Rectangle(), who.Actor)
                 && !area.objects.ContainsKey(tile), "client pickup in " + name);
             // An incorrect client-side XP hint cannot override the site's reward.
             if (name == "Town") who.Actor.experiencePoints[2] = 999;
-            who.SendBag();
-            who.Send(6, w => { w.Write(false); w.Write(name); who.outside.Write(w); });
-            who.outside.MarkClean();
-            who.outside.TickTree();
-            who.ReceiveBag();
+            who.SendGather(slot, before, () =>
+            {
+                if (name == "Town")
+                    Require(who.Actor.experiencePoints[2] == experience, "XP hint survived the correction");
+                who.Send(6, w => { w.Write(false); w.Write(name); who.outside.Write(w); });
+                who.outside.MarkClean();
+                who.outside.TickTree();
+            }, split: name == "Town");
             if (name == "BusStop") Travel(partner, name, x, y, false);
             partner.ReceiveLocation(partner.outside);
             if (name == "BusStop")

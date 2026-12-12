@@ -109,8 +109,26 @@ internal static class ChestProtocolTests
         Check(await engine.GetOpenChestAsync(owner.SessionId) != null &&
             await engine.GetOpenChestAsync(other.SessionId) == null, "mutex conflict");
         lan.Send(1, Hit());
-        await lan.Expect(1, 0);
+        var blocked = await lan.Expect(1, 0, LobbyProtocol.HostId);
         Check((await engine.InspectAsync()).World.Entities!.Chests.Contains(chest), "removed open chest");
+
+        // Deliver only the two-slot backpack prediction, then wait for a
+        // correction before the real chest delta. Neither inventory may change.
+        var farmer = NetReader.Frame(blocked, 0, LobbyProtocol.HostId, out _);
+        Check(farmer.Int64() == 1, "private correction sent to wrong owner");
+        farmer.Root(NetSchema.Farmer, out var previous);
+        var prediction = BackpackProtocolTests.Layout(1, new(10, previous.Client),
+            new() { [0] = new("wood", 6), [1] = new("stone", 2) });
+        lan.Send(1, prediction);
+        var correction = await lan.Expect(1, 0, LobbyProtocol.HostId);
+        var reader = NetReader.Frame(correction, 0, LobbyProtocol.HostId, out _);
+        Check(reader.Int64() == 1 && reader.Root(NetSchema.Farmer, out var version).Has(39) &&
+            version == new NetVersion(10, previous.Client + 1), "missing correction for unpaired deposit");
+        var restored = (await engine.InspectAsync()).World;
+        foreach (var id in new[] { InventoryModel.BackpackId(1), chest.InventoryId })
+            Check(Inventory(restored, id) == Inventory(view.World, id), "unpaired deposit changed stored items");
+        Console.WriteLine("PASS unpaired bulk deposit restores the owner's bag without changing either inventory");
+
         var stock = Contents(1, new(1, 25), 10);
         lan.Send(1, stock);
         lan.Send(1, stock);

@@ -27,6 +27,20 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         return clock;
     }
 
+    // Vanilla can refresh the empty BuffManager string list alongside a
+    // forage prediction. Consume just this representation without applying
+    // client-authored buffs or ignoring other fields in the same Farmer root.
+    private static bool ReadEmptyBuffList(ref NetReader r, NetVersion clock)
+    {
+        var fields = r.Fields(2);
+        if (!fields.Has(0) || !fields.Only(0) || r.Int32() != 0 || !r.Boolean()) return false;
+        var list = r.Block();
+        return clock.Host != 0 && list.Version(root: true) == clock &&
+            list.Match("Netcode.NetArray`2"u8) && list.Match("System.String"u8) &&
+            list.Match("Netcode.NetString"u8) && list.Int32() == 10 &&
+            list.Take(10).IndexOfAnyExcept((byte)0) < 0 && list.End;
+    }
+
     internal static FarmerDelta? ReadFrame(ReadOnlySpan<byte> data, long playerId, uint sent = 0)
     {
         var r = NetReader.Frame(data, 0, playerId, out _);
@@ -34,7 +48,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         var fields = r.Root(NetSchema.Farmer, out var clock);
         if (clock.Client > sent || !fields.Only(1, 2, 3, 4, 7, 25, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49,
                 50, 51, 52, 58, 59, 61, 63, 74, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 109, 114,
-                131, 132, 134, 137, 150, 151, 152, 153, 154, 155)) return null;
+                131, 132, 134, 137, 143, 150, 151, 152, 153, 154, 155)) return null;
         Position? tile = null;
         if (fields.Has(1))
         {
@@ -157,6 +171,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         if (fields.Has(132)) { r.Int32(); r.Int32(); }
         if (fields.Has(134)) r.Int32();
         if (fields.Has(137)) r.Boolean();
+        if (fields.Has(143) && !ReadEmptyBuffList(ref r, clock)) return null;
         if (fields.Has(150) && r.Boolean()) r.String(128);
         if (fields.Has(151)) r.Take(16);
         for (int i = 152; i <= 154; i++) if (fields.Has(i)) r.Int32();
