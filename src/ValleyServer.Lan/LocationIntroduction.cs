@@ -123,7 +123,8 @@ internal static partial class LobbyProtocol
                 break;
             case "CommunityCenter" when !centerPreload:
                 w.Write(false); // warehouse
-                w.Write(6); Zeros(w, 6); // incomplete areas
+                w.Write(6);
+                for (int room = 0; room < 6; room++) w.Write(snapshot.State.Restoration.RoomComplete(room));
                 Zeros(w, 8); // plaque and note event
                 WriteChest(w, null); // unclaimed rewards
                 w.Write(false);

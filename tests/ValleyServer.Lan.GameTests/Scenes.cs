@@ -98,6 +98,118 @@ sealed partial class Client
         throw new InvalidOperationException($"FAILED waiting for {name}, got {Map?.NameOrUniqueName} {Me?.Tile}");
     }
 
+    private static IEnumerable<int> WalkNear(int x, int y)
+    {
+        for (int n = 0; n < 40 && Me.Tile != new Vector2(x, y); n++)
+        {
+            var t = Me.Tile;
+            Me.Position = new Vector2(t.X + Math.Clamp(x - t.X, -3, 3), t.Y + Math.Clamp(y - t.Y, -3, 3) + .25f) * 64;
+            yield return 13;
+        }
+        Check(Me.Tile == new Vector2(x, y), "interaction position");
+        Me.FacingDirection = 0;
+        yield return 15;
+    }
+
+    private static IEnumerable<int> DonateAtCenter()
+    {
+        foreach (var d in WaitScene("Town")) yield return d;
+        foreach (var d in Cross(53, 22, 0, "CommunityCenter")) yield return d;
+        var center = (StardewValley.Locations.CommunityCenter)Map;
+        int wood = Scenario switch { "center-build" => 208, "center-offer" => 109, _ => 10 };
+        Check(Me.mailReceived.Contains("canReadJunimoText") && Quantity("(O)388") == wood, "reader with saved inventory");
+        while (Me.Tile.X > 14)
+        {
+            Me.Position = new Vector2(Math.Max(14, Me.Tile.X - 3), 23.25f) * 64;
+            yield return 18;
+        }
+        Me.Position = new Vector2(14, 24.25f) * 64;
+        Me.FacingDirection = 0;
+        yield return 30;
+        Check(Map.checkAction(new xTile.Dimensions.Location(14, 23), Game1.viewport, Me), "open crafts room note");
+        yield return 75;
+        var note = (JunimoNoteMenu)Game1.activeClickableMenu;
+        var bundle = note.bundles.Single(b => b.bundleIndex == 17);
+        if (Scenario == "center-return")
+        {
+            Check(center.bundles[17][0] && center.bundles[17].Count(b => b) == 1, "saved wood offering");
+            note.exitThisMenu();
+            yield return 40;
+            yield break;
+        }
+        Check(bundle.depositsAllowed && !center.bundles[17].Any(b => b), "fresh construction bundle");
+        note.receiveLeftClick(bundle.bounds.Center.X, bundle.bounds.Center.Y);
+        yield return 24;
+        if (Scenario == "center-build")
+        {
+            // Four consecutive withdrawals in the same menu. Replacing the whole
+            // inventory after a click used to strand the menu on an obsolete bag.
+            for (int i = 0; i < 4; i++)
+            {
+                var source = note.inventory.inventory[8 + i].bounds.Center;
+                note.receiveLeftClick(source.X, source.Y);
+                var slot = note.ingredientSlots[i].bounds.Center;
+                note.receiveLeftClick(slot.X, slot.Y);
+                yield return i == 3 ? 180 : 50;
+                Check(center.bundles[17][i] && (i == 3 || center.bundles[17].Count(b => b) == i + 1),
+                    "construction slot " + i);
+            }
+            Check(Quantity("(O)388") == 10 && Quantity("(O)709") == 0, "construction costs");
+            if (Game1.activeClickableMenu is JunimoNoteMenu current) current.exitThisMenu();
+            yield return 100;
+            yield break;
+        }
+        var item = note.inventory.inventory[9].bounds.Center;
+        note.receiveLeftClick(item.X, item.Y);
+        var target = note.ingredientSlots[0].bounds.Center;
+        note.receiveLeftClick(target.X, target.Y);
+        yield return 70;
+        Check(center.bundles[17][0] && center.bundles[17].Count(b => b) == 1 &&
+            Quantity("(O)388") == 10, "one construction slot and wood charged once");
+        note.exitThisMenu();
+        yield return 40;
+        foreach (var d in WalkNear(32, 23)) yield return d;
+        foreach (var d in Cross(32, 23, 2, "Town")) yield return d;
+    }
+
+    private static IEnumerable<int> CenterScroll()
+    {
+        foreach (var delay in WaitScene("Town")) yield return delay;
+        foreach (var delay in Cross(53, 22, 0, "CommunityCenter")) yield return delay;
+        foreach (var delay in WalkNear(14, 24)) yield return delay;
+        bool read = Map.checkAction(new xTile.Dimensions.Location(14, 23), Game1.viewport, Me);
+        yield return 120;
+        Console.WriteLine($"SCROLL {read} menu={Game1.activeClickableMenu?.GetType().Name} mail={string.Join(",",Me.mailReceived)} tomorrow={string.Join(",",Me.mailForTomorrow)}");
+        Check(read && Game1.activeClickableMenu is JunimoNoteMenu, "read first note");
+        Game1.activeClickableMenu.exitThisMenu();
+        if (Game1.activeClickableMenu is DialogueBox dialog) dialog.receiveLeftClick(0, 0);
+        yield return 80;
+        Check(ChatMessages().Any(line => string.Concat(line.message.Select(part => part.message)).Contains("Wizard")), "server confirms scroll");
+    }
+
+    private static IEnumerable<int> WizardVisit()
+    {
+        foreach (var delay in WaitScene("Forest")) yield return delay;
+        Console.WriteLine($"INVITE {string.Join(",", Me.mailReceived)}");
+        Check(Me.mailReceived.Contains("seenJunimoNote") && !Me.mailReceived.Contains("canReadJunimoText"), "previous-day note");
+        Me.FacingDirection = 0;
+        yield return 30;
+        Check(Map.checkAction(new xTile.Dimensions.Location(5, 26), Game1.viewport, Me), "tower door");
+        for (int frames = 0; frames < 450 && Game1.CurrentEvent == null; frames++) yield return 1;
+        Console.WriteLine($"WIZARD {Map?.NameOrUniqueName} event={Game1.CurrentEvent?.id} menu={Game1.activeClickableMenu?.GetType().Name}");
+        Check(Game1.CurrentEvent?.id == "112", "wizard translation event");
+        for (int frames = 0; frames < 13000 && (Game1.CurrentEvent != null || Game1.eventUp); frames++)
+        {
+            if (frames % 450 == 0) Console.WriteLine($"STEP {frames} event={Game1.CurrentEvent?.id} menu={Game1.activeClickableMenu?.GetType().Name}");
+            if (frames % 18 == 0 && Game1.activeClickableMenu is DialogueBox dialogue)
+                dialogue.receiveLeftClick(0, 0);
+            yield return 1;
+        }
+        yield return 60;
+        Console.WriteLine($"LEARNED {string.Join(",", Me.mailReceived)}");
+        Check(Me.mailReceived.Contains("canReadJunimoText") && Me.eventsSeen.Contains("112"), "can translate");
+    }
+
     private static IEnumerable<int> MineFloor()
     {
         foreach (var delay in WaitScene("Mine")) yield return delay;

@@ -18,6 +18,7 @@ public sealed partial class ServerEngine
         return world with
         {
             ViewerId = viewer,
+            Restoration = world.Restoration.For(viewer),
             Bonds = world.Bonds.Where(b => b.PlayerId == viewer || b.Other.NpcId is not Guid npc ||
                 ResidentSchedule.NameOf(npc) == null).ToImmutableArray(),
             Players = world.Players.Select(p => p.Id == viewer ? p : PublicProfile(p)).ToImmutableArray(),

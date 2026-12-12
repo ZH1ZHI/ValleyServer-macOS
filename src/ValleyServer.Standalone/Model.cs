@@ -103,6 +103,7 @@ public sealed record WorldSnapshot(int SchemaVersion, Guid WorldId, long Revisio
     public WorldEvents Events { get; init; } = new();
     public ImmutableArray<FestivalState> Festivals { get; init; } = [];
     public IslandState Island { get; init; } = IslandState.Empty;
+    public RestorationState Restoration { get; init; } = new();
     public CommunityState Community { get; init; } = CommunityState.Empty;
     public ImmutableArray<Bond> Bonds { get; init; } = [];
     public ImmutableArray<ObjectiveState> Orders { get; init; } = [];
@@ -226,6 +227,7 @@ public static class InitialWorld
         WalletState.Validate(world, ids);
         if (world.SchemaVersion >= 2) InventoryModel.Validate(world);
         else if (world.Entities is not null || world.ItemFlows is { Count: > 0 }) throw new InvalidDataException("Legacy snapshot cannot contain entity data.");
+        RestorationState.Validate(world);
         MineProgress.Validate(world);
         if (world.SchemaVersion >= 19)
         {

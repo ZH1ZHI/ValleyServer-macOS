@@ -19,12 +19,13 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
         var load = await store.LoadWithMetadataAsync();
         if (load.Recovered) throw new InvalidDataException("Restore a verified backup before extending this world.");
         if (load.World is not { } world) return;
+        var upgraded = StandardBundles.WithDefinitions(world);
         var additions = ClientMap.Supported.Values.OrderBy(m => m.Id, StringComparer.Ordinal)
             .Where(m => !world.Locations.Any(l => l.Id == m.Id)).ToArray();
-        if (additions.Length == 0) return;
+        if (additions.Length == 0 && ReferenceEquals(upgraded, world)) return;
         if (!world.Locations.Any(l => l.Id == "Farm") || !world.Locations.Any(l => l.Id == "Cabin"))
             throw new InvalidDataException("Expected a LAN world with a farm and cabin.");
-        var expanded = world with
+        var expanded = upgraded with
         {
             Revision = checked(world.Revision + 1),
             Locations = world.Locations.AddRange(additions.Select(m =>
@@ -37,7 +38,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
     // Existing saves keep their resume positions. These outdoor spawns are for new LAN worlds only.
     public static WorldSnapshot NewFarm(WalletMode mode = WalletMode.Shared, int playerCount = 2)
     {
-        var world = InitialWorld.Create(playerCount: playerCount);
+        var world = StandardBundles.WithDefinitions(InitialWorld.Create(playerCount: playerCount));
         if (mode == WalletMode.Separate)
             world = world with { Revision = world.Revision + 1, Wallet = world.Wallet with { Mode = mode, Version = 1 } };
         return world with

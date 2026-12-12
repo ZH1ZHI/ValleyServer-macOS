@@ -76,6 +76,13 @@ internal static class TravelTests
         var actor = (await engine.InspectAsync()).OnlinePlayers.Single();
         var entry = (await engine.GetActiveMapsAsync(actor.SessionId, 1))!;
         var scenes = ClientMap.Supported;
+        var initial = (await engine.InspectAsync()).World;
+        foreach (int item in StandardBundles.ObjectIds)
+        {
+            string id = StandardBundles.ItemId(item);
+            Check(initial.Entities!.ItemDefinitions.Any(d => d.Id == id) && LobbyProtocol.Mapped(new(id, 1)),
+                "missing offering " + item);
+        }
         Check(entry.Locations.Length == 2 && entry.StaticLocations.Length == scenes.Count, "static scene scope");
         // These use the client map's door interaction on the way in. The other
         // destinations are reached by walking onto a server-advertised exit.
@@ -85,6 +92,7 @@ internal static class TravelTests
             ["HaleyHouse"] = ("Town", 2, 24), ["Saloon"] = ("Town", 14, 24),
             ["Blacksmith"] = ("Town", 5, 19), ["Hospital"] = ("Town", 10, 19),
             ["FishShop"] = ("Beach", 5, 9), ["ScienceHouse"] = ("Mountain", 6, 24),
+            ["WizardHouse"] = ("Forest", 8, 24),
             ["AnimalShop"] = ("Forest", 13, 19)
         };
         foreach (var (name, map) in scenes)

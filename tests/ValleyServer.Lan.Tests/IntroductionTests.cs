@@ -52,7 +52,19 @@ internal static class IntroductionTests
         Check(r.ReadBoolean() && r.ReadString().Length > 0, "weather absent");
         r.BaseStream.Position += 13;
         Check(r.ReadBoolean() && r.ReadString() == forecast, "inconsistent weather");
-        r.BaseStream.Position += 70;
+        Check(r.ReadInt32() == 30, "standard bundle count");
+        foreach (var bundle in StandardBundles.All)
+        {
+            int length = 3 * Math.Max(bundle.Items.Length, 1);
+            Check(r.ReadInt32() == bundle.Id && r.ReadByte() == 0 && r.ReadInt32() == length,
+                "bundle id and ingredient capacity");
+            for (int i = 0; i < length; i++) Check(!r.ReadBoolean(), "new world donated an item");
+        }
+        Check(r.ReadInt32() == 30, "reward flags");
+        foreach (var bundle in StandardBundles.All)
+            Check(r.ReadInt32() == bundle.Id && r.ReadByte() == 0 && !r.ReadBoolean(), "unexpected reward");
+        Check(r.ReadInt32() == 0, "client must load its own definitions");
+        r.BaseStream.Position += 58;
         Check(r.ReadInt32() == 2, "farmhand roster");
         for (long id = 1; id <= 2; id++)
         {

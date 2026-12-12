@@ -17,9 +17,17 @@ public sealed partial class ServerEngine
     // A regular map change carries no proof of payment. Route availability
     // and the sample Town counter's projects cannot stand in for a ticket.
     // The sample island instance keeps its own rules in Warp.
-    private ErrorCode CheckTravel(string from, string destination)
+    private ErrorCode CheckTravel(string from, string destination, long playerId)
     {
-        if (destination == from || destination is not ("CommunityCenter" or "Desert" or "IslandSouth") ||
+        if (destination == from) return ErrorCode.None;
+        if (destination == "WizardHouse")
+        {
+            if (from != "Forest") return ErrorCode.AccessDenied;
+            if (!HasTravelFlag(TravelProgress.Center) || !_restoration.HasWizardInvitation(playerId, _calendar.DayId))
+                return ErrorCode.MissingPrerequisite;
+            return _calendar.TimeOfDay is >= 600 and < 2300 ? ErrorCode.None : ErrorCode.AccessDenied;
+        }
+        if (destination is not ("CommunityCenter" or "Desert" or "IslandSouth") ||
             HasTravelFlag(TravelProgress.Practice)) return ErrorCode.None;
 
         if (destination == "CommunityCenter")

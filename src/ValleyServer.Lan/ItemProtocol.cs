@@ -30,6 +30,18 @@ internal static partial class LobbyProtocol
         ["retaining-soil"] = new(370, "Basic Retaining Soil", -19, 4)
     };
 
+    static LobbyProtocol()
+    {
+        // Only map explicit offering IDs. Client object names are localized by
+        // the installed game. No price, sale or food action is inferred here.
+        foreach (int number in StandardBundles.ObjectIds)
+        {
+            string id = StandardBundles.ItemId(number);
+            if (id.StartsWith("cc-", StringComparison.Ordinal))
+                Objects.Add(id, new(number, "Offering " + number.ToString(CultureInfo.InvariantCulture), 0, 0));
+        }
+    }
+
     internal static bool Mapped(ItemStack? item) => item != null &&
         (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "hat" or "boots" or "ring");
 

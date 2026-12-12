@@ -22,11 +22,12 @@ internal static partial class LobbyProtocol
 
     // The owner of this particular root is the client. The server must acknowledge the
     // latest client version before overriding a locally changed value such as stamina.
-    internal static NetChanges PlayerChanges(PrivatePlayerState? prior, PrivatePlayerState next, NetVersion version)
+    internal static NetChanges PlayerChanges(PrivatePlayerState? prior, PrivatePlayerState next, NetVersion version,
+        bool predictedBackpack = false)
     {
         var changes = new NetChanges(NetSchema.Farmer);
         var bag = next.Backpack;
-        if (prior == null || prior.Backpack.Slots != bag.Slots)
+        if (prior == null || !predictedBackpack && prior.Backpack.Slots != bag.Slots)
             changes.Add(39, w => { w.Write(true); w.Block(b => Backpack(b, bag, version)); });
         if (prior == null || SelectedSlot(prior.Backpack) != SelectedSlot(bag))
             changes.Add(40, w => w.Write(SelectedSlot(bag)));
@@ -66,6 +67,7 @@ internal static partial class LobbyProtocol
                 w.Write(true);
                 w.Block(bin => WriteShipping(bin, next.PersonalShipping ?? ShippingState.Empty, version));
             });
+        TravelMail(changes, prior, next);
         return changes;
     }
 

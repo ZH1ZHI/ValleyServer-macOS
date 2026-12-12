@@ -20,7 +20,7 @@ DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
-SOLO = ("mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+SOLO = ("center-build", "center-scroll", "wizard-visit", "center-offer", "center-return", "mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("mine-race", "mine-resume", "mine-duo", "cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
@@ -395,6 +395,17 @@ def validate_world(case, save, logs, initial=None):
             pos = players[1]["ResumePosition"]
             check(players[1]["ResumeLocationId"] == "Town" and pos["X"] == 44 and pos["Y"] == 57.25,
                   "Original position after unavailable door")
+    elif case == "center-build":
+        check(world["Restoration"]["Slots"] == {"17": [0, 1, 2, 3]} and count("wood")[0] == 10
+              and count("cc-709")[0] == 0 and [f["Item"]["Quantity"] for f in world["ItemFlows"]] == [99, 99, 99, 10],
+              "Four consecutive construction donations from a single menu")
+    elif case in ("center-offer", "center-return"):
+        check(world["Restoration"]["Slots"] == {"17": [0]} and count("wood") == [10, 10],
+              "One 99-wood donation with no duplicate withdrawal")
+    elif case in ("center-scroll", "wizard-visit"):
+        state = world["Restoration"]
+        check(state["ScrollDays"] == {"1": 5} and state["Readers"] == ([1] if case == "wizard-visit" else []),
+              "Authoritative note and translation progress")
     elif case in ("mine-race", "mine-resume"):
         check(all(p["ResumeLocationId"] == "Mine" and p["Mine"]["Deepest"] == 2 and
                   p["Skills"]["Mining"]["Experience"] == 10 for p in players.values()), "Saved mining progress")
@@ -428,7 +439,7 @@ def validate_world(case, save, logs, initial=None):
 def run(case, work, output, executable):
     folder = output / case
     folder.mkdir()
-    source = {"mine-resume": "mine-race", "intro-return": "intro-complete", "rejoin": "cultivate", "store-resume": "store",
+    source = {"center-return": "center-offer", "mine-resume": "mine-race", "intro-return": "intro-complete", "rejoin": "cultivate", "store-resume": "store",
               "resident-gift-resume": "resident-gift"}.get(case, case)
     save = output / source / "world"
     log = folder / "server.log"
@@ -457,7 +468,7 @@ def run(case, work, output, executable):
                 clients[name] = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll"],
                     env=env, cwd=work, stdout=stream, stderr=subprocess.STDOUT)
             wait_for(clients[name], name, f"JOINED {role} ", 90)
-        deadline = time.monotonic() + (200 if case in ("intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
+        deadline = time.monotonic() + (200 if case in ("wizard-visit", "intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
         while any(proc.poll() is None for proc in clients.values()):
             check(server.poll() is None, f"Server stopped. See {log}")
             for name, proc in clients.items():
@@ -521,6 +532,8 @@ def main():
         cases.update(LOCKED)
     if "intro-return" in cases:
         cases.add("intro-complete")
+    if "center-return" in cases:
+        cases.add("center-offer")
     if "mine-resume" in cases:
         cases.add("mine-race")
     if "store-resume" in cases:

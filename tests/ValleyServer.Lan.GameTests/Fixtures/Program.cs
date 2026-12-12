@@ -74,6 +74,50 @@ if (args[0] == "npc-day")
                 Forecast = town.Forecast with { Kind = WeatherKind.Sunny } }) }
     };
 }
+if (args[0] == "wizard-visit")
+{
+    world = world with
+    {
+        Revision = 2, Calendar = new(1, 0, 6, 1100), Shop = ShopState.Fresh(6),
+        Conditions = DailyConditions.Create(id, 6),
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "town-introduction")),
+        Restoration = new() { Version = 1, ScrollDays = ImmutableDictionary<long, long>.Empty.Add(1, 5) },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "Forest", ResumePosition = new(5, 27.25), Facing = 0 })
+    };
+}
+if (args[0] is "center-offer" or "center-build")
+{
+    // Isolate the menu from the earlier story and material gathering tests.
+    var bag = world.Entities!.Inventories.Single(x => x.Id == "player:1");
+    world = world with
+    {
+        Revision = 3,
+        Calendar = new(1, 0, 2, 1000),
+        Conditions = DailyConditions.Create(id, 2),
+        Shop = ShopState.Fresh(2),
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "fixture")),
+        Restoration = world.Restoration with { Version = 2, ScrollDays = world.Restoration.ScrollDays.Add(1, 1), Readers = [1] },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "Town", ResumePosition = new(53, 22.25) }),
+        Entities = world.Entities with { Inventories = world.Entities.Inventories.Replace(bag,
+            bag with { Slots = args[0] == "center-build"
+                ? bag.Slots.SetItem(8, new("wood", 99)).SetItem(9, new("wood", 99))
+                    .SetItem(10, new("stone", 99)).SetItem(11, new("cc-709", 10))
+                : bag.Slots.SetItem(9, new("wood", 99)) }) }
+    };
+}
+if (args[0] == "center-scroll")
+{
+    world = world with
+    {
+        Revision = 1, Calendar = new(1, 0, 5, 1100), Shop = ShopState.Fresh(5),
+        Conditions = DailyConditions.Create(id, 5),
+        TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "town-introduction")),
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "Town", ResumePosition = new(53, 22.25), Facing = 0 })
+    };
+}
 if (args[0] is "intro-probe" or "intro-complete")
 {
     // This stable ID generates sunshine for both the farm region and town on day 5.

@@ -90,7 +90,7 @@ internal static partial class LobbyProtocol
         WriteWeather(w, weather);
         WriteWeatherFlags(w, weather.Today.Kind);
         Text(w, WeatherName(weather.Forecast.Kind));
-        Zeros(w, 3 * 4); // bundle progress, rewards and data
+        WriteOfferings(w, state.Restoration);
         w.Write(2); w.Write((short)0); w.Write(-1); // raccoon bundles and season
         Zeros(w, 3); w.Write(worldMineDepth); w.Write(-1); // island flags, deepest floor, no active special order
         Zeros(w, 8); // museum and lost books

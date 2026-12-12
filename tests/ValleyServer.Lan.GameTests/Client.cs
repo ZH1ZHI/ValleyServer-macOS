@@ -78,6 +78,8 @@ sealed partial class Client : GameComponent
         }
         if (script == null)
         {
+            if (frames % 600 == 0)
+                Console.WriteLine($"JOIN WAIT selected={selected} mode={Game1.gameMode} multiplayer={Game1.multiplayerMode} menu={Game1.activeClickableMenu?.GetType().Name}");
             if (Game1.gameMode != 3 || Game1.multiplayerMode != 1) return;
             Console.WriteLine($"JOINED {Me.UniqueMultiplayerID} {Map.NameOrUniqueName} day={Game1.dayOfMonth}");
             Check(Me.UniqueMultiplayerID == (First ? 1 : 2), "role");
@@ -111,6 +113,9 @@ sealed partial class Client : GameComponent
         var solo = Scenario switch
         {
             "store" or "unavailable" or "demo" or "resident-gift" => EnterStore(Scenario == "unavailable"),
+            "center-offer" or "center-build" or "center-return" => DonateAtCenter(),
+            "center-scroll" => CenterScroll(),
+            "wizard-visit" => WizardVisit(),
             "mine-floor" or "mine-duo" or "mine-race" or "mine-resume" => MineFloor(),
             "fish-counter" or "smith-counter" => Vendor(),
             "retail" or "retail-separate" => Retail(),

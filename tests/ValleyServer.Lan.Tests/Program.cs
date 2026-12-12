@@ -55,6 +55,8 @@ await TravelTests.Run();
 await NpcProtocolTests.Run();
 await ShopProtocolTests.Run();
 await RetailTests.Run();
+BundleTests.Run();
+await BundleNetworkTests.Run();
 MineAttackTests.Run();
 await EncounterTests.Run();
 await FarmObjectTests.Run();

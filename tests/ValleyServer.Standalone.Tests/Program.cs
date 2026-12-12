@@ -28,6 +28,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("server-verified perfection including offline players and failed overnight commit", DiscoveryTests.Evaluation),
     ("island visitor schedule, closure and failed day retry", IslandTests.Visitors),
     ("walnut sources, puzzle and durable workshop requests", IslandTests.Requests),
+    ("standard scroll, next-day invitation and individual reading", RestorationTests.Scroll),
+    ("standard deposits, shared slot race, quality, thresholds and restart", RestorationTests.Contributions),
     ("community contributions and route gating", CommunityTests.Restoration),
     ("mutually exclusive township routes and concurrent project payment", CommunityTests.Membership),
     ("museum layouts, item ledger and durable reward", CommunityTests.Museum),

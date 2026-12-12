@@ -26,6 +26,8 @@ internal sealed partial class LobbyServer
         public BackpackDraft? Drag { get; set; }
         public SalePair? Sale { get; set; }
         public uint BagSent { get; set; }
+        public NoteSession Note { get; set; } = new();
+        public long? NoteEpoch { get; set; }
         public long RestoringUntil { get; set; }
         public bool CorrectPlayer { get; set; }
         public NetVersion PersonalWallet { get; set; }

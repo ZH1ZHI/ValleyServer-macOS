@@ -13,6 +13,7 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     long Gold, WalletMode WalletMode,
     DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100)
 {
+    public RestorationState Restoration { get; init; } = new();
     public bool CenterIntroduced { get; init; }
     public int DeepestMineFloor { get; init; }
     public int? MineTargetHealth { get; init; }
@@ -36,6 +37,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
     public ImmutableArray<ResidentFriendship> Friendships { get; init; } = [];
     public long DayId { get; init; }
     public int DeepestMineFloor { get; init; }
+    public RestorationState Restoration { get; init; } = new();
     public ShippingState? PersonalShipping { get; init; }
     public ImmutableArray<string> KnownRecipes { get; init; } = [];
     public ImmutableDictionary<string, CollectionEntry> Crafted { get; init; } =
@@ -46,7 +48,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         var world = baseline.World;
         var player = world.Players.Single(p => p.Id == world.ViewerId);
         var bag = world.Entities!.Inventories.Single(b => b.Id == InventoryModel.BackpackId(player.Id));
-        return Project(player, bag, world.Wallet, world.Shipping, world.Bonds, world.Calendar.DayId);
+        return Project(player, bag, world.Wallet, world.Shipping, world.Bonds, world.Calendar.DayId) with { Restoration = world.Restoration };
     }
 
     internal static PrivatePlayerState Project(PlayerRecord player, InventoryState bag, WalletState wallet,
@@ -66,7 +68,7 @@ public sealed partial class ServerEngine
 {
     public Task<PrivatePlayerState?> GetPrivatePlayerStateAsync(Guid sessionId, long playerId) => InvokeAsync(() =>
         TryPlayer(sessionId, out var actor) && actor.PlayerId == playerId
-            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet, _shipping, _bonds, _calendar.DayId)
+            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet, _shipping, _bonds, _calendar.DayId) with { Restoration = _restoration.For(playerId) }
             : null);
 
 
@@ -108,6 +110,7 @@ public sealed partial class ServerEngine
                 _conditions, _dungeon.Difficulty, _island.Balance, _island.Finds.Count,
                 player.Vitals!.Health, player.Vitals.MaxHealth)
                 {
+                    Restoration = _restoration.For(player.Id),
                     CenterIntroduced = HasTravelFlag(TravelProgress.Center),
                     DeepestMineFloor = player.Mine.Deepest,
                     MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site

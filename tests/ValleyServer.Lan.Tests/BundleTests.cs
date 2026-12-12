@@ -1,0 +1,54 @@
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+using static TestClients;
+
+internal static class BundleTests
+{
+    // Signatures constructed with our own writer. The stock client sends a
+    // single field for a donation and sets remaining bits on completion.
+    public static void Run()
+    {
+        var space = StandardBundles.Find(17)!;
+        byte[] delta = LobbyProtocol.BundleProgress(new(1, 8), space, new RestorationState
+            { Slots = System.Collections.Immutable.ImmutableDictionary<int, System.Collections.Immutable.ImmutableArray<int>>.Empty.Add(17, [0]) });
+        Check(CenterOffering.Read(delta, LobbyProtocol.HostId) is { Bundle.Id: 17, Bits: 1 }, "one standard offering");
+        Check(CenterOffering.Read(delta, 2) == null, "foreign donation");
+        for (int n = 0; n < delta.Length; n++)
+            Check(CenterOffering.Read(delta.AsSpan(0, n), LobbyProtocol.HostId) == null, "truncated offering");
+        byte[] Lock(int room, long owner) => LobbyProtocol.Frame(6, w =>
+        {
+            w.Write(false); w.Write("CommunityCenter");
+            w.Root(new(0, 1), fields =>
+            {
+                fields.Fields(60, 53+room); fields.Fields(2, 1);
+                fields.Write((byte)1); fields.Write(0u); fields.Write(owner);
+            });
+        }, 1);
+        Check(CenterLock.Read(Lock(1, 1), 1) is { Room: 1, Acquire: true }, "center request");
+        Check(CenterLock.Read(Lock(6, 1), 1) == null && CenterLock.Read(Lock(1, 2), 1) == null, "bad center request");
+        Check(CenterLock.Read(LobbyProtocol.CenterOwner(new(1, 1), 1, -1), LobbyProtocol.HostId) is { Acquire: false },
+            "center release");
+        byte[] Combined(string key) => LobbyProtocol.Frame(12, w => w.Root(new(1, 3), fields =>
+        {
+            fields.Fields(NetSchema.World, 17, 23);
+            var created = new NetVersion(1, 2);
+            fields.Write((byte)1); fields.Write(false); fields.Write(key); created.Write(fields);
+            fields.Write(false); fields.Write("StardewValley.Network.LocationWeather");
+            for (int i = 0; i < 2; i++) { fields.Write(true); fields.Write("Sun"); }
+            fields.Write(new byte[9]);
+            fields.Write((byte)1); fields.Write(key); created.Write(fields);
+            fields.Block(entry =>
+            {
+                entry.Write(false);
+                entry.Block(v => { v.Fields(8, 1); v.Write(true); v.Write("Sun"); });
+            });
+            fields.Edit(NetEdit.Update, default, k => k.Write(17), v =>
+            {
+                v.Fields(CenterOffering.Length(space), 0); v.Write(true);
+            });
+        }), 1);
+        Check(CenterOffering.Read(Combined("Island"), 1) is { Bundle.Id: 17, Bits: 1 } &&
+            CenterOffering.Read(Combined("Default"), 1) == null, "isolate simultaneous Island weather initialization");
+        Console.WriteLine("PASS community room locking, donation delta and invalid input");
+    }
+}
