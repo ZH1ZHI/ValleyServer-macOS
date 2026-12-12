@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Optional local Netcode contract tests. Only --windowed starts the two interactive clients."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import ipaddress
 import json
@@ -103,7 +104,7 @@ def lan_four(work, output, address):
     check("PASS LAN four " in transcript, "Four-player LAN session failed")
 
 
-def contracts(work, output, network, server, selected=None, days=1):
+def contracts(work, output, network, server, selected=None, days=1, impaired=False):
     fixtures = ["dotnet", work / "fixtures/ValleyServer.Lan.GameTests.Fixtures.dll"]
     subprocess.run([*fixtures, "contracts", work / "data"], cwd=work, check=True)
     env = client_environment(work)
@@ -120,14 +121,14 @@ def contracts(work, output, network, server, selected=None, days=1):
             continue
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
-        created = network_pair(work, folder, fixtures, server, env, case, days=days)
+        created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
         if case not in ("pair", "craft", "four", "sign", "outdoors"):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
         before = read_world(saved) if case == "four" else None
         (output / resume).mkdir()
-        restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days)
+        restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
         if before is not None:
             # The four players reconnect in reverse order and leave without
@@ -139,7 +140,7 @@ def contracts(work, output, network, server, selected=None, days=1):
             check(not changed, f"Four-player restart changed saved data: {changed}")
 
 
-def network_pair(work, output, fixtures, executable, env, case="pair", world=None, days=1):
+def network_pair(work, output, fixtures, executable, env, case="pair", world=None, days=1, impaired=False):
     if world is None:
         world = output / "world"
         if case != "four":
@@ -162,7 +163,12 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
         if case in ("four", "four-resume"):
             options.append(str(days))
         timeout = 45 + (days * 6 if case == "four" else 0)
-        transcript = network_client(work, output / "pair.log", env, port, options, timeout)
+        link = nullcontext(port)
+        if impaired:
+            from impair import impaired_link
+            link = impaired_link(port, output / "network.json")
+        with link as client_port:
+            transcript = network_client(work, output / "pair.log", env, client_port, options, timeout)
         check("PASS loopback " in transcript, f"{case} did not report its loopback result")
     finally:
         stop(server, signal.SIGTERM)
@@ -487,6 +493,8 @@ def main():
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
     parser.add_argument("--network-case", action="append", choices=NETWORK_CASES,
                         help="Only run these headless cases and their restart checks. Implies --network")
+    parser.add_argument("--impaired", action="store_true",
+                        help="Inject per-player delay, loss and duplicates on loopback only. Implies --network")
     parser.add_argument("--days", type=int, help="Run 1 to 1120 nights in the four-player case. Implies --network")
     parser.add_argument("--windowed", action="store_true",
                         help="Launch two real game windows with audio. May take keyboard focus and requires UDP 24642.")
@@ -495,7 +503,8 @@ def main():
     parser.add_argument("--case", action="append", choices=CASES, help="Repeat to select cases")
     args = parser.parse_args()
     if args.lan_four:
-        if args.windowed or args.network or args.network_case or args.days is not None or args.server or args.case:
+        if (args.windowed or args.network or args.network_case or args.impaired or
+                args.days is not None or args.server or args.case):
             parser.error("--lan-four connects to an existing test host. Only --game can be combined with it.")
         if not any(args.lan_four in ipaddress.ip_network(cidr)
                    for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
@@ -504,7 +513,7 @@ def main():
         parser.error("--case selects the interactive suite. Use --windowed to open game windows.")
     if args.days is not None and (not 1 <= args.days <= 1120 or args.network_case and "four" not in args.network_case):
         parser.error("--days requires 1 to 1120 nights and the four-player case")
-    network = args.network or args.network_case or args.days
+    network = args.network or args.network_case or args.days or args.impaired
     if network and args.windowed:
         parser.error("Headless network options and --windowed are mutually exclusive")
     if not args.windowed:
@@ -523,7 +532,7 @@ def main():
         if args.lan_four:
             return lan_four(work, output, args.lan_four)
         if not args.windowed:
-            return contracts(work, output, network or server, server, args.network_case, args.days or 1)
+            return contracts(work, output, network or server, server, args.network_case, args.days or 1, args.impaired)
         for case in CASES:
             if case not in cases:
                 continue
