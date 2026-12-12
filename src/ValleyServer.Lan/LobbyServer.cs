@@ -211,6 +211,12 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 6)
             {
+                if (MineSite.At(actor.LocationId) is { } site)
+                {
+                    if (MineAttackDelta.Read(packetData, actor.PlayerId, site.LocationId, LobbyProtocol.MineKey(site)) is { } impact)
+                        await MineInputAsync(session, actor, site, impact);
+                    return true;
+                }
                 if (actor.LocationId == "Farm")
                 {
                     var shipment = ShippingDelta.Read(packetData, actor.PlayerId, out var prediction);
@@ -234,6 +240,13 @@ internal sealed partial class LobbyServer
             var delta = FarmerDelta.ReadFrame(packetData, actor.PlayerId, session.Farmer.Sent);
             if (delta == null || delta.Scene != null && delta.Scene != actor.LocationId ||
                 !session.Farmer.Accept(delta.Tick, delta.Acknowledged)) return true;
+            // The client may send the placeholder before loading the MineShaft.
+            // Keep the authoritative landing and any bundled tool/scene fields.
+            if (session.AwaitingMineLanding && delta.Tile is { } mineTile)
+            {
+                if (mineTile == new Position(6, 6.25)) delta = delta with { Tile = null };
+                else session.AwaitingMineLanding = false;
+            }
             if (session.RestoringUntil != 0 && delta.Tile is { } arrival)
             {
                 if (Environment.TickCount64 < session.RestoringUntil &&
@@ -309,6 +322,8 @@ internal sealed partial class LobbyServer
             session.Actor = updated;
             if (outcome.Kind == ResultKind.Applied)
             {
+                if (session.Contact != null && MineSite.At(updated.LocationId) is { } contactSite)
+                    await ApplyMineContactAsync(session, updated, contactSite);
                 await CollectNearbyAsync(session, actor, updated);
                 foreach (var (target, viewerSession) in sessions)
                 {
@@ -399,6 +414,8 @@ internal sealed partial class LobbyServer
     {
         // 1.6.15 aligns the 32px farmer sprite 16 world pixels below the requested tile.
         // The shared base cabin always places arrivals at its door.
+        if (!MineRoute(actor, ref warp))
+            return await RestoreSceneAsync(connection, session, actor, "Use the mine ladder / 请在矿梯旁操作");
         var landing = warp.Location == "Cabin" ? new Position(3, 11) : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
         if (!WarpRequest.InBounds(warp.Location, warp.Tile) ||
             !session.Destinations.TryGetValue(warp.Location, out var destination) || !destination.Contains(landing))
@@ -434,6 +451,9 @@ internal sealed partial class LobbyServer
             MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
         session.RestoringUntil = 0;
         session.Actor = moved;
+        session.AwaitingMineLanding = MineSite.At(moved.LocationId) != null;
+        session.Contact = null;
+        session.MineClock = new();
         if (warp.NeedsMap)
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
@@ -460,6 +480,8 @@ internal sealed partial class LobbyServer
         if (maps == null || maps.ResumeLocationId != actor.LocationId ||
             !Send(connection, LobbyProtocol.ActivateMap(maps, encounter.Health))) return false;
         session.Residents.Reset(maps);
+        session.Contact = null;
+        session.MineClock = new();
         if (actor.LocationId is "Farm" or "Cabin") session.Farm.Reset(maps);
         if (!session.Farmer.Send(tick => Send(connection, LobbyProtocol.PositionCorrection(actor,
                 new(session.Farmer.Received ?? 0, tick))))) return false;

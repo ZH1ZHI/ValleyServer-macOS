@@ -71,7 +71,8 @@ internal static partial class LobbyProtocol
         var tiles = snapshot.Soil.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
         w.Write(tiles.Length);
         foreach (var tile in tiles) WriteSoil(w, tile);
-        WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions, mineHealth);
+        WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions,
+            location.Id == "Mine" ? mineHealth : snapshot.State.MineTargetHealth ?? 0);
         WriteDrops(w, snapshot, location.Id);
         Zeros(w, 8); // audio and lights
         Zeros(w, 8 + 1 + 8); // splash point, frenzy species, ore pan point
@@ -113,6 +114,8 @@ internal static partial class LobbyProtocol
         }
         else switch (location.Id)
         {
+            case "UndergroundMine1": WriteMineShaft(w, 1, 10, 4); break;
+            case "UndergroundMine2": WriteMineShaft(w, 2, 4, 5); break;
             case "SeedShop":
             case "FishShop":
                 ObjectList(w, "StardewValley.Item"); // current resale stock

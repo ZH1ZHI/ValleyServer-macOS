@@ -98,6 +98,80 @@ sealed partial class Client
         throw new InvalidOperationException($"FAILED waiting for {name}, got {Map?.NameOrUniqueName} {Me?.Tile}");
     }
 
+    private static IEnumerable<int> MineFloor()
+    {
+        foreach (var delay in WaitScene("Mine")) yield return delay;
+        bool duo = Scenario == "mine-duo";
+        if (duo) foreach (var delay in Meet("stairs")) yield return delay;
+        Me.FacingDirection = 0;
+        yield return 24;
+        Check(Me.Tile == new Vector2(23, 10), "at mine entrance");
+        Check(Map.checkAction(new xTile.Dimensions.Location(23, 9), Game1.viewport, Me), "use mine entrance");
+        yield return 90;
+        Console.WriteLine($"ENTRY {Map?.NameOrUniqueName} {Map?.lastQuestionKey} menu={Game1.activeClickableMenu?.GetType().Name} move={Me.CanMove} hp={Me.health}");
+        foreach (var delay in WaitScene("UndergroundMine1")) yield return delay;
+        Console.WriteLine($"MINE tile={Me.Tile} name={Map.NameOrUniqueName} type={Map.GetType().Name} npc={Map.characters.Count}");
+        Check(Map is StardewValley.Locations.MineShaft && Me.Tile == new Vector2(10, 4), "entered first shaft");
+        var target = Map.characters.OfType<StardewValley.Monsters.Monster>().Single();
+        Check(target.Tile == new Vector2(10, 6) && target.Health == 2 && Me.health == 100, "fresh combat state");
+        Me.CurrentToolIndex = 2;
+        yield return 24;
+        if (duo)
+        {
+            foreach (var delay in Meet("underground")) yield return delay;
+            Check(Map.farmers.Count() == 2, "two players on one floor");
+        }
+        if (First)
+        {
+            Me.Position = target.Position + new Vector2(0, 4);
+            yield return 8;
+            Me.Position = target.Position + new Vector2(0, 80);
+        }
+        yield return 30;
+        if (duo) foreach (var delay in Meet("contact")) yield return delay;
+        Check(Me.health == (First ? 99 : 100), "contact damage is private");
+        Check(ChatMessages().Any(line => string.Concat(line.message.Select(part => part.message))
+            .Contains("P1 HP 99/100")), "both clients see the server health notice");
+        for (int remaining = 1; remaining >= 0; remaining--)
+        {
+            if (!duo || First == (remaining == 1))
+            {
+                if (!First)
+                {
+                    Me.Position = new Vector2(11, 6.25f) * 64;
+                    yield return 24;
+                }
+                Me.FacingDirection = First ? 0 : 3;
+                Check(Me.CurrentTool is StardewValley.Tools.Hoe, "equipped hoe");
+                Me.CurrentTool.DoFunction(Map, (int)target.Position.X + 32, (int)target.Position.Y + 32, 0, Me);
+            }
+            yield return 50;
+            if (duo) foreach (var delay in Meet("strike-" + remaining)) yield return delay;
+            Console.WriteLine($"HIT {remaining} remaining={target.Health} hp={Me.health} count={Map.characters.Count}");
+            Check(remaining > 0 ? Map.characters.Contains(target) && target.Health == 1 :
+                !Map.characters.Contains(target), "client monster health");
+        }
+        if (duo) foreach (var delay in Meet("leave-shaft")) yield return delay;
+        Me.Position = new Vector2(10, 4.25f) * 64;
+        Me.FacingDirection = 0;
+        yield return 30;
+        Check(Map.checkAction(new xTile.Dimensions.Location(10, 3), Game1.viewport, Me), "activate ladder up");
+        yield return 30;
+        Console.WriteLine($"QUESTION {Map.lastQuestionKey} menu={Game1.activeClickableMenu?.GetType().Name}");
+        if (Game1.activeClickableMenu is DialogueBox question)
+        {
+            yield return 55;
+            Check(Map.lastQuestionKey == "ExitMine", "leave mine question");
+            var leave = question.responseCC[0].bounds.Center;
+            question.performHoverAction(leave.X, leave.Y);
+            question.receiveLeftClick(leave.X, leave.Y);
+        }
+        yield return 90;
+        foreach (var delay in WaitScene("Mine")) yield return delay;
+        Check(Me.Tile == new Vector2(23, 8), "mine lobby landing");
+        if (duo) foreach (var delay in Meet("mine-return")) yield return delay;
+    }
+
     private static IEnumerable<int> EnterStore(bool blocked)
     {
         foreach (var delay in WaitScene("Town")) yield return delay;

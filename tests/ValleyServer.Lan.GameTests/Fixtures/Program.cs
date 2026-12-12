@@ -52,6 +52,16 @@ if (args[0] is "retail" or "retail-separate")
             { ResumeLocationId = "SeedShop", ResumePosition = new(4, 19.25) })
     };
 }
+if (args[0] is "mine-floor" or "mine-duo")
+{
+    world = world with
+    {
+        Revision = world.Revision + 1,
+        Calendar = world.Calendar with { TimeOfDay = 1100 },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Mine", ResumePosition = new(23, 10.25) }).ToImmutableArray()
+    };
+}
 if (args[0] == "npc-day")
 {
     // Keep both mornings dry so the change of day is the sole source of the new tile.

@@ -90,7 +90,11 @@ internal static class TravelTests
         foreach (var (name, map) in scenes)
         {
             var routes = Travel.From(name, entry);
-            Check(routes.Length != 0 && routes.DistinctBy(p => (p.X, p.Y)).Count() == routes.Length, "ambiguous exit");
+            // Mine shafts leave through an interactive ladder, not a walk trigger.
+            if (name is "UndergroundMine1" or "UndergroundMine2")
+                Check(routes.Length == 0 && map.Indoors && map.Type == "StardewValley.Locations.MineShaft",
+                    "unexpected mine shortcut");
+            else Check(routes.Length != 0 && routes.DistinctBy(p => (p.X, p.Y)).Count() == routes.Length, "ambiguous exit");
             foreach (var link in routes)
             {
                 var dest = scenes[link.Destination];

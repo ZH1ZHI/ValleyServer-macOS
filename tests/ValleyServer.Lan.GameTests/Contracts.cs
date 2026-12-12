@@ -246,6 +246,22 @@ internal static class Contracts
                 CheckConversation(scene, villager, player, false);
             }
         }
+        foreach (var (level, x, y) in new[] { (1, 10, 4), (2, 4, 5) })
+        {
+            string id = "UndergroundMine" + level;
+            var root = new NetRoot<GameLocation>();
+            Read("scene-" + id, 3, r =>
+            {
+                Check(r.ReadBoolean(), "activate " + id);
+                root.ReadConnectionPacket(r);
+            });
+            var mine = (StardewValley.Locations.MineShaft)root.Value;
+            Check(mine.NameOrUniqueName == id && mine.mineLevel == level && !mine.IsOutdoors &&
+                mine.tileBeneathLadder == new Vector2(x, y), "mine arrival " + id);
+            Check(mine.Map.GetLayer("Buildings").Tiles[x, y - 1]?.TileIndex == 115 &&
+                mine.Map.GetLayer("Buildings").Tiles[x, y] == null, "mine exit ladder " + id);
+        }
+        Console.WriteLine("PASS original mine shaft types, floor numbers, arrivals and exit ladders");
         Console.WriteLine("PASS 14 destination frames with client types, scene flags and exits");
     }
 

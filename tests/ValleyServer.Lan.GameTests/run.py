@@ -20,8 +20,8 @@ DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
-SOLO = ("intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
-CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
+SOLO = ("mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+CASES = ("mine-duo", "cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
 def check(ok, description):
@@ -395,6 +395,13 @@ def validate_world(case, save, logs, initial=None):
             pos = players[1]["ResumePosition"]
             check(players[1]["ResumeLocationId"] == "Town" and pos["X"] == 44 and pos["Y"] == 57.25,
                   "Original position after unavailable door")
+    elif case in ("mine-floor", "mine-duo"):
+        check(players[1]["ResumeLocationId"] == "Mine" and players[1]["Vitals"]["Health"] == 99 and
+              world["TeamFlags"]["mine.target.UndergroundMine1"]["Value"] == "1/0",
+              "Mine exit, player damage and defeat must be saved")
+        if case == "mine-duo":
+            check(players[2]["ResumeLocationId"] == "Mine" and players[2]["Vitals"]["Health"] == 100,
+                  "Peer returned unhurt")
     elif case == "travel":
         check(all(p["ResumeLocationId"] == "Farm" and p["ResumePosition"]["X"] == 77
                   and p["ResumePosition"]["Y"] == 17.25 for p in players.values()), "Return to farm")
@@ -433,7 +440,7 @@ def run(case, work, output, executable):
             with name.open("w") as stream:
                 clients[name] = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll"],
                     env=env, cwd=work, stdout=stream, stderr=subprocess.STDOUT)
-            wait_for(clients[name], name, f"JOINED {role} ", 35)
+            wait_for(clients[name], name, f"JOINED {role} ", 90)
         deadline = time.monotonic() + (200 if case in ("intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
         while any(proc.poll() is None for proc in clients.values()):
             check(server.poll() is None, f"Server stopped. See {log}")

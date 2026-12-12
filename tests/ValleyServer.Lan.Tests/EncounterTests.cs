@@ -41,6 +41,29 @@ internal static class EncounterTests
         lan.Send(1, WorldProtocolTests.Warp(1, "Mountain", 54, 5, 36));
         await lan.Expect(1, 3, skipOthers: true);
         Check(!await Enter(1), "defeated monster respawned on re-entry");
+        async Task<string> Warp(string map, int x, int y)
+        {
+            lan.Send(1, WorldProtocolTests.Warp(1, map, x, y, 36));
+            await lan.Expect(1, 3, skipOthers: true);
+            return (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 1).LocationId;
+        }
+        Check(await Warp("UndergroundMine1", 6, 6) == "Mine", "distant shaft entry");
+        Check(await Warp("Mine", 23, 10) == "Mine", "approach stairs");
+        Check(await Warp("UndergroundMine2", 6, 6) == "Mine", "skip to second floor");
+        Check(await Warp("UndergroundMine1", 6, 6) == "UndergroundMine1", "first shaft");
+        var underground = (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 1);
+        Check(underground.Position == new Position(10, 4.25), "mine landing was the placeholder");
+        // A slow connection may expose the client's temporary (6,6) before
+        // the landing. A legal step to the right must still be accepted.
+        lan.Send(1, CabinTests.Move(10, 6, 6.25f));
+        lan.Send(1, CabinTests.Move(11, 11, 6.25f));
+        Check(await Warp("UndergroundMine2", 6, 6) == "UndergroundMine1", "ladder still closed");
+        Check((await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 1).Position ==
+            new Position(11, 6.25), "temporary entry tile displaced the player");
+        lan.Send(1, CabinTests.Move(12, 11, 6.25f));
+        lan.Send(1, CabinTests.Move(13, 10, 4.25f));
+        Check(await Warp("Mine", 23, 10) == "Mine", "leave shaft");
+        Console.WriteLine("PASS LAN guarded mine entry, landing and exit");
         Console.WriteLine("PASS LAN two-player mine encounter, range, cooldown, damage, defeat and re-entry");
     }
 }

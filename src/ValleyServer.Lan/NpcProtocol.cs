@@ -6,9 +6,9 @@ internal static partial class LobbyProtocol
 {
     internal static void WriteSceneNpcs(BinaryWriter w, string location, Calendar date, DailyConditions conditions, int mineHealth = 0)
     {
-        if (location == "Mine" && mineHealth > 0)
+        if (mineHealth > 0 && (location == "Mine" || MineSite.At(location) != null))
         {
-            WriteEncounterTarget(w, mineHealth);
+            WriteEncounterTarget(w, mineHealth, MineSite.At(location));
             return;
         }
         if (ResidentSchedule.ResidentAt(location, date, conditions) is not { } resident) { w.Write(0); return; }

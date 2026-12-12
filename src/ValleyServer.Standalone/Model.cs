@@ -227,5 +227,10 @@ public static class InitialWorld
         if (world.SchemaVersion >= 2) InventoryModel.Validate(world);
         else if (world.Entities is not null || world.ItemFlows is { Count: > 0 }) throw new InvalidDataException("Legacy snapshot cannot contain entity data.");
         MineProgress.Validate(world);
+        if (world.SchemaVersion >= 19)
+        {
+            MineSite.First.Health(world);
+            MineSite.Second.Health(world);
+        }
     }
 }

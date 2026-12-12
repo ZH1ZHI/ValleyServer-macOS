@@ -31,6 +31,9 @@ internal sealed partial class LobbyServer
         public NetVersion PersonalWallet { get; set; }
         public Position? WakeDefault { get; set; }
         public FarmerDelta? WakeLocation { get; set; }
+        public bool AwaitingMineLanding { get; set; }
+        public PendingContact? Contact { get; set; }
+        public ReplicaClock MineClock { get; set; } = new();
         public ReplicaClock Host { get; } = new();
         public ReplicaClock Team { get; } = new();
         public ReplicaClock World { get; } = new();

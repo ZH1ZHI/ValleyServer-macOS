@@ -40,6 +40,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("mail idempotency, privacy, read and attachment retries", ObjectiveTests.Mail),
     ("NPC schedules, interrupted dialogue, persistence, home and removal", ResidentTests.Schedule),
     ("dialogue ownership, one outcome per day and timeout", ResidentTests.Dialogue),
+    ("mine floor reach, player and target health, cooldowns and stale sessions", MineSiteTests.Contact),
+    ("nonlethal mine damage, same-day restore and new day", MineSiteTests.Resume),
     ("two magic orbs, one defeat, one ladder and one reward", EncounterTests.Competition),
     ("contact cooldown, old floor input and orb cancellation", EncounterTests.Contact),
     ("bounded secondary creature effect, passout and evacuation", EncounterTests.Pulse),

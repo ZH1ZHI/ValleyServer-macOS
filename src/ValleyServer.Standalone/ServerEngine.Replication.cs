@@ -14,6 +14,7 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100)
 {
     public bool CenterIntroduced { get; init; }
+    public int? MineTargetHealth { get; init; }
 }
 public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
     ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
@@ -103,7 +104,11 @@ public sealed partial class ServerEngine
                 _wallet.Balance(playerId), _wallet.Mode,
                 _conditions, _dungeon.Difficulty, _island.Balance, _island.Finds.Count,
                 player.Vitals!.Health, player.Vitals.MaxHealth)
-                { CenterIntroduced = HasTravelFlag(TravelProgress.Center) })
+                {
+                    CenterIntroduced = HasTravelFlag(TravelProgress.Center),
+                    MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site
+                        ? MineSite.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
+                })
         {
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
                 .ToImmutableArray(),

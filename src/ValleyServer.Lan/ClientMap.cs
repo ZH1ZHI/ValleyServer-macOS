@@ -33,6 +33,8 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
             "CommunityCenter_Ruins", Indoors: true),
         new("Woods", 60, 32, "StardewValley.Locations.Woods", WeatherRegion.Farm),
         new("Mine", 77, 20, "StardewValley.Locations.Mine", WeatherRegion.Town, Indoors: true),
+        new("UndergroundMine1", 20, 20, "StardewValley.Locations.MineShaft", WeatherRegion.Town, @"Mines\1", true),
+        new("UndergroundMine2", 35, 35, "StardewValley.Locations.MineShaft", WeatherRegion.Town, @"Mines\2", true),
         new("Desert", 50, 60, "StardewValley.Locations.Desert", WeatherRegion.Farm),
         new("IslandSouth", 43, 60, "StardewValley.Locations.IslandSouth", WeatherRegion.Town, "Island_S")
     }.ToFrozenDictionary(map => map.Id, StringComparer.Ordinal);
