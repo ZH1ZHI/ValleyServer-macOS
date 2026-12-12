@@ -114,7 +114,7 @@ internal static partial class LobbyProtocol
         }
         else switch (location.Id)
         {
-            case "UndergroundMine1": WriteMineShaft(w, 1, 10, 4); break;
+            case "UndergroundMine1": WriteMineShaft(w, 1, 10, 4, snapshot.State.MineTargetHealth is 0); break;
             case "UndergroundMine2": WriteMineShaft(w, 2, 4, 5); break;
             case "SeedShop":
             case "FishShop":

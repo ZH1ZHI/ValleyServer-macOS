@@ -21,7 +21,7 @@ LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": 
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
 SOLO = ("mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
-CASES = ("mine-duo", "cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
+CASES = ("mine-race", "mine-resume", "mine-duo", "cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
 def check(ok, description):
@@ -395,6 +395,22 @@ def validate_world(case, save, logs, initial=None):
             pos = players[1]["ResumePosition"]
             check(players[1]["ResumeLocationId"] == "Town" and pos["X"] == 44 and pos["Y"] == 57.25,
                   "Original position after unavailable door")
+    elif case in ("mine-race", "mine-resume"):
+        check(all(p["ResumeLocationId"] == "Mine" and p["Mine"]["Deepest"] == 2 and
+                  p["Skills"]["Mining"]["Experience"] == 10 for p in players.values()), "Saved mining progress")
+        check(world["TeamFlags"]["mine.target.UndergroundMine1"]["Value"] == "1/0" and
+              "mine.target.UndergroundMine2" not in world["TeamFlags"], "Independent encounter per floor")
+        combat = [players[n]["Skills"]["Combat"]["Experience"] for n in (1, 2)]
+        kills = [players[n]["Activity"]["Stats"]["MonstersDefeated"]["Value"] for n in (1, 2)]
+        check(sorted(kills) == [0, 1] and combat == [5 * k for k in kills], "Only the winner earns a kill and combat XP")
+        check(not entities["Drops"] and sorted(count("ore")) == [0, 1], "Single ore across both inventories")
+        expected = [f"REWARDS {ore} {xp} 10 2" for ore, xp in zip(count("ore"), combat)]
+        check(len(logs) == 2 and all(line in log.splitlines() for log, line in zip(logs, expected)),
+              "Both clients must see their own persisted rewards")
+        if initial is not None:
+            for a, b in zip(initial["Players"], world["Players"], strict=True):
+                check(all(a[key] == b[key] for key in ("Id", "Skills", "Mine", "Activity")), "Repeat rewards after reload")
+            check(initial["Entities"]["Inventories"] == entities["Inventories"], "Pickup changed on reload")
     elif case in ("mine-floor", "mine-duo"):
         check(players[1]["ResumeLocationId"] == "Mine" and players[1]["Vitals"]["Health"] == 99 and
               world["TeamFlags"]["mine.target.UndergroundMine1"]["Value"] == "1/0",
@@ -412,7 +428,7 @@ def validate_world(case, save, logs, initial=None):
 def run(case, work, output, executable):
     folder = output / case
     folder.mkdir()
-    source = {"intro-return": "intro-complete", "rejoin": "cultivate", "store-resume": "store",
+    source = {"mine-resume": "mine-race", "intro-return": "intro-complete", "rejoin": "cultivate", "store-resume": "store",
               "resident-gift-resume": "resident-gift"}.get(case, case)
     save = output / source / "world"
     log = folder / "server.log"
@@ -420,7 +436,7 @@ def run(case, work, output, executable):
     if case == source and case != "demo":
         subprocess.run(["dotnet", work / "fixtures/ValleyServer.Lan.GameTests.Fixtures.dll", case, save],
                        cwd=work, check=True)
-    initial = read_snapshot(save) if case in DENIED or case.startswith("resident-gift") else None
+    initial = read_snapshot(save) if case in DENIED or case == "mine-resume" or case.startswith("resident-gift") else None
     command = [executable] if executable else ["dotnet", work / "server/ValleyServer.Lan.dll"]
     if case == "demo":
         command.extend(["--new-scenes", "--new-wallet", "separate", "--new-players", "4"])
@@ -505,6 +521,8 @@ def main():
         cases.update(LOCKED)
     if "intro-return" in cases:
         cases.add("intro-complete")
+    if "mine-resume" in cases:
+        cases.add("mine-race")
     if "store-resume" in cases:
         cases.add("store")
     if "resident-gift-resume" in cases:
@@ -541,6 +559,10 @@ def main():
                 center_id = world
             if case == "intro-return":
                 check(world == center_id, "Host progress changed farms on restart")
+            if case == "mine-race":
+                mine_id = world
+            if case == "mine-resume":
+                check(world == mine_id, "Mine restart switched farms")
             if case == "store":
                 store_id = world
             if case == "store-resume":

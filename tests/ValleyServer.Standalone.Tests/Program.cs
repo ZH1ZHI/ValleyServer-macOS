@@ -42,6 +42,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("dialogue ownership, one outcome per day and timeout", ResidentTests.Dialogue),
     ("mine floor reach, player and target health, cooldowns and stale sessions", MineSiteTests.Contact),
     ("nonlethal mine damage, same-day restore and new day", MineSiteTests.Resume),
+    ("ore and combat experience exactly once across simultaneous final hits and disk reload", MineSiteTests.Rewards),
+    ("per-player deepest floor, drop capacity rollback and retries", MineSiteTests.Progress),
     ("two magic orbs, one defeat, one ladder and one reward", EncounterTests.Competition),
     ("contact cooldown, old floor input and orb cancellation", EncounterTests.Contact),
     ("bounded secondary creature effect, passout and evacuation", EncounterTests.Pulse),

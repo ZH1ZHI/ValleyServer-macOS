@@ -15,7 +15,7 @@
 | 5 | 通过 | [三家柜台](retail.md)覆盖部分商品的批量购买、多格背包、卖出、库存、余额与营业时间检查。图形测试分别买入种子、铜矿石和鱼饵。鱼店测试档预置钓鱼 2 级。对应提交 `a6de6eb`。 |
 | 6 | 通过 | 两种钱包下验证同时购买、最后一件、丢失回执、重启和重试。仅带号订单可以跨连接去重。 |
 
-第 7、8 项的矿层与战斗留待下一阶段。未验证公网、FRP、长时间运行、四人图形客户端同时操作或第三方模组。当前 LAN 可选择任一空闲角色，测试建议使用可信局域网。
+本报告截至第六项。后续见[第七、八项矿井联机测试](mine-combat.md)。未验证公网、FRP、长时间运行、四人图形客户端同时操作或第三方模组。当前 LAN 可选择任一空闲角色，测试建议使用可信局域网。
 
 ## 第六项实测
 
@@ -60,7 +60,7 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case retail --case 
 
 ## English
 
-Five of the first six checks passed. Keep both editions and their saves separate. Regular farms support the Community Center introduction. Normal bus and ferry repairs, tickets and passenger travel remain open. Indoor schedules, per-player conversations and gifts, and a limited selection of trades are available. The client still needs the game. The standalone Mac host runs the extracted package with `./start.sh`.
+Five of the first six checks passed. See the [mine report](mine-combat.md#english) for stages 7 and 8. Keep both editions and their saves separate. Regular farms support the Community Center introduction. Normal bus and ferry repairs, tickets and passenger travel remain open. Indoor schedules, per-player conversations and gifts, and a limited selection of trades are available. The client still needs the game. The standalone Mac host runs the extracted package with `./start.sh`.
 
 Two clients on a MacBook Pro competed for the last seed packet on an M4 Mac mini. Both wallet modes ended with 20 packets sold in three transactions for a total of 400g. Restarting and replaying the same IDs changed neither gold nor inventory. Each player needs a fresh ID for each new chat order. Menu clicks have no cross-session order ID. Check your wallet and bag after a disconnect. A pending save can roll back if the host stops before a successful write.
 

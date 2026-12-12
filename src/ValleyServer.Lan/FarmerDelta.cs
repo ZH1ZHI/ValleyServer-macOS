@@ -33,7 +33,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         if (r.Int64() != playerId) return null;
         var fields = r.Root(NetSchema.Farmer, out var clock);
         if (clock.Client > sent || !fields.Only(1, 2, 3, 4, 7, 25, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49,
-                50, 51, 52, 58, 59, 61, 63, 74, 76, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 109, 114,
+                50, 51, 52, 58, 59, 61, 63, 74, 76, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 107, 109, 114,
                 131, 132, 134, 137, 150, 151, 152, 153, 154, 155)) return null;
         Position? tile = null;
         if (fields.Has(1))
@@ -150,6 +150,9 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             check = true;
         }
         if (fields.Has(106)) { r.Boolean(); check = true; }
+        // A local depth prediction can share a frame with the first step.
+        // Only a committed visit advances progress; reassert the owner's value.
+        if (fields.Has(107)) { r.Int32(); check = true; }
         if (fields.Has(109)) r.Boolean();
         bool personalBin = fields.Has(114);
         ShippingDelta? shipment = null;

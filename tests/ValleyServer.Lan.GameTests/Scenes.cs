@@ -101,7 +101,13 @@ sealed partial class Client
     private static IEnumerable<int> MineFloor()
     {
         foreach (var delay in WaitScene("Mine")) yield return delay;
-        bool duo = Scenario == "mine-duo";
+        bool duo = Scenario != "mine-floor";
+        bool race = Scenario == "mine-race", resume = Scenario == "mine-resume";
+        if (resume)
+        {
+            Check(Me.Tile == new Vector2(23, 8), "restart in mine lobby");
+            Me.Position = new Vector2(23, 10.25f) * 64;
+        }
         if (duo) foreach (var delay in Meet("stairs")) yield return delay;
         Me.FacingDirection = 0;
         yield return 24;
@@ -112,6 +118,12 @@ sealed partial class Client
         foreach (var delay in WaitScene("UndergroundMine1")) yield return delay;
         Console.WriteLine($"MINE tile={Me.Tile} name={Map.NameOrUniqueName} type={Map.GetType().Name} npc={Map.characters.Count}");
         Check(Map is StardewValley.Locations.MineShaft && Me.Tile == new Vector2(10, 4), "entered first shaft");
+        if (resume)
+        {
+            Check(Map.characters.Count == 0 && !Map.debris.Any(d => d.item != null), "no duplicate monster or loot");
+            foreach (var delay in DescendMine()) yield return delay;
+            yield break;
+        }
         var target = Map.characters.OfType<StardewValley.Monsters.Monster>().Single();
         Check(target.Tile == new Vector2(10, 6) && target.Health == 2 && Me.health == 100, "fresh combat state");
         Me.CurrentToolIndex = 2;
@@ -134,14 +146,21 @@ sealed partial class Client
             .Contains("P1 HP 99/100")), "both clients see the server health notice");
         for (int remaining = 1; remaining >= 0; remaining--)
         {
-            if (!duo || First == (remaining == 1))
+            if (race && remaining == 0)
             {
-                if (!First)
+                if (!First) Me.Position = new Vector2(9, 6.25f) * 64;
+                Me.FacingDirection = First ? 0 : 1;
+                yield return 28;
+                foreach (var delay in Meet("final-blow")) yield return delay;
+            }
+            if (!duo || First == (remaining == 1) || race && remaining == 0)
+            {
+                if (!First && !race)
                 {
                     Me.Position = new Vector2(11, 6.25f) * 64;
                     yield return 24;
                 }
-                Me.FacingDirection = First ? 0 : 3;
+                Me.FacingDirection = First ? 0 : race ? 1 : 3;
                 Check(Me.CurrentTool is StardewValley.Tools.Hoe, "equipped hoe");
                 Me.CurrentTool.DoFunction(Map, (int)target.Position.X + 32, (int)target.Position.Y + 32, 0, Me);
             }
@@ -151,11 +170,48 @@ sealed partial class Client
             Check(remaining > 0 ? Map.characters.Contains(target) && target.Health == 1 :
                 !Map.characters.Contains(target), "client monster health");
         }
-        if (duo) foreach (var delay in Meet("leave-shaft")) yield return delay;
-        Me.Position = new Vector2(10, 4.25f) * 64;
+        if (race)
+        {
+            Console.WriteLine($"LOOT items={Map.debris.Count(d => d.item != null)} ore={Quantity("(O)378")} combat={Me.experiencePoints[4]}");
+            Check(Map.debris.Count(d => d.item?.QualifiedItemId == "(O)378") == 1, "one shared ore on ground");
+            foreach (var delay in Meet("pickup")) yield return delay;
+            Me.Position = new Vector2(10, 6.25f) * 64;
+            yield return 65;
+            Check(!Map.debris.Any(d => d.item != null), "ore picked up");
+            foreach (var delay in DescendMine()) yield return delay;
+            yield break;
+        }
+        foreach (var delay in LeaveMine(10, 3, duo)) yield return delay;
+    }
+
+    private static IEnumerable<int> DescendMine()
+    {
+        foreach (var delay in Meet("down")) yield return delay;
+        Me.Position = new Vector2(11, 7.25f) * 64;
         Me.FacingDirection = 0;
         yield return 30;
-        Check(Map.checkAction(new xTile.Dimensions.Location(10, 3), Game1.viewport, Me), "activate ladder up");
+        int? tile = Map.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex;
+        Console.WriteLine($"MINE ladder={tile} depth={Me.deepestMineLevel} xp={Me.experiencePoints[3]}");
+        Check(tile == 173 && Map.checkAction(new xTile.Dimensions.Location(11, 6), Game1.viewport, Me), "use ladder down");
+        yield return 100;
+        foreach (var delay in WaitScene("UndergroundMine2")) yield return delay;
+        foreach (var delay in Meet("second-floor")) yield return delay;
+        Console.WriteLine($"MINE second tile={Me.Tile} depth={Me.deepestMineLevel} shared={Game1.netWorldState.Value.LowestMineLevel}");
+        Check(Me.Tile == new Vector2(4, 5) && Map.farmers.Count() == 2 &&
+            Map.characters.OfType<StardewValley.Monsters.Monster>().Single().Health == 2, "second shaft and fresh target");
+        Console.WriteLine($"REWARDS {Quantity("(O)378")} {Me.experiencePoints[4]} {Me.experiencePoints[3]} {Me.deepestMineLevel}");
+        Check(Me.deepestMineLevel == 2 && Game1.netWorldState.Value.LowestMineLevel == 2 && Me.experiencePoints[3] == 10,
+            "mine progress");
+        foreach (var delay in LeaveMine(4, 4, true)) yield return delay;
+    }
+
+    private static IEnumerable<int> LeaveMine(int x, int y, bool duo)
+    {
+        if (duo) foreach (var delay in Meet("leave-shaft")) yield return delay;
+        Me.Position = new Vector2(x, y + 1.25f) * 64;
+        Me.FacingDirection = 0;
+        yield return 30;
+        Check(Map.checkAction(new xTile.Dimensions.Location(x, y), Game1.viewport, Me), "activate ladder up");
         yield return 30;
         Console.WriteLine($"QUESTION {Map.lastQuestionKey} menu={Game1.activeClickableMenu?.GetType().Name}");
         if (Game1.activeClickableMenu is DialogueBox question)

@@ -40,6 +40,7 @@ await CropProtocolTests.Run();
 await ChestProtocolTests.Run();
 await CabinTests.Run();
 await DropProtocolTests.Run();
+await MineDropTests.Run();
 SelectionTests.Decode();
 await SelectionTests.Claims();
 await MapTests.Scope();

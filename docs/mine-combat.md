@@ -2,6 +2,8 @@
 
 2026-12-13，Apple Silicon，独立服务端。Mac mini 运行解压包，MacBook Pro 上的图形测试程序使用本机安装的 1.6.15.24356 客户端程序集，经局域网 UDP 24643 直连。安装包默认端口仍是 UDP 24642。原版地图、贴图、游戏程序集均由玩家本机提供。
 
+[Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) 中已验证 7 项。第 2 项仍未完成，普通农场的公交和乘船还缺修复、售票和完整往返。保留两个版本及各自存档。[前六项报告](stage-6-report.md) · [PR #3](https://github.com/ZH1ZHI/ValleyServer-macOS/pull/3)
+
 ## 第 7 项 · 下矿、受击、攻击和离开
 
 从山区 (54,5) 进入矿井大厅，在 (23,9) 使用梯子。第一层落点为 (10,4)，目标在 (10,6)。接触会受伤，使用锄头命中两次可击败目标。在 (10,3) 使用梯子并选择离开，可返回大厅 (23,8)。大厅的 `!attack` 仍是独立练习，不能改变地下目标。
@@ -19,8 +21,51 @@
 
 服务端核对房间、距离、工具、冷却和输入版本。接触依赖客户端发出的受击提示，最多等待 300 毫秒匹配移动。目标血量按楼层和游戏日保存。玩家自己的界面显示本地血量，同层玩家通过聊天看到服务器核实的数值。服务端最低留 1 HP。仅验证固定目标和锄头，未实现完整追击、武器伤害、死亡和救援。旧独立服存档需要先备份，在副本上用 `--extend-maps` 添加缺少的场景。
 
+## 第 8 项 · 同时攻击、共享掉落与重连
+
+第一层击败目标后，使用 (11,6) 的新梯子下到第二层。落点是 (4,5)，目标在 (4,7)，上方的 (4,4) 返回大厅。服务端要求先击败第一层目标并站在下行梯旁。进度和经验采用独立服测试规则。
+
+- 每层每天一个固定目标，最后一击记一次击败并获得 5 点战斗经验。两名玩家可竞争捡取同一份铜矿石。拾取者和击败者可以不同。
+- 每人首次到达更深一层获得 5 点采矿经验。个人最深层按角色保存，共享进度取所有角色的最大值。同一游戏日重进已清场的第一层可继续下楼。
+- 击败、经验、击败计数和生成掉落在引擎的一次更新内完成。进层、击败和拾取会请求保存。测试覆盖正常停服和重启，强制断电可能丢失尚未写入磁盘的操作。
+
+### Mac mini 实测
+
+两名图形客户端在目标剩 1 HP 时同步挥击，都看到一份铜矿石，再同时靠近拾取。服务端保存到修订 34 后退出。用同一存档重新启动，两个新客户端重新进入两层并返回大厅，保存到修订 53。两次快照的背包、技能、击败计数、生命值和矿层标记一致。下表是两次均相同的结果。
+
+| 角色 | 生命值 | 击败计数 | 背包铜矿石 | 战斗经验 | 采矿经验 | 个人最深层 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 99 | 0 | 1 | 0 | 10 | 2 |
+| 2 | 100 | 1 | 0 | 5 | 10 | 2 |
+
+两次客户端读取的共享最深层均为 2。重连时第一层目标与地面铜矿石均未重现，下行梯仍存在，第二层保有独立的满血目标。此次未在第二层实测击败。另有引擎测试在拾取前保存，重启后让两个会话争抢，只有一个成功，再重启后重复拾取被拒。
+
+在 M4 Mac mini 上按约一秒间隔使用 `ps` 采样服务端进程。争抢用例 43 个样本中最高 RSS 为 109.0 MiB，CPU 中位数为 4.6%。重连用例 37 个样本中最高 RSS 为 107.0 MiB，CPU 中位数为 4.8%。仅反映短时间的双人测试。
+
+### 第八项最终包
+
+独立引擎 279/279、LAN 143/143、解压包无窗口联测 14/14、Mac mini 跨机图形用例 4/4 通过。四个图形用例为 `mine-floor`、`mine-duo`、`mine-race`、`mine-resume`。本机另从解压包运行 `start.sh` 两次，验证新建世界及重新加载同一世界。
+
+`ValleyServer-Lan-osx-arm64.zip` 共 30,277,905 字节。SHA-256 为 `91a29c45462d79cab54abefc8577301057407741c57cec69220f81a39f6d0819`。已检查压缩包完整性与启动权限，未包含客户端、个人存档或测试日志。
+
 ## English
 
 On December 13, 2026 the Mac mini hosted a standalone build on a private LAN. A MacBook Pro ran graphical tests using a locally installed 1.6.15.24356 client. The harness positions players and invokes the game's own map, hoe and dialog actions. It checks client objects and the saved world. Manual Steam play, internet forwarding and long sessions remain untested.
 
 Use the ladder at (23,9) in the mine lobby. Contact with the target at (10,6) costs one HP. Two hoe hits defeat it. Use (10,3) and select Leave to return. The solo and paired cases check hit replication, room membership, individual HP and saved positions. Other players see validated HP in chat. Contact depends on a client hint. The host stops at 1 HP. Full combat, pursuit, death and rescue remain outside this test.
+
+Both players attempted the final hit, saw one copper ore, then moved to collect it. Player 2 received one defeat credit and 5 combat XP. Player 1 picked up the ore. Both reached the second floor, earned 10 mining XP each and saw a shared depth of 2. Repeating the trip after a server restart preserved those totals, the empty first floor and the ladder at (11,6). The second floor had its own target at full health. Use (4,4) to leave it. The graphical test did not fight the second target.
+
+The preview uses one target per floor per day, one shared ore drop per kill and 5 mining XP for each new personal depth. The host requests a checkpoint for kills, pickups and new depths. A crash before a write completes can roll back recent changes. On the M4 Mac mini, sampled server RSS peaked at 109 MiB in the race and 107 MiB during the restart case. These were short two-player runs. Seven of eight checks in Issue #2 are complete. Regular bus and ferry progression remains open. Keep both editions.
+
+The final build passed 279 engine checks, 143 LAN checks, 14 headless scenarios and four graphical mine cases on the Mac mini. The extracted `start.sh` also created and reopened the same isolated world locally.
+
+## 复测 / Reproduction
+
+在含游戏安装的测试机上运行以下命令。图形用例使用临时世界和本机回环。`mine-resume` 会先运行 `mine-race`。The graphical runner needs a local game install. Selecting `mine-resume` automatically runs the race first.
+
+```sh
+dotnet run -c Release --project tests/ValleyServer.Standalone.Tests
+dotnet run -c Release --project tests/ValleyServer.Lan.Tests
+python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case mine-floor --case mine-duo --case mine-resume
+```

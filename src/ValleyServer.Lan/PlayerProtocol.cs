@@ -56,6 +56,8 @@ internal static partial class LobbyProtocol
             changes.Add(102, w => w.Write(SlotCount(bag)));
         if (prior?.Vitals.Exhausted != next.Vitals.Exhausted)
             changes.Add(106, w => w.Write(next.Vitals.Exhausted));
+        if (prior?.DeepestMineFloor != next.DeepestMineFloor)
+            changes.Add(107, w => w.Write(next.DeepestMineFloor));
         if ((next.PersonalShipping != null || prior?.PersonalShipping != null) &&
             (prior?.PersonalShipping == null || next.PersonalShipping == null ||
              !prior.PersonalShipping.Pending.SequenceEqual(next.PersonalShipping.Pending)))

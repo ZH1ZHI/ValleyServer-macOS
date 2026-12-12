@@ -8,10 +8,11 @@
 
 | 层次 | 已验证 | 验收依据 |
 | --- | --- | --- |
-| [独立引擎](../tests/ValleyServer.Standalone.Tests) | 277 项通过 | 请求、状态、事件、分发、版本、存档迁移、回滚和故障恢复 |
-| [LAN 适配](../tests/ValleyServer.Lan.Tests) | 142 项通过 | 帧读写、截断和错误输入、Lidgren 多会话、进程重启、过夜结算和[未解锁的目的地](travel-access.md) |
+| [独立引擎](../tests/ValleyServer.Standalone.Tests) | 279 项通过 | 请求、状态、事件、分发、版本、存档迁移、回滚和故障恢复 |
+| [LAN 适配](../tests/ValleyServer.Lan.Tests) | 143 项通过 | 帧读写、截断和错误输入、Lidgren 多会话、进程重启、过夜结算和[未解锁的目的地](travel-access.md) |
 | [本机原版 Netcode](../tests/ValleyServer.Lan.GameTests/Contracts.cs) | 无窗口读写通过 | 原版类型读入场景、宿主、团队、世界、时间、背包、耕地、箱子、机器、掉落、出货箱。服务端反向读取补水、出货等增量 |
 | [无窗口回环联测](../tests/ValleyServer.Lan.GameTests/Pair.cs) | 14 个场景，含 12 个常规用例及 2 个居民日程用例 | 使用本机原版托管网络库，经独立 UDP 会话与服务端进程通信。校验双方收到的对象和持久化数据 |
+| [矿井跨机实测](mine-combat.md) | Mac mini 4 项通过 | 独立包单人及双人进出、受击、轮流命中、同时争抢击败和拾取、跨层、重启后重连 |
 | [双客户端](../tests/ValleyServer.Lan.GameTests/Client.cs) | 11 个场景分批通过 | 同机两个游戏进程真实参与更新与渲染。前 10 个场景在较早的解压包上通过，聊天随后在开发版通过。新增场景另有[独立图形验收](scene-testing.md) |
 
 独立引擎的 [S0–S11 计划](implementation-roadmap.md)按事件类型统计。某个事件进入目录，不能据此判断原版客户端已经能触发它。下表按实际接入顺序列出本轮目标。

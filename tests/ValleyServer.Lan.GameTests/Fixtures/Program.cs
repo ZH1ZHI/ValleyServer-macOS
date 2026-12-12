@@ -52,7 +52,7 @@ if (args[0] is "retail" or "retail-separate")
             { ResumeLocationId = "SeedShop", ResumePosition = new(4, 19.25) })
     };
 }
-if (args[0] is "mine-floor" or "mine-duo")
+if (args[0] is "mine-floor" or "mine-duo" or "mine-race")
 {
     world = world with
     {

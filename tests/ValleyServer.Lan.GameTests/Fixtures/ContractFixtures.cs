@@ -20,7 +20,11 @@ internal static class ContractFixtures
             ResumeLocationId = center.Id,
             Locations = [center]
         }).Single());
-        Write("host", LobbyProtocol.IntroduceServer(maps));
+        Write("host", LobbyProtocol.IntroduceServer(maps with
+        {
+            State = maps.State with { DeepestMineFloor = 1 }
+        }, worldMineDepth: 2));
+        Write("world-depth", LobbyProtocol.WorldMineDepth(2, 3));
         foreach (var location in maps.StaticLocations.Where(l => l.Id is not ("Farm" or "Cabin")))
             Write("scene-" + location.Id, LobbyProtocol.ActivateMap(maps with
             {
@@ -33,13 +37,24 @@ internal static class ContractFixtures
             if (ResidentSchedule.ResidentAt(location.Id, date, maps.State.Conditions) is { } resident)
                 Write("resident-" + location.Id, LobbyProtocol.ResidentMove(location.Id, resident, 1));
         }
+        var shaft = maps.StaticLocations.Single(l => l.Id == "UndergroundMine1");
+        Write("open-shaft", LobbyProtocol.ActivateMap(maps with
+        {
+            ResumeLocationId = shaft.Id,
+            Locations = [shaft],
+            State = maps.State with { MineTargetHealth = 0 }
+        }));
+        Write("open-ladder", LobbyProtocol.MineLadder(1));
         Write("mine-hit", LobbyProtocol.EncounterUpdate(1));
         Write("mine-defeat", LobbyProtocol.EncounterUpdate(0));
         Write("clock", LobbyProtocol.WorldTime(1, 610));
         await server.ExecuteAsync(new JoinPlayer(session, 1));
         var state = (await server.GetPrivatePlayerStateAsync(session, 1))!;
         var version = new NetVersion(0, 1);
+        state = state with { DeepestMineFloor = 1 };
         Write("bag", LobbyProtocol.PrivateUpdate(1, version, LobbyProtocol.PlayerChanges(null, state, version)));
+        Write("owner-depth", LobbyProtocol.PrivateUpdate(1, new(0, 2),
+            LobbyProtocol.PlayerChanges(state, state with { DeepestMineFloor = 2 }, new(0, 2))));
         var tile = new SoilTile("Farm", new(60, 18), 1, false, 1);
         Write("till", LobbyProtocol.SoilUpdate(tile, true, 1, new(1, 0)));
         Write("water", LobbyProtocol.SoilUpdate(tile with { IsWet = true, Version = 2 }, false, 2, new(1, 0), tile));
@@ -64,6 +79,10 @@ internal static class ContractFixtures
             Input("npc-gift") is not { Resident: { Name: "Pierre", GiftDay: 1, Insert: false }, Items.Counts.Count: 1 })
             throw new InvalidDataException("Missing resident interactions");
         Console.WriteLine("PASS independent reader accepts original NPC dialogue and a one-item gift");
+        var prediction = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read("predict-depth")); }, 1);
+        if (FarmerDelta.ReadFrame(prediction, 1, 2) is not { Tile: { X: 4, Y: 6 }, CheckState: true })
+            throw new InvalidDataException("Dropped movement or trusted client mine depth");
+        Console.WriteLine("PASS depth predictions from the original client preserve concurrent movement");
         var bag = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read("refill")); }, 1);
         if (FarmerDelta.ReadFrame(bag, 1, 1) is not { RefillSlot: 3 }) throw new InvalidDataException("Refill request");
         InventoryDelta? Inventory(string name)

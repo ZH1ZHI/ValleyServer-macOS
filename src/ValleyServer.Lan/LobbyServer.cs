@@ -213,6 +213,8 @@ internal sealed partial class LobbyServer
             {
                 if (MineSite.At(actor.LocationId) is { } site)
                 {
+                    if (LobbyProtocol.ReadMineDrop(packetData, actor.PlayerId, site.LocationId) is { } mineDrop)
+                        return await ApplyMineDropAsync(connection, session, actor, mineDrop);
                     if (MineAttackDelta.Read(packetData, actor.PlayerId, site.LocationId, LobbyProtocol.MineKey(site)) is { } impact)
                         await MineInputAsync(session, actor, site, impact);
                     return true;
@@ -352,7 +354,6 @@ internal sealed partial class LobbyServer
         if (!session.Destinations.ContainsKey(snapshot.ResumeLocationId)) return false;
         var scenes = LobbyProtocol.IntroduceLocations(snapshot, encounter.Health).ToArray();
         if (scenes.Length == 0) return false;
-        var introduction = LobbyProtocol.IntroduceServer(snapshot);
         var join = new JoinPlayer(session.Id, player.Id) { ExpectedRevision = snapshot.Revision };
         if ((await engine.ExecuteAsync(join)).Kind != ResultKind.Applied) return false;
 
@@ -361,6 +362,8 @@ internal sealed partial class LobbyServer
         var baseline = outbound.Select(m => m.Payload).OfType<JoinBaseline>().SingleOrDefault();
         var viewer = baseline?.OnlinePlayers.SingleOrDefault(p => p.PlayerId == player.Id);
         if (baseline?.World.ViewerId != player.Id || viewer == null) return false;
+        session.WorldMineDepth = baseline.World.Players.Max(p => p.Mine.Deepest);
+        var introduction = LobbyProtocol.IntroduceServer(snapshot, session.WorldMineDepth);
         foreach (var frame in scenes.Append(introduction))
             if (!Send(connection, frame)) return false;
         session.Actor = viewer;
@@ -368,6 +371,7 @@ internal sealed partial class LobbyServer
         session.Conditions = snapshot.State.Conditions;
         session.Date = snapshot.State.Calendar;
         session.Residents.Reset(snapshot);
+        ResetMineDrops(session, snapshot);
         session.Farm.Reset(snapshot);
         if (!SyncPrivate(connection, session, PrivatePlayerState.FromBaseline(baseline), refresh: true)) return false;
         // A role can be released by the engine before the transport notices a ban.
@@ -414,7 +418,9 @@ internal sealed partial class LobbyServer
     {
         // 1.6.15 aligns the 32px farmer sprite 16 world pixels below the requested tile.
         // The shared base cabin always places arrivals at its door.
-        if (!MineRoute(actor, ref warp))
+        bool ladderOpen = actor.LocationId == MineSite.First.LocationId && warp.Location == MineSite.Second.LocationId &&
+            (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId))?.State.MineTargetHealth == 0;
+        if (!MineRoute(actor, ref warp, ladderOpen))
             return await RestoreSceneAsync(connection, session, actor, "Use the mine ladder / 请在矿梯旁操作");
         var landing = warp.Location == "Cabin" ? new Position(3, 11) : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
         if (!WarpRequest.InBounds(warp.Location, warp.Tile) ||
@@ -451,7 +457,10 @@ internal sealed partial class LobbyServer
             MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
         session.RestoringUntil = 0;
         session.Actor = moved;
-        session.AwaitingMineLanding = MineSite.At(moved.LocationId) != null;
+        var mine = MineSite.At(moved.LocationId);
+        session.AwaitingMineLanding = mine != null;
+        if (mine != null && (await engine.VisitMineFloorAsync(session.Id, moved.MovementEpoch, mine)).Kind == ResultKind.Applied)
+            checkpoints?.Request("mine depth");
         session.Contact = null;
         session.MineClock = new();
         if (warp.NeedsMap)
@@ -460,6 +469,7 @@ internal sealed partial class LobbyServer
             if (maps == null || maps.ResumeLocationId != warp.Location ||
                 !Send(connection, LobbyProtocol.ActivateMap(maps, encounter.Health))) return false;
             session.Residents.Reset(maps);
+            ResetMineDrops(session, maps);
             if (warp.Location is "Farm" or "Cabin") session.Farm.Reset(maps);
         }
         else if (!SyncResident(connection, session, moved.LocationId)) return false;
@@ -480,6 +490,7 @@ internal sealed partial class LobbyServer
         if (maps == null || maps.ResumeLocationId != actor.LocationId ||
             !Send(connection, LobbyProtocol.ActivateMap(maps, encounter.Health))) return false;
         session.Residents.Reset(maps);
+        ResetMineDrops(session, maps);
         session.Contact = null;
         session.MineClock = new();
         if (actor.LocationId is "Farm" or "Cabin") session.Farm.Reset(maps);

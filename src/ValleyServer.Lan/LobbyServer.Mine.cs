@@ -30,14 +30,13 @@ internal sealed partial class LobbyServer
     private async Task MineInputAsync(PeerSession session, OnlinePlayer actor, MineSite site, MineAttackDelta delta)
     {
         if (!session.MineClock.Accept(delta.Clock.Client, delta.Clock.Host)) return;
-        if (delta.Contact)
+        if (delta.Contact && delta.Cue is { IsFinite: true } cue &&
+            Math.Abs(cue.X - site.Target.X) <= 2 && Math.Abs(cue.Y - site.Target.Y) <= 2)
         {
-            if (delta.Cue is not { IsFinite: true } cue || Math.Abs(cue.X - site.Target.X) > 2 ||
-                Math.Abs(cue.Y - site.Target.Y) > 2) return;
             session.Contact = new(actor.MovementEpoch, Environment.TickCount64 + 300);
             await ApplyMineContactAsync(session, actor, site);
-            return;
         }
+        if (!delta.Attack) return;
         var bag = session.Private?.Backpack;
         bool armed = bag?.ActiveSlot is int slot && slot >= 0 && slot < bag.Slots.Length &&
             bag.Slots[slot] is { DefinitionId: "tool", Instance: not null };
@@ -45,6 +44,7 @@ internal sealed partial class LobbyServer
             (await engine.StrikeMineTargetAsync(session.Id, actor.MovementEpoch, site)).Kind == ResultKind.Applied;
         var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (maps?.State.MineTargetHealth is not int hp) return;
+        if (hit && hp == 0) checkpoints?.Request("mine defeat");
         foreach (var (connection, peerSession) in sessions)
         {
             if (peerSession.Actor?.LocationId != site.LocationId) continue;
@@ -52,9 +52,12 @@ internal sealed partial class LobbyServer
             if (!hit && !local) continue;
             // The attacker already applied one point. Send only the difference,
             // or restore a prematurely removed monster at its authoritative HP.
-            if (local && ((delta.Removed && hp == 0) || (!delta.Removed && hit && hp > 0))) continue;
-            peerSession.MineClock.Send(tick => Send(connection, LobbyProtocol.MineImpact(site,
-                new(tick, peerSession.MineClock.Received ?? 0), hp, local && delta.Removed, local && !hit)));
+            var clock = peerSession.MineClock;
+            if (!local || !(delta.Removed && hp == 0 || !delta.Removed && hit && hp > 0))
+                clock.Send(tick => Send(connection, LobbyProtocol.MineImpact(site,
+                    new(tick, clock.Received ?? 0), hp, local && delta.Removed, local && !hit)));
+            if (hit && hp == 0 && site == MineSite.First)
+                clock.Send(tick => Send(connection, LobbyProtocol.MineLadder(tick, clock.Received ?? 0)));
         }
     }
 }

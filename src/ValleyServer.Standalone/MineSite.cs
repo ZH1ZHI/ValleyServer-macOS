@@ -45,6 +45,16 @@ public sealed partial class ServerEngine
         return ErrorCode.None;
     }
 
+    public Task<CommandResult> VisitMineFloorAsync(Guid sessionId, long epoch, MineSite site) => InvokeAsync(() =>
+    {
+        var error = CheckMineSite(sessionId, epoch, site, out var actor);
+        if (error != ErrorCode.None) return Reject(error);
+        if (site.Floor <= _players[actor.PlayerId].Mine.Deepest) return NoChange();
+        _revision++;
+        RecordDepth(actor.PlayerId, site.Floor);
+        return Applied();
+    });
+
     public Task<CommandResult> StrikeMineTargetAsync(Guid sessionId, long epoch, MineSite site) =>
         InvokeAsync(() => InteractWithTarget(sessionId, epoch, site, false));
 
@@ -78,9 +88,34 @@ public sealed partial class ServerEngine
             return hit;
         }
 
+        // Preflight the final hit before committing any side effect. A full drop
+        // pool must leave the last point available for a later retry.
+        WorldDropState? prize = null;
+        ActivityChange? defeat = null;
+        if (hp == 1)
+        {
+            if (!_itemDefinitions.TryGetValue("ore", out var ore) || !InventoryModel.SupportsResource(ore, 1))
+                return Reject(ErrorCode.InvalidPayload);
+            defeat = PlanStat(_players[id], PlayerStat.MonstersDefeated, 1, MineSite.Source);
+            if (_drops.Count >= _options.MaxWorldDrops || defeat == null) return Reject(ErrorCode.CapacityExceeded);
+            prize = new(Guid.NewGuid().ToString("N"), site.LocationId, site.Target, new("ore", 1), id,
+                ExpiresAtStep: _calendar.Step + DropTime.LifetimeSteps);
+        }
+
         var result = UpdateFlag(FlagTarget.Team, site.Key, MineSite.Encode(_calendar.DayId, hp - 1),
             flag?.Version ?? 0, MineSite.Source, clear: false);
-        if (result.Kind == ResultKind.Applied) cooldown[id] = now + 450;
+        if (result.Kind != ResultKind.Applied) return result;
+        cooldown[id] = now + 450;
+        if (prize != null && defeat != null)
+        {
+            // One engine turn and one revision for depletion, experience and the
+            // shared pickup. A repeat attack sees zero HP even after a reload.
+            _drops.Add(prize.Id, prize);
+            _players[id] = _players[id] with { Activity = defeat.State };
+            PublishActivity(defeat);
+            AwardSkill(id, SkillKind.Combat, 5, MineSite.Source);
+            Broadcast(Emit(new WorldDropSpawned(prize)));
+        }
         return result;
     }
 }

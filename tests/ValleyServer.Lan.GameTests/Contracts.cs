@@ -128,6 +128,7 @@ internal static class Contracts
             world.ReadConnectionPacket(r);
         });
         Check(host.Value.UniqueMultiplayerID == -2, "host ID");
+        Check(world.Value.LowestMineLevel == 2, "shared mine depth on join");
         Read("clock", 12, world.Read);
         for (int i = 0; i < 20; i++) world.TickTree();
         Check(((NetInt)typeof(NetWorldState).GetField("timeOfDay", Flags).GetValue(world.Value)).Value == 610, "clock");
@@ -140,6 +141,7 @@ internal static class Contracts
             player.Read(r);
         });
         for (int i = 0; i < 20; i++) player.TickTree();
+        Check(player.Value.deepestMineLevel == 1, "owner mine depth on join");
         var can = (WateringCan)player.Value.Items[3];
         Check(can.WaterLeft == 6 && player.Value.Items[0].Stack == 10, "item states");
         player.MarkClean();
@@ -198,6 +200,20 @@ internal static class Contracts
         using (var output = new BinaryWriter(File.Create("data/dig"))) farm.Write(output);
         Game1.serverHost = host;
         CheckLocations(player);
+        Read("world-depth", 12, world.Read);
+        Read("owner-depth", 0, r =>
+        {
+            Check(r.ReadInt64() == 1, "owner depth recipient");
+            player.Read(r);
+        });
+        for (int i = 0; i < 20; i++) { world.TickTree(); player.TickTree(); }
+        Check(world.Value.LowestMineLevel == 3 && player.Value.deepestMineLevel == 2, "shared vs owner mine depth");
+        Console.WriteLine("PASS original mine depth on join and live world and owner updates");
+        player.MarkClean();
+        player.TickTree();
+        player.Value.Position = new Vector2(4, 6) * 64;
+        player.Value.deepestMineLevel = 120;
+        using (var output = new BinaryWriter(File.Create("data/predict-depth"))) player.Write(output);
         Console.WriteLine("PASS original Netcode read all frames");
     }
 
@@ -260,6 +276,23 @@ internal static class Contracts
                 mine.tileBeneathLadder == new Vector2(x, y), "mine arrival " + id);
             Check(mine.Map.GetLayer("Buildings").Tiles[x, y - 1]?.TileIndex == 115 &&
                 mine.Map.GetLayer("Buildings").Tiles[x, y] == null, "mine exit ladder " + id);
+            if (level != 1) continue;
+            Check(mine.Map.GetLayer("Buildings").Tiles[11, 6] == null, "premature ladder");
+            Read("open-ladder", 6, r =>
+            {
+                Check(!r.ReadBoolean() && r.ReadString() == id, "mine ladder destination");
+                root.Read(r);
+            });
+            for (int i = 0; i < 30; ++i) root.TickTree();
+            Check(mine.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173, "active ladder");
+            var resumed = new NetRoot<GameLocation>();
+            Read("open-shaft", 3, r =>
+            {
+                Check(r.ReadBoolean(), "activate open mine");
+                resumed.ReadConnectionPacket(r);
+            });
+            Check(resumed.Value.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173, "ladder after reload");
+            Console.WriteLine("PASS original mine descent ladder in active and fresh scenes");
         }
         Console.WriteLine("PASS original mine shaft types, floor numbers, arrivals and exit ladders");
         Console.WriteLine("PASS 14 destination frames with client types, scene flags and exits");

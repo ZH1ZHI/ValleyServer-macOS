@@ -5,7 +5,7 @@ namespace ValleyServer.Lan;
 // A farmhand predicts a one-point hit or removes the target locally. Contact
 // damage is local too. Only an impact hint is returned. The engine checks the
 // actual actor, position, equipped tool, cooldown, target and remaining HP.
-internal sealed record MineAttackDelta(NetVersion Clock, bool Contact, bool Removed, Position? Cue)
+internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Contact, bool Removed, Position? Cue)
 {
     internal static MineAttackDelta? Read(ReadOnlySpan<byte> data, long player, string location, Guid target)
     {
@@ -67,8 +67,10 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Contact, bool Remo
             int count = r.Count(16); // expired temporary sprites
             for (int i = 0; i < count; ++i) { r.UInt32(); r.Int32(); }
         }
-        if (!r.End || !attack && (!redNumber || cue == null)) return null;
-        return new(clock, !attack, removed, cue);
+        // A single location update may include both a strike and a collision.
+        bool contact = redNumber && cue != null;
+        if (!r.End || !attack && !contact) return null;
+        return new(clock, attack, contact, removed, cue);
     }
 
     // Damage digits and impact particles share the debris collection with

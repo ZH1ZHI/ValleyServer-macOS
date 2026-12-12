@@ -14,6 +14,7 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100)
 {
     public bool CenterIntroduced { get; init; }
+    public int DeepestMineFloor { get; init; }
     public int? MineTargetHealth { get; init; }
 }
 public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
@@ -34,6 +35,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
 {
     public ImmutableArray<ResidentFriendship> Friendships { get; init; } = [];
     public long DayId { get; init; }
+    public int DeepestMineFloor { get; init; }
     public ShippingState? PersonalShipping { get; init; }
     public ImmutableArray<string> KnownRecipes { get; init; } = [];
     public ImmutableDictionary<string, CollectionEntry> Crafted { get; init; } =
@@ -51,6 +53,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         ShippingState shipping, ImmutableArray<Bond> bonds, long day) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
         {
             DayId = day,
+            DeepestMineFloor = player.Mine.Deepest,
             Friendships = ResidentFriendship.For(player, bonds, day),
             PersonalShipping = wallet.Mode == WalletMode.Separate ? shipping.ForOwner(player.Id) : null,
             KnownRecipes = player.KnownRecipes,
@@ -106,6 +109,7 @@ public sealed partial class ServerEngine
                 player.Vitals!.Health, player.Vitals.MaxHealth)
                 {
                     CenterIntroduced = HasTravelFlag(TravelProgress.Center),
+                    DeepestMineFloor = player.Mine.Deepest,
                     MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site
                         ? MineSite.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
                 })

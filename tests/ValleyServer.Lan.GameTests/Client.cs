@@ -111,7 +111,7 @@ sealed partial class Client : GameComponent
         var solo = Scenario switch
         {
             "store" or "unavailable" or "demo" or "resident-gift" => EnterStore(Scenario == "unavailable"),
-            "mine-floor" or "mine-duo" => MineFloor(),
+            "mine-floor" or "mine-duo" or "mine-race" or "mine-resume" => MineFloor(),
             "fish-counter" or "smith-counter" => Vendor(),
             "retail" or "retail-separate" => Retail(),
             "store-resume" => ShopAfterRestart(),

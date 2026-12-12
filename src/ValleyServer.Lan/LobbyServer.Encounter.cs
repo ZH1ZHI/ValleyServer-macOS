@@ -25,15 +25,19 @@ internal sealed partial class LobbyServer
 {
     private readonly MineEncounter encounter = new();
 
-    private static bool MineRoute(OnlinePlayer actor, ref WarpRequest warp)
+    private static bool MineRoute(OnlinePlayer actor, ref WarpRequest warp, bool ladderOpen)
     {
         bool Near(int x, int y) => Math.Abs(actor.Position.X - x) <= 1.25 && Math.Abs(actor.Position.Y - y) <= 1.5;
         // The client requests (6,6) for an uninitialized mine. Use the actual
         // landing below its ladder and never trust the requested underground tile.
         if (MineSite.At(warp.Location) is { } destination)
         {
-            if (destination != MineSite.First || actor.LocationId != "Mine" || !Near(23, 9)) return false;
-            warp = warp with { Tile = new(10, 4), NeedsMap = true };
+            if (destination == MineSite.First && actor.LocationId == "Mine" && Near(23, 9))
+                warp = warp with { Tile = new(10, 4), NeedsMap = true };
+            else if (destination == MineSite.Second && actor.LocationId == MineSite.First.LocationId &&
+                     ladderOpen && Near(11, 6))
+                warp = warp with { Tile = new(4, 5), NeedsMap = true };
+            else return false;
         }
         else if (MineSite.At(actor.LocationId) is { } origin)
         {

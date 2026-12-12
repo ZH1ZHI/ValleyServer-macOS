@@ -34,8 +34,10 @@ internal sealed partial class LobbyServer
         public bool AwaitingMineLanding { get; set; }
         public PendingContact? Contact { get; set; }
         public ReplicaClock MineClock { get; set; } = new();
+        public ReplicaMap<Guid, WorldDropState> MineDrops { get; } = new();
         public ReplicaClock Host { get; } = new();
         public ReplicaClock Team { get; } = new();
+        public int WorldMineDepth { get; set; }
         public ReplicaClock World { get; } = new();
         public ReplicaClock Farmer { get; } = new();
         public Dictionary<long, ReplicaClock> Peers { get; } = new();
@@ -62,6 +64,9 @@ internal sealed partial class LobbyServer
         if (session.Sale?.Expired(actor, session.Private, tradeClock.ElapsedMilliseconds) == true) CancelSale(session);
         bool refresh = session.CorrectPlayer;
         bool checkChests = false;
+        bool checkMineDrops = MineSite.At(actor.LocationId) != null && events.Any(e =>
+            e.Payload is JoinBaseline or EventUpdate { Event.Payload: WorldDropSpawned or WorldDropPickedUp
+                or WorldDropRemoved or WorldDropPositionChanged or WorldDropClaimChanged });
         bool checkObjects = false;
         bool checkShipping = false;
         bool checkPlayer = false;
@@ -69,6 +74,7 @@ internal sealed partial class LobbyServer
         bool weather = false;
         bool luck = false;
         Calendar? date = null;
+        int worldMineDepth = session.WorldMineDepth;
         // The engine already filters hearing by location and distance. Join a
         // one-shot signal only to its own committed tile change in this drain.
         HashSet<(long Revision, Guid Cause, Position Tile, string Cue)>? audible = null;
@@ -89,6 +95,7 @@ internal sealed partial class LobbyServer
                 checkChests = true;
                 if (baseline.World.ViewerId != actor.PlayerId ||
                     !await RefreshFarmAsync(connection, session, actor)) return;
+                worldMineDepth = Math.Max(worldMineDepth, baseline.World.Players.Max(p => p.Mine.Deepest));
                 RestoreIncomingGifts(connection, session, baseline);
                 date = session.Date = baseline.World.Calendar;
                 session.Conditions = baseline.World.Conditions;
@@ -139,6 +146,9 @@ internal sealed partial class LobbyServer
                     session.Conditions = session.Conditions! with { Luck = change.After };
                     luck = true;
                     break;
+                case MineProgressChanged progress:
+                    worldMineDepth = Math.Max(worldMineDepth, progress.After.Deepest);
+                    break;
                 case GameTimeAdvanced time:
                     timeChanged = true;
                     session.Date = time.Current;
@@ -185,14 +195,20 @@ internal sealed partial class LobbyServer
                     break;
             }
         }
+        if (worldMineDepth > session.WorldMineDepth)
+        {
+            if (!session.World.Send(tick => Send(connection, LobbyProtocol.WorldMineDepth(tick, worldMineDepth)))) return;
+            session.WorldMineDepth = worldMineDepth;
+        }
         if (weather && !SendWeather(connection, session, actor.LocationId, date)) return;
         if ((weather || timeChanged) && !SyncResident(connection, session, actor.LocationId)) return;
         if (luck && !SendLuck(connection, session)) return;
-        if (checkObjects || checkChests || checkShipping)
+        if (checkObjects || checkChests || checkShipping || checkMineDrops)
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (maps == null || checkShipping && !SyncSharedBin(connection, session.Farm, maps) ||
                 checkObjects && !SyncObjects(connection, session.Farm, maps) ||
+                checkMineDrops && !SyncMineDrops(connection, session, maps) ||
                 checkChests && !await SyncChestsAsync(connection, session, actor, maps: maps)) return;
         }
         if (refresh || checkPlayer)

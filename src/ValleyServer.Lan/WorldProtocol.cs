@@ -39,6 +39,15 @@ internal static partial class LobbyProtocol
         });
     }, HostId);
 
+    internal static byte[] WorldMineDepth(uint tick, int depth) => Frame(12, w =>
+    {
+        w.Root(new(tick, 0), fields =>
+        {
+            fields.Fields(NetSchema.World, 31);
+            fields.Write(depth);
+        });
+    }, HostId);
+
     public static byte[] ActivateMap(EntryMapSnapshot snapshot, int mineHealth = 0) => Frame(3, w =>
     {
         var id = snapshot.ResumeLocationId == "Cabin" ? "Farm" : snapshot.ResumeLocationId;
