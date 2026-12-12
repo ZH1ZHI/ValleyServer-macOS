@@ -85,16 +85,19 @@ internal sealed partial class Pair : IDisposable
             if (type != 14) Console.WriteLine($"CHECK peer {id} received {type} from {from}");
             return;
         }
-        throw new TimeoutException($"Peer {id} waiting for {type}");
+        throw new TimeoutException($"Peer {id} waiting for {type}/{from} after {timeout}ms, state {client.ConnectionStatus}");
     }
 
     private void Join(int port, long actor, string resume = null)
     {
         id = actor;
         client.Start();
+        long start = Environment.TickCount64;
         client.Connect(new IPEndPoint(server, port));
+        Console.WriteLine($"CHECK peer {id} connecting");
         Expect(9, 0, r =>
         {
+            Console.WriteLine($"CHECK peer {id} roster in {Environment.TickCount64 - start}ms");
             r.ReadInt32(); r.ReadInt32(); r.ReadInt32();
             int count = r.ReadByte();
             for (int i = 0; i < count; i++)
@@ -537,7 +540,7 @@ internal sealed partial class Pair : IDisposable
             Console.WriteLine($"MORNING {night + 1}");
         }
         string transport = server == null ? "loopback" : "LAN";
-        Console.WriteLine($"PASS {transport} four occupied beds, 12 peer roots and {days} synchronized mornings");
+        Console.WriteLine($"PASS {transport} four occupied beds, 12 peer roots and {days} synchronized morning{(days == 1 ? "" : "s")}");
     }
 
     private static void MeetIndoors(Pair a, Pair b)

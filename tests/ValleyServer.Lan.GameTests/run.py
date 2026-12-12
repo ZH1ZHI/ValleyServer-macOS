@@ -73,15 +73,34 @@ def client_environment(work):
                 DYLD_LIBRARY_PATH=str(work))
 
 
+def network_client(work, log, env, port, options, timeout):
+    # Loading the runtime and local data can dominate a low-priority test run.
+    # Give startup its own deadline. Keep the per-message and scenario deadlines.
+    start = time.monotonic()
+    with log.open("w") as stream:
+        client = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll", str(port), *options],
+                                  cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT)
+    try:
+        wait_for(client, log, "READY network client", 90)
+        ready = time.monotonic()
+        try:
+            client.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(f"Network case timed out {timeout}s after startup. See {log}") from exc
+    finally:
+        stop(client, signal.SIGTERM)
+    transcript = log.read_text(errors="replace")
+    print(f"Client startup {ready - start:.2f}s, session {time.monotonic() - ready:.2f}s", flush=True)
+    print(transcript, end="", flush=True)
+    check(client.returncode == 0, f"Network client exited with code {client.returncode}. See {log}")
+    return transcript
+
+
 def lan_four(work, output, address):
     print(f"Four test players joining {address} on UDP 24642", flush=True)
-    run = subprocess.run(["./runner", "./libhostfxr.dylib", "./client.dll", "24642", "lan-four", str(address)],
-                         cwd=work, env=client_environment(work), stdin=subprocess.DEVNULL,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
-    (output / "lan-four.log").write_text(run.stdout)
-    print(run.stdout, end="", flush=True)
-    check(run.returncode == 0 and "PASS LAN four " in run.stdout,
-          f"Four-player LAN session failed (exit {run.returncode})")
+    transcript = network_client(work, output / "lan-four.log", client_environment(work),
+                                24642, ["lan-four", str(address)], 90)
+    check("PASS LAN four " in transcript, "Four-player LAN session failed")
 
 
 def contracts(work, output, network, server, selected=None, days=1):
@@ -143,12 +162,8 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
         if case in ("four", "four-resume"):
             options.append(str(days))
         timeout = 45 + (days * 6 if case == "four" else 0)
-        pair = subprocess.run(["./runner", "./libhostfxr.dylib", "./client.dll", port, *options], cwd=work, env=env,
-                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
-        (output / "pair.log").write_text(pair.stdout)
-        print(pair.stdout, end="", flush=True)
-        check(pair.returncode == 0, f"{case} exited with code {pair.returncode}")
-        check("PASS loopback " in pair.stdout, f"{case} did not report its loopback result")
+        transcript = network_client(work, output / "pair.log", env, port, options, timeout)
+        check("PASS loopback " in transcript, f"{case} did not report its loopback result")
     finally:
         stop(server, signal.SIGTERM)
     check(server.returncode == 0 and "Shutdown saved revision" in server_log.read_text(), "Server shutdown failed")
@@ -156,7 +171,7 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
         expected = list(range(2, days + 2))
         started = re.findall(r"^Overnight sync day (\d+) for 4 players$", server_log.read_text(), re.M)
         completed = re.findall(r"^Day (\d+) resumed for 4 players$", server_log.read_text(), re.M)
-        received = re.findall(r"^MORNING (\d+)$", pair.stdout, re.M)
+        received = re.findall(r"^MORNING (\d+)$", transcript, re.M)
         check(all(list(map(int, sequence)) == expected for sequence in (started, completed, received)),
               "Missing or duplicate night in the server or client transcript")
         retained = len(list(world.glob("snapshot-*.json")))

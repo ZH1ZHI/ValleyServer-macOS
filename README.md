@@ -66,10 +66,10 @@
 
 ### 验证范围
 
-| 截至 2026-12-12 | 已验证 |
+| 截至 2026-12-13 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 275/275、LAN 108/108、解压包无窗口回环联测 10/10 |
-| 独立版双机联测 | Mac mini 开服，MacBook 用原版 1.6.15.24356 网络库建立 4 个无窗口会话。四人同步进入第二天，读回存档并校验当前和上一代快照 |
+| 独立版自动化测试 | 引擎 281/281、LAN 130/130。整合主线前的解压包通过 21 个无窗口回环场景 |
+| 独立版双机联测 | 较早构建在 Mac mini 开服，MacBook 用原版 1.6.15.24356 网络库建立 4 个无窗口会话。四人同步进入第二天，读回存档并校验当前和上一代快照 |
 | 游戏依赖版 | M1 Pro 上原版客户端同机加入、保存、重启、同一角色重连 |
 
 双机测试没有运行图形客户端。跨机图形界面操作、弱网、长时间运行、Intel Mac、其他游戏版本及游戏依赖版的第三方模组兼容性仍待验证。两个测试包均未经 Apple 公证。
@@ -136,10 +136,10 @@ Subsequent launches reuse `runtime/`. Steam updates leave that copy unchanged. T
 
 ### Verification
 
-| As of 2026-12-12 | Verified |
+| As of 2026-12-13 | Verified |
 | --- | --- |
-| Standalone automated tests | 275/275 engine checks, 108/108 LAN checks and 10/10 headless loopback scenarios with the extracted package |
-| Standalone LAN test | A Mac mini hosted four headless sessions from one MacBook using the original 1.6.15.24356 network libraries. All four reached day two together. Both the current and previous snapshots passed checksum verification. |
+| Standalone automated tests | 281/281 engine checks and 130/130 LAN checks. The extracted package passed 21 headless loopback scenarios before integration with main |
+| Standalone LAN test | On an earlier build, a Mac mini hosted four headless sessions from one MacBook using the original 1.6.15.24356 network libraries. All four reached day two together. Both the current and previous snapshots passed checksum verification. |
 | Game-dependent server | On an M1 Pro, a vanilla client joined locally and reconnected with the same farmhand after the server saved and restarted. |
 
 The two-Mac test ran without a graphical client. Cross-device GUI play, poor network conditions, extended uptime, Intel Macs, other game versions and third-party mods on the game-dependent edition remain unverified. Neither test package is notarized by Apple.

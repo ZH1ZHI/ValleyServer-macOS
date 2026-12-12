@@ -189,6 +189,7 @@ internal static class Contracts
                 int days = args.Length == 3 && args[1] != "lan-four" ? int.Parse(args[2]) : 1;
                 if (days is < 1 or > 1120) throw new ArgumentOutOfRangeException(nameof(days));
                 int port = int.Parse(args[0]);
+                Console.WriteLine("READY network client");
                 switch (args.Length == 1 ? "pair" : args[1])
                 {
                     case "forage": Pair.Forage(port); break;
