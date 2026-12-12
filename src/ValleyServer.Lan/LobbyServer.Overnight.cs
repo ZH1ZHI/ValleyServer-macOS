@@ -23,6 +23,12 @@ internal sealed partial class LobbyServer
             if (session.Actor == null) continue;
             var player = view.OnlinePlayers.SingleOrDefault(p => p.SessionId == session.Id);
             if (player == null) continue;
+            // Passing out can move a player home without the menu release
+            // or the ordinary warp that clears location-specific state.
+            ReleaseNote(session);
+            session.Note = new();
+            session.Fare = null;
+            session.ArrivalUntil = 0;
             session.Actor = player;
             session.WakeLocation = null;
             var bed = view.World.Players.Single(p => p.Id == player.PlayerId).BedPosition;

@@ -28,6 +28,47 @@ internal static class BundleNetworkTests
             });
         }), 1);
 
+    private static async Task ForcedOvernight(WorldSnapshot initial)
+    {
+        var late = initial with { Calendar = initial.Calendar with { TimeOfDay = 2550 } };
+        var tick = TimeSpan.FromSeconds(30);
+        await using var engine = await ServerEngine.CreateAsync(new Store(), new ServerOptions { TimePerTenMinutes = tick }, late);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await RetailTests.Enter(lan, 1, "Town", 53, 22);
+        await RetailTests.Enter(lan, 1, "CommunityCenter", 14, 24);
+        lan.Send(1, Note(1, 1));
+        await Owner(lan, 1, 1);
+
+        // A passout can close the menu without sending the usual release.
+        // Keep the original owner online and in the cabin through the next claim.
+        await engine.AdvanceClockAsync(tick);
+        await lan.Expect(1, 29, LobbyProtocol.HostId, true);
+        await lan.Expect(1, 30, LobbyProtocol.HostId);
+        await lan.Expect(1, 14, LobbyProtocol.HostId);
+        lan.Send(1, LobbyProtocol.Barrier("start", 1));
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true);
+        await OvernightTests.FinishAlone(lan);
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true);
+        await lan.Join(2);
+        await RetailTests.Enter(lan, 2, "Town", 53, 22);
+        await RetailTests.Enter(lan, 2, "CommunityCenter", 14, 24);
+        var view = await engine.InspectAsync();
+        Check(view.World.Calendar.DayId == late.Calendar.DayId + 1 &&
+            view.OnlinePlayers.Single(p => p.PlayerId == 1).LocationId == "Cabin", "expected forced overnight wake");
+        lan.Send(2, Note(2, 1));
+        await Owner(lan, 2, 2);
+        Console.WriteLine("PASS passout releases an open bundle note before another player visits the next day");
+    }
+
+    private static async Task Owner(LanFixture lan, long viewer, long owner)
+    {
+        var packet = await lan.Expect(viewer, 6, LobbyProtocol.HostId, true);
+        var r = NetReader.Frame(packet, 6, LobbyProtocol.HostId, out _);
+        Check(!r.Boolean() && r.String(32) == "CommunityCenter" && r.Root(60, out _).Has(54) &&
+            r.Fields(2).Has(0) && r.Int64() == owner && r.End, $"expected room owner {owner} for viewer {viewer}");
+    }
+
     public static async Task Run()
     {
         var initial = LobbySnapshot.NewFarm();
@@ -46,6 +87,7 @@ internal static class BundleNetworkTests
                 Version = 4, ScrollDays = initial.Restoration.ScrollDays.Add(1, 1).Add(2, 1), Readers = [1, 2]
             }
         };
+        await ForcedOvernight(world);
         await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
         await using var lan = new LanFixture(engine);
         await lan.Join(1);
@@ -56,17 +98,10 @@ internal static class BundleNetworkTests
             await RetailTests.Enter(lan, player, "CommunityCenter", 14, 24);
         }
 
-        async Task Owner(long viewer, long owner)
-        {
-            var packet = await lan.Expect(viewer, 6, LobbyProtocol.HostId, true);
-            var r = NetReader.Frame(packet, 6, LobbyProtocol.HostId, out _);
-            Check(!r.Boolean() && r.String(32) == "CommunityCenter" && r.Root(60, out _).Has(54) &&
-                r.Fields(2).Has(0) && r.Int64() == owner && r.End, "wrong room owner");
-        }
         lan.Send(1, Note(1, 1));
-        await Owner(1, 1); await Owner(2, 1);
+        await Owner(lan, 1, 1); await Owner(lan, 2, 1);
         lan.Send(2, Note(2, 1));
-        await Owner(2, 1);
+        await Owner(lan, 2, 1);
 
         // Slot zero contains only ten wood. Do not lose it, advance progress
         // or lock out later valid contributions in this same menu.
@@ -98,9 +133,9 @@ internal static class BundleNetworkTests
         Check(after.Restoration.Completed(17) && after.ItemFlows!.Select(flow => flow.Item.Quantity)
             .SequenceEqual([99, 99, 99, 10]), "wrong number of donated items");
         lan.Send(1, Note(1, 2, acquire: false));
-        await Owner(2, -1);
+        await Owner(lan, 2, -1);
         lan.Send(2, Note(2, 2));
-        await Owner(2, 2);
+        await Owner(lan, 2, 2);
         Console.WriteLine("PASS concurrent room ownership, refusal, four consecutive deposits, peer progress and release");
     }
 
