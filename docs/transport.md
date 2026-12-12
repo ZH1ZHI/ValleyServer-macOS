@@ -2,6 +2,10 @@
 
 2026-12-13 · [Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) · 1.6.15.24356
 
+**测试中**。从已备好资金和材料的存档，双人测试走通了两条路线。普通新档仍然缺少部分材料来源。使用旧独立服存档前先备份，在副本上执行 `./start.sh --data ./farm-copy --extend-maps` 补齐法师塔、船坞和材料定义。该操作保留进度，不会解锁交通。
+
+**Testing in progress.** Both routes work from a supplied farm. Some ingredients remain unobtainable on a fresh farm. Back up older standalone worlds and run `./start.sh --data ./farm-copy --extend-maps` on a copy to add the tower, dock and item definitions without unlocking either route.
+
 ## 社区中心 / Community Center
 
 按[开场条件](travel-access.md)进入社区中心后，每名玩家各自查看工艺室的金色卷轴。次日到法师塔看完剧情，返回中心就能打开献祭菜单。识读进度跟随角色，贡献记录全队共享。初始只有工艺室，完成 1 个收集包开放茶水间和鱼缸，2 个开放锅炉房，3 个开放布告栏，4 个开放金库。
@@ -60,3 +64,64 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case vault-menu --c
 - 原版菜单依次显示 50,000 → 47,500 → 42,500 → 32,500 → 7,500g。当天存档金库四格均完成，未提前通车。
 - 共享和分账图形用例从 09:50 开始，司机到岗后购票。乘客抵达沙漠 (18, 27)，返程到巴士站 (22, 10)，两种模式最终都余 500g。坐标来自客户端完成下车动画后的站位。
 - All 284 Mac mini engine tests and 147 MacBook LAN checks passed. The vault save showed four distinct installments before the overnight repair. In shared and separate wallet tests, the rider arrived at (18, 27) in the Desert and returned to (22, 10) at the Bus Stop with 500g remaining.
+
+## 2c 船坞与姜岛 / Dock and Ginger Island
+
+完成六个房间并过夜后，服务端向玩家同步威利的后门邀请。进入鱼店后门，到三个损坏部件前分别确认捐赠。顺序不限，团队可分工，每个部件只收一次。最后一项交完后再过一夜才能购票。
+
+Once all six rooms are restored overnight, use Willy’s invitation to enter the back room of the Fish Shop. Contribute the materials at each part in any order. Players can repair different parts. Sleep after the final contribution to open the route.
+
+| 部件 / Part | 消耗 / Cost | 交互位置 / Tile |
+| --- | --- | --- |
+| 售票机 / Ticket machine | 电池组 / Battery pack × 5 | (4, 9) |
+| 船体 / Hull | 硬木 / Hardwood × 200 | (6, 8) |
+| 船锚 / Anchor | 铱锭 / Iridium bar × 5 | (8, 10) |
+
+普通日 08:00 至 17:00 前购票，去程 1,000g，返程免费。车票和船票都在服务器批准时检查营业时间，动画跨过打烊时间仍可登乘。真正切图时复查余额和旅客身份，一次性提交扣款和位置。尚未登乘就断线会取消本次请求。已经登乘后应正常停服并等待写盘，断电可能回退到上个成功快照。
+
+On ordinary days the ferry sells tickets from 8 AM until 5 PM. The outbound fare is 1,000g and the return is free. A trip approved before closing may finish boarding after closing. Funds are checked again at departure. The debit and movement commit together. Disconnecting before departure cancels the request. A power failure can roll the world back to the last successful checkpoint.
+
+### 同一存档验证 / Single-save verification
+
+Mac mini 上的双人引擎测试从已开放社区中心、无人识读、零献祭、无交通权限开始。测试提供物资和金币，玩家移动及推进时间由测试驱动。两次重启都读回同一份落盘存档。
+
+| 步骤 / Step | 核对项 / Check |
+| --- | --- |
+| 第一夜 / Night 1 | 两名玩家分别查看卷轴，次日学会识读 / Each player inspects the scroll and learns to read the next day |
+| 第二夜 / Night 2 | 完成前四包并缴清金库才修车，船坞仍锁定 / Four bundles and the Vault open the bus only |
+| 第三夜 / Night 3 | 累计 106 次材料献祭和四次缴款，30 包完成，六个房间修复，解锁船坞 / 106 item contributions and four payments restore all six rooms and open the dock |
+| 第四夜 / Night 4 | 三个部件修好，重启后两条线路可用 / All three parts repaired and both routes available after reload |
+| 营业后 / At opening | 两人各走一条线路，互不带走对方。500g 和 1,500g 两个钱包在往返后分别余 0g 和 500g / Separate round trips leave 0g and 500g in the two wallets |
+
+The engine journey uses a single ordinary world after the town introduction. Its harness supplies money and materials and drives movement and time. There are no pre-filled slots, repair markers or route permissions. The graphical tests use independent late-game saves for repairs and sailing.
+
+```sh
+dotnet run -c Release --project tests/ValleyServer.Standalone.Tests -- --restoration
+python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case boat-repair --case boat-ferry --case unticketed-island
+```
+
+### 2c 验收 / Verification
+
+| 环境 / Environment | 结果 / Result |
+| --- | --- |
+| Mac mini，独立引擎 / Mac mini engine | 288/288，其中包含双人连续存档测试 / Includes the two-player single-save journey |
+| Mac mini，交通协议 / Mac mini transport subset | 17 项通过 / 17 checks passed |
+| MacBook Pro，完整 LAN 测试 / Full LAN suite | 151 项通过，包含上述 17 项 / 151 passed, including the 17 above |
+| 最终包跨机图形 / Two-Mac graphical checks | 5 个场景通过 / Repair, first round trip, no-ticket denial, bus and four consecutive donations |
+| MacBook Pro，解压包回环 / Extracted ZIP loopback | 14/14，含 NPC 交谈、赠礼、重连和四人联机 / Includes dialogue, gifts, reconnects and four-player sessions |
+
+使用 `dotnet run -c Release --project tests/ValleyServer.Lan.Tests -- --transport` 可单独复测交通协议。两种交通都测试了 16:50 购票、17:00 后登乘，及 17:00 新购票被拒。两名玩家争用最后一张票时，未买到票的人仍在原地图。
+
+The transport subset tests boarding after 5 PM with a ticket approved at 4:50 PM, rejection of new tickets at closing, and competing requests for the last shared fare. The non-rider stays on the original map.
+
+Mac mini 开服、MacBook 运行原版程序集的图形验收中，三项修理各扣一次，停服时还不能立即开航。另一个已修复的测试档从 2,500g 开始，原版首航后到达姜岛南部 (21, 43)，免费返回船坞 (6, 9)，余额 1,500g，存档记录了乘客的首次航行。原版可跳过的过场由脚本跳过。第一次到岛时，脚本在切图空帧读取地图导致异常。改为等待地图后，使用相同服务端包重跑，往返及快照均通过。
+
+The original client donated all three parts, with sailing locked until the next day. A separate post-repair fixture went from 2,500g to 1,500g and returned for free. The driver skipped skippable cutscenes. Its first landing check read a missing map during a transition. The same server package passed the full round trip after the driver waited for the map.
+
+### 覆盖范围 / Scope
+
+这里验证了备料后的解锁、付款、往返、同伴状态和持久化。独立服尚未覆盖全部作物、钓鱼、养殖和采集来源。普通新档能否自行收齐所有材料仍未通过验收，Issue #2 第二项保持未勾选。测试不使用免费步行通道来完成任何一次付费旅程。Joja 路线、原版存档导入和模组兼容未覆盖。
+
+The routes work with supplied materials. The standalone world still lacks sources for some crops, fish and animal products. Starting empty and sourcing everything in play remains open. No paid trip relied on the practice shortcuts. The Joja route, base-game save import and mods are outside this verification.
+
+- `ValleyServer-Lan-osx-arm64.zip` · 30,307,011 bytes · SHA-256 `f0de3c19d2d5dbb62c0de2b1955d019fbf8afc1ad19875df67e3433d0080f1ea`

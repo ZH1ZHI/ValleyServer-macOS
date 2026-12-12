@@ -47,6 +47,8 @@ internal static partial class LobbyProtocol
             if (prior?.Restoration.CanRead(next.PlayerId) != true)
                 fields.Add(62, w => AddSetEntries(w, ["112"]));
         }
+        BoatRepair.AppendMail(mail, state);
+        if (state.BoatPassengers.Contains(next.PlayerId)) mail.Add("seenBoatJourney");
         if (mail.Count != 0 && (prior == null || prior.DayId != next.DayId ||
                                 prior.Restoration.Version != state.Version))
             fields.Add(58, w => AddSetEntries(w, mail));

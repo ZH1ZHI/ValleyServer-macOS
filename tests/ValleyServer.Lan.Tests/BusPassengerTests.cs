@@ -38,8 +38,32 @@ internal static class BusPassengerTests
         Check(fields.Has(0) && fields.Only(0) && r.Int32() == expected && r.End, $"expected wallet change {expected}");
     }
 
+    private static async Task LastDeparture()
+    {
+        var world = Morning();
+        world = world with { Calendar = world.Calendar with { TimeOfDay = 1650 } };
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        lan.Send(1, WorldProtocolTests.Warp(1, "BusStop", 17, 12, 36));
+        await lan.Expect(1, 3, skipOthers: true);
+        lan.Send(1, Money(1, 1, -500));
+        CheckMoney(await lan.Expect(1, 13, LobbyProtocol.HostId, true), 500);
+        await engine.ExecuteAsync(new AdvanceSimulation(TimeSpan.FromSeconds(7)));
+        await lan.Expect(1, 12, skipOthers: true);
+        lan.Send(1, CabinTests.Move(10, 20, 12, 1));
+        lan.Send(1, CabinTests.Move(11, 22, 10.25f, 1));
+        lan.Send(1, WorldProtocolTests.Warp(1, "Desert", 16, 24, 36));
+        await lan.Expect(1, 3, skipOthers: true);
+        var view = await engine.InspectAsync();
+        Check(view.World.Calendar.TimeOfDay >= 1700 && view.World.Wallet.Balance(1) == 0 &&
+            view.OnlinePlayers.Single().LocationId == "Desert", "bus closed during boarding");
+        Console.WriteLine("PASS UDP bus honors the last sale through the boarding animation");
+    }
+
     public static async Task Run()
     {
+        await LastDeparture();
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: Morning());
         await using var lan = new LanFixture(engine);
         await lan.Join(1);

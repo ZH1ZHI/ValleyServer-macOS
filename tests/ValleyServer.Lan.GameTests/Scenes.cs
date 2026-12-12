@@ -209,6 +209,88 @@ sealed partial class Client
         foreach (var d in Cross(32, 23, 2, "Town")) yield return d;
     }
 
+    private static IEnumerable<int> OpenDock()
+    {
+        foreach (var delay in WaitScene("FishShop")) yield return delay;
+        foreach (var delay in WalkNear(4, 4)) yield return delay;
+        Check(Me.mailReceived.Contains("willyBackRoomInvitation"), "Willy's invitation");
+        // The original door requests a warp and can still return false.
+        Map.checkAction(new xTile.Dimensions.Location(4, 3), Game1.viewport, Me);
+        foreach (var delay in WaitScene("BoatTunnel")) yield return delay;
+    }
+
+    private static IEnumerable<int> ConfirmDock(int x, int y, string key)
+    {
+        foreach (var delay in WalkNear(x, y + 1)) yield return delay;
+        Check(Map.checkAction(new xTile.Dimensions.Location(x, y), Game1.viewport, Me), key + " interaction");
+        yield return 65;
+        Check(Map.lastQuestionKey == key && Game1.activeClickableMenu is DialogueBox { responseCC.Count: 2 }, key);
+        var dialogue = (DialogueBox)Game1.activeClickableMenu;
+        var yes = dialogue.responseCC[0].bounds.Center;
+        dialogue.performHoverAction(yes.X, yes.Y);
+        dialogue.receiveLeftClick(yes.X, yes.Y);
+    }
+
+    private static IEnumerable<int> PassengerFerry()
+    {
+        foreach (var delay in OpenDock()) yield return delay;
+        Check(Game1.MasterPlayer.mailReceived.Contains("willyBoatFixed") && Me.Money == 2500, "working ferry");
+        foreach (var delay in ConfirmDock(4, 9, "Boat")) yield return delay;
+        // The first crossing includes a real BoatJourney minigame after the
+        // departure cutscene. Let the normal client finish it and request the map.
+        for (int step = 0; step < 900 && Map?.NameOrUniqueName != "IslandSouth"; step++)
+        {
+            // During a cross-machine warp the old map can be unloaded for a
+            // frame while the new location root is still in transit.
+            if (Map != null && Game1.CurrentEvent is { skippable: true, skipped: false } departure)
+            {
+                departure.skipped = true;
+                departure.skipEvent();
+            }
+            yield return 6;
+        }
+        foreach (var delay in WaitScene("IslandSouth")) yield return delay;
+        yield return 40;
+        Check(Me.Money == 1500 && Me.Tile == new Vector2(21, 43), "landed on island, fare paid once");
+        foreach (var delay in WalkNear(19, 42)) yield return delay;
+        Me.FacingDirection = 2;
+        Me.Position = new Vector2(19, 43.25f) * 64;
+        yield return 65;
+        Check(Map.lastQuestionKey == "LeaveIsland" && Game1.activeClickableMenu is DialogueBox { responseCC.Count: 2 },
+            "original return prompt");
+        var dialogue = (DialogueBox)Game1.activeClickableMenu;
+        var yes = dialogue.responseCC[0].bounds.Center;
+        dialogue.performHoverAction(yes.X, yes.Y);
+        dialogue.receiveLeftClick(yes.X, yes.Y);
+        foreach (var delay in WaitScene("BoatTunnel")) yield return delay;
+        yield return 40;
+        Check(Me.Money == 1500 && Me.Tile == new Vector2(6, 9), "free return to the dock");
+    }
+
+    private static IEnumerable<int> RepairDock()
+    {
+        foreach (var delay in OpenDock()) yield return delay;
+        foreach (var (x, y, item, cost, prompt, mail) in new[]
+        {
+            (4, 9, "(O)787", 5, "WillyBoatDonateBatteries", "willyBoatTicketMachine"),
+            (6, 8, "(O)709", 200, "WillyBoatDonateHardwood", "willyBoatHull"),
+            (8, 10, "(O)337", 5, "WillyBoatDonateIridium", "willyBoatAnchor")
+        })
+        {
+            Check(Quantity(item) == cost, "supplies " + item);
+            foreach (var delay in ConfirmDock(x, y, prompt)) yield return delay;
+            for (int i = 0; i < 180 && !Game1.MasterPlayer.mailReceived.Contains(mail); i++) yield return 1;
+            yield return 48;
+            Check(Game1.MasterPlayer.mailReceived.Contains(mail) && Quantity(item) == 0, "accepted " + item);
+            if (Game1.activeClickableMenu is DialogueBox dialog)
+            {
+                dialog.receiveLeftClick(0, 0);
+                yield return 24;
+            }
+        }
+        Check(!Game1.MasterPlayer.mailReceived.Contains("willyBoatFixed"), "await overnight boat repair");
+    }
+
     private static IEnumerable<int> CenterScroll()
     {
         foreach (var delay in WaitScene("Town")) yield return delay;

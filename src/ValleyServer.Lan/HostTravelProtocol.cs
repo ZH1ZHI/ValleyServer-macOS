@@ -8,6 +8,7 @@ internal static partial class LobbyProtocol
     {
         var mail = new List<string>();
         if (state.BusReady) mail.Add("ccVault");
+        BoatRepair.AppendMail(mail, state);
         return mail;
     }
 }

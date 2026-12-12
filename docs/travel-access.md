@@ -48,7 +48,7 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case town-tour --ca
 
 以下是接入献祭前的结果。[当前进度与局限见交通专项报告](transport.md)。
 
-独立引擎的示例城镇柜台保留原规则。完成一次示例捐赠不会开放社区中心，购买示例会员和升级也不会开放姜岛南部。正式路线未接入售票前，即使存档上标记了线路可用，普通切图请求也会被拒绝，并收到需要购票的提示。没有扣费操作。
+独立引擎的示例城镇柜台保留原规则。完成一次示例捐赠不会开放社区中心，购买示例会员和升级也不会开放姜岛南部。普通农场即使开通线路，没有有效票据也不能直接切图。被拒时不会扣费。
 
 | 第二轮环境 | 验证结果 |
 | --- | --- |
@@ -69,7 +69,7 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case town-tour --ca
 python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case intro-return
 ```
 
-此命令先执行 `intro-complete`，再重启并运行 `intro-return`。这两项会打开游戏窗口，并占用 UDP 24642。已验证的是社区中心开场。巴士与船的完整解锁、乘坐和结算仍待验收。
+此命令先执行 `intro-complete`，再重启并运行 `intro-return`。这两项会打开游戏窗口，并占用 UDP 24642。这两个用例只验证社区中心开场和重启。[交通专项报告](transport.md)另列了金库与船坞的验证。
 
 ### 修复前的主机事件观察
 
@@ -91,17 +91,17 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case unticketed-des
 
 测试档仅预设相应线路处于可用状态。玩家没有购票凭据。另用引擎测试写盘并重载两次，核对团队进度、不同玩家先后加入、权限撤销后能离开和个人标记不能覆盖团队状态。测试不会启动真实解锁任务。
 
-后续按[巴士](https://stardewvalleywiki.com/Bus_Stop#The_Bus)和[威利的船](https://stardewvalleywiki.com/Fish_Shop#Willy.27s_Boat)的流程验证。还需要验证金库或 Joja 修车进度、司机与售票条件、船坞邀请和三项修理、过夜恢复，再核对每位玩家的付款、往返落点和异常退出。当前版本不能完成正式的购买和乘坐流程。
+[巴士](https://stardewvalleywiki.com/Bus_Stop#The_Bus)和[威利的船](https://stardewvalleywiki.com/Fish_Shop#Willy.27s_Boat)通过社区中心路线解锁。独立服尚未提供 Joja 路线。已备料的测试世界和从零开始收集材料的普通新档有不同的验证范围，详见[交通专项报告](transport.md)。
 
 ## English
 
 New regular worlds lock the Community Center, Desert and Island South. A rejected trip restores the last accepted position on the original map and explains the reason privately. A player already inside may leave. New practice worlds allow all three shortcuts. Use an empty folder with `./启动场景测试.command --data ./new-trial` to keep your previous save intact.
 
-The three locked-route tests start near each entrance with 5,000g and use the installed client to walk into the trigger, recover and move away. They check the saved position and inventory. The positive controls use practice permissions. Normal progression, tickets, bus rides and ferry trips remain open.
+The three locked-route tests start near each entrance with 5,000g and use the installed client to walk into the trigger, recover and move away. They check the saved position and inventory. The positive controls use practice permissions. See the [transport report](transport.md) for the subsequent repair, ticket and travel tests.
 
 In the first round, engine checks passed 275/275, LAN checks 118/118 and packaged loopback cases 10/10. The six graphical cases passed locally and again with an M4 Mac mini hosting and a MacBook Pro running the client. The two-Mac run used a temporary harness on the same subnet. The commands above reproduce the local checks.
 
-**Transport prerequisites remain in progress.** The sample town projects cannot unlock the LAN routes. A route flag alone never proves payment. The `intro-probe` diagnostic observed player 1 entering Town from the Bus Stop on a sunny Spring 5 at 10 AM, both locally and across two Macs. The player was a farmhand and no event was observed. The diagnostic verifies entry into Town only. The normal host event, repair progression, ticket purchase and actual vehicle travel remain unverified.
+**Early transport diagnostics.** The sample town projects cannot unlock the LAN routes. A route flag alone never proves payment. The `intro-probe` diagnostic observed player 1 entering Town from the Bus Stop on a sunny Spring 5 at 10 AM, both locally and across two Macs. The player was a farmhand and no event was observed. The diagnostic verifies entry into Town only. The host event, repair progression and ticket purchases were tested separately in later builds.
 
 The second build passed 275 engine checks, 119 LAN checks, 10 packaged loopback cases and 8 two-Mac graphical regressions. The two no-ticket cases also passed locally. The town-entry observation is separate from those eight cases.
 

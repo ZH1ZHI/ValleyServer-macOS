@@ -27,6 +27,12 @@ public sealed partial class ServerEngine
                 return ErrorCode.MissingPrerequisite;
             return _calendar.TimeOfDay is >= 600 and < 2300 ? ErrorCode.None : ErrorCode.AccessDenied;
         }
+        if (destination == "BoatTunnel")
+        {
+            if (from != "FishShop") return ErrorCode.AccessDenied;
+            return HasTravelFlag(TravelProgress.Center) && _restoration.BoatInvitation
+                ? ErrorCode.None : ErrorCode.MissingPrerequisite;
+        }
         if (destination is not ("CommunityCenter" or "Desert" or "IslandSouth") ||
             HasTravelFlag(TravelProgress.Practice)) return ErrorCode.None;
 

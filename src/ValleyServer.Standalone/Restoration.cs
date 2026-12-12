@@ -96,22 +96,24 @@ public sealed partial record RestorationState
         return dayId > read + 1 || (read % 112 + 1) is not (13 or 24 or 39 or 56 or 72 or 83 or 92 or 109);
     }
 
+    public ImmutableSortedSet<long> BoatPassengers { get; init; } = [];
+
     internal RestorationState For(long viewer) => this with
     {
         ScrollDays = ScrollDays.Where(x => x.Key == viewer).ToImmutableDictionary(),
-        Readers = CanRead(viewer) ? [viewer] : []
+        Readers = CanRead(viewer) ? [viewer] : [],
+        BoatPassengers = BoatPassengers.Contains(viewer) ? [viewer] : []
     };
 
     internal static void Validate(WorldSnapshot world)
     {
         var state = world.Restoration;
         if (state == null || state.Version < 0 || state.Version > world.Revision ||
+            state.BoatPassengers == null || state.BoatPassengers.Any(id => !world.WasPlayer(id)) ||
             state.ScrollDays == null || state.Readers == null || state.Slots == null ||
             state.ScrollDays.Any(p => !world.WasPlayer(p.Key) || p.Value < 1 || p.Value > world.Calendar.DayId) ||
             state.Readers.Any(id => !state.HasWizardInvitation(id, world.Calendar.DayId)))
             throw new InvalidDataException("Invalid restoration progress.");
-        if (state.RestoredRooms == null || state.RestoredRooms.Any(room => !state.RoomComplete(room)))
-            throw new InvalidDataException("Invalid restoration rewards.");
         long changes = state.ScrollDays.Count + state.Readers.Count;
         // Replay the room thresholds using completed sets only. A locked room
         // cannot supply the completion count needed to open itself.
@@ -130,6 +132,12 @@ public sealed partial record RestorationState
                 if (slots.Length == bundle.Needed) available++;
             }
         }
+        if (state.RestoredRooms == null || state.RestoredRooms.Any(room => !state.RoomComplete(room)))
+            throw new InvalidDataException("Invalid restoration rewards.");
+        if (state.Repairs == null || state.Repairs.Any(id => StandardBundles.BoatCost(id) == 0) ||
+            state.Repairs.Count > 0 && !state.BoatInvitation || state.FerryReady && state.Repairs.Count != 3)
+            throw new InvalidDataException("Invalid boat repairs.");
+        changes += state.Repairs.Count + state.BoatPassengers.Count;
         if (state.Slots.Any(p => StandardBundles.Find(p.Key) == null) ||
             state.Slots.Count > 0 && state.Readers.Count == 0 || state.Version != changes)
             throw new InvalidDataException("Invalid donation history.");

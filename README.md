@@ -17,11 +17,11 @@
 
 ### 独立联机测试版
 
-独立版使用自己的世界规则和存档。可以测试移动切图、耕种采收、箱子、制作、出货、聊天和多人过夜。新世界有 24 个地面和室内场景，另有[矿井前两层](docs/mine-combat.md)、9 名[按日期、时段和天气在室内换位的 NPC](docs/resident-schedule.md)、2 种作物和 4 种制作配方。可与 NPC [对话、送礼并按玩家保存好感](docs/resident-interactions.md)、在[杂货店、铁匠铺和鱼店买卖部分商品](docs/retail.md)，或下矿用锄头攻击并查看同层受击提示。完整商店、钓鱼、养殖、更深矿层、完整战斗和剧情仍在开发。暂不支持原版存档导入或 SMAPI 模组。
+独立版使用自己的世界规则和存档。可以测试移动切图、耕种采收、箱子、制作、出货、聊天和多人过夜。新世界有 25 个地面和室内场景，另有[矿井前两层](docs/mine-combat.md)、9 名[按日期、时段和天气在室内换位的 NPC](docs/resident-schedule.md)、2 种作物和 4 种制作配方。可与 NPC [对话、送礼并按玩家保存好感](docs/resident-interactions.md)、在[杂货店、铁匠铺和鱼店买卖部分商品](docs/retail.md)，或下矿用锄头攻击并查看同层受击提示。完整商店、钓鱼、养殖、更深矿层、完整战斗和剧情仍在开发。暂不支持原版存档导入或 SMAPI 模组。
 
 **快速试场景**　解压后双击 `启动场景测试.command`，在游戏里连接 `127.0.0.1`。首次创建的独立测试档位于 `scene-test-data/`，春季第 2 天 12:30 从杂货店门外开始。四名玩家各有 100g。普通启动器仍使用 `lan-data/`。两个启动器默认共用一个端口，请先停服再切换。[测试路线与已知限制](docs/scene-testing.md)
 
-**普通农场的出行限制**　新建农场默认锁定社区中心、沙漠和姜岛南部。未解锁时会收到私聊提示，角色留在原地图。春 5 日起，非雨天 08:00–13:00 从巴士站步行进镇可触发社区中心开场，完成后全队可进入。查看工艺室卷轴，次日到法师塔学习识读，就可以在原版菜单[提交献祭](docs/transport.md)。部分材料还没有常规来源。新建场景测试档能直接试走三条路线。补图和重开旧档不会自动解锁，完成四个收集包后交齐金库四笔款项，过夜修好巴士。乘车去沙漠 500g，返程免费。乘船仍在开发。[访问条件与复测](docs/travel-access.md)
+**普通农场的出行限制**　新建农场默认锁定社区中心、沙漠和姜岛南部。未解锁时会收到私聊提示，角色留在原地图。春 5 日起，非雨天 08:00–13:00 从巴士站步行进镇可触发社区中心开场，完成后全队可进入。查看工艺室卷轴，次日到法师塔学习识读，就可以在原版菜单[提交献祭](docs/transport.md)。部分材料还没有常规来源。新建场景测试档能直接试走三条路线。补图和重开旧档不会自动解锁，完成四个收集包后交齐金库四笔款项，过夜修好巴士。乘车去沙漠 500g，返程免费。修复六个房间后到鱼店后门，捐齐三项修船材料并过夜，开航后去姜岛 1,000g，返程免费。[访问条件与复测](docs/travel-access.md)
 
 **已有独立包**　将 `ValleyServer-Lan-osx-arm64.zip` 完整解压到可写目录，即可选择下方的启动方式。仓库 `packages/` 中的 3.1.1 是游戏依赖版。
 
@@ -70,7 +70,7 @@
 
 ### 验证范围
 
-[第六项验收报告](docs/stage-6-report.md)记录了两台 Mac 的库存争抢、订单重试与存档核对。[第七、八项报告](docs/mine-combat.md)记录了双人下矿、争抢最后一击、拾取和重启复验。清单 8 项已通过 7 项。普通农场的乘船仍在开发。需要断线后重试时，可在柜台用带唯一订单号的命令，如 `!buy 472 1 spring-001`。普通菜单没有跨连接订单号，重连后请先核对背包和余额。
+[第六项验收报告](docs/stage-6-report.md)记录了两台 Mac 的库存争抢、订单重试与存档核对。[第七、八项报告](docs/mine-combat.md)记录了双人下矿、争抢最后一击、拾取和重启复验。清单 8 项已通过 7 项。普通农场的交通链已在备料测试档验证，仍缺从空白农场自然收齐材料的验证。需要断线后重试时，可在柜台用带唯一订单号的命令，如 `!buy 472 1 spring-001`。普通菜单没有跨连接订单号，重连后请先核对背包和余额。
 
 | 截至 2026-12-13 | 已验证 |
 | --- | --- |
@@ -94,11 +94,11 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 ### Standalone LAN preview
 
-The standalone host runs its own world simulation. You can try travel, farming, chests, crafting, shipping, chat and synchronized sleep. New worlds include 24 locations plus the [first two mine floors](docs/mine-combat.md#english), nine villagers with [indoor schedules](docs/resident-schedule.md#english), two crops and four crafting recipes. Players can [talk to villagers, give gifts and keep individual friendship records](docs/resident-interactions.md#english), [buy and sell selected items at the general store, blacksmith and fish shop](docs/retail.md) and use a hoe in a shared mine encounter. Full shops, fishing, livestock, deeper levels, full combat and story events are still in development. Vanilla save imports and SMAPI mods are unsupported.
+The standalone host runs its own world simulation. You can try travel, farming, chests, crafting, shipping, chat and synchronized sleep. New worlds include 25 locations plus the [first two mine floors](docs/mine-combat.md#english), nine villagers with [indoor schedules](docs/resident-schedule.md#english), two crops and four crafting recipes. Players can [talk to villagers, give gifts and keep individual friendship records](docs/resident-interactions.md#english), [buy and sell selected items at the general store, blacksmith and fish shop](docs/retail.md) and use a hoe in a shared mine encounter. Full shops, fishing, livestock, deeper levels, full combat and story events are still in development. Vanilla save imports and SMAPI mods are unsupported.
 
 **Try the new locations** by running `启动场景测试.command` and joining `127.0.0.1`. A new practice world in `scene-test-data/` starts outside the general store on Spring 2 at 12:30 with four separate 100g purses. The usual launcher still uses `lan-data/`. Stop one before starting the other. To add missing maps to a backup copy of an older standalone world, start with `./启动独立服.command --data ./farm-copy --extend-maps`. [Scene notes](docs/scene-testing.md#english)
 
-**Travel on regular farms** starts with the Community Center, Desert and Island South locked. A private message explains a denied trip and the player stays on the original map. From Spring 5, walking into Town from the Bus Stop between 8 AM and 1 PM on a non-rainy day can trigger the introduction. Completing it opens the Community Center for the team. Inspect the Crafts Room scroll and visit the Wizard the next day to [contribute items](docs/transport.md). Some ingredients still lack in-game sources. New practice worlds allow all three test routes. Restarting an older world or adding missing maps keeps its access rules. Complete four bundles, pay all four Vault installments and sleep to restore the bus. The desert trip costs 500g with a free return. Ferry travel is in development. [Tests and limitations](docs/travel-access.md#english)
+**Travel on regular farms** starts with the Community Center, Desert and Island South locked. A private message explains a denied trip and the player stays on the original map. From Spring 5, walking into Town from the Bus Stop between 8 AM and 1 PM on a non-rainy day can trigger the introduction. Completing it opens the Community Center for the team. Inspect the Crafts Room scroll and visit the Wizard the next day to [contribute items](docs/transport.md). Some ingredients still lack in-game sources. New practice worlds allow all three test routes. Restarting an older world or adding missing maps keeps its access rules. Complete four bundles, pay all four Vault installments and sleep to restore the bus. The desert trip costs 500g with a free return. After all six rooms are restored, use the back door in the Fish Shop, supply all three repairs and sleep. A trip to Ginger Island costs 1,000g with a free return. [Tests and limitations](docs/travel-access.md#english)
 
 If you **already have the standalone ZIP**, extract `ValleyServer-Lan-osx-arm64.zip` to a writable folder and skip to the launch options below. The 3.1.1 ZIP in `packages/` is the game-dependent edition.
 
@@ -147,7 +147,7 @@ Subsequent launches reuse `runtime/`. Steam updates leave that copy unchanged. T
 
 ### Verification
 
-The [stage 6 report](docs/stage-6-report.md#english) covers last-unit races, retries and saved balances on two Macs. The [mine report](docs/mine-combat.md#english) covers two players competing for a kill, a shared pickup and a restart. Seven of eight checks have passed. Ferry progression remains open. At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe retries. Menu clicks have no persistent request ID. Check your wallet and bag before repeating a purchase after reconnecting.
+The [stage 6 report](docs/stage-6-report.md#english) covers last-unit races, retries and saved balances on two Macs. The [mine report](docs/mine-combat.md#english) covers two players competing for a kill, a shared pickup and a restart. Seven of eight checks have passed. The travel chain was tested with supplied materials. Gathering everything from a new farm remains open. At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe retries. Menu clicks have no persistent request ID. Check your wallet and bag before repeating a purchase after reconnecting.
 
 | As of 2026-12-13 | Verified |
 | --- | --- |

@@ -20,7 +20,7 @@ DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
-SOLO = ("passenger-bus", "passenger-bus-separate", "vault-menu", "center-build", "center-scroll", "wizard-visit", "center-offer", "center-return", "mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+SOLO = ("boat-ferry", "boat-repair", "passenger-bus", "passenger-bus-separate", "vault-menu", "center-build", "center-scroll", "wizard-visit", "center-offer", "center-return", "mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("mine-race", "mine-resume", "mine-duo", "cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
@@ -403,6 +403,16 @@ def validate_world(case, save, logs, initial=None):
         state = world["Restoration"]
         check(world["Wallet"]["Gold"]["0"] == 7500 and 4 not in state["RestoredRooms"]
               and all(state["Slots"][str(i)] == [0] for i in range(23, 27)), "Vault charged once, awaiting sleep")
+    elif case == "boat-ferry":
+        check(players[1]["ResumeLocationId"] == "BoatTunnel" and world["Wallet"]["Gold"] == {"0": 1500}
+              and world["Restoration"]["FerryReady"] and world["Restoration"]["BoatPassengers"] == [1],
+              "One paid ferry ticket and a free return")
+    elif case == "boat-repair":
+        state = world["Restoration"]
+        check(state["Repairs"] == [337, 709, 787] and not state["FerryReady"] and
+              not any(bags["player:1"][9:12]) and
+              [f["RuleReference"] for f in world["ItemFlows"] if f["RuleReference"].startswith("boat:")] ==
+              ["boat:787", "boat:709", "boat:337"], "Saved boat parts, costs and overnight gate")
     elif case in ("center-offer", "center-return"):
         check(world["Restoration"]["Slots"] == {"17": [0]} and count("wood") == [10, 10],
               "One 99-wood donation with no duplicate withdrawal")
@@ -477,7 +487,7 @@ def run(case, work, output, executable):
                 clients[name] = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll"],
                     env=env, cwd=work, stdout=stream, stderr=subprocess.STDOUT)
             wait_for(clients[name], name, f"JOINED {role} ", 90)
-        deadline = time.monotonic() + (200 if case in ("wizard-visit", "intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
+        deadline = time.monotonic() + (200 if case in ("boat-ferry", "boat-repair", "wizard-visit", "intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
         while any(proc.poll() is None for proc in clients.values()):
             check(server.poll() is None, f"Server stopped. See {log}")
             for name, proc in clients.items():

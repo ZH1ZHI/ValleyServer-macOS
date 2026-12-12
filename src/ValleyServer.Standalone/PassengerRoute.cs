@@ -39,11 +39,48 @@ public sealed partial class PassengerRoute
     };
 }
 
+// Only the engine can approve a fare. An approval preserves the opening-hours
+// check during a stock travel animation. It neither reserves gold nor survives
+// disconnect, a new day, unrelated travel, or redemption.
+public sealed class FareApproval
+{
+    private readonly Guid session;
+    private readonly long epoch;
+    private readonly long day;
+    private readonly PassengerRoute route;
+    private readonly long expires;
+    internal bool Redeemed { get; set; }
+
+    internal FareApproval(Guid session, long epoch, long day, PassengerRoute route)
+    {
+        this.session = session;
+        this.epoch = epoch;
+        this.day = day;
+        this.route = route;
+        expires = Environment.TickCount64 + (route == PassengerRoute.Ferry ? 180_000 : 30_000);
+    }
+
+    public bool Matches(Guid owner, long movement, long today, PassengerRoute requested) =>
+        !Redeemed && session == owner && day == today && route == requested && Environment.TickCount64 <= expires &&
+        (movement == epoch || route == PassengerRoute.Ferry && movement == epoch + 1);
+}
+
 public sealed partial class ServerEngine
 {
+    public Task<FareApproval?> ApproveFareAsync(Guid session, long epoch, PassengerRoute route) =>
+        InvokeAsync<FareApproval?>(() =>
+        {
+            if (route is not { Fare: > 0 } || CheckActor(session, epoch, out var actor) != ErrorCode.None ||
+                actor.LocationId != route.Origin || !CanReachPosition(actor, route.Counter) ||
+                !HasTravelFlag(route.Unlock) || !route.IsOpen(_calendar) || _wallet.Balance(actor.PlayerId) < route.Fare)
+                return null;
+            return new(session, epoch, _calendar.DayId, route);
+        });
+
     // A successful departure advances the movement epoch. A repeat request from
     // that epoch cannot spend a second fare. The normal warp path never buys a ride.
-    public Task<CommandResult> RideAsync(Guid session, long epoch, PassengerRoute route) => InvokeAsync(() =>
+    public Task<CommandResult> RideAsync(Guid session, long epoch, PassengerRoute route,
+        FareApproval? approval = null) => InvokeAsync(() =>
     {
         var error = CheckActor(session, epoch, out var actor);
         if (error != ErrorCode.None) return Reject(error);
@@ -56,7 +93,8 @@ public sealed partial class ServerEngine
         if (!CanReachPosition(actor, route.Counter) && !CanReachPosition(actor, route.Boarding))
             return Reject(ErrorCode.OutOfReach);
         if (route.Fare > 0 && !HasTravelFlag(route.Unlock)) return Reject(ErrorCode.MissingPrerequisite);
-        if (!route.IsOpen(_calendar)) return Reject(ErrorCode.InvalidPhase);
+        if (approval == null ? !route.IsOpen(_calendar) : !approval.Matches(session, epoch, _calendar.DayId, route))
+            return Reject(ErrorCode.InvalidPhase);
         var wallet = _wallet;
         if (route.Fare > 0)
         {
@@ -67,9 +105,16 @@ public sealed partial class ServerEngine
         int required = 2 + (route.Fare > 0 ? 1 : 0) + _locks.Values.Count(l => l.SessionId == session);
         if (_sessions[session].Outbox.Count + required > _options.OutboundCapacity)
             return Reject(ErrorCode.CapacityExceeded);
+        if (approval != null) approval.Redeemed = true;
         ReleaseLocks(actor, "passenger departure");
         _revision++;
         if (route.Fare > 0) CommitWallet(wallet, route.Unlock);
+        if (route == PassengerRoute.Ferry && !_restoration.BoatPassengers.Contains(actor.PlayerId))
+            _restoration = _restoration with
+            {
+                Version = _restoration.Version + 1,
+                BoatPassengers = _restoration.BoatPassengers.Add(actor.PlayerId)
+            };
         Relocate(actor, destination, route.Landing, route.Facing);
         return Applied();
     });

@@ -25,7 +25,7 @@ internal sealed partial class LobbyServer
         public CraftBook Recipes { get; } = new();
         public BackpackDraft? Drag { get; set; }
         public SalePair? Sale { get; set; }
-        public PendingFare? Fare { get; set; }
+        public FareApproval? Fare { get; set; }
         public long ArrivalUntil { get; set; }
         public uint BagSent { get; set; }
         public NoteSession Note { get; set; } = new();

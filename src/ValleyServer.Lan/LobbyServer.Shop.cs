@@ -24,9 +24,10 @@ internal sealed partial class LobbyServer
     // Undo that prediction for the sender only. Never forward a client wallet
     // edit. The actual debit is broadcast by SyncPrivate after an atomic grant.
     private bool ApplyShopMoney(NetConnection connection, PeerSession session, OnlinePlayer actor, ReadOnlySpan<byte> frame,
-        out RetailOrder? sale)
+        out RetailOrder? sale, out PassengerRoute? fare)
     {
         sale = null;
+        fare = null;
         var route = FareAt(actor.LocationId);
         if (route == null && actor.LocationId != "CommunityCenter" && !RetailCatalog.IsShop(actor.LocationId) ||
             session.Private is not { } state) return false;
@@ -64,7 +65,10 @@ internal sealed partial class LobbyServer
             LobbyProtocol.MoneyUpdate(local, undo, new(tick, clock.Client), session.PersonalWallet)));
         if (route != null)
         {
-            ApplyFareMoney(session, actor, state, route, amount);
+            session.Fare = null;
+            if (amount == -route.Fare && CanExchange(session) &&
+                (route == PassengerRoute.Ferry ? state.Restoration.FerryReady : state.Restoration.BusReady))
+                fare = route;
             return true;
         }
         if (actor.LocationId == "CommunityCenter")

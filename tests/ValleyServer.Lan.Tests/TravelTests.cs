@@ -93,6 +93,7 @@ internal static class TravelTests
             ["Blacksmith"] = ("Town", 5, 19), ["Hospital"] = ("Town", 10, 19),
             ["FishShop"] = ("Beach", 5, 9), ["ScienceHouse"] = ("Mountain", 6, 24),
             ["WizardHouse"] = ("Forest", 8, 24),
+            ["BoatTunnel"] = ("FishShop", 6, 12),
             ["AnimalShop"] = ("Forest", 13, 19)
         };
         foreach (var (name, map) in scenes)

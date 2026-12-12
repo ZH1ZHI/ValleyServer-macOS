@@ -6,6 +6,27 @@ using ValleyServer.Standalone;
 
 using static TestClients;
 
+// Runs from a self-contained test publish, including on a host without the
+// SDK. The full regression suite also starts child processes through dotnet.
+static async Task RunTransport()
+{
+    await UnavailableTravelTests.Run();
+    await TravelAccessTests.Run();
+    await CenterIntroTests.Run();
+    await TravelTests.Run();
+    BundleTests.Run();
+    await BundleNetworkTests.Run();
+    await BundleNetworkTests.Vault();
+    await BusPassengerTests.Run();
+    await BoatRepairTests.Run();
+    await FerryPassengerTests.Run();
+}
+if (args is ["--transport"])
+{
+    await RunTransport();
+    return;
+}
+
 const string name = "小雨 & <A>";
 var preview = new FarmhandPreview(42, name, "Cabin", 2);
 var encoded = LobbyProtocol.Encode(new(new(2, 3, 21, 600), [preview]));
@@ -47,18 +68,11 @@ await MapTests.Scope();
 await IntroductionTests.World();
 MovementTests.Decode();
 WorldProtocolTests.Decode();
-await UnavailableTravelTests.Run();
-await TravelAccessTests.Run();
-await CenterIntroTests.Run();
+await RunTransport();
 await WorldProtocolTests.Conditions();
-await TravelTests.Run();
-await BusPassengerTests.Run();
 await NpcProtocolTests.Run();
 await ShopProtocolTests.Run();
 await RetailTests.Run();
-BundleTests.Run();
-await BundleNetworkTests.Run();
-await BundleNetworkTests.Vault();
 MineAttackTests.Run();
 await EncounterTests.Run();
 await FarmObjectTests.Run();

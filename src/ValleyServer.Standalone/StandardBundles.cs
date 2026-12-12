@@ -8,7 +8,7 @@ public sealed record StandardBundle(int Id, int Room, int Needed, ImmutableArray
 
 // Numeric compatibility keys for standard (not remixed) offerings. The client owns the
 // translated descriptions, art and cinematics. Repeated object IDs occupy distinct slots.
-public static class StandardBundles
+public static partial class StandardBundles
 {
     private static StandardBundle Set(int id, int room, int needed, params int[] objects) =>
         new(id, room, needed, objects.Select(x => new StandardIngredient(x)).ToImmutableArray());

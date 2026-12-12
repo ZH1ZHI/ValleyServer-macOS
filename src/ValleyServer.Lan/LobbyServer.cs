@@ -161,6 +161,12 @@ internal sealed partial class LobbyServer
                     session.WakeLocation = incoming;
                 return true;
             }
+            if (!packetData.IsEmpty && packetData[0] == 22)
+            {
+                if (BoatRepair.Read(packetData, actor.PlayerId) is int part)
+                    await RepairBoatAsync(session, actor, part);
+                return true;
+            }
             if (!packetData.IsEmpty && packetData[0] == 33)
             {
                 if (CenterIntro.Completed(packetData, actor.PlayerId)) await CompleteIntroAsync(actor);
@@ -174,9 +180,10 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 13)
             {
-                if (ApplyShopMoney(connection, session, actor, packetData, out var sale))
+                if (ApplyShopMoney(connection, session, actor, packetData, out var sale, out var fare))
                 {
-                    if (actor.LocationId == "CommunityCenter") await CommitVaultAsync(session);
+                    if (fare != null) session.Fare = await engine.ApproveFareAsync(session.Id, actor.MovementEpoch, fare);
+                    else if (actor.LocationId == "CommunityCenter") await CommitVaultAsync(session);
                     else if (sale != null) await SendRetailOrderAsync(connection, session, actor, sale);
                     return true;
                 }
@@ -457,10 +464,18 @@ internal sealed partial class LobbyServer
         }
         var command = new ChangePlayerLocation(session.Id, warp.Location, landing, warp.Facing, actor.MovementEpoch);
         var farm = ClientMap.Supported["Farm"];
+        // The first sailing includes a local warp back to the ticket machine
+        // before the journey animation. Carry only the original, unexpired
+        // intent across that transition. Never start a fresh timer here.
+        var approval = session.Fare;
+        bool transfer = actor.LocationId == "BoatTunnel" &&
+            warp is { Location: "BoatTunnel", Tile: { X: 4, Y: 10 } } &&
+            approval?.Matches(session.Id, actor.MovementEpoch, session.Date.DayId, PassengerRoute.Ferry) == true;
         var passenger = BoardPassenger(session, actor, warp);
         var (result, actual) = passenger == null
             ? await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height)
-            : (await engine.RideAsync(session.Id, actor.MovementEpoch, passenger), passenger.Landing);
+            : (await engine.RideAsync(session.Id, actor.MovementEpoch, passenger,
+                passenger.Fare > 0 ? approval : null), passenger.Landing);
         if (result.Kind == ResultKind.Rejected)
         {
             string? message = (result.Error, warp.Location) switch
@@ -471,7 +486,7 @@ internal sealed partial class LobbyServer
                 (ErrorCode.AccessDenied, "CommunityCenter") => "Enter from Town / 请从城镇进入社区中心",
                 (ErrorCode.AccessDenied, "Desert") => "Ticket required. Buy a bus ticket at the stop / 请在车站购票乘车",
                 (ErrorCode.AccessDenied, "IslandSouth") =>
-                    "Ticket required. Ticketing not yet available / 需购票，售票功能尚未开放",
+                    "Ticket required. Buy a ferry ticket at the dock / 请在船坞购票乘船",
                 _ => null
             };
             return await RestoreSceneAsync(connection, session, actor, message);
@@ -479,7 +494,9 @@ internal sealed partial class LobbyServer
         if (passenger != null) checkpoints?.Request("passenger trip");
         var moved = actor with { LocationId = warp.Location, Position = actual, Facing = passenger?.Facing ?? warp.Facing,
             MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
-        session.ArrivalUntil = passenger != null ? Environment.TickCount64 + 20_000 : 0;
+        if (transfer) session.Fare = approval;
+        session.ArrivalUntil = passenger == PassengerRoute.Bus || passenger == PassengerRoute.BusReturn
+            ? Environment.TickCount64 + 20_000 : 0;
         session.RestoringUntil = 0;
         ReleaseNote(session);
         session.Note = new();

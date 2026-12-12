@@ -22,6 +22,11 @@ public sealed partial record RestorationState
     {
         var state = world.Restoration;
         var restored = state.RestoredRooms.Union(Enumerable.Range(0, 6).Where(state.RoomComplete));
+        if (state.BoatInvitation && state.Repairs.Count == 3 && !state.FerryReady)
+        {
+            world = OpenRoute(world, TravelProgress.Ferry, "boat-repair");
+            return world with { Restoration = state with { FerryReady = true } };
+        }
         if (restored.Count == state.RestoredRooms.Count) return world;
         world = world with { Restoration = state with { RestoredRooms = restored } };
         if (!state.BusReady && restored.Contains(4)) world = OpenRoute(world, TravelProgress.Bus, "vault");
@@ -57,6 +62,10 @@ public sealed partial class ServerEngine
         _teamFlags = draft.TeamFlags;
         foreach (int room in _restoration.RestoredRooms.Except(before.RestoredRooms))
             Broadcast(Emit(new CommunityRoomCompleted($"standard:{room}", _restoration.Version)));
+        if (_restoration.BoatInvitation && !before.BoatInvitation)
+            Broadcast(Emit(new CommunityCenterRestored(_restoration.Version)));
+        if (_restoration.FerryReady && !before.FerryReady)
+            Broadcast(Emit(new WorldRouteChanged("boat", true, _restoration.Version)));
         if (_restoration.BusReady && !before.BusReady)
             Broadcast(Emit(new WorldRouteChanged("bus", true, _restoration.Version)));
     }
