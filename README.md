@@ -2,6 +2,18 @@
 
 [English](#english) · [简体中文](#简体中文)
 
+## 独立联机测试版
+
+[独立服务端](src/ValleyServer.Lan/README.md)使用 .NET 10 和独立世界存档，服务端无需安装或加载星露谷物语。客户端使用自己安装的 1.6.15 版本。本机双人已验证选角、跨图移动、背包与箱子、掉落拾取、种植、多人过夜、收获、加工和聊天。无窗口联测还验证了补水、进食、赠礼、共享与个人出货、小屋库存与加工、制作、栅栏、四人过夜和重启恢复。默认只监听 `127.0.0.1`，可显式绑定私网地址供同一子网使用。跨机连接尚未实测。详细范围见[联机验收记录](docs/lan-acceptance.md)及[内部事件路线图](docs/implementation-roadmap.md)。
+
+```sh
+dotnet run --project src/ValleyServer.Lan -c Release -- --data ./lan-data
+```
+
+Apple Silicon Mac 可运行 `./scripts/build-lan.sh` 生成自带运行时的独立测试包。解压后使用「启动独立服.command」。下文介绍另一种需要本机游戏文件的 macOS 发行版，两种版本使用不同的存档格式与启动脚本。
+
+## 游戏依赖版
+
 > **In testing · 项目测试中**
 >
 > On an M1 Pro running Stardew Valley 1.6.15, we verified that a vanilla client can join locally, the server can save and restart, and a player can reconnect with the same farmhand. Joining over the internet via FRP, playing through multiple in-game days with several players, and compatibility with third-party SMAPI mods still need testing.
