@@ -390,7 +390,6 @@ internal sealed partial class Pair : IDisposable
         actor.CurrentToolIndex = 0;
         viewer.SendBag();
         viewer.ReceiveBag();
-        observer.PeerEdit(1);
         Interact();
         Require(actor.friendshipData.TryGetValue(resident.Name, out var gifted) &&
             gifted.TalkedToToday && gifted.Points == 12 && gifted.GiftsToday == 1 && gifted.GiftsThisWeek == 1 &&
@@ -402,7 +401,14 @@ internal sealed partial class Pair : IDisposable
             Require(r.ReadBoolean(), "farm return");
             new NetRoot<GameLocation>().ReadConnectionPacket(r);
         });
-        Console.WriteLine("PASS loopback real NPC.checkAction talk and held gift with server correction");
+        // The observer stayed on Farm. Its next edit should be the reunion,
+        // with one visible item, never the intervening shop inventory edits.
+        observer.PeerEdit(1);
+        var returned = observer.peer.Value;
+        Require(returned.Position == new Vector2(60, 17.25f) * 64 &&
+            returned.CurrentItem is { QualifiedItemId: "(O)388", Stack: 1 },
+            "shop return restores position and public hand together");
+        Console.WriteLine("PASS loopback real NPC.checkAction talk, private gift and farm reunion");
     }
 
     public static void Gift(int port)
