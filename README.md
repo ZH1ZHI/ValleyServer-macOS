@@ -70,11 +70,13 @@
 
 ### 验证范围
 
-[第六项验收报告](docs/stage-6-report.md)记录了两台 Mac 的库存争抢、订单重试与存档核对。[第七、八项报告](docs/mine-combat.md)记录了双人下矿、争抢最后一击、拾取和重启复验。清单 8 项已通过 7 项。普通农场的交通链已在备料测试档验证，仍缺从空白农场自然收齐材料的验证。需要断线后重试时，可在柜台用带唯一订单号的命令，如 `!buy 472 1 spring-001`。普通菜单没有跨连接订单号，重连后请先核对背包和余额。
+[第六项验收报告](docs/stage-6-report.md)记录了两台 Mac 的库存争抢、订单重试与存档核对。[第七、八项报告](docs/mine-combat.md)记录了双人下矿、争抢最后一击、拾取和重启复验。[Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) 的 8 项验收已完成。[交通测试](docs/transport.md)从备好材料的存档开始。普通新档的材料来源和从零开荒实测在 [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) 单独跟踪。
+
+需要断线后重试时，可在柜台用带唯一订单号的命令，如 `!buy 472 1 spring-001`。普通菜单没有跨连接订单号，重连后请先核对背包和余额。
 
 | 截至 2026-12-13 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 279/279、LAN 143/143、解压包无窗口回环联测 14/14（常规 12 项、居民日程 2 项） |
+| 独立版自动化测试 | 引擎 288/288、LAN 152/152、解压包无窗口回环联测 14/14（常规 12 项、居民日程 2 项） |
 | 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | Mac mini 开服，MacBook 用原版 1.6.15.24356 网络库建立 4 个无窗口会话。四人同步进入第二天，读回存档并校验当前和上一代快照 |
 | 游戏依赖版 | M1 Pro 上原版客户端同机加入、保存、重启、同一角色重连 |
@@ -147,11 +149,13 @@ Subsequent launches reuse `runtime/`. Steam updates leave that copy unchanged. T
 
 ### Verification
 
-The [stage 6 report](docs/stage-6-report.md#english) covers last-unit races, retries and saved balances on two Macs. The [mine report](docs/mine-combat.md#english) covers two players competing for a kill, a shared pickup and a restart. Seven of eight checks have passed. The travel chain was tested with supplied materials. Gathering everything from a new farm remains open. At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe retries. Menu clicks have no persistent request ID. Check your wallet and bag before repeating a purchase after reconnecting.
+The [stage 6 report](docs/stage-6-report.md#english) covers last-unit races, retries and saved balances on two Macs. The [mine report](docs/mine-combat.md#english) covers two players competing for a kill, a shared pickup and a restart. All eight checks in [issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) are complete within the agreed scope. The [travel tests](docs/transport.md) supplied materials. [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) tracks the missing sources and a fresh-farm playthrough.
+
+At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe retries. Menu clicks have no persistent request ID. Check your wallet and bag before repeating a purchase after reconnecting.
 
 | As of 2026-12-13 | Verified |
 | --- | --- |
-| Standalone automated tests | 279/279 engine checks, 143/143 LAN checks and 14/14 headless loopback scenarios with the extracted package (12 general, 2 indoor schedule tests) |
+| Standalone automated tests | 288/288 engine checks, 152/152 LAN checks and 14/14 headless loopback scenarios with the extracted package (12 general, 2 indoor schedule tests) |
 | Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | A Mac mini hosted four headless sessions from one MacBook using the original 1.6.15.24356 network libraries. All four reached day two together. Both the current and previous snapshots passed checksum verification. |
 | Game-dependent server | On an M1 Pro, a vanilla client joined locally and reconnected with the same farmhand after the server saved and restarted. |

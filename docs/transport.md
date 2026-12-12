@@ -100,7 +100,7 @@ dotnet run -c Release --project tests/ValleyServer.Standalone.Tests -- --restora
 python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case boat-repair --case boat-ferry --case unticketed-island
 ```
 
-### 2c 验收 / Verification
+### 2c 验收 / Verification at `681c978`
 
 | 环境 / Environment | 结果 / Result |
 | --- | --- |
@@ -120,8 +120,22 @@ The original client donated all three parts, with sailing locked until the next 
 
 ### 覆盖范围 / Scope
 
-这里验证了备料后的解锁、付款、往返、同伴状态和持久化。独立服尚未覆盖全部作物、钓鱼、养殖和采集来源。普通新档能否自行收齐所有材料仍未通过验收，Issue #2 第二项保持未勾选。测试不使用免费步行通道来完成任何一次付费旅程。Joja 路线、原版存档导入和模组兼容未覆盖。
+这里验证了备料后的解锁、付款、往返、同伴状态和持久化。独立服尚未覆盖全部作物、钓鱼、养殖和采集来源。[Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) 的交通验收覆盖备料后的全流程。材料来源和不预置物资的实机验收移至 [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5)，尚未通过。测试不使用免费步行通道来完成任何一次付费旅程。Joja 路线、原版存档导入和模组兼容未覆盖。
 
-The routes work with supplied materials. The standalone world still lacks sources for some crops, fish and animal products. Starting empty and sourcing everything in play remains open. No paid trip relied on the practice shortcuts. The Joja route, base-game save import and mods are outside this verification.
+The routes work with supplied materials. The standalone world still lacks sources for some crops, fish and animal products. [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) tracks acquiring all supplies in play on a fresh farm. That run is still pending. No paid trip relied on the practice shortcuts. The Joja route, base-game save import and mods are outside this verification.
 
 - `ValleyServer-Lan-osx-arm64.zip` · 30,307,011 bytes · SHA-256 `f0de3c19d2d5dbb62c0de2b1955d019fbf8afc1ad19875df67e3433d0080f1ea`
+
+### 合并前复验 / Pre-merge verification · `5accce3`
+
+一名玩家开着献祭菜单到凌晨两点时，强制过夜会直接把角色送回小屋。修复前，次日另一名玩家尝试打开同一张卷轴时，测试报错 `expected room owner 2 for viewer 2`。现在过夜会释放卷轴占用，并清理上次乘车或乘船的临时状态。新增的 LAN 回归让首位玩家留在小屋，确认第二位玩家可在次日取得卷轴。
+
+A player who passed out with the donation menu open could keep the scroll locked overnight. The server now releases the scroll and clears pending travel interactions when the day changes. A LAN regression checks that a second player can claim the scroll the next morning while the first stays in the cabin.
+
+| 环境 / Environment | 复验结果 / Results |
+| --- | --- |
+| MacBook Pro | 引擎 288/288、LAN 152/152、解压包无窗口回环 14/14 / Engine 288/288, LAN 152/152, extracted package headless loopback 14/14 |
+| Mac mini | 单独复跑了 LAN 中的 18 项交通检查，全部通过 / All 18 transport checks from the LAN suite passed independently |
+| Mac mini 开服，MacBook Pro 图形客户端 / Two-Mac graphical tests | 连续四次献祭和双人强制过夜分别通过，均已核对存档 / Four consecutive donations and a two-player forced overnight passed as separate scenarios, with saved state verified for each |
+
+- `ValleyServer-Lan-osx-arm64.zip` · 30,307,029 bytes · SHA-256 `d06724280a71e76f8e97016c3bb36eeed1dc7159f78cd356841ddec71f3c9e02`

@@ -2,7 +2,7 @@
 
 2026-12-13，Apple Silicon，独立服务端。Mac mini 运行解压包，MacBook Pro 上的图形测试程序使用本机安装的 1.6.15.24356 客户端程序集，经局域网 UDP 24643 直连。安装包默认端口仍是 UDP 24642。原版地图、贴图、游戏程序集均由玩家本机提供。
 
-[Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) 中已验证 7 项。第 2 项仍未完成，普通农场的公交和乘船还缺修复、售票和完整往返。保留两个版本及各自存档。[前六项报告](stage-6-report.md) · [PR #3](https://github.com/ZH1ZHI/ValleyServer-macOS/pull/3)
+[Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) 在本轮矿井测试结束时已验证 7 项。后续[交通专项](transport.md)补齐了第 2 项的备料档验收。[从零开荒测试](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5)另行跟踪。保留两个版本及各自存档。[前六项报告](stage-6-report.md) · [PR #3](https://github.com/ZH1ZHI/ValleyServer-macOS/pull/3)
 
 ## 第 7 项 · 下矿、受击、攻击和离开
 
