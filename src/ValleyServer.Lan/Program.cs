@@ -1,0 +1,69 @@
+using System.Runtime.InteropServices;
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+
+string data = "lan-data";
+int port = 24642;
+int autosaveSeconds = 60;
+var newWallet = WalletMode.Shared;
+int newPlayers = 2;
+string bindAddress = "127.0.0.1";
+const string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
+    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4]";
+for (int i = 0; i < args.Length; i += 2)
+{
+    if (args[i] is "--help" or "-h") { Console.WriteLine(usage); return 0; }
+    string? value = i + 1 < args.Length ? args[i + 1] : null;
+    switch (args[i])
+    {
+        case "--data" when !string.IsNullOrWhiteSpace(value) && !value.StartsWith("--", StringComparison.Ordinal):
+            data = value;
+            break;
+        case "--bind" when !string.IsNullOrWhiteSpace(value):
+            bindAddress = value;
+            break;
+        case "--new-players" when int.TryParse(value, out int count) && count is >= 1 and <= 4:
+            newPlayers = count;
+            break;
+        case "--new-wallet" when value is "shared" or "separate":
+            newWallet = value == "separate" ? WalletMode.Separate : WalletMode.Shared;
+            break;
+        case "--port" when int.TryParse(value, out int n) && n is > 0 and <= 65535:
+            port = n;
+            break;
+        case "--autosave-seconds" when int.TryParse(value, out int seconds) && seconds is >= 0 and <= 86400:
+            autosaveSeconds = seconds;
+            break;
+        default:
+            Console.Error.WriteLine(usage);
+            return 2;
+    }
+}
+
+using var stop = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+using var terminate = OperatingSystem.IsWindows() ? null :
+    PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => { context.Cancel = true; stop.Cancel(); });
+try
+{
+    var binding = LanBinding.Resolve(bindAddress);
+    if (binding != LanBinding.Local)
+        Console.Error.WriteLine("LAN clients on this subnet may claim any available character. No account authentication.");
+    using var lease = LanDataDirectory.Acquire(data);
+    var storage = new FileSnapshotStore(data, retainNewGenerations: 16);
+    await using var engine = await ServerEngine.CreateAsync(storage, initialWorld: LobbySnapshot.NewFarm(newWallet, newPlayers));
+    var recovery = await engine.AdvanceClockAsync(TimeSpan.Zero);
+    if (recovery.Kind == ResultKind.Rejected) throw new InvalidOperationException($"World recovery failed: {recovery.Error}");
+    await engine.CheckpointAsync("initialize LAN world");
+    var lobby = new LobbyServer(engine, port, TimeSpan.FromSeconds(autosaveSeconds), binding);
+    Console.WriteLine($"UDP {binding.Address}:{lobby.Port} | {LobbyProtocol.Version} | world clock and scene sync | {Path.GetFullPath(data)}");
+    await lobby.RunAsync(stop.Token);
+    var receipt = await engine.ShutdownAsync();
+    Console.WriteLine($"Shutdown saved revision {receipt.Revision} ({receipt.SaveId:N})");
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"Lobby failed: {ex.Message}");
+    return 1;
+}

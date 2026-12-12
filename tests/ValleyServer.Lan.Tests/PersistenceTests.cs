@@ -1,0 +1,225 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using Lidgren.Network;
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+using static TestClients;
+
+internal static class PersistenceTests
+{
+    private sealed class DelayedStore : ISnapshotStore
+    {
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Calls;
+        public Task<WorldSnapshot?> LoadAsync() => Task.FromResult<WorldSnapshot?>(null);
+        public async Task WriteAsync(Guid id, WorldSnapshot snapshot)
+        {
+            if (Interlocked.Increment(ref Calls) == 1)
+            {
+                await Release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                throw new IOException("simulated test failure");
+            }
+        }
+    }
+
+    public static async Task Run()
+    {
+        var storage = new DelayedStore();
+        await using (var engine = await ServerEngine.CreateAsync(storage, initialWorld: LobbySnapshot.NewFarm()))
+        {
+            var saves = new LanCheckpoints(engine, TimeSpan.FromSeconds(60), 0);
+            saves.Poll(59_999);
+            Check(!saves.Busy, "early checkpoint");
+            saves.Poll(60_000);
+            await Until(() => Task.FromResult(storage.Calls == 1));
+            saves.Request();
+            saves.Poll(60_100);
+            Check(saves.Busy && storage.Calls == 1 && (await engine.InspectAsync()).Save.Dirty,
+                "overlapping checkpoint");
+            storage.Release.SetResult();
+            await Until(() => { saves.Poll(60_200); return Task.FromResult(!saves.Busy); });
+            saves.Poll(65_199);
+            Check(!saves.Busy, "checkpoint retry loop");
+            saves.Poll(65_200);
+            await saves.FinishAsync();
+            Check(storage.Calls == 2 && !(await engine.InspectAsync()).Save.Dirty &&
+                await engine.CheckpointAsync() == null, "checkpoint not retried or clean world rewritten");
+        }
+        Console.WriteLine("PASS nonblocking checkpoint, coalescing, delayed retry and clean-world skip");
+
+        string directory = Directory.CreateTempSubdirectory("valley-lan-").FullName;
+        try
+        {
+            var world = LobbySnapshot.NewFarm();
+            var original = Guid.NewGuid();
+            var old = new FileSnapshotStore(directory);
+            await old.WriteAsync(original, world);
+            var rotating = new FileSnapshotStore(directory, retainNewGenerations: 2);
+            for (int i = 0; i < 5; i++) await rotating.WriteAsync(Guid.NewGuid(), world with { Revision = i + 1 });
+            Check(File.Exists(Path.Combine(directory, $"snapshot-{original:N}.json")) &&
+                Directory.GetFiles(directory, "snapshot-*.json").Length == 3 &&
+                (await old.LoadAsync())!.Revision == 5, "overzealous generation rotation");
+            Console.WriteLine("PASS bounded new snapshots preserve previously existing files and latest state");
+            await ProcessRecovery(directory, world);
+            await LaunchOptions(Directory.CreateDirectory(Path.Combine(directory, "options")).FullName);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    private static Process Launch(string data, int seconds, params string[] arguments)
+    {
+        using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+        socket.Close();
+        var info = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            WorkingDirectory = data,
+            ArgumentList = { typeof(LobbyServer).Assembly.Location, "--data", data, "--port", port.ToString(),
+                "--autosave-seconds", seconds.ToString() }
+        };
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        return Process.Start(info)!;
+    }
+
+    private static async Task<int> Ready(Process server)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (await server.StandardOutput.ReadLineAsync(timeout.Token) is string line)
+            if (line.StartsWith("UDP 127.0.0.1:", StringComparison.Ordinal))
+                return int.Parse(line.Split(' ')[1].Split(':')[1]);
+        throw new Exception(await server.StandardError.ReadToEndAsync());
+    }
+
+    private static async Task<NetClient> Join(int port, WorldSnapshot world)
+    {
+        var client = Client();
+        await Connect(client, port);
+        var p = world.Players.Single(p => p.Id == 1);
+        var request = client.CreateMessage();
+        request.Write(SelectionTests.Request(new(p.Id, p.Name, p.HomeLocationId, p.Facing,
+            Resume: LobbySnapshot.Resume(p.ResumeLocationId, p.ResumePosition, world.Calendar))));
+        client.SendMessage(request, NetDeliveryMethod.ReliableOrdered);
+        // An outdoor resume point also preloads its current map after Farm.
+        foreach (var type in p.ResumeLocationId == "BusStop" ? new[] { 3, 3, 1, 0 } : new[] { 3, 1, 0 })
+        {
+            var data = await Receive(client, NetIncomingMessageType.Data);
+            Check(data.ReadByte() == type, "unexpected join response");
+            client.Recycle(data);
+        }
+        return client;
+    }
+
+    private static async Task StopTestServer(Process server)
+    {
+        if (!server.HasExited) server.Kill();
+        await server.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private static async Task LaunchOptions(string data)
+    {
+        string[][] invalid =
+        [
+            ["--bind", "0.0.0.0"], ["--new-players", "5"], ["--new-wallet", "unknown"],
+            ["--new-players", "--autosave-seconds", "0"], ["--port", "--autosave-seconds", "1"],
+            ["--data", "--help"], ["--new-players"]
+        ];
+        foreach (var args in invalid)
+        {
+            using var attempt = Launch(data, 0, args);
+            try
+            {
+                await attempt.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                Check(attempt.ExitCode != 0 && !Directory.EnumerateFileSystemEntries(data).Any(),
+                    $"invalid options touched data directory: {string.Join(' ', args)}");
+            }
+            finally { await StopTestServer(attempt); }
+        }
+        Console.WriteLine("PASS invalid LAN options rejected before data directory writes");
+
+        var store = new FileSnapshotStore(data);
+        Guid? worldId = null;
+        foreach (bool create in new[] { true, false })
+        {
+            using var server = Launch(data, 0, "--new-players", create ? "3" : "1",
+                "--new-wallet", create ? "separate" : "shared", "--bind", "127.0.0.1");
+            try
+            {
+                await Ready(server);
+                var snapshot = (await store.LoadAsync())!;
+                worldId ??= snapshot.WorldId;
+                Check(snapshot.WorldId == worldId && snapshot.Players.Length == 3 &&
+                    snapshot.Wallet.Mode == WalletMode.Separate, "new-world flags changed saved roster or wallet");
+            }
+            finally { await StopTestServer(server); }
+        }
+        Console.WriteLine("PASS selected roster and separate wallet survive restart with different new-world options");
+    }
+
+    private static async Task ProcessRecovery(string data, WorldSnapshot world)
+    {
+        var store = new FileSnapshotStore(data);
+        using var server = Launch(data, 1);
+        NetClient? client = null;
+        try
+        {
+            int port = await Ready(server);
+            using var other = Launch(data, 1);
+            try
+            {
+                await other.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                Check(other.ExitCode != 0 && (await other.StandardError.ReadToEndAsync()).Contains(".lan.lock"),
+                    "second process opened same world");
+            }
+            finally { await StopTestServer(other); }
+            client = await Join(port, world);
+            var warp = client.CreateMessage();
+            warp.Write(WorldProtocolTests.Warp(1, "BusStop", 12, 24, 36));
+            client.SendMessage(warp, NetDeliveryMethod.ReliableOrdered);
+            await Until(async () => (await store.LoadAsync())!.Players.First(p => p.Id == 1).ResumeLocationId == "BusStop");
+        }
+        finally
+        {
+            // Child process and test data are unique to this test.
+            await StopTestServer(server);
+            client?.Shutdown("crash test");
+        }
+        var saved = (await store.LoadAsync())!;
+        Check(saved.WorldId == world.WorldId && saved.Players.First(p => p.Id == 1).ResumePosition == new Position(12, 24.25),
+            "checkpoint lost before shutdown");
+        Console.WriteLine("PASS exclusive process lock and live checkpoint survive abrupt test process exit");
+
+        using var resumed = Launch(data, 0);
+        try
+        {
+            int port = await Ready(resumed);
+            client = await Join(port, saved);
+            var warp = client.CreateMessage();
+            warp.Write(WorldProtocolTests.Warp(1, "Farm", 61, 17, 36));
+            client.SendMessage(warp, NetDeliveryMethod.ReliableOrdered);
+            var result = await Receive(client, NetIncomingMessageType.Data);
+            Check(result.ReadByte() == 3, "missing active map after restart");
+            client.Recycle(result);
+            client.Disconnect("last player left");
+            await Until(async () => (await store.LoadAsync())!.Players.First(p => p.Id == 1).ResumeLocationId == "Farm");
+            if (!OperatingSystem.IsWindows())
+            {
+                using var signal = Process.Start(new ProcessStartInfo("/bin/kill")
+                    { ArgumentList = { "-TERM", resumed.Id.ToString() }, UseShellExecute = false })!;
+                await signal.WaitForExitAsync();
+                await resumed.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+                Check(resumed.ExitCode == 0 && (await resumed.StandardOutput.ReadToEndAsync()).Contains("Shutdown saved"),
+                    "ungraceful termination");
+            }
+            Check((await store.LoadAsync())!.Players.First(p => p.Id == 1).ResumePosition == new Position(61, 17.25),
+                "last departure not saved");
+        }
+        finally
+        {
+            client?.Shutdown("finished");
+            await StopTestServer(resumed);
+        }
+        Console.WriteLine("PASS restart, role restoration, last-player departure and shutdown save");
+    }
+}

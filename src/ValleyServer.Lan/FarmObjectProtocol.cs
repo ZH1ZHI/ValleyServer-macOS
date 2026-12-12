@@ -1,0 +1,180 @@
+using ValleyServer.Standalone;
+
+namespace ValleyServer.Lan;
+
+internal enum ObjectAction { Place, Remove, Insert, Collect, OpenGate, CloseGate, Repair }
+
+internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersion Creation,
+    ObjectAction Action, string? Item = null, LocationDelta? Dirt = null, DropDelta? Debris = null)
+{
+    public static FarmObjectDelta? Read(ReadOnlySpan<byte> data, long player, FarmScene scene = default)
+    {
+        if (!scene.Read(data, player, out var r, out var fields, out var clock) ||
+            scene.CabinId != null && fields.Has(19)) return null;
+        if (!fields.Has(16) || !fields.Only(16, 19, 21, 22) ||
+            !NetDictionary.Single(ref r, out var operation)) return null;
+        var tile = new Position(r.Single(), r.Single());
+        if (tile.X != Math.Truncate(tile.X) || tile.Y != Math.Truncate(tile.Y) ||
+            !WarpRequest.InBounds(scene.Location, tile)) return null;
+        var creation = r.Version();
+        if (!r.Valid || creation.Host > clock.Host || creation.Client > clock.Client) return null;
+        ObjectAction action;
+        string? item = null;
+        LocationDelta? till = null;
+        DropDelta? debris = null;
+        if (operation != NetEdit.Remove && !fields.Only(16, 22)) return null;
+        if (operation == NetEdit.Add)
+        {
+            if (creation.Client == 0) return null;
+            var head = r;
+            if (head.Version() != default) return null;
+            string type = head.String(32);
+            if (type == "StardewValley.Fence")
+            {
+                if (scene.CabinId != null || LobbyProtocol.ReadNewFence(ref head, tile) is not { } fence ||
+                    head.Count(0) != 0 || fields.Has(22) && !LocationDelta.SkipAudio(ref head) || !head.End) return null;
+                return new(clock, tile, creation, ObjectAction.Place, fence);
+            }
+            item = type switch
+            {
+                "StardewValley.Objects.Sign" => "sign",
+                "StardewValley.Object" => "preserver",
+                _ => null
+            };
+            if (item == null) return null;
+            using var buffer = new MemoryStream();
+            using var w = new BinaryWriter(buffer);
+            LobbyProtocol.WriteObjectAt(w, new("", scene.Location, tile, new(item, 1)), player);
+            int length = checked((int)buffer.Length);
+            if (!r.Take(length).SequenceEqual(buffer.GetBuffer().AsSpan(0, length)) || r.Count(0) != 0) return null;
+            action = ObjectAction.Place;
+        }
+        else if (operation == NetEdit.Remove)
+        {
+            if (r.Count(0) != 0) return null;
+            if (fields.Has(19))
+            {
+                till = LocationDelta.ReadTerrain(ref r, clock);
+                if (till is not { Add: true } || till.Tile != tile) return null;
+            }
+            if (fields.Has(21))
+            {
+                debris = DropDelta.ReadDebris(ref r, player, clock);
+                if (debris?.Item is not { Quantity: 1, Id: "sign" or "preserver" or "gate" or "fence" }) return null;
+            }
+            action = ObjectAction.Remove;
+        }
+        else
+        {
+            var update = r.Block();
+            if (update.Boolean()) return null;
+            var body = update.Block();
+            if (!update.End) return null;
+            var head = body;
+            if (head.Byte() == NetSchema.Fence)
+            {
+                if (scene.CabinId != null || LobbyProtocol.ReadFenceAction(ref body) is not { } actionHint ||
+                    !body.End || fields.Has(22) && !LocationDelta.SkipAudio(ref r) || !r.End) return null;
+                return new(clock, tile, creation, actionHint);
+            }
+            var mask = body.Fields(42);
+            if (!mask.Has(30)) return null;
+            if (mask.Only(26, 27, 30))
+            {
+                if (mask.Has(26) && body.Boolean() || mask.Has(27) && body.Boolean() ||
+                    !InventoryDelta.ReadRef(ref body, clock, out var empty) || empty != null) return null;
+                action = ObjectAction.Collect;
+            }
+            else if (mask.Only(30, 31, 32, 33) && mask.Has(31) && mask.Has(32) && mask.Has(33))
+            {
+                // Do not adopt the client's predicted output, price, processing time or recipe.
+                if (!body.Boolean()) return null;
+                var predicted = body.Block();
+                var version = predicted.Version();
+                if (version == default || version.Host > clock.Host || version.Client > clock.Client ||
+                    !predicted.Match("StardewValley.Objects.ColoredObject"u8) || predicted.Left is < 100 or > 512 ||
+                    !InventoryDelta.ReadRef(ref body, clock, out var input) || input?.Id != "turnip" ||
+                    !body.Boolean() || !body.Match("Default_Pickled"u8) || body.Int32() <= 0) return null;
+                action = ObjectAction.Insert;
+                item = input.Id;
+            }
+            else return null;
+            if (!body.End) return null;
+        }
+        if (fields.Has(22) && !LocationDelta.SkipAudio(ref r)) return null;
+        return r.End ? new(clock, tile, creation, action, item, till, debris) : null;
+    }
+}
+
+internal static partial class LobbyProtocol
+{
+    internal static bool VisibleObject(WorldObjectState obj) => obj.LocationId is "Farm" or "Cabin" &&
+        WarpRequest.InBounds(obj.LocationId, obj.Position) && obj.ReturnItem.DefinitionId is "sign" or "preserver" or "fence" or "gate" &&
+        (obj.Machine?.Batch == null || obj.Machine.Batch.RecipeId == "pickle");
+
+    private static int Minutes(ProcessingBatch? batch) => batch == null ? 0 :
+        checked((int)(batch.FinishStep - batch.StartedStep - batch.CompletedSteps) * 10);
+
+    internal static void WriteObjectAt(BinaryWriter w, WorldObjectState obj, long player = 0)
+    {
+        if (obj.Fixture is { Kind: FixtureKind.Gate or FixtureKind.Fence } fixture)
+        {
+            WriteFence(w, obj, fixture);
+            return;
+        }
+        bool sign = obj.ReturnItem.DefinitionId == "sign";
+        var info = Objects[obj.ReturnItem.DefinitionId];
+        var tile = obj.Position;
+        var batch = obj.Machine?.Batch;
+        bool ready = batch?.Ready == true;
+        w.Write((byte)0);
+        ItemHeader(w, obj.ReturnItem, sign ? "Objects.Sign" : "Object", info.Category, info.Name,
+            info.Index, info.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        w.Write((float)tile.X); w.Write((float)tile.Y);
+        w.Write(sign ? 0L : player); Text(w, info.Type);
+        w.Write(true); w.Write(true); Zeros(w, 3); w.Write(obj.Machine?.Enabled ?? true);
+        w.Write(0); w.Write(info.Price); w.Write(info.Edibility); w.Write(0);
+        w.Write(true); w.Write(true); w.Write(true);
+        w.Write(ready); w.Write(ready); Zeros(w, 2);
+        WriteItem(w, batch?.Output, default);
+        WriteItem(w, batch?.Input, default);
+        if (batch == null) w.Write(false);
+        else Text(w, "Default_Pickled");
+        w.Write(Minutes(batch));
+        w.Write((int)tile.X * 64); w.Write((int)tile.Y * 64); w.Write(64); w.Write(64);
+        Zeros(w, 8);
+        if (sign) Zeros(w, 6);
+    }
+
+    internal static byte[] FarmObjectUpdate(WorldObjectState obj, NetEdit operation, NetVersion clock,
+        NetVersion creation, WorldObjectState? prior = null, FarmScene scene = default) => Frame(6, w =>
+    {
+        if (obj.LocationId != scene.Location) throw new ArgumentException("Object is in a different location.");
+        scene.Write(w, clock, (root, count) =>
+        {
+            root.Fields(count, 16);
+            root.Edit(operation, creation, key =>
+            {
+                key.Write((float)obj.Position.X); key.Write((float)obj.Position.Y);
+            }, value =>
+            {
+                if (operation == NetEdit.Add) { WriteObjectAt(value, obj); return; }
+                value.Write(false);
+                value.Block(body =>
+                {
+                    if (obj.Fixture is { Kind: FixtureKind.Gate or FixtureKind.Fence } fixture)
+                    {
+                        body.Fields(NetSchema.Fence, 42, 43, 44, 45, 46);
+                        WriteFenceState(body, fixture);
+                        return;
+                    }
+                    var batch = obj.Machine?.Batch;
+                    body.Fields(42, 26, 27, 33);
+                    body.Write(batch?.Ready == true);
+                    body.Write(batch?.Ready == true);
+                    body.Write(Minutes(batch) - Minutes(prior?.Machine?.Batch));
+                });
+            });
+        });
+    }, HostId);
+}

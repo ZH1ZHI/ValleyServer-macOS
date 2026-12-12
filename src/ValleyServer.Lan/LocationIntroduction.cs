@@ -1,0 +1,159 @@
+using ValleyServer.Standalone;
+
+namespace ValleyServer.Lan;
+
+internal static partial class LobbyProtocol
+{
+    // Only known 1.6.15 client assets can be addressed. Never turn a user location ID into a path.
+    public static IEnumerable<byte[]> IntroduceLocations(EntryMapSnapshot snapshot)
+    {
+        foreach (var location in snapshot.Locations.OrderByDescending(l => l.Id == "Farm"))
+        {
+            if (location.InstanceId != null || location.BuildingId != null || location.Id == "Cabin" ||
+                !ClientMap.Supported.ContainsKey(location.Id)) continue;
+            yield return Frame(3, w => WriteLocation(w, location, snapshot));
+        }
+    }
+
+    public static byte[] RefreshFarm(EntryMapSnapshot snapshot) =>
+        Frame(3, w => WriteLocation(w, snapshot.Locations.Single(l => l.Id == "Farm"), snapshot));
+
+    private static void WriteLocation(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot)
+    {
+        w.Write(false); // Preload or replace the root without requesting a warp.
+        RootHeader(w);
+        WriteScene(w, location, snapshot);
+    }
+
+    private static void WriteScene(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot)
+    {
+        bool farm = location.Id == "Farm";
+        bool cabin = location.Id == "Cabin";
+        if (location.InstanceId != null || location.BuildingId != null ||
+            !ClientMap.Supported.TryGetValue(location.Id, out var map)) throw new InvalidDataException("Unknown client map");
+        bool Fits(Position pos) => location.Contains(pos) && map.Contains(pos)
+            && pos.X == Math.Truncate(pos.X) && pos.Y == Math.Truncate(pos.Y);
+        Reference(w, map.Type);
+        Text(w, @"Maps\" + (map.Asset ?? map.Id));
+        if (cabin) Text(w, location.Id);
+        else w.Write(false);
+        Text(w, location.Id);
+        w.Write(0f); // light level
+        w.Write(0); // shared lights
+        w.Write(farm);
+        w.Write(!cabin); // outdoors
+        w.Write(cabin); // structure
+        Zeros(w, 4); // weather, lighting and outdoor overrides
+        WriteExits(w, Travel.From(location.Id, snapshot));
+        w.Write(0); w.Write(0); // doors, interior doors
+        w.Write(0x54545454);
+        var chests = snapshot.Chests.Where(c => c.LocationId == location.Id && Fits(c.Position)).ToArray();
+        var objects = snapshot.Objects.Where(o => o.LocationId == location.Id && Fits(o.Position) && VisibleObject(o)).ToArray();
+        w.Write(chests.Length + objects.Length);
+        foreach (var chest in chests)
+        {
+            w.Write((float)chest.Position.X); w.Write((float)chest.Position.Y);
+            w.Write((byte)0);
+            WriteChest(w, chest);
+        }
+        foreach (var item in objects)
+        {
+            w.Write((float)item.Position.X); w.Write((float)item.Position.Y);
+            w.Write((byte)0);
+            WriteObjectAt(w, item);
+        }
+        Zeros(w, 2 * 4); // projectiles, large terrain features
+        var tiles = snapshot.Soil.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
+        w.Write(tiles.Length);
+        foreach (var tile in tiles) WriteSoil(w, tile);
+        w.Write(0); // characters
+        WriteDrops(w, snapshot, location.Id);
+        Zeros(w, 8); // audio and lights
+        Zeros(w, 8 + 1 + 8); // splash point, frenzy species, ore pan point
+        w.Write(false); // greenhouse
+        w.Write(0); Text(w, ""); w.Write(false); // jukebox
+        w.Write(0); // clumps
+        w.Write(true); // Register preloaded scenes while the client waits for world state.
+        if (cabin) WriteBeds(w, snapshot);
+        else w.Write(0);
+        Zeros(w, 12 + 1); // mutex queue and parent
+        if (farm)
+        {
+            var home = snapshot.Locations.FirstOrDefault(l => l.Id == "Cabin" && l.InstanceId == null);
+            var bin = location.ShippingBin is { } site && Fits(site) && Fits(site with { X = site.X + 1 })
+                ? location.ShippingBin : null;
+            w.Write((home == null ? 0 : 1) + (bin.HasValue ? 1 : 0));
+            if (home != null) WriteBuilding(w, snapshot, home, new(40, 20));
+            if (bin is { } tile) WriteBuilding(w, snapshot, null, tile);
+        }
+        else w.Write(0);
+        Zeros(w, 2 * 4); // animals, hay
+        ObjectList(w, "StardewValley.MapSeat");
+        w.Write(0); // mod data
+        if (farm)
+        {
+            if (location.ShippingBin.HasValue && snapshot.State.WalletMode == WalletMode.Shared)
+                WriteShipping(w, snapshot.Shipping, default);
+            else Inventory(w);
+            w.Write(0); // evaluation
+            Zeros(w, 3); // greenhouse and cave flags
+        }
+        else if (cabin)
+        {
+            Zeros(w, 8); // wallpaper and floor overrides
+            StringList(w); StringList(w);
+            WriteChest(w, null); // empty farmhouse fridge
+            w.Write(1); w.Write(-1); // crib, displayed upgrade
+            Zeros(w, 9); w.Write(-1L); // shared home, no exclusive owner or lock
+        }
+        else switch (location.Id)
+        {
+            case "Town": w.Write(0); break;
+            case "Forest":
+                ObjectList(w, "StardewValley.FarmAnimal");
+                EmptyList(w, "Microsoft.Xna.Framework.Rectangle", "Netcode.NetRectangle", 16);
+                Zeros(w, 2);
+                w.Write(-1L);
+                break;
+            case "Beach": w.Write(false); w.Write(-1L); break;
+            case "Railroad": Zeros(w, 8); break;
+            case "Mountain": Zeros(w, 3); break;
+        }
+    }
+
+    private static void WriteExits(BinaryWriter w, TravelLink[] exits)
+    {
+        const string warp = "StardewValley.Warp";
+        int capacity = Math.Max(10, exits.Length);
+        w.Write(exits.Length);
+        Reference(w, "Netcode.NetArray`2");
+        w.Write(warp); w.Write("Netcode.NetRef`1"); w.Write(warp);
+        w.Write(capacity);
+        foreach (var exit in exits)
+        {
+            Reference(w, warp);
+            w.Write(exit.X); w.Write(exit.Y); w.Write(exit.ToX); w.Write(exit.ToY);
+            Text(w, exit.Destination);
+            w.Write(false); w.Write(false);
+        }
+        Zeros(w, 2 * (capacity - exits.Length));
+    }
+
+    private static void WriteSoil(BinaryWriter w, SoilTile tile)
+    {
+        w.Write((float)tile.Position.X);
+        w.Write((float)tile.Position.Y);
+        w.Write((byte)0); // dictionary entry version
+        WriteDirt(w, tile);
+    }
+
+    private static void WriteDirt(BinaryWriter w, SoilTile tile)
+    {
+        Reference(w, "StardewValley.TerrainFeatures.HoeDirt");
+        w.Write(0); // mod data
+        WriteCrop(w, tile.Crop, default);
+        w.Write(tile.IsWet ? 1 : 0);
+        WriteFertilizer(w, tile.Fertilizer);
+        w.Write(-1L);
+    }
+}

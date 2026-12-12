@@ -1,0 +1,344 @@
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+using static TestClients;
+
+internal static class OvernightTests
+{
+    private static readonly string[] Steps =
+    [
+        "start", "date", "sleep", "dishOfTheDay", "handleMiniShippingBins", "player.dayupdate",
+        "player.divorce", "player.finishDivorce", "updateFarmLayout", "player.wallets", "clearShipping",
+        "sendFarmhands", "saveFarmhands", "specialOrders", "processOrders", "questOfTheDay",
+        "updateWeather", "buildingUpgrades", "removeItemsFromWorld", "mail", "checkcompletion"
+    ];
+
+    private static byte[] Ready(long player, byte action = 0, int? id = null, string key = "sleep") =>
+        LobbyProtocol.Frame(31, w =>
+        {
+            w.Write(key);
+            w.Write(action);
+            if (id.HasValue) w.Write(id.Value);
+        }, player);
+
+    private static byte[] Move(long player, uint tick, float x, float y, bool bed) =>
+        LobbyProtocol.Frame(0, w =>
+        {
+            w.Write(player);
+            w.Root(new(tick, 1), b =>
+            {
+                b.Fields(158, 1, 52);
+                b.Fields(3, 0);
+                b.Write(x * 64); b.Write(y * 64); b.Write(bed);
+            });
+        }, player);
+
+    private static int CheckLock(byte[] frame, string name)
+    {
+        var r = NetReader.Frame(frame, 31, -2, out _);
+        Check(r.String(24) == name && r.Byte() == 2, "expected ready lock");
+        int id = r.Int32();
+        Check(r.End && id > 0, "expected active lock id");
+        return id;
+    }
+
+    private static byte[] SaveFrame(NetVersion clock, NetVersion version) => LobbyProtocol.Frame(0, w =>
+    {
+        w.Write(1L);
+        clock.Write(w, root: true);
+        w.Write(true);
+        w.Block(fields =>
+        {
+            version.Write(fields);
+            fields.Block(xml => xml.Write("opaque"));
+            fields.Write(0);
+        });
+    }, 1);
+
+    private static void CheckWakeVersion(byte[] frame)
+    {
+        var r = NetReader.Frame(frame, 0, -2, out _);
+        Check(r.Int64() == 1 && r.Root(NetSchema.Farmer, out var version).Has(101) && version.Host == 77,
+            "wake corrections didn't acknowledge the new farmer reference");
+    }
+
+    private static void ValidateProtocol()
+    {
+        var accept = Convert.FromHexString("1F01000000000000000B00000005736C6565700417000000");
+        Check(ReadyInput.Read(accept, 1) == new ReadyInput("sleep", ReadyOperation.AcceptLock, 23), "accept format");
+        for (int i = 0; i < accept.Length; i++) Check(ReadyInput.Read(accept.AsSpan(0, i), 1) == null, "truncated ack");
+        foreach (var invalid in new[] { Ready(2), Ready(1, 2, 1), Ready(1, 8), Ready(1, 4, -1),
+            Ready(1, 0, 1), Ready(1, key: "other"), Ready(1, key: "Sleep") })
+            Check(ReadyInput.Read(invalid, 1) == null, "invalid vote frame");
+        Check(LobbyProtocol.ReadBarrier(LobbyProtocol.DayFinished(), -2) == null, "client variable injection");
+        var barrier = LobbyProtocol.Barrier("start", 1);
+        Check(LobbyProtocol.ReadBarrier(barrier, 1) == "start" && LobbyProtocol.ReadBarrier(barrier, 2) == null &&
+            LobbyProtocol.ReadBarrier(barrier[..^1], 1) == null, "barrier binding");
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var round = new OvernightRound(Guid.NewGuid(), new(1, 0, 2, 600), [a, b]);
+        Check(!round.Arrive(a, "date") && !round.Arrive(Guid.Empty, "start") && round.Arrive(a, "start") &&
+            !round.Arrive(a, "start") && !round.All, "unexpected barrier advancement");
+        round.Remove(b);
+        Check(round.All, "disconnected member still blocks the night");
+        round.Advance();
+        Check(round.Barrier == "date" && !round.Arrive(a, "start"), "barrier replay");
+        Console.WriteLine("PASS overnight packet types, session binding, barrier ordering and replay");
+        var clock = new NetVersion(77, 1);
+        var save = SaveFrame(clock, clock);
+        Check(FarmerDelta.ReadSaveVersion(save, 1) == clock && FarmerDelta.ReadFrame(save, 1, 1) == null &&
+              FarmerDelta.ReadSaveVersion(save, 2) == null &&
+              FarmerDelta.ReadSaveVersion(SaveFrame(clock, new(78, 1)), 1) == null, "save version or owner");
+        for (int i = 0; i < save.Length; i++)
+            Check(FarmerDelta.ReadSaveVersion(save.AsSpan(0, i), 1) == null, "short save");
+        Console.WriteLine("PASS version-only save acknowledgement without importing client save data");
+    }
+
+    private static async Task GoToBed(LanFixture lan, long id)
+    {
+        lan.Send(id, WorldProtocolTests.Warp(id, "Cabin", 3, 8, 33));
+        lan.Send(id, Move(id, 11, 6, 8, false));
+        lan.Send(id, Move(id, 12, id == 1 ? 5 : 9, 7.25f, true));
+        await Until(async () => (await lan.Engine.InspectAsync()).OnlinePlayers
+            .Any(a => a.PlayerId == id && a.Position.Y == 7.25 && a.LocationId == "Cabin"));
+    }
+
+    private static async Task<int> StartVote(LanFixture lan)
+    {
+        lan.Send(1, Ready(1));
+        lan.Send(1, Ready(1));
+        Check((await lan.Expect(1, 31, -2, true)).SequenceEqual(LobbyProtocol.ReadyAmounts("sleep", 1, 2)),
+            "readiness count");
+        lan.Send(2, Ready(2));
+        Check((await lan.Expect(1, 31, -2)).SequenceEqual(LobbyProtocol.ReadyAmounts("sleep", 2, 2)),
+            "duplicate readiness counted");
+        int token = CheckLock(await lan.Expect(1, 31, -2), "sleep");
+        await lan.Expect(2, 31, -2, true);
+        await lan.Expect(2, 31, -2);
+        Check(CheckLock(await lan.Expect(2, 31, -2), "sleep") == token, "mismatched lock");
+        return token;
+    }
+
+    public static async Task Run()
+    {
+        ValidateProtocol();
+        await FourPlayers();
+        await RetrySettlement(sleep: true);
+        await RetrySettlement(sleep: false);
+        var initial = LobbySnapshot.NewFarm();
+        initial = initial with { Entities = initial.Entities! with { Soil = [new("Farm", new(60, 18), 1, false, 0)] } };
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: initial);
+        await engine.SetWeatherForecastAsync(new(WeatherRegion.Farm, WeatherKind.Rain, 1, 0));
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        lan.Send(1, Ready(1));
+        Check((await lan.Expect(1, 31)).SequenceEqual(LobbyProtocol.ReadyAmounts("sleep", 0, 2)) &&
+            (await engine.GetSleepRosterAsync()).Check == null, "remote ready");
+        await GoToBed(lan, 1);
+        await GoToBed(lan, 2);
+        Check((await engine.GetSleepRosterAsync()).Check == null, "rest is not a sleep request");
+
+        int old = await StartVote(lan);
+        lan.Send(1, Ready(1, 4, old));
+        await Until(async () => (await engine.GetSleepRosterAsync()).Check?.ReadyPlayers.Count == 1);
+        lan.Send(2, Ready(2, 5, old));
+        foreach (int player in new[] { 1, 2 })
+        {
+            Check((await lan.Expect(player, 31)).SequenceEqual(LobbyProtocol.ReadyLock("sleep", old, true)), "release");
+            Check((await lan.Expect(player, 31)).SequenceEqual(LobbyProtocol.ReadyAmounts("sleep", 0, 2)), "clear count");
+        }
+        var roster = await engine.GetSleepRosterAsync();
+        Check(roster.Check == null && roster.DayId == 1 && roster.Players.All(p => p.Sleep == SleepState.Awake),
+            "cancel did not wake all");
+        Console.WriteLine("PASS sleeping requires the assigned bed, explicit intent and unanimous acceptance");
+
+        int token = await StartVote(lan);
+        Check(token != old, "retired lock id reused");
+        lan.Send(1, Ready(1, 4, old));
+        lan.Send(2, Ready(2, 4, token));
+        lan.Send(2, Ready(2, 4, token));
+        await Until(async () => (await engine.GetSleepRosterAsync()).Check?.ReadyPlayers.SetEquals([2L]) == true);
+        var session = (await engine.GetSleepRosterAsync()).Players.Single(p => p.PlayerId == 1).SessionId;
+        await engine.ExecuteAsync(new RequestResync(session, 0));
+        Check((await lan.Expect(1, 31, -2, true)).SequenceEqual(LobbyProtocol.ReadyAmounts("sleep", 2, 2)),
+            "lost waiting roster on resync");
+        lan.Send(1, Ready(1, 4, token));
+        foreach (int id in new[] { 1, 2 })
+        {
+            Check((await lan.Expect(id, 31, -2, true)).SequenceEqual(LobbyProtocol.ReadyFinish("sleep")), "vote finish");
+            await lan.Expect(id, 30, -2);
+            Check((await lan.Expect(id, 14, -2)).SequenceEqual(LobbyProtocol.Barrier("start")), "start barrier");
+        }
+        var world = (await engine.InspectAsync()).World;
+        Check(world.Calendar is { DayId: 2, TimeOfDay: 600 } && world.LastSettlement?.DayId == 1 &&
+            (await engine.EventsAsync()).Count(e => e.Payload is DayTransitionSaveCompleted) == 1, "one committed night");
+        lan.Send(1, LobbyProtocol.Barrier("date", 1));
+        lan.Send(1, LobbyProtocol.Barrier("start", 1));
+        lan.Send(1, LobbyProtocol.Barrier("start", 1));
+        await lan.Drop(2);
+        await lan.Expect(1, 19, 2);
+        WorldProtocolTests.CheckWeather(await lan.Expect(1, 12), 2, world.Conditions.Regions[WeatherRegion.Farm], world.Calendar);
+        WorldProtocolTests.CheckLuck(await lan.Expect(1, 13), 2, world.Conditions.Luck.Value);
+        await lan.Expect(1, 0, -2);
+        Console.WriteLine("PASS stale votes, duplicate ACKs, sleep resync and peer loss during the committed night");
+        await FinishAlone(lan);
+        Check(LocationDelta.Read(await lan.Expect(1, 6, -2), -2) is { Wet: true, Add: false, Tile: { X: 60, Y: 18 } },
+            "expected overnight rain on the existing farm reference");
+        CheckWakeVersion(await lan.Expect(1, 0, -2));
+        lan.Send(1, WorldProtocolTests.Warp(1, "Farm", 60, 17, 32));
+        await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Single().LocationId == "Farm");
+        var morning = await engine.InspectAsync();
+        Check(morning.ReadyCheck == null && morning.OnlinePlayers.Single().MovementEpoch >= 3 &&
+            (await engine.EventsAsync()).Count(e => e.Payload is DayStarted) == 1, "lost connection or settled twice");
+        Console.WriteLine("PASS all night barriers, save and wake votes, farmer refresh and subsequent warp");
+    }
+
+    private static async Task FourPlayers()
+    {
+        var world = LobbySnapshot.NewFarm(playerCount: 4);
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
+        await using var lan = new LanFixture(engine);
+        foreach (var player in world.Players) await lan.Join(player.Id);
+        foreach (var player in world.Players)
+        {
+            var bed = player.BedPosition!.Value;
+            lan.Send(player.Id, WorldProtocolTests.Warp(player.Id, "Cabin", 3, 8, 33));
+            lan.Send(player.Id, Move(player.Id, 11, 6, 8, false));
+            lan.Send(player.Id, Move(player.Id, 12, (float)bed.X, (float)bed.Y + 0.25f, true));
+            lan.Send(player.Id, Ready(player.Id));
+            await Until(async () => (await engine.GetSleepRosterAsync()).Players.Single(p => p.PlayerId == player.Id)
+                .Sleep == SleepState.InBed);
+        }
+        int token = 0;
+        foreach (var player in world.Players)
+        {
+            for (int ready = 1; ready <= 4; ready++)
+                Check((await lan.Expect(player.Id, 31, -2, true)).SequenceEqual(LobbyProtocol.ReadyAmounts("sleep", ready, 4)),
+                    "incorrect four-player count");
+            int received = CheckLock(await lan.Expect(player.Id, 31, -2), "sleep");
+            if (token == 0) token = received;
+            Check(token == received, "vote lock mismatch");
+            lan.Send(player.Id, Ready(player.Id, 4, token));
+        }
+        foreach (var player in world.Players)
+        {
+            Check((await lan.Expect(player.Id, 31)).SequenceEqual(LobbyProtocol.ReadyFinish("sleep")), "four-player vote");
+            await lan.Expect(player.Id, 30);
+            await lan.Expect(player.Id, 14);
+        }
+        foreach (long id in new long[] { 4, 3, 2 })
+        {
+            await lan.Drop(id);
+            await lan.Expect(1, 19, id);
+        }
+        lan.Send(1, LobbyProtocol.Barrier("start", 1));
+        await lan.Expect(1, 12);
+        await lan.Expect(1, 13);
+        await lan.Expect(1, 0, -2);
+        await FinishAlone(lan);
+        await lan.Expect(1, 0, -2);
+        Check((await engine.GetSleepRosterAsync()) is { DayId: 2, Players.Length: 1 } &&
+            (await engine.EventsAsync()).Count(e => e.Payload is DaySettlementCompleted) == 1, "four-player settlement");
+        Console.WriteLine("PASS four farmhands in separate beds, unanimous lock, one settlement and three orderly departures");
+    }
+
+    private sealed class InterruptedSave : ISnapshotStore
+    {
+        public TaskCompletionSource<WorldSnapshot> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Writes;
+        public WorldSnapshot? Saved;
+        public Task<WorldSnapshot?> LoadAsync() => Task.FromResult(Saved);
+        public async Task WriteAsync(Guid id, WorldSnapshot snapshot)
+        {
+            if (Interlocked.Increment(ref Writes) == 1)
+            {
+                Started.TrySetResult(snapshot);
+                await Release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                throw new IOException("simulated overnight storage failure");
+            }
+            Saved = snapshot;
+        }
+    }
+
+    private static async Task RetrySettlement(bool sleep)
+    {
+        var store = new InterruptedSave();
+        var world = LobbySnapshot.NewFarm();
+        if (!sleep) world = world with { Calendar = world.Calendar with { TimeOfDay = 2550 } };
+        var options = sleep ? new ServerOptions() : new ServerOptions { TimePerTenMinutes = TimeSpan.FromMilliseconds(400) };
+        await using var engine = await ServerEngine.CreateAsync(store, options, world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        if (sleep)
+        {
+            await lan.Join(2);
+            await GoToBed(lan, 1);
+            await GoToBed(lan, 2);
+            int token = await StartVote(lan);
+            lan.Send(1, Ready(1, 4, token));
+            lan.Send(2, Ready(2, 4, token));
+        }
+        var draft = await store.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            if (sleep)
+            {
+                // A blocked disk must not block the connection pump or send
+                // a premature completion message to the surviving player.
+                await lan.Drop(2);
+                await lan.Expect(1, 19, 2);
+            }
+            Check((await engine.InspectAsync()).Phase == WorldPhase.TransitionPending &&
+                !(await engine.EventsAsync()).Any(e => e.Payload is DayStarted), "published before save");
+        }
+        finally { store.Release.TrySetResult(); }
+        await Until(async () => (await engine.InspectAsync()).Transition is { Failure: not null });
+        Check(store.Writes == 1 && store.Saved == null, "spin retry or partial save");
+        if (sleep) Check((await lan.Expect(1, 31)).SequenceEqual(LobbyProtocol.ReadyFinish("sleep")), "vote after retry");
+        else
+        {
+            await lan.Expect(1, 12, -2);
+            await lan.Expect(1, 29, -2);
+        }
+        await lan.Expect(1, 30, -2);
+        await lan.Expect(1, 14, -2);
+        lan.Send(1, LobbyProtocol.Barrier("start", 1));
+        await lan.Expect(1, 12, -2);
+        await lan.Expect(1, 13, -2);
+        await lan.Expect(1, 0, -2);
+        await FinishAlone(lan);
+        await lan.Expect(1, 0, -2);
+        var events = await engine.EventsAsync();
+        Check(store.Writes == 2 && store.Saved?.LastSettlement == draft.LastSettlement &&
+            store.Saved!.Calendar.DayId == 2 && events.Count(e => e.Payload is DayTransitionFailed) == 1 &&
+            events.Count(e => e.Payload is DaySettlementCompleted) == 1 &&
+            events.Count(e => e.Payload is DayTransitionSaveCompleted) == 1 &&
+            events.Count(e => e.Payload is DayStarted) == 1, "repeated settlement after write failure");
+        Console.WriteLine(sleep ? "PASS disconnect during blocked sleep save, retry same draft and wake surviving player" :
+            "PASS forced boundary retries failed storage without early wake, duplicate settlement or lost session");
+    }
+
+    public static async Task FinishAlone(LanFixture lan)
+    {
+        foreach (string key in Steps.Skip(1))
+        {
+            lan.Send(1, LobbyProtocol.Barrier(key, 1));
+            Check((await lan.Expect(1, 14, -2)).SequenceEqual(LobbyProtocol.Barrier(key)), "wrong barrier " + key);
+            if (key == "date") await lan.Expect(1, 14);
+            if (key == "dishOfTheDay") { await lan.Expect(1, 14); await lan.Expect(1, 14); }
+            if (key == "removeItemsFromWorld") await lan.Expect(1, 14);
+        }
+        Check((await lan.Expect(1, 14)).SequenceEqual(LobbyProtocol.DayFinished()) &&
+            (await lan.Expect(1, 14)).SequenceEqual(LobbyProtocol.DaySaved()), "missing confirmation");
+        lan.Send(1, SaveFrame(new(77, 1), new(77, 1)));
+        foreach (string key in new[] { "ready_for_save", "wakeup" })
+        {
+            lan.Send(1, Ready(1, key: key));
+            Check((await lan.Expect(1, 31)).SequenceEqual(LobbyProtocol.ReadyAmounts(key, 1, 1)), "wrong survivor count");
+            int check = CheckLock(await lan.Expect(1, 31), key);
+            lan.Send(1, Ready(1, 4, check, key));
+            Check((await lan.Expect(1, 31)).SequenceEqual(LobbyProtocol.ReadyFinish(key)), "missing " + key);
+        }
+    }
+}

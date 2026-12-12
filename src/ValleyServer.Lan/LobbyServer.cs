@@ -1,0 +1,440 @@
+using System.Diagnostics;
+using Lidgren.Network;
+using ValleyServer.Standalone;
+
+namespace ValleyServer.Lan;
+
+internal sealed partial class LobbyServer
+{
+    private readonly ServerEngine engine;
+    private readonly NetServer peer;
+    private readonly LanBinding binding;
+    private readonly LanCheckpoints? checkpoints;
+    private readonly Dictionary<NetConnection, PeerSession> sessions = new();
+    public int Port => peer.Port;
+
+    public LobbyServer(ServerEngine engine, int port, TimeSpan? checkpointInterval = null, LanBinding? binding = null)
+    {
+        this.engine = engine;
+        this.binding = binding ?? LanBinding.Local;
+        if (checkpointInterval is { } interval) checkpoints = new(engine, interval, Environment.TickCount64);
+        var config = new NetPeerConfiguration(LobbyProtocol.Application)
+        {
+            LocalAddress = this.binding.Address,
+            Port = port,
+            UseMessageRecycling = false,
+            MaximumConnections = 8
+        };
+        config.EnableMessageType(NetIncomingMessageType.DiscoveryRequest | NetIncomingMessageType.ConnectionApproval);
+        peer = new NetServer(config);
+        peer.Start();
+    }
+
+    public async Task RunAsync(CancellationToken stop)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(10));
+            long previous = Stopwatch.GetTimestamp();
+            while (await timer.WaitForNextTickAsync(stop))
+            {
+                long now = Stopwatch.GetTimestamp();
+                var elapsed = Stopwatch.GetElapsedTime(previous, now);
+                if (elapsed >= TimeSpan.FromMilliseconds(100))
+                {
+                    previous = now;
+                    await TickAsync(elapsed);
+                }
+                for (int i = 0; i < 64 && peer.ReadMessage(out var message); i++)
+                {
+                    try { await HandleAsync(message); }
+                    finally { peer.Recycle(message); }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        finally
+        {
+            peer.Shutdown("Lobby closed");
+            foreach (var connection in sessions.Keys.ToArray()) await CloseAsync(connection);
+            if (checkpoints != null) await checkpoints.FinishAsync();
+            for (int i = 0; i < 100 && peer.Status != NetPeerStatus.NotRunning; i++) await Task.Delay(10);
+        }
+    }
+
+    private async Task HandleAsync(NetIncomingMessage message)
+    {
+        if (message.SenderEndPoint is not { } endpoint || !binding.Allows(endpoint.Address))
+        {
+            if (message.MessageType == NetIncomingMessageType.ConnectionApproval) message.SenderConnection?.Deny();
+            return;
+        }
+        if (message.MessageType == NetIncomingMessageType.DiscoveryRequest)
+        {
+            var discovery = peer.CreateMessage();
+            discovery.Write(LobbyProtocol.Version);
+            discovery.Write(LobbyProtocol.ServerName);
+            peer.SendDiscoveryResponse(discovery, endpoint);
+            return;
+        }
+        if (message.SenderConnection is not { } connection) return;
+        switch (message.MessageType)
+        {
+            case NetIncomingMessageType.ConnectionApproval:
+                if (settlement != null || overnight != null) { connection.Deny("Farm is waking up"); break; }
+                var hail = peer.CreateMessage();
+                hail.Write(LobbyProtocol.Version);
+                connection.Approve(hail);
+                break;
+            case NetIncomingMessageType.StatusChanged:
+                var status = (NetConnectionStatus)message.ReadByte();
+                if (status == NetConnectionStatus.Connected) await OpenAsync(connection);
+                else if (status == NetConnectionStatus.Disconnected) await CloseAsync(connection);
+                break;
+            case NetIncomingMessageType.Data:
+                if (!await HandleDataAsync(connection, message))
+                {
+                    connection.Disconnect("Invalid or unavailable farmhand");
+                    await CloseAsync(connection);
+                }
+                break;
+        }
+    }
+
+    private async Task OpenAsync(NetConnection connection)
+    {
+        if (sessions.ContainsKey(connection)) return;
+        var id = Guid.NewGuid();
+        var result = await engine.ExecuteAsync(new OpenSession(id));
+        if (result.Kind != ResultKind.Applied)
+        {
+            connection.Disconnect("Lobby unavailable");
+            return;
+        }
+        var messages = await engine.DrainOutboundAsync(id);
+        if (messages is [{ Payload: AvailablePlayers available }])
+        {
+            var lobby = LobbySnapshot.Project(available);
+            sessions.Add(connection, new(id, lobby));
+            var packet = peer.CreateMessage();
+            packet.Write(LobbyProtocol.Encode(lobby));
+            var sent = peer.SendMessage(packet, connection, NetDeliveryMethod.ReliableOrdered);
+            if (sent is NetSendResult.Sent or NetSendResult.Queued)
+            {
+                Console.WriteLine($"Lobby {id} opened, {lobby.Players.Length} available farmhands");
+                return;
+            }
+        }
+        else await engine.ExecuteAsync(new LeavePlayer(id, "no roster"));
+        connection.Disconnect("Lobby list unavailable");
+        await CloseAsync(connection);
+    }
+
+    private async Task<bool> HandleDataAsync(NetConnection connection, NetIncomingMessage message)
+    {
+        if (!sessions.TryGetValue(connection, out var session) || message.LengthBits % 8 != 0 ||
+            message.LengthBytes == 0) return false;
+        if (settlement != null) return session.Actor != null;
+        if (session.Actor is { } actor)
+        {
+            if (message.DeliveryMethod != NetDeliveryMethod.ReliableOrdered) return true;
+            var packetData = LobbyProtocol.Unpack(message.Data.AsSpan(0, message.LengthBytes));
+            if (!packetData.IsEmpty && packetData[0] == 31)
+            {
+                var input = ReadyInput.Read(packetData, actor.PlayerId);
+                if (input == null) return true;
+                if (overnight != null) await OvernightInputAsync(session, input.Name, input);
+                else if (input.Name == "sleep") await SleepInputAsync(connection, session, input);
+                return true;
+            }
+            if (overnight != null)
+            {
+                if (LobbyProtocol.ReadBarrier(packetData, actor.PlayerId) is string key)
+                    await OvernightInputAsync(session, key);
+                else if (overnight.Vote == "ready_for_save" &&
+                    FarmerDelta.ReadSaveVersion(packetData, actor.PlayerId) is { } save)
+                    session.Farmer.Accept(save.Host, save.Client);
+                else if (actor.LocationId == "Cabin" && overnight.Barrier is null or "removeItemsFromWorld" or "mail" or "checkcompletion" &&
+                    FarmerDelta.ReadFrame(packetData, actor.PlayerId, session.Farmer.Sent) is { Tile: { } landing, Scene: null or "Cabin" } incoming &&
+                    WarpRequest.InBounds("Cabin", landing) && Math.Abs(landing.X - actor.Position.X) <= 1.5 &&
+                    Math.Abs(landing.Y - actor.Position.Y) <= 1.5 && session.Farmer.Accept(incoming.Tick, incoming.Acknowledged))
+                    session.WakeLocation = incoming;
+                return true;
+            }
+            if (!packetData.IsEmpty && packetData[0] == 13)
+            {
+                if (GiftDelta.Read(packetData, actor.PlayerId) is { } gift)
+                    await GiftInputAsync(connection, session, actor, gift);
+                return true;
+            }
+            if (!packetData.IsEmpty && packetData[0] == 10)
+            {
+                if (ChatInput.Read(packetData, actor.PlayerId) is { } chat)
+                {
+                    long? target = chat.Recipient == 0 ? null : chat.Recipient;
+                    await engine.ExecuteAsync(new SendChat(session.Id, ++session.ChatSequence,
+                        target == null ? ChatScope.Team : ChatScope.Private, chat.Text, target)
+                        { Language = chat.Language });
+                }
+                return true;
+            }
+            if (!packetData.IsEmpty && packetData[0] == 5)
+            {
+                var warp = WarpRequest.Read(packetData, actor.PlayerId);
+                return warp != null && await WarpAsync(connection, session, actor, warp);
+            }
+            if (!packetData.IsEmpty && packetData[0] == 32)
+            {
+                if (session.Drag != null || session.Private == null ||
+                    ChestHit.Read(packetData, actor.PlayerId, actor.LocationId) is not { } hit ||
+                    !session.Farm.Chests.TryGet((actor.LocationId, hit.Tile), out var chest)) return true;
+                var destination = HitChest.PushTarget(actor.Position, hit.Tile);
+                await engine.ExecuteAsync(new HitChest(session.Id, chest.State.Id, chest.State.Version,
+                    actor.MovementEpoch, LobbyProtocol.SlotCount(session.Private.Backpack))
+                {
+                    AllowPush = !session.Farm.Blocked(actor.LocationId, destination)
+                });
+                session.CorrectPlayer = true;
+                return await SyncChestsAsync(connection, session, actor);
+            }
+            if (!packetData.IsEmpty && packetData[0] == 6)
+            {
+                if (actor.LocationId == "Farm")
+                {
+                    var shipment = ShippingDelta.Read(packetData, actor.PlayerId, out var prediction);
+                    if (prediction is { } version)
+                        return await ApplyShippingAsync(connection, session, actor, version, shipment);
+                }
+                if (actor.LocationId is not ("Farm" or "Cabin")) return true;
+                var scene = session.Farm.Scene(actor.LocationId);
+                if (DropDelta.Read(packetData, actor.PlayerId, scene) is { } drop)
+                    return await ApplyDropAsync(connection, session, actor, drop);
+                if (FarmObjectDelta.Read(packetData, actor.PlayerId, scene) is { } obj &&
+                    (obj.Action != ObjectAction.Remove || session.Farm.Objects.TryGet((actor.LocationId, obj.Tile), out _)))
+                    return await ApplyObjectAsync(connection, session, actor, obj);
+                if (ChestDelta.Read(packetData, actor.PlayerId, scene) is { } chest)
+                    return await ApplyChestAsync(connection, session, actor, chest);
+                var soil = LocationDelta.Read(packetData, actor.PlayerId);
+                if (soil != null && actor.LocationId == "Farm")
+                    return await ApplySoilAsync(connection, session, actor, soil);
+                return true;
+            }
+            var delta = FarmerDelta.ReadFrame(packetData, actor.PlayerId, session.Farmer.Sent);
+            if (delta == null || delta.Scene != null && delta.Scene != actor.LocationId ||
+                !session.Farmer.Accept(delta.Tick, delta.Acknowledged)) return true;
+            if (delta.Emote is { } cue)
+                await engine.ExecuteAsync(new SendEmote(session.Id, delta.Tick, actor.MovementEpoch, cue));
+            if (delta.InBed == false && sleep?.Waiting.Contains(session.Id) == true)
+                await SleepInputAsync(connection, session, new("sleep", ReadyOperation.Cancel));
+            if (delta.Craft != null)
+            {
+                await ApplyCraftAsync(session, actor, delta, delta.Craft);
+            }
+            else if (delta.PersonalBinChanged)
+            {
+                if (session.Private is { PersonalShipping: { } bin } owner && delta.Shipment is { } request &&
+                    delta.Acknowledged >= session.BagSent)
+                    await TryShipAsync(session, actor, owner, bin, request, delta.Items);
+            }
+            else if (delta.Meal != null)
+            {
+                await ApplyMealAsync(session, actor, delta, delta.Meal);
+            }
+            else if (delta.Items != null && session.Private is { } currentBag &&
+                !await ApplyLayoutAsync(connection, session, currentBag, delta.Items, delta.Acknowledged))
+            {
+                session.Drag = null;
+                session.CorrectPlayer = true;
+                return true;
+            }
+            if (delta.CheckState) session.CorrectPlayer = true;
+            if (delta.Slot is int selected && session.Private is { } state)
+            {
+                var bag = state.Backpack;
+                if (selected >= LobbyProtocol.SlotCount(bag) || selected >= bag.Slots.Length)
+                    session.CorrectPlayer = true;
+                else
+                {
+                    int? slot = selected >= 0 && LobbyProtocol.Mapped(bag.Slots[selected]) ? selected : null;
+                    var selectedResult = await engine.ExecuteAsync(new SelectActiveItem(session.Id, slot, bag.Version));
+                    if (selectedResult.Kind == ResultKind.Rejected) session.CorrectPlayer = true;
+                }
+            }
+            if (delta.RefillSlot is int can && delta.Acknowledged >= session.BagSent &&
+                session.Drag == null && session.Discard == null && session.Chest == null &&
+                session.Private?.Backpack is { } pack && pack.ActiveSlot == can &&
+                (delta.Slot == null || delta.Slot == can) && can < pack.Slots.Length &&
+                pack.Slots[can] is { DefinitionId: "watering-can", Instance.UpgradeLevel: 0 } &&
+                actor.LocationId == "Farm" && session.Destinations["Farm"].WaterSource is { } water)
+            {
+                // RefillTool validates the server position, selected tool and bag version.
+                // The original client predicts 40. Our catalog supplies the actual capacity.
+                await engine.ExecuteAsync(new RefillTool(session.Id, water, pack.Version, actor.PowerVersion, actor.MovementEpoch));
+            }
+            if (delta.Tile == null && delta.Facing == null) return true;
+            var tile = delta.Tile ?? actor.Position;
+            var facing = delta.Facing ?? actor.Facing;
+            if (!WarpRequest.InBounds(actor.LocationId, tile) ||
+                Math.Abs(tile.X - actor.Position.X) > 4 || Math.Abs(tile.Y - actor.Position.Y) > 4) return true;
+            var move = new ApplyPlayerMovement(session.Id, tile, facing, delta.Tick, actor.MovementEpoch);
+            var outcome = await engine.ExecuteAsync(move);
+            if (outcome.Error == ErrorCode.PositionBlocked)
+                return session.Farmer.Send(tick => Send(connection, LobbyProtocol.PositionCorrection(actor,
+                    new(session.Farmer.Received ?? 0, tick))));
+            if (outcome.Kind == ResultKind.Rejected) return true;
+            var updated = actor with { Position = tile, Facing = facing, LastMovementSequence = delta.Tick };
+            session.Actor = updated;
+            if (outcome.Kind == ResultKind.Applied)
+            {
+                await CollectNearbyAsync(session, actor, updated);
+                foreach (var (target, viewerSession) in sessions)
+                {
+                    if (viewerSession.Actor?.LocationId != actor.LocationId ||
+                        !viewerSession.Peers.TryGetValue(actor.PlayerId, out var clock)) continue;
+                    clock.Send(tick => Send(target, LobbyProtocol.PeerMovement(updated, tick)));
+                }
+            }
+            return true;
+        }
+        if (message.DeliveryMethod != NetDeliveryMethod.ReliableOrdered) return false;
+        if (overnight != null) return false;
+        var player = PlayerIntroduction.Read(message.Data.AsSpan(0, message.LengthBytes), session.Offer);
+        if (player == null) return false;
+        var result = await engine.ExecuteAsync(new ReservePlayer(session.Id, player.Id, player.ProfileVersion));
+        if (result.Kind != ResultKind.Applied) return false;
+
+        Console.WriteLine($"Lobby {session.Id} reserved farmhand {player.Id}");
+        var snapshot = await engine.GetEntryMapsAsync(session.Id, player.Id);
+        if (snapshot == null || snapshot.State.Calendar.DayId != session.Offer.Calendar.DayId ||
+            snapshot.State.Health != player.Health || snapshot.State.MaxHealth != player.MaxHealth) return false;
+        if (player.Resume != LobbySnapshot.Resume(snapshot.ResumeLocationId, snapshot.State.ResumePosition, snapshot.State.Calendar))
+            return false;
+        foreach (var location in snapshot.StaticLocations.Where(l => ClientMap.Supported.ContainsKey(l.Id)))
+            session.Destinations.Add(location.Id, location);
+        if (!session.Destinations.ContainsKey(snapshot.ResumeLocationId)) return false;
+        var scenes = LobbyProtocol.IntroduceLocations(snapshot).ToArray();
+        if (scenes.Length == 0) return false;
+        var introduction = LobbyProtocol.IntroduceServer(snapshot);
+        var join = new JoinPlayer(session.Id, player.Id) { ExpectedRevision = snapshot.Revision };
+        if ((await engine.ExecuteAsync(join)).Kind != ResultKind.Applied) return false;
+
+        // The internal JoinBaseline has no wire representation. Its viewer must match the reservation.
+        var outbound = await engine.DrainOutboundAsync(session.Id);
+        var baseline = outbound.Select(m => m.Payload).OfType<JoinBaseline>().SingleOrDefault();
+        var viewer = baseline?.OnlinePlayers.SingleOrDefault(p => p.PlayerId == player.Id);
+        if (baseline?.World.ViewerId != player.Id || viewer == null) return false;
+        foreach (var frame in scenes.Append(introduction))
+            if (!Send(connection, frame)) return false;
+        session.Actor = viewer;
+        if (sleep != null) ClearSleep();
+        session.Conditions = snapshot.State.Conditions;
+        session.Farm.Reset(snapshot);
+        if (!SyncPrivate(connection, session, PrivatePlayerState.FromBaseline(baseline), refresh: true)) return false;
+        // A role can be released by the engine before the transport notices a ban.
+        // Remove the old root before introducing the same ID from a new session.
+        foreach (var (target, other) in sessions.ToArray())
+        {
+            if (target == connection || other.Actor == null) continue;
+            var current = baseline.OnlinePlayers.SingleOrDefault(p => p.SessionId == other.Id);
+            if (current == null)
+            {
+                target.Disconnect("Session closed");
+                await CloseAsync(target);
+            }
+        }
+        if (!JoinScene(connection, session, viewer)) return false;
+        Console.WriteLine($"Introduced player {player.Id} with {scenes.Length} scenes from revision {snapshot.Revision}");
+        return true;
+    }
+
+    private bool JoinScene(NetConnection connection, PeerSession session, OnlinePlayer actor)
+    {
+        if (!WarpRequest.InBounds(actor.LocationId, actor.Position)) return true;
+        var profile = session.Offer.Players.Single(p => p.Id == actor.PlayerId);
+        foreach (var (target, other) in sessions)
+        {
+            if (target == connection || other.Actor is not { } peerActor ||
+                !WarpRequest.InBounds(peerActor.LocationId, peerActor.Position)) continue;
+            // All participants need a named farmer root for team chat and night
+            // barriers, even if their first meeting is on different maps. Once
+            // introduced, an off-map viewer only needs the departure update.
+            if (peerActor.LocationId != actor.LocationId && session.Peers.ContainsKey(peerActor.PlayerId))
+            {
+                SyncActor(target, other, profile, actor, session.Look);
+                continue;
+            }
+            var peerProfile = other.Offer.Players.Single(p => p.Id == peerActor.PlayerId);
+            if (!SyncActor(connection, session, peerProfile, peerActor, other.Look)) return false;
+            SyncActor(target, other, profile, actor, session.Look);
+        }
+        return true;
+    }
+
+    private async Task<bool> WarpAsync(NetConnection connection, PeerSession session, OnlinePlayer actor, WarpRequest warp)
+    {
+        // 1.6.15 aligns the 32px farmer sprite 16 world pixels below the requested tile.
+        // The shared base cabin always places arrivals at its door.
+        var landing = warp.Location == "Cabin" ? new Position(3, 11) : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
+        if (!session.Destinations.TryGetValue(warp.Location, out var destination) || !destination.Contains(landing))
+            return false;
+        var result = await engine.ExecuteAsync(new ChangePlayerLocation(session.Id, warp.Location, landing,
+            warp.Facing, actor.MovementEpoch));
+        if (result.Kind == ResultKind.Rejected) return false;
+        var moved = actor with { LocationId = warp.Location, Position = landing, Facing = warp.Facing,
+            MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
+        session.Actor = moved;
+        if (warp.NeedsMap)
+        {
+            var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
+            if (maps == null || maps.ResumeLocationId != warp.Location ||
+                !Send(connection, LobbyProtocol.ActivateMap(maps))) return false;
+            if (warp.Location is "Farm" or "Cabin") session.Farm.Reset(maps);
+        }
+        if (LobbyProtocol.Region(actor.LocationId) != LobbyProtocol.Region(moved.LocationId) &&
+            !SendWeather(connection, session, moved.LocationId)) return false;
+        Console.WriteLine($"Player {actor.PlayerId}: {actor.LocationId} -> {moved.LocationId} ({landing.X}, {landing.Y})");
+        return JoinScene(connection, session, moved);
+    }
+
+    private bool Send(NetConnection target, byte[] frame)
+    {
+        var packet = peer.CreateMessage();
+        packet.Write(frame);
+        if (peer.SendMessage(packet, target, NetDeliveryMethod.ReliableOrdered)
+            is NetSendResult.Sent or NetSendResult.Queued) return true;
+        target.Disconnect("Peer synchronization failed");
+        return false;
+    }
+
+    private bool SyncActor(NetConnection target, PeerSession viewer, FarmhandPreview profile, OnlinePlayer actor, PublicLoadout? look)
+    {
+        if (viewer.Peers.TryGetValue(actor.PlayerId, out var clock))
+            return clock.Send(tick => Send(target, LobbyProtocol.PeerMovement(actor, tick, location: true)));
+        if (!Send(target, LobbyProtocol.IntroducePeer(profile, actor, look))) return false;
+        viewer.Peers[actor.PlayerId] = new();
+        return true;
+    }
+
+    private async Task CloseAsync(NetConnection connection)
+    {
+        if (!sessions.Remove(connection, out var session)) return;
+        if (session.Actor is { } departing && peer.Status == NetPeerStatus.Running)
+        {
+            foreach (var (target, viewer) in sessions)
+                if (viewer.Peers.Remove(departing.PlayerId))
+                    Send(target, LobbyProtocol.PeerLeft(departing.PlayerId));
+        }
+        var id = session.Id;
+        await engine.ExecuteAsync(new LeavePlayer(id, "lobby closed"));
+        if (peer.Status == NetPeerStatus.Running) await ExpireGiftsAsync();
+        if (session.Actor != null && peer.Status == NetPeerStatus.Running && sessions.Values.All(s => s.Actor == null))
+            checkpoints?.Request();
+        if (session.Actor != null && sleep != null) ClearSleep();
+        if (overnight is { } round && round.Includes(id))
+        {
+            round.Remove(id);
+            await ContinueOvernightAsync(round);
+        }
+        Console.WriteLine($"Lobby {id} closed");
+    }
+}
