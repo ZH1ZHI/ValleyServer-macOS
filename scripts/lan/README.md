@@ -15,7 +15,7 @@
 
 普通新档默认锁定社区中心、沙漠和姜岛南部。尝试进入时，服务端私聊提示缺少的条件，并让玩家留在上一个有效位置。解锁进度由世界保存。已在目的地内的旧角色仍可以离开。补地图不会授予访问权限。
 
-新建场景测试档自带独立的通行标记。之前创建的无标记存档不会被自动改成测试档。需要保留旧档并体验全部入口时，在解压目录下用新的空目录启动，例如 `./启动场景测试.command --data ./another-trial`。正式公交和乘船流程仍在开发。
+新建场景测试档自带独立的通行标记。之前创建的无标记存档不会被自动改成测试档。需要保留旧档并体验全部入口时，在解压目录下用新的空目录启动，例如 `./启动场景测试.command --data ./another-trial`。正式公交和乘船流程仍在开发。普通档不会因完成引擎示例捐赠或会员升级而开放三条测试路线。仅设置线路已开通也不能代替购票。
 
 ## 普通农场与旧档
 
@@ -51,4 +51,4 @@
 
 Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. Only parsnip and bean seeds are supported at the counter. Place purchases in one inventory slot. Nine stationary villagers support dialogue. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Use `--extend-maps` on a backed-up copy of an older standalone world to add missing locations.
 
-New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world.
+New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world. The sample community projects do not open these shortcuts on regular farms. Ticketing is still in development.

@@ -72,7 +72,7 @@
 
 | 截至 2026-12-12 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 275/275、LAN 118/118、解压包无窗口回环联测 10/10 |
+| 独立版自动化测试 | 引擎 275/275、LAN 119/119、解压包无窗口回环联测 10/10 |
 | 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | Mac mini 开服，MacBook 用原版 1.6.15.24356 网络库建立 4 个无窗口会话。四人同步进入第二天，读回存档并校验当前和上一代快照 |
 | 游戏依赖版 | M1 Pro 上原版客户端同机加入、保存、重启、同一角色重连 |
@@ -147,7 +147,7 @@ Subsequent launches reuse `runtime/`. Steam updates leave that copy unchanged. T
 
 | As of 2026-12-12 | Verified |
 | --- | --- |
-| Standalone automated tests | 275/275 engine checks, 118/118 LAN checks and 10/10 headless loopback scenarios with the extracted package |
+| Standalone automated tests | 275/275 engine checks, 119/119 LAN checks and 10/10 headless loopback scenarios with the extracted package |
 | Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | A Mac mini hosted four headless sessions from one MacBook using the original 1.6.15.24356 network libraries. All four reached day two together. Both the current and previous snapshots passed checksum verification. |
 | Game-dependent server | On an M1 Pro, a vanilla client joined locally and reconnected with the same farmhand after the server saved and restarted. |

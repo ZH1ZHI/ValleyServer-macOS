@@ -423,8 +423,8 @@ public sealed partial class ServerEngine : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(command.LocationId) || !_locations.TryGetValue(command.LocationId, out var location)) return Reject(ErrorCode.InvalidLocation);
         if (!location.Contains(command.Position) || command.Facing is < 0 or > 3) return Reject(ErrorCode.InvalidPayload);
         if (IsLevel(location.Id)) return Reject(ErrorCode.AccessDenied);
-        if (player.LocationId != location.Id && !CanEnterDestination(location.Id))
-            return Reject(ErrorCode.MissingPrerequisite);
+        var travel = CheckTravel(player.LocationId, location.Id);
+        if (travel != ErrorCode.None) return Reject(travel);
         if (location.Id == _community.IslandId && player.LocationId != location.Id
             && (!_community.Ferry || player.LocationId != "Town" || !CanReachPosition(player, TownCounter)))
             return Reject(ErrorCode.AccessDenied);

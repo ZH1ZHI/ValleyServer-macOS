@@ -18,7 +18,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
-SOLO = (*LOCKED, "unavailable", "store", "store-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
+DENIED = {**LOCKED, **UNTICKETED}
+SOLO = ("intro-probe", *DENIED, "unavailable", "store", "store-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
@@ -158,11 +160,15 @@ def stop(process, sig):
         process.wait()
 
 
-def validate_world(case, save, logs):
+def read_snapshot(save):
     head = json.loads((save / "current.json").read_text())["Current"]
     data = (save / head["File"]).read_bytes()
     check(hashlib.sha256(data).hexdigest().upper() == head["Sha256"], "Snapshot digest")
-    world = json.loads(data)
+    return json.loads(data)
+
+
+def validate_world(case, save, logs, initial=None):
+    world = read_snapshot(save)
     entities = world["Entities"]
     bags = {b["Id"]: b["Slots"] for b in entities["Inventories"]}
     players = {p["Id"]: p for p in world["Players"]}
@@ -296,10 +302,23 @@ def validate_world(case, save, logs):
     elif case == "chat":
         check(all(text not in data for text in (b"orchard-team", b"orchard-whisper")),
               "Chat should never enter saved player data")
-    elif case in LOCKED:
-        check(players[1]["ResumeLocationId"] == LOCKED[case] and world["Wallet"]["Gold"] == {"0": 5000}
-              and count("turnip-seed") == [10, 10] and count("bean-seed") == [3, 3]
-              and not world["Shop"]["Purchases"], "Locked trip preserves scene, wallet and inventory")
+    elif case == "intro-probe":
+        observation = re.search(r"^RESULT observedTown=True observedEvent=(True|False) frames=(\d+)$", logs[0], re.MULTILINE)
+        check(observation and int(observation[2]) >= 600, "No complete town observation")
+        print(f"OBSERVATION day 5 town entry, any event observed={observation[1]}. Story progression is not asserted.", flush=True)
+        check(world["Calendar"]["Day"] == 5 and world["Calendar"]["Year"] == 1 and
+              world["Calendar"]["Season"] == 0 and world["Calendar"]["TimeOfDay"] >= 1000 and
+              all(r["Today"]["Kind"] == "Sunny" for r in world["Conditions"]["Regions"].values()) and
+              players[1]["ResumeLocationId"] == "Town", "Day 5 town entry")
+    elif case in DENIED:
+        check(initial and world["WorldId"] == initial["WorldId"] and players[1]["ResumeLocationId"] == DENIED[case],
+              "Denied travel must stay on the same farm and map")
+        expected = {} if case in LOCKED else {"travel.bus" if case == "unticketed-desert" else "travel.ferry": "open"}
+        check({k: v["Value"] for k, v in world["TeamFlags"].items()} == expected, "Unexpected travel access")
+        check(all(world[key] == initial[key] for key in ("TeamFlags", "Wallet", "Shop", "ItemFlows"))
+              and world["Wallet"]["Gold"] == {"0": 5000}, "Travel changed access, wallet, shop or item history")
+        check(bags == {b["Id"]: b["Slots"] for b in initial["Entities"]["Inventories"]},
+              "Travel changed a backpack or chest slot")
         match = re.search(r"^POSITION ([0-9.]+) ([0-9.]+)$", logs[0], re.MULTILINE)
         check(match, "Missing final player coordinates")
         x, y = map(float, match.groups())
@@ -344,6 +363,7 @@ def run(case, work, output, executable):
     if case == source and case != "demo":
         subprocess.run(["dotnet", work / "fixtures/ValleyServer.Lan.GameTests.Fixtures.dll", case, save],
                        cwd=work, check=True)
+    initial = read_snapshot(save) if case in DENIED else None
     command = [executable] if executable else ["dotnet", work / "server/ValleyServer.Lan.dll"]
     if case == "demo":
         command.extend(["--new-scenes", "--new-wallet", "separate", "--new-players", "4"])
@@ -388,7 +408,7 @@ def run(case, work, output, executable):
             stop(client, signal.SIGTERM)
         stop(server, signal.SIGINT)
     check(server.returncode == 0, f"Server exit {server.returncode}. See {log}")
-    return validate_world(case, save, logs)
+    return validate_world(case, save, logs, initial)
 
 
 def main():
@@ -402,7 +422,7 @@ def main():
     parser.add_argument("--game", type=Path, default=DEFAULT_GAME)
     parser.add_argument("--server", type=Path, help="Run the network suite against a published server, or use it with --windowed")
     parser.add_argument("--case", action="append", choices=(*CASES, "locked-travel"),
-                        help="Repeat to select cases. locked-travel runs all three locked exits")
+                        help="Repeat to select cases. locked-travel checks all three exits. intro-probe observes day 5 town entry only")
     args = parser.parse_args()
     if args.lan_four:
         if args.windowed or args.network or args.server or args.case:
@@ -417,6 +437,9 @@ def main():
     if not args.windowed:
         os.nice(10)
     cases = set(args.case or CASES)
+    # An observation of host-only story behavior is not a passing story test.
+    if not args.case:
+        cases.discard("intro-probe")
     if "locked-travel" in cases:
         cases.update(LOCKED)
     if "store-resume" in cases:

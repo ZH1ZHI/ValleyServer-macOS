@@ -19,6 +19,22 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+if (args[0] == "intro-probe")
+{
+    // This stable ID generates sunshine for both the farm region and town on day 5.
+    var sunnyId = Guid.Parse("00000000-0000-0000-0000-000000000093");
+    world = world with
+    {
+        WorldId = sunnyId,
+        Calendar = new(1, 0, 5, 1000),
+        Conditions = DailyConditions.Create(sunnyId, 5),
+        Shop = ShopState.Fresh(5),
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = "BusStop", ResumePosition = new(42, 24.25), Facing = 1 })
+    };
+    if (!world.TeamFlags.IsEmpty || world.Conditions.Regions.Values.Any(r => r.Today.Kind != WeatherKind.Sunny))
+        throw new InvalidOperationException("Invalid intro preconditions.");
+}
 if (args[0] is "store" or "unavailable" or "town-tour" or "coast" or "inland")
 {
     world = world with
@@ -36,12 +52,12 @@ if (args[0] is "store" or "unavailable" or "town-tour" or "coast" or "inland")
     if (args[0] == "unavailable")
         world = world with { Locations = world.Locations.RemoveAll(l => l.Id == "SeedShop") };
 }
-if (args[0] is "locked-center" or "locked-desert" or "locked-island")
+if (args[0] is "locked-center" or "locked-desert" or "locked-island" or "unticketed-desert" or "unticketed-island")
 {
     var (map, x, y) = args[0] switch
     {
         "locked-center" => ("Town", 53, 22),
-        "locked-desert" => ("BusStop", 29, 16),
+        "locked-desert" or "unticketed-desert" => ("BusStop", 29, 16),
         _ => ("Beach", 12, 37)
     };
     // Exercise progression gates while the player has enough money for either ticket.
@@ -53,6 +69,11 @@ if (args[0] is "locked-center" or "locked-desert" or "locked-island")
         Players = world.Players.SetItem(0, world.Players[0] with
             { ResumeLocationId = map, ResumePosition = new(x, y + 0.25) })
     };
+    if (args[0] is "unticketed-desert" or "unticketed-island")
+    {
+        var key = args[0] == "unticketed-desert" ? TravelProgress.Bus : TravelProgress.Ferry;
+        world = world with { TeamFlags = world.TeamFlags.Add(key, new(TravelProgress.Enabled, 1, "fixture")) };
+    }
 }
 // Positive route tests use the explicit practice unlocks, never the normal farm defaults.
 if (args[0] is "town-tour" or "coast" or "inland" or "center-resume")

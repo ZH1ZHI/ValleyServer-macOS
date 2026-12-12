@@ -54,7 +54,96 @@ internal static class TravelAccessTests
             }
         }
         Console.WriteLine("PASS three locked destinations restore position and preserve inventory, money and peers");
+        await Restart(world);
         await Progression(world);
+    }
+
+    // Exercise actual engine mutations and disk snapshots. An operator-created
+    // test flag represents a completed prerequisite, never a player's ticket.
+    private static async Task Restart(WorldSnapshot initial)
+    {
+        static async Task Join(ServerEngine engine, long player)
+        {
+            var id = Guid.NewGuid();
+            var profile = (await engine.InspectAsync()).World.Players.Single(p => p.Id == player);
+            await engine.ExecuteAsync(new OpenSession(id));
+            await engine.ExecuteAsync(new ReservePlayer(id, player, profile.ProfileVersion));
+            Check((await engine.ExecuteAsync(new JoinPlayer(id, player))).Kind == ResultKind.Applied, "join after load");
+        }
+        var dir = Directory.CreateTempSubdirectory("lan-route-");
+        try
+        {
+            var store = new FileSnapshotStore(dir.FullName);
+            await using (var engine = await LobbySnapshot.OpenAsync(store, initial))
+            {
+                await Join(engine, 1);
+                var actor = (await engine.InspectAsync()).OnlinePlayers.Single();
+                var id = actor.SessionId;
+                Check((await engine.ExecuteAsync(new ChangePlayerLocation(id, "Town", new(2, 1), 2,
+                    actor.MovementEpoch))).Kind == ResultKind.Applied, "reach demonstration counter");
+                var epoch = (await engine.InspectAsync()).OnlinePlayers.Single().MovementEpoch;
+                Check((await engine.ExecuteAsync(new ContributeBundle(id, 0, 0, epoch, BundleKind.Supplies, 0)))
+                    .Kind == ResultKind.Applied, "sample wood contribution");
+                Check((await engine.ExecuteAsync(new ChangePlayerLocation(id, "CommunityCenter", new(32, 23), 2,
+                    epoch))).Error == ErrorCode.MissingPrerequisite, "sample donation opened the LAN community center");
+                foreach (string key in new[] { TravelProgress.Center, TravelProgress.Bus, TravelProgress.Ferry })
+                    Check((await engine.SetWorldFlagAsync(new(FlagTarget.Team, key, TravelProgress.Enabled, 0, "test")))
+                        .Kind == ResultKind.Applied, "test team progress");
+                await engine.CheckpointAsync();
+            }
+
+            await using (var engine = await LobbySnapshot.OpenAsync(new FileSnapshotStore(dir.FullName), LobbySnapshot.NewFarm()))
+            {
+                var reloaded = (await engine.InspectAsync()).World;
+                Check(reloaded.WorldId == initial.WorldId && reloaded.TeamFlags.Count == 3 &&
+                    reloaded.TeamFlags.Values.All(v => v.Value == TravelProgress.Enabled) &&
+                    reloaded.Community.Bundles.Length == 1, "team unlocks or sample history lost on restart");
+                await Join(engine, 2);
+                await Join(engine, 1);
+                async Task TryMove(long player, string map, ErrorCode expected = ErrorCode.None)
+                {
+                    var before = (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == player);
+                    var result = await engine.ExecuteAsync(new ChangePlayerLocation(before.SessionId, map,
+                        new(2, 1), 2, before.MovementEpoch));
+                    var current = (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == player);
+                    Check(result.Error == expected && (expected == ErrorCode.None ? current.LocationId == map :
+                        current == before), $"player {player} to {map} expected {expected}, received {result.Error}");
+                }
+                await TryMove(2, "CommunityCenter", ErrorCode.AccessDenied);
+                await TryMove(2, "Town");
+                await TryMove(2, "CommunityCenter");
+                await TryMove(1, "BusStop");
+                await TryMove(1, "Desert", ErrorCode.AccessDenied);
+                await TryMove(1, "Beach");
+                await TryMove(1, "IslandSouth", ErrorCode.AccessDenied);
+                Check((await engine.ClearWorldFlagAsync(new(FlagTarget.Team, TravelProgress.Center, 1, "test")))
+                    .Kind == ResultKind.Applied, "clear center before save");
+                await engine.SetWorldFlagAsync(new(FlagTarget.Personal(2), TravelProgress.Center, TravelProgress.Enabled, 0, "test"));
+                var saved = await engine.InspectAsync();
+                Check(saved.OnlinePlayers.Single(p => p.PlayerId == 2).LocationId == "CommunityCenter" &&
+                    saved.World.Wallet.Balance(1) == 5000 && saved.World.Wallet.Version == initial.Wallet.Version,
+                    "unpaid trip affected peer or wallet");
+                await engine.CheckpointAsync();
+            }
+
+            await using (var engine = await LobbySnapshot.OpenAsync(new FileSnapshotStore(dir.FullName), LobbySnapshot.NewFarm()))
+            {
+                var reloaded = (await engine.InspectAsync()).World;
+                Check(reloaded.TeamFlags[TravelProgress.Center] is { Value: null, Version: 2 } &&
+                    reloaded.Players.Single(p => p.Id == 2).PersonalFlags[TravelProgress.Center].IsSet,
+                    "cleared team flag must stay cleared despite personal flag");
+                await Join(engine, 2);
+                var actor = (await engine.InspectAsync()).OnlinePlayers.Single();
+                var id = actor.SessionId;
+                Check(actor.LocationId == "CommunityCenter" && (await engine.ExecuteAsync(
+                    new ChangePlayerLocation(id, "Town", new(53, 22), 2, actor.MovementEpoch))).Kind == ResultKind.Applied,
+                    "unable to exit after revocation");
+                Check((await engine.ExecuteAsync(new ChangePlayerLocation(id, "CommunityCenter", new(32, 23), 2,
+                    actor.MovementEpoch + 1))).Error == ErrorCode.MissingPrerequisite, "personal flag bypassed team progress");
+            }
+        }
+        finally { dir.Delete(recursive: true); }
+        Console.WriteLine("PASS two disk reloads, team access, sample donation isolation, unpaid trips and safe exit");
     }
 
     private static async Task Progression(WorldSnapshot world)
@@ -81,7 +170,7 @@ internal static class TravelAccessTests
         await Move("BusStop");
         await Move("Desert", ErrorCode.MissingPrerequisite);
         await engine.SetWorldFlagAsync(new(FlagTarget.Team, TravelProgress.Bus, TravelProgress.Enabled, 1, "test"));
-        await Move("Desert");
+        await Move("Desert", ErrorCode.AccessDenied);
         await Move("BusStop");
         await Move("Town");
         var player = (await engine.InspectAsync()).OnlinePlayers.Single();
@@ -92,10 +181,13 @@ internal static class TravelAccessTests
         Check((await engine.ExecuteAsync(new PurchaseCommunityUpgrade(id, 1, 0, epoch, 2))).Kind == ResultKind.Applied,
             "community project");
         await Move("Beach");
-        await Move("IslandSouth");
+        await Move("IslandSouth", ErrorCode.MissingPrerequisite);
+        await engine.SetWorldFlagAsync(new(FlagTarget.Team, TravelProgress.Ferry, TravelProgress.Enabled, 0, "test"));
+        await Move("IslandSouth", ErrorCode.AccessDenied);
+        await engine.ClearWorldFlagAsync(new(FlagTarget.Team, TravelProgress.Ferry, 1, "test"));
         Check((await engine.UpdateRouteAsync(new(false, 2))).Kind == ResultKind.Applied, "close ferry");
         await Move("Beach");
         await Move("IslandSouth", ErrorCode.MissingPrerequisite);
-        Console.WriteLine("PASS host flags, cleared gates, community upgrade, ferry suspension and safe return");
+        Console.WriteLine("PASS team access, route availability without tickets and sample membership isolation");
     }
 }

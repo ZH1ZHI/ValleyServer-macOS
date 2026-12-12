@@ -6,6 +6,7 @@ public static class TravelProgress
     public const string Practice = "travel.practice";
     public const string Center = "travel.community-center";
     public const string Bus = "travel.bus";
+    public const string Ferry = "travel.ferry";
     public const string Enabled = "open";
 }
 
@@ -13,14 +14,20 @@ public sealed partial class ServerEngine
 {
     private bool HasTravelFlag(string key) => _teamFlags.GetValueOrDefault(key)?.Value == TravelProgress.Enabled;
 
-    // Gate entry only. Existing characters can always leave a restricted map,
-    // including after upgrading an older save or closing a ferry route.
-    private bool CanEnterDestination(string destination) => destination switch
+    // A regular map change carries no proof of payment. Route availability
+    // and the sample Town counter's projects cannot stand in for a ticket.
+    // The sample island instance keeps its own rules in Warp.
+    private ErrorCode CheckTravel(string from, string destination)
     {
-        "CommunityCenter" => HasTravelFlag(TravelProgress.Practice) || HasTravelFlag(TravelProgress.Center)
-            || _community.Path == DevelopmentPath.Community,
-        "Desert" => HasTravelFlag(TravelProgress.Practice) || HasTravelFlag(TravelProgress.Bus),
-        "IslandSouth" => HasTravelFlag(TravelProgress.Practice) || (_community.Island.HasValue && _community.Ferry),
-        _ => true
-    };
+        if (destination == from || destination is not ("CommunityCenter" or "Desert" or "IslandSouth") ||
+            HasTravelFlag(TravelProgress.Practice)) return ErrorCode.None;
+
+        if (destination == "CommunityCenter")
+        {
+            if (!HasTravelFlag(TravelProgress.Center)) return ErrorCode.MissingPrerequisite;
+            return from == "Town" ? ErrorCode.None : ErrorCode.AccessDenied;
+        }
+        var route = destination == "Desert" ? TravelProgress.Bus : TravelProgress.Ferry;
+        return HasTravelFlag(route) ? ErrorCode.AccessDenied : ErrorCode.MissingPrerequisite;
+    }
 }

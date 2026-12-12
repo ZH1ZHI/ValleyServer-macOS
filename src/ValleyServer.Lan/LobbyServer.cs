@@ -395,11 +395,14 @@ internal sealed partial class LobbyServer
         var (result, actual) = await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height);
         if (result.Kind == ResultKind.Rejected)
         {
-            string? message = result.Error != ErrorCode.MissingPrerequisite ? null : warp.Location switch
+            string? message = (result.Error, warp.Location) switch
             {
-                "CommunityCenter" => "Community Center is locked / 社区中心尚未开放",
-                "Desert" => "Desert bus needs repairs / 前往沙漠的巴士尚未修复",
-                "IslandSouth" => "Island ferry unavailable / 姜岛航线尚未开通或已停航",
+                (ErrorCode.MissingPrerequisite, "CommunityCenter") => "Community Center is locked / 社区中心尚未开放",
+                (ErrorCode.MissingPrerequisite, "Desert") => "Desert bus needs repairs / 前往沙漠的巴士尚未修复",
+                (ErrorCode.MissingPrerequisite, "IslandSouth") => "Island ferry unavailable / 姜岛航线尚未开通或已停航",
+                (ErrorCode.AccessDenied, "CommunityCenter") => "Enter from Town / 请从城镇进入社区中心",
+                (ErrorCode.AccessDenied, "Desert" or "IslandSouth") =>
+                    "Ticket required. Ticketing not yet available / 需购票，售票功能尚未开放",
                 _ => null
             };
             return await RestoreSceneAsync(connection, session, actor, message);

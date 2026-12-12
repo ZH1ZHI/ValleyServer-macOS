@@ -7,6 +7,45 @@ using StardewValley.Menus;
 
 sealed partial class Client
 {
+    // Observation only. No skip callback, event start, story flags or input during the event.
+    private static int introFrames;
+    private static string introPrevious;
+    private static bool introEvent;
+    private static bool introTown;
+
+    private static void ObserveIntro()
+    {
+        var evt = Game1.CurrentEvent;
+        string id = evt?.id ?? "none";
+        introFrames++;
+        introEvent |= Game1.eventUp || evt != null;
+        introTown |= Map?.NameOrUniqueName == "Town";
+        var state = $"location={Map?.NameOrUniqueName} date={Game1.year}/{Game1.currentSeason}/{Game1.dayOfMonth} "
+            + $"time={Game1.timeOfDay} rain={Game1.isRaining} player={Me?.UniqueMultiplayerID} "
+            + $"master={Game1.MasterPlayer?.UniqueMultiplayerID} isMasterGame={Game1.IsMasterGame} "
+            + $"eventUp={Game1.eventUp} eventId={id} move={Me?.CanMove} fade={Game1.fadeToBlack} "
+            + $"pending={Game1.locationRequest != null} menu={Game1.activeClickableMenu?.GetType().Name ?? "none"}";
+        if (state != introPrevious || introFrames % 60 == 0)
+        {
+            Console.WriteLine($"OBSERVE frame={introFrames} {state} tile={Me?.Tile}");
+            Console.Out.Flush();
+            introPrevious = state;
+        }
+    }
+
+    private static IEnumerable<int> IntroProbe()
+    {
+        for (int i = 0; i < 240 && !(Me.CanMove && !Game1.fadeToBlack && !Game1.eventUp && Game1.locationRequest == null); i++)
+            yield return 0;
+        Check(Me.UniqueMultiplayerID == 1 && Map.NameOrUniqueName == "BusStop" && Me.Tile == new Vector2(42, 24)
+            && Game1.year == 1 && Game1.currentSeason == "spring" && Game1.dayOfMonth == 5 && Game1.timeOfDay == 1000 &&
+            !Game1.isRaining && !Game1.eventUp && Me.CanMove, "sunny spring day 5 at 10:00 on BusStop");
+        foreach (var delay in WalkToExit(Map, 1)) yield return delay;
+        for (int i = 0; i < 600; i++) yield return 0;
+        Console.WriteLine($"RESULT observedTown={introTown} observedEvent={introEvent} frames={introFrames}");
+        Check(introTown && Game1.multiplayerMode == 1, "observed LAN entry into Town");
+    }
+
     private static IEnumerable<int> WaitScene(string name)
     {
         bool skipped = false;
