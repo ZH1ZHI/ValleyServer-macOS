@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using Lidgren.Network;
 using ValleyServer.Standalone;
@@ -7,12 +8,16 @@ namespace ValleyServer.Lan;
 
 internal sealed partial class LobbyServer
 {
+    // The packet loop awaits each retail save. Do not charge a different
+    // customer's pending menu interaction for time spent blocked on storage.
+    private readonly Stopwatch tradeClock = Stopwatch.StartNew();
+
     // Store debits can precede inventory updates by the time the item spends
     // on the cursor. Other predictions should arrive together in either order.
     private sealed record SalePair(long Epoch, long BagVersion, long Started, int? Prediction, RetailOrder? Order)
     {
-        public bool Expired(OnlinePlayer player, PrivatePlayerState? state) => player.MovementEpoch != Epoch ||
-            state?.Backpack.Version != BagVersion || Environment.TickCount64 - Started > (Prediction < 0 ? 30_000 : 500);
+        public bool Expired(OnlinePlayer player, PrivatePlayerState? state, long now) => player.MovementEpoch != Epoch ||
+            state?.Backpack.Version != BagVersion || now - Started > (Prediction < 0 ? 30_000 : 500);
     }
 
     // Vanilla predicts a NetIntDelta when the shop puts an item on the cursor.
@@ -66,15 +71,16 @@ internal sealed partial class LobbyServer
         session.Sale = null;
     }
 
-    private static RetailOrder? MatchSale(PeerSession session, OnlinePlayer actor, PrivatePlayerState state,
+    private RetailOrder? MatchSale(PeerSession session, OnlinePlayer actor, PrivatePlayerState state,
         int? prediction, RetailOrder? order)
     {
-        var pair = session.Sale ?? new(actor.MovementEpoch, state.Backpack.Version, Environment.TickCount64, null, null);
+        long now = tradeClock.ElapsedMilliseconds;
+        var pair = session.Sale ?? new(actor.MovementEpoch, state.Backpack.Version, now, null, null);
         // Repeated clicks can add units to the same stack on the cursor. Sum
         // debits only. Opposite signs or two item requests are ambiguous.
         bool accumulate = pair.Prediction is < 0 && prediction is < 0 &&
             (long)pair.Prediction + prediction > int.MinValue;
-        if (pair.Expired(actor, state) || pair.Prediction.HasValue && prediction.HasValue && !accumulate ||
+        if (pair.Expired(actor, state, now) || pair.Prediction.HasValue && prediction.HasValue && !accumulate ||
             pair.Order != null && order != null)
         {
             CancelSale(session);
@@ -149,18 +155,21 @@ internal sealed partial class LobbyServer
         var parts = chat.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool selling = parts[0].Equals("!sell", StringComparison.OrdinalIgnoreCase);
         if (!selling && !parts[0].Equals("!buy", StringComparison.OrdinalIgnoreCase)) return false;
-        string? id = parts.Length == 3 ? parts[1] switch
+        string? id = parts.Length is 3 or 4 ? parts[1] switch
         {
             "472" => "turnip-seed", "473" => "bean-seed", "368" => "fertilizer",
             "24" => "turnip", "188" => "bean", "378" => "ore", "685" => "bait", _ => null
         } : null;
         if (id == null || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int qty) || qty < 1)
-            return Reply("Use !buy 472 1 or !sell 24 1 at a counter.");
+            return Reply("Use !buy 472 1 or !sell 24 1 at a counter. Optional final word is an order ID.");
         if (!RetailCatalog.IsShop(actor.LocationId) || session.Private is not { } state || !CanExchange(session) ||
             session.Sale != null) return Reply("Visit the appropriate shop counter with an empty cursor.");
-        var order = new RetailOrder(session.Id, id, selling, qty, ItemQuality.Normal, [], state.Backpack.Version, actor.MovementEpoch);
+        var order = new RetailOrder(session.Id, id, selling, qty, ItemQuality.Normal, [], state.Backpack.Version,
+            actor.MovementEpoch, parts.Length == 4 ? parts[3] : null);
         var result = await SendRetailOrderAsync(connection, session, actor, order);
-        return result.Kind == ResultKind.Rejected || Reply($"{(selling ? "Sold" : "Purchased")} {qty} x {parts[1]}.");
+        if (result is null or { Kind: ResultKind.Rejected }) return true;
+        if (result.Kind == ResultKind.NoChange) return Reply($"Already processed order {order.RequestId}.");
+        return Reply($"{(selling ? "Sold" : "Purchased")} {qty} x {parts[1]}.");
 
         bool Reply(string message)
         {
@@ -169,14 +178,37 @@ internal sealed partial class LobbyServer
         }
     }
 
-    private async Task<CommandResult> SendRetailOrderAsync(NetConnection connection, PeerSession session,
+    // A null result means the in-memory settlement is pending storage. Do not
+    // report success or tell the player that the order can be placed again.
+    private async Task<CommandResult?> SendRetailOrderAsync(NetConnection connection, PeerSession session,
         OnlinePlayer actor, RetailOrder request)
     {
         var result = await engine.ExecuteAsync(request);
+        bool pending = false;
+        if (result.Kind != ResultKind.Rejected)
+        {
+            // The packet loop awaits this barrier before any authoritative bag
+            // or wallet update. The engine commits one snapshot for the lot.
+            tradeClock.Stop();
+            try { await engine.CheckpointAsync("retail receipt"); }
+            // FileSnapshotStore also reads the manifest and validates the
+            // previous generations before publishing a new one.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException
+                or System.Text.Json.JsonException or AggregateException)
+            {
+                pending = true;
+                Console.Error.WriteLine($"Retail checkpoint pending. {e.Message}");
+                checkpoints?.Request("retail retry");
+                string warning = request.RequestId is { } id ? $"Order {id} pending save. Retry with the same ID."
+                    : "Trade pending save. Check your wallet and bag before another order.";
+                Send(connection, LobbyProtocol.Notice(actor.PlayerId, warning));
+            }
+            finally { tradeClock.Start(); }
+        }
         var current = await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId);
         if (current != null) SyncPrivate(connection, session, current, result.Kind != ResultKind.Applied);
         if (result.Kind == ResultKind.Rejected)
             Send(connection, LobbyProtocol.Notice(actor.PlayerId, $"Trade declined: {result.Error}."));
-        return result;
+        return pending ? null : result;
     }
 }

@@ -12,6 +12,10 @@
 - 在矿洞入口 (18,13) 附近，聊天框发送 `!attack` 可命中练习目标。两次攻击需间隔至少 0.8 秒。目标没有反击或掉落，重启服务后恢复。测试角色已跳过矿洞初次剧情。
 - 特殊区域有步行测试入口。从巴士站 (29,16) 向北到沙漠，返回向北走。从海滩 (12,37) 向南到姜岛南部，返回向南走。从镇上 (53,22) 向北到社区中心，返回向南走。正式交通、解锁任务、矿井下层和完整战斗仍待开发。
 
+### 交易中断时
+
+站在柜台前，输入 `!buy 472 1 spring-001` 或 `!sell 24 2 sale-001`。为每笔交易选一个新订单号。掉线或提示待保存时，回到同一柜台，使用原角色重发完全相同的命令。已完成的同号交易不会再次结算。菜单和无号命令没有跨连接订单号，重连后先核对余额和背包。待保存期间请避免强制退出。
+
 ## 普通农场的出行权限
 
 普通新档默认锁定社区中心、沙漠和姜岛南部。尝试进入时，服务端私聊提示缺少的条件，并让玩家留在上一个有效位置。解锁进度由世界保存。已在目的地内的旧角色仍可以离开。补地图不会授予访问权限。
@@ -20,7 +24,7 @@
 
 ## 普通农场与旧档
 
-1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./启动独立服.command`。本地构建未经 Apple 公证。
+1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./start.sh`。本地构建未经 Apple 公证。
 2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，提供两个角色。
 3. 新角色出生在农场东北区域。东侧池塘 (71, 28) 北岸可补水，容量 6。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
 4. 窗口中按 Ctrl+C 停服，看到 `Shutdown saved revision` 后再移动或备份文件。默认存档位于解压目录的 `lan-data`。升级前应停服并单独备份整个目录。
@@ -53,3 +57,8 @@
 Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. At the general store, try `!buy 472 4` for parsnip seeds or `!sell 24 2` to sell two normal parsnips. Each order can span multiple slots for one product. Blacksmith trades include copper ore. Fish shop purchases of bait require Fishing level 2. The server accepts transactions from 09:00 until 16:00 at the blacksmith and 17:00 elsewhere. The menu may show unsupported items. Nine villagers support dialogue and change indoor positions with the date, time and weather. Each player has a separate friendship record with a limit of one gift per villager per day and two per week. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Use `--extend-maps` on a backed-up copy of an older standalone world to add missing locations.
 
 New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world. The sample community projects do not open these shortcuts on regular farms. Ticketing is still in development.
+
+
+### Terminal startup and interrupted trades
+
+Run `./start.sh` from the extracted directory. It uses the same farm as `启动独立服.command`. Each purchase or sale saves a checkpoint before confirmation. For retryable chat orders use a new ID, such as `!buy 472 1 spring-001`. If the response is lost, return to that counter with the same player and send the same command. Before repeating menu clicks or commands without an ID, check the balance and inventory. Forced shutdown can lose a transaction which is still pending a successful save.

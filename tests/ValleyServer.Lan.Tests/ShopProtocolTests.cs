@@ -31,9 +31,9 @@ internal static class ShopProtocolTests
 
     // The 1.6.15 store sets both hasBeenInInventory and stack, together
     // with the farmer's unrelated activity counter, on the first purchase.
-    private static byte[] StoreStack() => LobbyProtocol.Frame(0, w =>
+    internal static byte[] StoreStack(long playerId = 1) => LobbyProtocol.Frame(0, w =>
     {
-        w.Write(1L);
+        w.Write(playerId);
         w.Root(new(485, 1), f =>
         {
             f.Fields(NetSchema.Farmer, 39, 74);
@@ -57,7 +57,7 @@ internal static class ShopProtocolTests
             });
             f.Write(7760L);
         });
-    }, 1);
+    }, playerId);
 
     private static void CheckWallet(byte[] frame, int expected)
     {

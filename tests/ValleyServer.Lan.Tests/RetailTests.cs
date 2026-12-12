@@ -85,7 +85,7 @@ internal static class RetailTests
         Console.WriteLine("PASS UDP atomic trade refusal for full bag, partial space, funds, stock, level, date, range and time");
     }
 
-    private static byte[] Counts(uint tick, uint ack, params (int Index, int Quantity)[] slots) =>
+    internal static byte[] Counts(uint tick, uint ack, params (int Index, int Quantity)[] slots) =>
         LobbyProtocol.Frame(0, w =>
         {
             w.Write(1L);
@@ -220,6 +220,7 @@ internal static class RetailTests
 
     public static async Task Run()
     {
+        await RetailRecoveryTests.Run();
         await Menu();
         await RejectOrders();
         var start = Farm(2000);

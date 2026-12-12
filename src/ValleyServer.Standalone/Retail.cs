@@ -1,4 +1,7 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
@@ -6,7 +9,7 @@ namespace ValleyServer.Standalone;
 // wallet and all slot contents are resolved in the engine's serialized turn.
 public readonly record struct RetailSlot(int Index, int Quantity);
 public sealed record RetailOrder(Guid SessionId, string ItemId, bool Selling, int Quantity, ItemQuality Quality,
-    ImmutableArray<RetailSlot> Slots, long ExpectedBackpackVersion, long ExpectedMovementEpoch)
+    ImmutableArray<RetailSlot> Slots, long ExpectedBackpackVersion, long ExpectedMovementEpoch, string? RequestId = null)
     : TownCommand(SessionId, ExpectedBackpackVersion, ExpectedMovementEpoch);
 
 public static class RetailCatalog
@@ -50,6 +53,20 @@ public static class RetailCatalog
 public sealed record RetailReceipt(Guid Id, long PlayerId, string Shop, long Day, int UnitPrice, int Quantity,
     long WalletVersion)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RequestId { get; init; }
+
+    internal static bool ValidRequestId(string value) => value.Length is >= 1 and <= 32 &&
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    // Keep the retry index in the existing operation ledger. Reopening a world
+    // rebuilds it from validated flows without a separate deduplication file.
+    internal static Guid Key(Guid world, long player, string request)
+    {
+        var name = FormattableString.Invariant($"retail/v1:{world:N}:{player}:{request}");
+        return new Guid(SHA256.HashData(Encoding.ASCII.GetBytes(name)).AsSpan(0, 16));
+    }
+
     internal static void Validate(WorldSnapshot world)
     {
         long lastWallet = 0;
@@ -60,6 +77,8 @@ public sealed record RetailReceipt(Guid Id, long PlayerId, string Shop, long Day
             var item = first.Item;
             bool selling = first.Kind == ItemFlowKind.Consume;
             if (receipt.Id != first.OperationId || !world.WasPlayer(receipt.PlayerId) ||
+                (receipt.RequestId is { } request && (!ValidRequestId(request) ||
+                    receipt.Id != Key(world.WorldId, receipt.PlayerId, request))) ||
                 receipt.Day < 1 || receipt.Day > world.Calendar.DayId || receipt.UnitPrice <= 0 ||
                 receipt.UnitPrice != RetailCatalog.UnitPrice(receipt.Shop, item.DefinitionId, selling, item.Quality, receipt.Day) ||
                 receipt.Quantity != group.Sum(f => (long)f.Item.Quantity) ||

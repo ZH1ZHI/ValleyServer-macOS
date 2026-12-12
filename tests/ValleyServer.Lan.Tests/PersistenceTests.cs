@@ -69,7 +69,7 @@ internal static class PersistenceTests
         finally { Directory.Delete(directory, true); }
     }
 
-    private static Process Launch(string data, int seconds, params string[] arguments)
+    internal static Process Launch(string data, int seconds, params string[] arguments)
     {
         using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         int port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
@@ -85,7 +85,7 @@ internal static class PersistenceTests
         return Process.Start(info)!;
     }
 
-    private static async Task<int> Ready(Process server)
+    internal static async Task<int> Ready(Process server)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         while (await server.StandardOutput.ReadLineAsync(timeout.Token) is string line)
@@ -94,17 +94,17 @@ internal static class PersistenceTests
         throw new Exception(await server.StandardError.ReadToEndAsync());
     }
 
-    private static async Task<NetClient> Join(int port, WorldSnapshot world)
+    internal static async Task<NetClient> Join(int port, WorldSnapshot world, long id = 1)
     {
         var client = Client();
         await Connect(client, port);
-        var p = world.Players.Single(p => p.Id == 1);
+        var p = world.Players.Single(p => p.Id == id);
         var request = client.CreateMessage();
         request.Write(SelectionTests.Request(new(p.Id, p.Name, p.HomeLocationId, p.Facing,
             Resume: LobbySnapshot.Resume(p.ResumeLocationId, p.ResumePosition, world.Calendar))));
         client.SendMessage(request, NetDeliveryMethod.ReliableOrdered);
-        // An outdoor resume point also preloads its current map after Farm.
-        foreach (var type in p.ResumeLocationId == "BusStop" ? new[] { 3, 3, 1, 0 } : new[] { 3, 1, 0 })
+        // A non-farm resume point also preloads its current map after Farm.
+        foreach (var type in p.ResumeLocationId is "BusStop" or "SeedShop" ? new[] { 3, 3, 1, 0 } : new[] { 3, 1, 0 })
         {
             var data = await Receive(client, NetIncomingMessageType.Data);
             Check(data.ReadByte() == type, "unexpected join response");
@@ -113,7 +113,7 @@ internal static class PersistenceTests
         return client;
     }
 
-    private static async Task StopTestServer(Process server)
+    internal static async Task StopTestServer(Process server)
     {
         if (!server.HasExited) server.Kill();
         await server.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));

@@ -21,12 +21,12 @@ internal static class LanDataDirectory
 internal sealed class LanCheckpoints(ServerEngine engine, TimeSpan interval, long started)
 {
     private long next = started + (long)interval.TotalMilliseconds;
-    private bool requested;
+    private string? requested;
     private Task<SaveReceipt?>? pending;
     private long retryAfter;
     public bool Busy => pending != null;
 
-    public void Request() => requested = true;
+    public void Request(string reason = "last player left") => requested = reason;
 
     public void Poll(long now)
     {
@@ -42,10 +42,10 @@ internal sealed class LanCheckpoints(ServerEngine engine, TimeSpan interval, lon
             }
             pending = null;
         }
-        if (now < retryAfter || retryAfter == 0 && !requested && (interval == TimeSpan.Zero || now < next)) return;
-        pending = engine.CheckpointAsync(requested ? "last player left" : retryAfter != 0 ? "retry" : "periodic");
+        if (now < retryAfter || retryAfter == 0 && requested == null && (interval == TimeSpan.Zero || now < next)) return;
+        pending = engine.CheckpointAsync(requested ?? (retryAfter != 0 ? "retry" : "periodic"));
         retryAfter = 0;
-        requested = false;
+        requested = null;
         next = now + (long)interval.TotalMilliseconds;
     }
 

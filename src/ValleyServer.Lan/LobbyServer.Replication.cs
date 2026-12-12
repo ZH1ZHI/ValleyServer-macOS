@@ -56,7 +56,7 @@ internal sealed partial class LobbyServer
             session.Discard = null;
             session.CorrectPlayer = true;
         }
-        if (session.Sale?.Expired(actor, session.Private) == true) CancelSale(session);
+        if (session.Sale?.Expired(actor, session.Private, tradeClock.ElapsedMilliseconds) == true) CancelSale(session);
         bool refresh = session.CorrectPlayer;
         bool checkChests = false;
         bool checkObjects = false;

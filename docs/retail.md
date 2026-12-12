@@ -62,3 +62,45 @@ Price references / 价格参考
 [Blacksmith](https://stardewvalleywiki.com/Blacksmith),
 [Basic Fertilizer](https://stardewvalleywiki.com/Basic_Fertilizer),
 [Bait](https://stardewvalleywiki.com/Bait_%28item%29).
+
+## Retrying an interrupted order / 断线重试
+
+For a retryable chat order, add an ID, e.g. `!buy 473 1 bean-001` or
+`!sell 473 1 sale-001`. Use 1–32 ASCII letters, digits, hyphens or
+underscores. IDs are case-sensitive and scoped to this farm and farmhand.
+Use a fresh ID for each new order. Keep personal information out of the ID.
+
+A successful counter trade commits gold, inventory, stock and the receipt
+in one snapshot before the server confirms the transaction. This applies
+to menu trades and chat. Storage latency can delay the response. On write
+failure the change remains in memory, a private pending-save notice is sent,
+and the server requests another checkpoint. Losing power before a successful
+save can roll back this pending transaction.
+
+For a keyed order, on a lost reply or a pending-save message, return to the same counter and
+resend the identical command. A matching receipt returns “Already processed”
+without changing gold, stock, or items. Reusing an accepted ID for a
+different order is rejected. A rejected order does not reserve an ID.
+This guarantee applies while the receipt is in the loaded save. Restoring
+an older backup also restores its earlier ledger.
+
+Ordinary menu clicks and chat without an ID have no stable cross-session
+request key. Check your wallet and bag before trying again after reconnecting.
+The UDP tests simulate menu deltas separately from the explicit retry tests.
+
+需要断线重试时可加订单号，如 `!buy 473 1 bean-001` 或
+`!sell 473 1 sale-001`。订单号由 1 至 32 个英文字母、数字、短横线或
+下划线组成，区分大小写，按农场和角色隔离。每笔新交易使用新号，
+请勿在订单号中包含个人信息。
+
+菜单和聊天交易都将钱、货、库存及交易记录一起写入快照，保存成功后再确认。
+磁盘写入耗时会影响响应速度。写入出错时交易留在内存，服务端私信提示
+待保存并安排重试，此时强停可能回滚尚未保存的交易。
+
+带订单号的交易未收到回执或收到待保存提示时，
+回到同一柜台重发原命令。已成交会回复“Already processed”，不会重复扣款、
+扣库存或发货。已成交的号码不能改作另一笔订单，被拒订单不占用号码。
+回滚到旧备份也会回滚交易记录。
+
+普通菜单和不带号的聊天命令没有跨连接订单号，重连后请先核对背包和余额。
+模拟菜单数据包与带号重试由不同的 UDP 用例验证。

@@ -10,7 +10,7 @@
 
 | 选择版本 | 开服机需要什么 | 启动方式 | 默认存档 |
 | --- | --- | --- | --- |
-| [独立联机测试版](#独立联机测试版) | 无需安装游戏，适合新建 1–4 人示例农场 | 解压独立包，运行 `启动独立服.command` | `lan-data/` |
+| [独立联机测试版](#独立联机测试版) | 无需安装游戏，适合新建 1–4 人示例农场 | 解压独立包，运行 `启动独立服.command` 或 `./start.sh` | `lan-data/` |
 | [游戏依赖版](#游戏依赖版) | 自己持有的 Mac 版游戏文件，适合继续运行已有的 ValleyServer 农场 | [下载 3.1.1 ARM64 包](packages/ValleyServer-3.1.1-macos-arm64.zip)，解压后运行 `启动服务器.command` 或 `./start.sh` | `saves/` |
 
 **两版存档不互通。** 两版默认都使用 UDP 24642，切换版本前请先停服。IP 直连不验证 Steam 身份，请仅在可信网络中开放。
@@ -70,9 +70,11 @@
 
 ### 验证范围
 
-| 截至 2026-12-12 | 已验证 |
+[第六项验收报告](docs/stage-6-report.md)记录了两台 Mac 的库存争抢、订单重试与存档核对。前六项已通过五项。普通农场的公交和乘船仍在开发。需要断线后重试时，可在柜台用带唯一订单号的命令，如 `!buy 472 1 spring-001`。普通菜单没有跨连接订单号，重连后请先核对背包和余额。
+
+| 截至 2026-12-13 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 275/275、LAN 129/129、解压包无窗口回环联测 10/10 |
+| 独立版自动化测试 | 引擎 275/275、LAN 140/140、解压包无窗口回环联测 14/14（常规 12 项、居民日程 2 项） |
 | 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | Mac mini 开服，MacBook 用原版 1.6.15.24356 网络库建立 4 个无窗口会话。四人同步进入第二天，读回存档并校验当前和上一代快照 |
 | 游戏依赖版 | M1 Pro 上原版客户端同机加入、保存、重启、同一角色重连 |
@@ -85,7 +87,7 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 | Edition | Host requirements | Launcher in the extracted ZIP | Default saves |
 | --- | --- | --- | --- |
-| [Standalone LAN preview](#standalone-lan-preview) | No game installation. Start a sample farm for 1–4 players. | `启动独立服.command` | `lan-data/` |
+| [Standalone LAN preview](#standalone-lan-preview) | No game installation. Start a sample farm for 1–4 players. | `启动独立服.command` or `./start.sh` | `lan-data/` |
 | [Game-dependent server](#game-dependent-server) | Your own Mac game files. Choose this to continue an existing ValleyServer farm. | [Download 3.1.1 for ARM64](packages/ValleyServer-3.1.1-macos-arm64.zip) and run `启动服务器.command` or `./start.sh` | `saves/` |
 
 **The two editions use incompatible save formats.** Both default to UDP 24642. Stop one before starting the other on the same port. Direct IP connections do not verify Steam identities. Use a trusted network.
@@ -145,9 +147,11 @@ Subsequent launches reuse `runtime/`. Steam updates leave that copy unchanged. T
 
 ### Verification
 
-| As of 2026-12-12 | Verified |
+The [stage 6 report](docs/stage-6-report.md#english) covers last-unit races, retries and saved balances on two Macs. Five of the first six checks passed. Regular bus and ferry progression remains open. At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe retries. Menu clicks have no persistent request ID. Check your wallet and bag before repeating a purchase after reconnecting.
+
+| As of 2026-12-13 | Verified |
 | --- | --- |
-| Standalone automated tests | 275/275 engine checks, 129/129 LAN checks and 10/10 headless loopback scenarios with the extracted package |
+| Standalone automated tests | 275/275 engine checks, 140/140 LAN checks and 14/14 headless loopback scenarios with the extracted package (12 general, 2 indoor schedule tests) |
 | Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | A Mac mini hosted four headless sessions from one MacBook using the original 1.6.15.24356 network libraries. All four reached day two together. Both the current and previous snapshots passed checksum verification. |
 | Game-dependent server | On an M1 Pro, a vanilla client joined locally and reconnected with the same farmhand after the server saved and restarted. |

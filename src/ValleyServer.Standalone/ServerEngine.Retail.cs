@@ -14,6 +14,21 @@ public sealed partial class ServerEngine
             _ => false
         };
         if (!atCounter) return Reject(ErrorCode.OutOfReach);
+        Guid? requestKey = null;
+        if (order.RequestId is { } request)
+        {
+            if (!RetailReceipt.ValidRequestId(request) || order.Slots.IsDefault || !order.Slots.IsEmpty)
+                return Reject(ErrorCode.InvalidPayload);
+            requestKey = RetailReceipt.Key(_worldId, actor.PlayerId, request);
+            // Check before stock, funds and hours. An identical order can already
+            // have consumed the last unit or the customer's remaining balance.
+            if (_flowsById.TryGetValue(requestKey.Value, out var prior))
+                return prior.Retail is { } receiptFound && receiptFound.RequestId == request &&
+                    receiptFound.PlayerId == actor.PlayerId && receiptFound.Shop == actor.LocationId &&
+                    receiptFound.Quantity == order.Quantity && prior.Item.DefinitionId == order.ItemId &&
+                    prior.Item.Quality == order.Quality && order.Selling == (prior.Kind == ItemFlowKind.Consume)
+                    ? NoChange() : Reject(ErrorCode.InvalidPayload);
+        }
         if (_calendar.TimeOfDay < 900 || _calendar.TimeOfDay >= (actor.LocationId == "Blacksmith" ? 1600 : 1700))
             return Reject(ErrorCode.InvalidPhase);
         if (order.Quantity <= 0 || order.Slots.IsDefault || order.Slots.Length > 36 ||
@@ -63,8 +78,8 @@ public sealed partial class ServerEngine
             return Reject(ErrorCode.InvalidPayload);
 
         string source = order.Selling ? "shop:sale" : ShopState.Source(offer!, _shop.DayId);
-        var receipt = new RetailReceipt(Guid.NewGuid(), actor.PlayerId, actor.LocationId, _shop.DayId,
-            price, order.Quantity, wallet.Version);
+        var receipt = new RetailReceipt(requestKey ?? Guid.NewGuid(), actor.PlayerId, actor.LocationId, _shop.DayId,
+            price, order.Quantity, wallet.Version) { RequestId = order.RequestId };
         var version = new InventoryVersion(bag.Id, bag.Version, bag.Version + 1);
         var updated = bag with { Version = version.After };
         var flows = new List<ItemFlow>();
