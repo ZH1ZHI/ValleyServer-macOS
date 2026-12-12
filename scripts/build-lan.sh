@@ -19,10 +19,34 @@ cp scripts/lan/start.command "$stage/启动独立服.command"
 chmod +x "$stage/启动独立服.command"
 cp licenses/K4os.Compression.LZ4.txt licenses/SpaceWizards.Lidgren.Network.txt "$stage/licenses/"
 runtime=$(plutil -extract runtimeOptions.includedFrameworks.0.version raw "$stage/app/ValleyServer.Lan.runtimeconfig.json")
-packages=$(dotnet nuget locals global-packages --list)
+packages=$(dotnet nuget locals global-packages --list --force-english-output)
 runtime_dir="${packages#* }/microsoft.netcore.app.runtime.osx-arm64/$runtime"
-cp "$runtime_dir/LICENSE.TXT" "$stage/licenses/dotnet.txt"
-cp "$runtime_dir/THIRD-PARTY-NOTICES.TXT" "$stage/licenses/dotnet-third-party.txt"
+# A native SDK can publish from its bundled runtime pack without downloading
+# the NuGet package. Only use installed notices for the exact published version.
+license="$runtime_dir/LICENSE.TXT"
+notices="$runtime_dir/THIRD-PARTY-NOTICES.TXT"
+if [ ! -s "$license" ] || [ ! -s "$notices" ]; then
+    shared=$(dotnet --list-runtimes | awk -v version="$runtime" '
+        $1 == "Microsoft.NETCore.App" && $2 == version {
+            sub(/^[^[]*\[/, ""); sub(/\]$/, ""); print; exit
+        }')
+    if [ -n "$shared" ] && [ -d "$shared/$runtime" ]; then
+        prefix=$(CDPATH= cd -P "$shared/../.." && pwd)
+        for doc in "$prefix" "$prefix/../share/doc/dotnet"; do
+            if [ -s "$doc/LICENSE.txt" ] && [ -s "$doc/ThirdPartyNotices.txt" ]; then
+                license="$doc/LICENSE.txt"
+                notices="$doc/ThirdPartyNotices.txt"
+                break
+            fi
+        done
+    fi
+fi
+if [ ! -s "$license" ] || [ ! -s "$notices" ]; then
+    echo "Missing .NET $runtime notices. Install the matching SDK or restore Microsoft.NETCore.App.Runtime.osx-arm64 $runtime." >&2
+    exit 1
+fi
+cp "$license" "$stage/licenses/dotnet.txt"
+cp "$notices" "$stage/licenses/dotnet-third-party.txt"
 if grep -Eiq 'Stardew|MonoGame|SMAPI|xTile' "$stage/app/ValleyServer.Lan.deps.json" ||
    find "$stage" \( -iname '*Stardew*' -o -iname '*MonoGame*' -o -iname '*.xnb' -o -iname 'Content' -o -type l \) | grep -q .; then
     echo "Unexpected dependencies in LAN package" >&2
