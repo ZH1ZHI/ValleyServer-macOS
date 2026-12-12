@@ -4,6 +4,33 @@
 
 ## 验收结果
 
+### 2026-12-13 · #4 合并验收
+
+使用 [`abd7ae3`](https://github.com/ZH1ZHI/ValleyServer-macOS/commit/abd7ae3939f9d51b14db0d64e84eb738a9023835) 的服务端和测试代码。Mac mini（M4）运行独立包，MacBook Pro 使用本机 1.6.15.24356 的程序集驱动客户端。测试档、运行日志和客户端资源都在仓库外。表内各行有重叠。
+
+| 环境 | 结果 | 验收内容 |
+| --- | --- | --- |
+| 两台 Mac 各自执行 | 引擎 294/294，LAN 178/178 | Mac mini 使用自包含测试工具，涉及服务端子进程的用例启动解压包。交通专项 20 项已计入 LAN |
+| MacBook 普通回环 | 23/23，另有居民日程 2/2 | 四个会话连续同步过夜 112 次。第 2 年春 1 日逆序重连，除修订号外状态一致 |
+| MacBook 模拟弱网 | 23/23，工具测试 3/3 | 四人场景过一晚。丢弃 283 个包，另发 375 个副本，458 个原包增加延迟 |
+| Mac mini 跨机无窗口 | 11/11 | 多格锄地与浇水、36 格箱和旧 8 格箱、地图替换、农场采集、跨图采集和重启、播种收获、木牌和重启共 10 项，另有四人同步过夜 |
+| Mac mini 跨机图形 | 5/5 | 沙漠公交往返、姜岛首航往返、社区中心重连、连续四次献祭、双人强制过夜。客户端由脚本操作 |
+| #3 测试档升级 | 两份副本，四次核对 | 各取连续献祭、双人过夜存档一份，先正常启动，停服后再带 `--extend-maps` 重启。校验两代快照摘要，当前世界所有持久化字段与原档一致 |
+
+普通和模拟弱网两轮对照了 16 个固定起点的世界。按位置排列物件，给每轮生成的 ID 一致编号，保留 ID 之间的引用关系，再对照全部字段，结果一致。四人随机新档分别核对每轮的过夜、重启和角色状态。另在修复公交前的同一分支上用图形客户端通过了双人下矿与重连、箱子互斥、购物与停服续购，这些未计入最终包的五项图形结果。
+
+**回归修复**
+
+- 社区中心在收到主机资料后恢复完整可互动地图，按访问者的场景版本重发当前卷轴占用。断开后重新进入、离开期间错过解锁信息、旧请求延迟到达，都有独立检查。
+- 玩家进商店后，留在农场的同伴无需收到店内的选中物变更。赠礼测试改为验证重聚时同时收到正确位置和单件手持物，背包数量与好感记录保持私有。
+- 从沙漠返回时，一度在巴士站再次弹出返程问题。与 #3 对照后确认，原版上车时会把角色暂时移至画面外。服务端只在对应站点忽略这一动画坐标，继续处理同帧朝向和普通越界纠正。实测带 1,000g 出发，沙漠与回程到站余额均为 500g，角色在巴士站 (22, 10) 恢复行动。
+
+**复测范围**　下方[无窗口复测](#无窗口复测)的普通回环使用 `--days 112`，另跑 `--impaired` 和 `--npc-network`。两台 Mac 在同一局域网。四人验证使用四个无窗口网络会话。公网 FRP、真实弱网、四个图形客户端、长期在线和 [#5 的普通新档开荒](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) 仍待验收。
+
+**Test scope in English**　Both Macs passed 294 engine and 178 LAN checks each. The extracted build passed 23 normal loopback cases, the same 23 with simulated packet loss, delay and duplicates, and two additional NPC schedule cases. Four sessions advanced through 112 nights and rejoined in reverse order. The Mac mini hosted 11 headless and five automated graphical cases. Two copied #3 saves retained every persisted field after normal startup and a second run with `--extend-maps`. The bus round trip charged 500g once and restored control on return. Real WAN play, four simultaneous graphical clients and a fresh farm playthrough without supplied materials remain open.
+
+- `ValleyServer-Lan-osx-arm64.zip` · 30,229,697 bytes · 202 entries · SHA-256 `5572b68a116c3560c706bb3a3f7f3fe931c795825e973119249c23ffba6ce697`
+
 ### 两个分支合并前的验收记录
 
 2026-12-12 至 13 日，测试环境为 Apple Silicon macOS、.NET 10 和本机游戏 1.6.15.24356。以下数据来自不同提交，部分用例重叠。各分支结果分开记录。
@@ -152,14 +179,14 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --network-case four --days 112
 python3 tests/ValleyServer.Lan.GameTests/run.py --npc-network
 ```
 
-可用以下命令验收新解压的自带运行时版本。脚本给服务端单独设置 HOME 和系统 PATH，清空游戏运行库搜索路径。下例执行常规无窗口场景，让四人场景连续过夜 1,120 次，再单独运行两项居民日程检查。快速复测可去掉 `--days 1120`。
+可用以下命令验收新解压的自带运行时版本。脚本给服务端单独设置 HOME 和系统 PATH，清空游戏运行库搜索路径。下例与本轮验收相同，四人场景连续过夜 112 次。快速复测可去掉 `--days 112`，复现原分支的十年压力测试可改用 `--days 1120`。
 
 ```sh
 ./scripts/build-lan.sh
 (cd dist && shasum -a 256 -c ValleyServer-Lan-osx-arm64.zip.sha256)
 trial=$(mktemp -d)
 ditto -x -k dist/ValleyServer-Lan-osx-arm64.zip "$trial"
-python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-Lan-osx-arm64/启动独立服.command" --days 1120
+python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-Lan-osx-arm64/启动独立服.command" --days 112
 python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-Lan-osx-arm64/启动独立服.command" --npc-network
 ```
 
