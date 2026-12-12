@@ -346,7 +346,8 @@ public static class InventoryModel
                     || obj.Position.Y != Math.Floor(obj.Position.Y) || !tiles.Add((obj.LocationId, obj.Position))
                     || obj.ReturnItem is not { Quantity: 1 } item || string.IsNullOrWhiteSpace(item.DefinitionId)
                     || !Enum.IsDefined(item.Quality) || !definitions.TryGetValue(item.DefinitionId, out var definition)
-                    || !definition.PlaceableObject)
+                    || !definition.PlaceableObject || obj.Display != null &&
+                        (item.DefinitionId != "sign" || !obj.Display.Valid(definitions)))
                     throw new InvalidDataException("Invalid world object or duplicate occupancy.");
         }
         if (world.SchemaVersion >= 24 && entities.Soil.IsDefault)
@@ -391,6 +392,7 @@ public static class InventoryModel
         CropState.Validate(world, definitions);
         GiantCrop.Validate(world, definitions);
         TreeState.Validate(world, definitions, locations, tiles);
+        ForageSite.Validate(world, definitions);
         ResourceNode.Validate(world, definitions, locations, tiles);
         DailySearches.Validate(world);
         MachineState.Validate(world, definitions);

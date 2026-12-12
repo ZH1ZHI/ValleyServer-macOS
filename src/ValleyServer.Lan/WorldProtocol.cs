@@ -48,11 +48,11 @@ internal static partial class LobbyProtocol
         });
     }, HostId);
 
-    public static byte[] ActivateMap(EntryMapSnapshot snapshot, int mineHealth = 0) => Frame(3, w =>
+    public static byte[] ActivateMap(EntryMapSnapshot snapshot, uint hostTick = 0, int mineHealth = 0) => Frame(3, w =>
     {
         var id = snapshot.ResumeLocationId == "Cabin" ? "Farm" : snapshot.ResumeLocationId;
         w.Write(true);
-        RootHeader(w);
+        RootHeader(w, hostTick);
         WriteScene(w, snapshot.Locations.Single(l => l.Id == id), snapshot, mineHealth);
     });
 }

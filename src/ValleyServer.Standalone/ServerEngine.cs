@@ -147,7 +147,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             JoinPlayer c => AttemptJoin(c), RequestResync c => Resync(c), LeavePlayer c => Leave(c.SessionId, c.Reason),
             ApplyPlayerMovement c => Move(c), ChangePlayerLocation c => Warp(c), AdvanceSimulation c => Advance(c),
             OpenChest c => OpenContainer(c), CloseChest c => CloseContainer(c), TransferItems c => Transfer(c), SortInventory c => Sort(c),
-            ReorderBackpack c => Reorder(c),
+            ReorderBackpack c => Reorder(c), ChestInventoryAction c => EditChest(c),
             SetDropClaim c => ChangeClaim(c), DropItems c => Discard(c), PickUpDrop c => PickUp(c),
             ChangeChestAppearance c => RecolorChest(c),
             EquipItem c => ChangeEquipment(c.SessionId, c.SourceSlot, c.Slot, c.ExpectedBackpackVersion, equip: true),
@@ -185,12 +185,14 @@ public sealed partial class ServerEngine : IAsyncDisposable
             TransferMoney c => TransferGold(c),
             MachineCommand c => UseMachine(c),
             SoilAction c => ChangeSoil(c),
+            CultivateFarm c => Cultivate(c),
             ConsumeFood c => Eat(c),
             CraftItem c => Craft(c),
             ChooseProfession c => UpdateProfession(c.SessionId, c.Skill, c.ExpectedVersion, c),
             ResetProfession c => UpdateProfession(c.SessionId, c.Skill, c.ExpectedVersion, null),
             SelectActiveItem c => SelectItem(c),
             PlaceObject c => PlaceWorldObject(c), RemoveObject c => RemoveWorldObject(c),
+            SetSignDisplay c => ChangeSignDisplay(c),
             PlaceChest c => PlaceContainer(c), HitChest c => UseChestTool(c), MoveChest c => MoveContainer(c), RemoveChest c => RemoveContainer(c),
             _ => Reject(ErrorCode.InvalidPayload)
         };
@@ -400,7 +402,8 @@ public sealed partial class ServerEngine : IAsyncDisposable
             return Reject(ErrorCode.InvalidPayload);
         if (IsLevel(player.LocationId) && !_levels[_locations[player.LocationId].InstanceId!.Value].GateOpen
             && command.Position.X >= 6) return Reject(ErrorCode.PositionBlocked);
-        if (player.LocationId == "Farm" && (_walls.Contains(TileOf(command.Position)) || _fences.Contains(TileOf(command.Position)))) return Reject(ErrorCode.PositionBlocked);
+        if (player.LocationId == "Farm" && CrossesBarrier(player.Position, command.Position))
+            return Reject(ErrorCode.PositionBlocked);
         _online[player.PlayerId] = player with { Dialogue = null, Position = command.Position, Facing = command.Facing, LastMovementSequence = command.Sequence };
         if (player.Position == command.Position && player.Facing == command.Facing) return NoChange();
         _revision++;

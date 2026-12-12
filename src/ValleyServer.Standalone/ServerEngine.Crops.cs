@@ -26,11 +26,12 @@ public sealed partial class ServerEngine
         return Applied();
     });
 
-    private CommandResult Harvest(HarvestCrop command, long playerId, SoilTile tile)
+    private CommandResult PlanHarvest(HarvestCrop command, PlayerRecord player, InventoryState bag,
+        SoilTile tile, long revision, out SoilPlan? plan)
     {
+        plan = null;
         if (tile.Crop is not { } crop) return Reject(ErrorCode.InvalidCrop);
         if (!crop.IsMature) return Reject(ErrorCode.CropNotMature);
-        var bag = _inventories[InventoryModel.BackpackId(playerId)];
         if (bag.Version != command.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
         var definition = _itemDefinitions[crop.SeedId].Crop!;
         ImmutableArray<SoilTile> members = tile.Giant is { } giant
@@ -38,9 +39,9 @@ public sealed partial class ServerEngine
         bool fertilized = members.All(t => t.Crop!.FertilizedDays == t.Crop.GrowthDays);
         var produce = new ItemStack(definition.Id, tile.Giant == null ? definition.Yield : definition.GiantYield,
             fertilized ? ItemQuality.Silver : ItemQuality.Normal);
-        var player = _players[playerId];
         string source = FormattableString.Invariant($"harvest:{tile.LocationId}:{tile.Position.X}:{tile.Position.Y}");
-        var activity = PlanCollection(player, CollectionKind.Harvested, produce.DefinitionId, produce.Quantity, produce.Quality, source);
+        var activity = PlanCollectionAt(player, CollectionKind.Harvested, produce.DefinitionId, produce.Quantity,
+            produce.Quality, source, revision + 1);
         if (activity is null) return Reject(ErrorCode.CapacityExceeded);
         var regrowth = definition.RegrowDays == 0 ? null : crop with
         {
@@ -49,19 +50,12 @@ public sealed partial class ServerEngine
         };
         var updated = members.Select(t => t with { Version = t.Version + 1, Crop = regrowth, Giant = null }).ToImmutableArray();
         var id = Guid.NewGuid();
-        var result = ApplyItemFlow(ItemFlowKind.Grant, id, bag.Id, command.TargetSlot, produce, bag.Version, source);
-        if (result.Kind != ResultKind.Applied) return result;
-        _players[playerId] = player with { Activity = activity.State };
-        foreach (var next in updated) _soil[(next.LocationId, next.Position)] = next;
-        if (tile.Giant is not null)
-            Broadcast(Emit(new GiantCropHarvested(playerId, tile.Giant, members, updated, produce, id)));
-        else
-            Broadcast(Emit(new CropHarvested(playerId, tile, updated[0], produce, id)));
-        if (regrowth != null) Broadcast(Emit(new CropRegrowthStarted(playerId, updated[0], definition.RegrowDays)));
-        PublishActivity(activity);
-        // Award once within the successful harvest transaction, independent of any
-        // client prediction, quality or repeated interaction with the same tile.
-        AwardSkill(playerId, SkillKind.Farming, definition.RegrowDays > 0 ? 9 : 8, source);
+        var result = PlanItemFlow(ItemFlowKind.Grant, id, bag.Id, command.TargetSlot, produce, bag.Version, source,
+            bag, revision, out var grant);
+        if (grant != null)
+            plan = new(updated, tile.Giant is { } cluster
+                ? new GiantCropHarvested(player.Id, cluster, members, updated, produce, id)
+                : new CropHarvested(player.Id, tile, updated[0], produce, id), grant, activity, definition.RegrowDays);
         return result;
     }
 }

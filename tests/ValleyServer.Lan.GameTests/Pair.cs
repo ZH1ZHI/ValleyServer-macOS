@@ -3,6 +3,7 @@ using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Reflection;
 using System.Threading;
 using Lidgren.Network;
 using Netcode;
@@ -14,7 +15,7 @@ using StardewValley.Tools;
 
 // Independent Netcode roots and UDP peers using the user's installed managed
 // libraries. No second copy of the server codecs is used for the payloads.
-internal sealed class Pair : IDisposable
+internal sealed partial class Pair : IDisposable
 {
     private readonly NetClient client;
     private readonly IPAddress server;
@@ -29,7 +30,8 @@ internal sealed class Pair : IDisposable
         });
     }
 
-    private readonly NetRoot<GameLocation> scene = new NetRoot<GameLocation>();
+    private NetRoot<GameLocation> scene;
+    private NetRoot<GameLocation> outside;
     private readonly Dictionary<long, NetFarmerRoot> peers = new();
     private NetFarmerRoot peer => peers.Values.Single();
     private readonly NetFarmerRoot host = new NetFarmerRoot();
@@ -83,16 +85,19 @@ internal sealed class Pair : IDisposable
             if (type != 14) Console.WriteLine($"CHECK peer {id} received {type} from {from}");
             return;
         }
-        throw new TimeoutException($"Peer {id} waiting for {type}");
+        throw new TimeoutException($"Peer {id} waiting for {type}/{from} after {timeout}ms, state {client.ConnectionStatus}");
     }
 
-    private void Join(int port, long actor, NetRoot<GameLocation> resumedShop = null)
+    private void Join(int port, long actor, string resume = null)
     {
         id = actor;
         client.Start();
+        long start = Environment.TickCount64;
         client.Connect(new IPEndPoint(server, port));
+        Console.WriteLine($"CHECK peer {id} connecting");
         Expect(9, 0, r =>
         {
+            Console.WriteLine($"CHECK peer {id} roster in {Environment.TickCount64 - start}ms");
             r.ReadInt32(); r.ReadInt32(); r.ReadInt32();
             int count = r.ReadByte();
             for (int i = 0; i < count; i++)
@@ -113,14 +118,8 @@ internal sealed class Pair : IDisposable
         owner.Value = selected;
         Send(2, w => owner.CreateConnectionPacket(w, 2L));
         owner.MarkClean();
-        Expect(3, 0, r =>
-        {
-            Require(!r.ReadBoolean(), "entry");
-            scene.ReadConnectionPacket(r);
-            scene.MarkClean();
-            scene.TickTree();
-        });
-        if (resumedShop != null) ReceiveShop(resumedShop, false);
+        scene = ReceiveMap(false);
+        if (resume != null) outside = ReceiveMap(false, resume);
         Expect(1, -2, r =>
         {
             host.ReadConnectionPacket(r);
@@ -165,6 +164,20 @@ internal sealed class Pair : IDisposable
         owner.TickTree();
     }
 
+    private NetRoot<GameLocation> ReceiveMap(bool activate, string name = "Farm")
+    {
+        var loaded = new NetRoot<GameLocation>();
+        Expect(3, 0, r =>
+        {
+            Require(r.ReadBoolean() == activate, "scene activation");
+            loaded.ReadConnectionPacket(r);
+            Require(loaded.Value.Name == name, "wrong map " + name);
+            loaded.MarkClean();
+            loaded.TickTree();
+        });
+        return loaded;
+    }
+
     private void SendFarm()
     {
         Send(6, w => { w.Write(false); w.Write("Farm"); scene.Write(w); });
@@ -172,16 +185,18 @@ internal sealed class Pair : IDisposable
         scene.TickTree();
     }
 
-    private void ReceiveFarm(int timeout = 6000)
+    private void ReceiveFarm(int timeout = 6000) => ReceiveLocation(scene, timeout);
+
+    private void ReceiveLocation(NetRoot<GameLocation> root, int timeout = 6000)
     {
         Expect(6, -2, r =>
         {
-            Require(!r.ReadBoolean() && r.ReadString() == "Farm", "location header");
-            scene.Read(r);
+            Require(!r.ReadBoolean() && r.ReadString() == root.Value.Name, "location header");
+            root.Read(r);
         }, timeout);
-        for (int i = 0; i < 20; i++) scene.TickTree();
-        scene.MarkClean();
-        scene.TickTree();
+        for (int i = 0; i < 20; i++) root.TickTree();
+        root.MarkClean();
+        root.TickTree();
     }
 
     private void ReceiveBin(int quantity)
@@ -375,7 +390,6 @@ internal sealed class Pair : IDisposable
         actor.CurrentToolIndex = 0;
         viewer.SendBag();
         viewer.ReceiveBag();
-        observer.PeerEdit(1);
         Interact();
         Require(actor.friendshipData.TryGetValue(resident.Name, out var gifted) &&
             gifted.TalkedToToday && gifted.Points == 12 && gifted.GiftsToday == 1 && gifted.GiftsThisWeek == 1 &&
@@ -387,7 +401,14 @@ internal sealed class Pair : IDisposable
             Require(r.ReadBoolean(), "farm return");
             new NetRoot<GameLocation>().ReadConnectionPacket(r);
         });
-        Console.WriteLine("PASS loopback real NPC.checkAction talk and held gift with server correction");
+        // The observer stayed on Farm. Its next edit should be the reunion,
+        // with one visible item, never the intervening shop inventory edits.
+        observer.PeerEdit(1);
+        var returned = observer.peer.Value;
+        Require(returned.Position == new Vector2(60, 17.25f) * 64 &&
+            returned.CurrentItem is { QualifiedItemId: "(O)388", Stack: 1 },
+            "shop return restores position and public hand together");
+        Console.WriteLine("PASS loopback real NPC.checkAction talk, private gift and farm reunion");
     }
 
     public static void Gift(int port)
@@ -474,284 +495,6 @@ internal sealed class Pair : IDisposable
     private GameLocation Home => Map.buildings.Single(b => b.indoors.Value != null).indoors.Value;
     private StardewValley.Objects.Chest Starter => (StardewValley.Objects.Chest)Home.objects[new Vector2(3, 3)];
 
-    public static void Cabin(int port)
-    {
-        using var a = new Pair();
-        using var b = new Pair();
-        a.Join(port, 1);
-        b.Join(port, 2);
-        b.Peer(1);
-        a.Peer(2);
-        MeetIndoors(a, b);
-        a.Walk(3, 7, b);
-        a.Walk(3, 4, b);
-        b.Walk(4, 7, a);
-        b.Walk(4, 4, a);
-        a.Activate();
-        Require(a.Starter.GetItemsForPlayer().Count == 0 && b.Starter.GetItemsForPlayer().Count == 0, "chest leaked on join");
-        a.Starter.GetMutex().RequestLock(() => { });
-        a.SendFarm();
-        a.ReceiveFarm();
-        b.ReceiveFarm();
-        Require(a.Starter.GetMutex().IsLockHeld() && b.Starter.GetMutex().IsLocked(), "interior lock");
-        Require(a.Starter.GetItemsForPlayer()[0].Stack == 5 && a.Starter.GetItemsForPlayer()[1] is Hoe &&
-            b.Starter.GetItemsForPlayer().Count == 0, "private starter chest");
-        a.Starter.playerChoiceColor.Value = new Color(7, 113, 195);
-        a.Starter.GetItemsForPlayer()[0].Stack += 3;
-        a.SendFarm();
-        a.ReceiveFarm();
-        a.ReceiveBag();
-        b.ReceiveFarm();
-        Require(a.Actor.Items[0].Stack == 7 && a.Starter.GetItemsForPlayer()[0].Stack == 8, "interior deposit");
-        Require(b.Starter.playerChoiceColor.Value == new Color(7, 113, 195) && b.Starter.GetItemsForPlayer().Count == 0,
-            "color or stock privacy");
-        a.Starter.GetMutex().ReleaseLock();
-        a.SendFarm();
-        a.ReceiveFarm();
-        b.ReceiveFarm();
-        Require(a.Starter.GetItemsForPlayer().Count == 0 && !b.Starter.GetMutex().IsLocked(), "clear on release");
-        b.Activate();
-        b.Starter.GetMutex().RequestLock(() => { });
-        b.SendFarm();
-        b.ReceiveFarm();
-        a.ReceiveFarm();
-        Require(b.Starter.GetItemsForPlayer()[0].Stack == 8, "handoff");
-        b.Starter.GetItemsForPlayer()[0].Stack -= 3;
-        b.SendFarm();
-        b.ReceiveFarm();
-        b.ReceiveBag();
-        Require(b.Starter.GetItemsForPlayer()[0].Stack == 5 && b.Actor.Items[0].Stack == 13, "interior withdrawal");
-        b.Starter.GetMutex().ReleaseLock();
-        b.SendFarm();
-        b.ReceiveFarm();
-        a.ReceiveFarm();
-        Require(b.Starter.GetItemsForPlayer().Count == 0 && !a.Starter.GetMutex().IsLocked(), "second release");
-        Console.WriteLine("CHECK cabin chest with private inventory, color and stock transfer");
-        a.Activate();
-        a.Actor.Items[1].Stack -= 2;
-        var thrown = new Debris(ItemRegistry.Create("(O)390", 2), a.Actor.Position + new Vector2(32, 32), a.Actor.Position);
-        thrown.DroppedByPlayerID.Value = a.id;
-        a.Home.debris.Add(thrown);
-        a.SendFarm();
-        a.SendBag();
-        a.ReceiveFarm();
-        Require(a.Home.debris.Count == 0, "predicted drop cleanup");
-        a.ReceiveFarm();
-        a.ReceiveBag();
-        b.ReceiveFarm();
-        foreach (var p in new[] { a, b })
-        {
-            var drop = p.Home.debris.Single();
-            Require(drop.item.Stack == 2 && drop.item.QualifiedItemId == "(O)390" && p.Map.debris.Count == 0,
-                "interior drop location");
-        }
-        b.Walk(3, 4, a);
-        a.ReceiveFarm();
-        b.ReceiveFarm();
-        b.ReceiveBag();
-        Require(a.Home.debris.Count == 0 && b.Home.debris.Count == 0 &&
-            a.Actor.Items[1].Stack == 3 && b.Actor.Items[1].Stack == 7, "cabin pickup");
-        Console.WriteLine("PASS loopback cabin chest, private inventory, color, handoff, indoor discard and pickup");
-    }
-
-    public static void Craft(int port)
-    {
-        using var a = new Pair();
-        using var b = new Pair();
-        a.Join(port, 1);
-        b.Join(port, 2);
-        b.Peer(1);
-        a.Peer(2);
-        var who = a.Actor;
-        var recipes = who.craftingRecipes;
-        Require(recipes.Count() == 4 && recipes["Wood Fence"] == 0 && recipes["Gate"] == 0 &&
-            recipes["Chest"] == 0 && recipes["Wood Sign"] == 0 && b.peer.Value.craftingRecipes.Count() == 0,
-            "private recipe book");
-
-        void CraftAmount(string name, int amount)
-        {
-            recipes[name] += amount;
-            a.SendBag();
-            a.ReceiveBag();
-        }
-        who.Items[0].Stack -= 6;
-        who.Items[9] = ItemRegistry.Create("(O)322", 3);
-        CraftAmount("Wood Fence", 3);
-        Require(who.Items[0].Stack == 89 && who.Items[9].Stack == 3 && recipes["Wood Fence"] == 3,
-            "batch with inventory prediction");
-        // The last empty slot is now occupied. A gate requires a new slot.
-        CraftAmount("Gate", 1);
-        Require(who.Items[0].Stack == 89 && recipes["Gate"] == 0 &&
-            !who.Items.Any(i => i?.QualifiedItemId == "(O)325"), "full inventory rollback");
-        who.Items[0].Stack -= 4;
-        a.SendBag();
-        CraftAmount("Wood Fence", 2);
-        Require(who.Items[0].Stack == 85 && who.Items[9].Stack == 5 && recipes["Wood Fence"] == 5,
-            "two-packet material prediction");
-        CraftAmount("Chest", 1);
-        Require(who.Items[4].Stack == 3 && who.Items[0].Stack == 35, "wood-only chest");
-        CraftAmount("Wood Sign", 1);
-        Require(who.Items[10].Stack == 2 && who.Items[0].Stack == 10, "wood sign");
-        CraftAmount("Gate", 1);
-        Require(who.Items[0].QualifiedItemId == "(O)325" && recipes["Gate"] == 1, "freed slot available");
-        CraftAmount("Gate", 1);
-        Require(recipes["Gate"] == 1 && who.Items[0].Stack == 1 && b.Actor.craftingRecipes["Gate"] == 0 &&
-            b.Actor.Items[0].Stack == 10, "insufficient materials or information leak");
-        Console.WriteLine("PASS loopback batch crafting, split prediction, rollback, private counts and four recipes");
-    }
-
-    public static void CraftResume(int port)
-    {
-        using var a = new Pair();
-        a.Join(port, 1);
-        var who = a.Actor;
-        Require(who.craftingRecipes["Wood Fence"] == 5 && who.craftingRecipes["Gate"] == 1 &&
-            who.craftingRecipes["Wood Sign"] == 1 && who.craftingRecipes["Chest"] == 1 &&
-            who.Items[0].QualifiedItemId == "(O)325" && who.Items[9].Stack == 5, "saved recipes and products");
-        who.craftingRecipes["Wood Fence"] = 1;
-        a.SendBag();
-        a.ReceiveBag();
-        Require(who.craftingRecipes["Wood Fence"] == 5 && who.Items[9].Stack == 5, "stale count rollback");
-        Console.WriteLine("PASS loopback restored recipe counters and rejected stale count after restart");
-    }
-
-    public static void Barriers(int port)
-    {
-        using var a = new Pair();
-        using var b = new Pair();
-        a.Join(port, 1);
-        b.Join(port, 2);
-        b.Peer(1);
-        a.Peer(2);
-        var fence = new Vector2(60, 18);
-        var gate = new Vector2(61, 18);
-        void Make(Pair who, Pair other, Vector2 tile, string name, string item, bool door)
-        {
-            who.Activate();
-            who.Actor.craftingRecipes[name]++;
-            who.SendBag();
-            who.ReceiveBag();
-            Require(who.Actor.Items.Any(i => i?.ItemId == item), "missing " + name);
-            who.Map.objects.Add(tile, new Fence(tile, item, door));
-            who.SendFarm();
-            who.ReceiveFarm();
-            who.ReceiveBag();
-            other.ReceiveFarm();
-            foreach (var player in new[] { who, other })
-                Require(player.Map.objects[tile] is Fence placed && placed.isGate.Value == door &&
-                    placed.health.Value == 7, "fence placement");
-        }
-        Make(a, b, fence, "Wood Fence", "322", false);
-        Make(b, a, gate, "Gate", "325", true);
-        Console.WriteLine("CHECK crafted and placed barriers");
-        a.Actor.Position = gate * 64;
-        a.SendBag();
-        a.ReceiveBag();
-        Require(a.Actor.Position == new Vector2(60, 17) * 64, "blocked position correction");
-        Fence Gate(Pair p) => (Fence)p.Map.objects[gate];
-        Gate(b).gatePosition.Value = 88;
-        b.SendFarm();
-        b.ReceiveFarm();
-        a.ReceiveFarm();
-        Require(Gate(a).gatePosition.Value == 88, "gate opened");
-        a.Walk(61, 18, b);
-        Gate(b).gatePosition.Value = 0;
-        b.SendFarm();
-        b.ReceiveFarm();
-        Require(Gate(b).gatePosition.Value == 88, "occupied gate closed");
-        a.Walk(60, 17, b);
-        Gate(b).gatePosition.Value = 0;
-        b.SendFarm();
-        b.ReceiveFarm();
-        a.ReceiveFarm();
-        Require(Gate(a).gatePosition.Value == 0 && Gate(b).gatePosition.Value == 0, "gate close");
-        MeetIndoors(a, b);
-        a.Walk(5, 7.25f, b);
-        b.Walk(6, 8, a);
-        b.Walk(9, 7.25f, a);
-        Settle(new[] { a, b }, null, false, extraObjects: 2);
-        foreach (var p in new[] { a, b })
-            Require(((Fence)p.Map.objects[fence]).health.Value == 6 && Gate(p).health.Value == 6, "barrier wear");
-        Console.WriteLine("PASS loopback crafted fence and gate, occupancy, blocked movement and overnight wear");
-    }
-
-    public static void Workshop(int port)
-    {
-        using var a = new Pair();
-        using var b = new Pair();
-        a.Join(port, 1);
-        b.Join(port, 2);
-        b.Peer(1);
-        a.Peer(2);
-        MeetIndoors(a, b);
-        var jar = new Vector2(4, 10);
-        var sign = new Vector2(2, 10);
-        a.Activate();
-        var machine = new StardewValley.Object(jar, "15");
-        machine.owner.Value = a.id;
-        a.Home.objects.Add(jar, machine);
-        a.SendFarm();
-        b.ReceiveFarm();
-        a.ReceiveBag();
-        Require(a.Actor.Items[11] == null && b.Home.objects[jar].QualifiedItemId == "(BC)15", "jar placement");
-        b.Activate();
-        b.Home.objects.Add(sign, new StardewValley.Objects.Sign(sign, "37"));
-        b.SendFarm();
-        a.ReceiveFarm();
-        b.ReceiveBag();
-        Require(b.Actor.Items[10] == null && a.Home.objects[sign] is StardewValley.Objects.Sign, "sign");
-        b.Home.objects.Remove(sign);
-        b.SendFarm();
-        a.ReceiveFarm();
-        b.ReceiveBag();
-        Require(!a.Home.objects.ContainsKey(sign) && b.Actor.Items.Any(i => i?.QualifiedItemId == "(BC)37"),
-            "indoor recovery");
-        Console.WriteLine("CHECK indoor placement and sign recovery");
-        a.Activate();
-        // Mark the same prediction fields a client serializes. Only the server
-        // recipe decides the output, duration and inventory cost.
-        machine.heldObject.Value = new StardewValley.Objects.ColoredObject("342", 1, Color.Green);
-        machine.lastOutputRuleId.Value = "Default_Pickled";
-        machine.lastInputItem.Value = ItemRegistry.Create("(O)24");
-        machine.MinutesUntilReady = 1;
-        a.SendFarm();
-        foreach (var p in new[] { a, b })
-        {
-            p.ReceiveFarm();
-            p.ReceiveFarm();
-            var started = p.Home.objects[jar];
-            Require(started.heldObject.Value?.QualifiedItemId == "(O)342" && started.MinutesUntilReady == 30,
-                "server batch");
-        }
-        a.ReceiveBag();
-        Require(a.Actor.Items[9].Stack == 1, "input");
-        for (int step = 2; step >= 0; step--)
-        {
-            foreach (var p in new[] { a, b })
-            {
-                p.ReceiveFarm(12500);
-                var active = p.Home.objects[jar];
-                Require(active.MinutesUntilReady == step * 10 && active.readyForHarvest.Value == (step == 0),
-                    "timer step " + step);
-            }
-        }
-        b.Activate();
-        var product = b.Home.objects[jar];
-        product.heldObject.Value = null;
-        product.readyForHarvest.Value = false;
-        product.showNextIndex.Value = false;
-        b.SendFarm();
-        foreach (var p in new[] { a, b })
-        {
-            p.ReceiveFarm();
-            p.ReceiveFarm();
-            Require(p.Home.objects[jar].heldObject.Value == null && p.Map.objects.Count() == 0, "cleared interior batch");
-        }
-        b.ReceiveBag();
-        Require(b.Actor.Items.Single(i => i?.QualifiedItemId == "(O)342").Stack == 1, "collected output");
-        Console.WriteLine("PASS loopback cabin sign, timed jar, shared progress and collection by second player");
-    }
-
     private void ReceiveShop(NetRoot<GameLocation> shop, bool activate)
     {
         Expect(3, 0, r =>
@@ -795,8 +538,10 @@ internal sealed class Pair : IDisposable
         }
         if (resume)
         {
-            b.Join(port, 2, second);
-            a.Join(port, 1, first);
+            b.Join(port, 2, "SeedShop");
+            second = b.outside;
+            a.Join(port, 1, "SeedShop");
+            first = a.outside;
             a.Peer(2);
             b.Peer(1);
             Require(a.host.Value.stats.DaysPlayed == 2 && b.host.Value.stats.DaysPlayed == 2, "saved day");
@@ -888,7 +633,22 @@ internal sealed class Pair : IDisposable
         r.BaseStream.Position = r.BaseStream.Length;
     });
 
-    public static void Four(int port, IPAddress server = null)
+    private void CheckFourDay(int day)
+    {
+        T Field<T>(string name) => (T)typeof(NetWorldState).GetField(name,
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
+        Require(Field<NetInt>("year").Value == (day - 1) / 112 + 1 &&
+            (int)Field<NetEnum<Season>>("season").Value == (day - 1) / 28 % 4 &&
+            Field<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
+            Field<NetInt>("timeOfDay").Value == 600 && Field<NetInt>("daysPlayed").Value == day &&
+            host.Value.stats.DaysPlayed == day, $"calendar on peer {id} day {day}");
+        Require(Actor.Items[0]?.Stack == 10 && Actor.craftingRecipes.Count() == 4 &&
+            world.Value.farmhandData.Count() == 4 && peers.Count == 3 &&
+            Map.objects.Values.Count(o => o.IsSpawnedObject) == 4,
+            $"inventory, recipes, peers or sites on peer {id} day {day}");
+    }
+
+    public static void Four(int port, int days, bool resume, IPAddress server = null)
     {
         using var one = new Pair(server);
         using var two = new Pair(server);
@@ -898,16 +658,22 @@ internal sealed class Pair : IDisposable
         for (int i = 0; i < players.Length; i++)
         {
             var current = players[i];
-            current.Join(port, i + 1);
+            current.Join(port, resume ? players.Length - i : i + 1);
             foreach (var other in players.Take(i))
             {
                 other.Peer(current.id);
                 current.Peer(other.id);
             }
             var home = current.Map.buildings.Single(b => b.indoors.Value != null).indoors.Value;
-            Require(current.host.Value.stats.DaysPlayed == 1, "Use a fresh four-player test farm on day one");
+            if (!resume) Require(current.host.Value.stats.DaysPlayed == 1, "Use a fresh four-player test farm on day one");
             Require(current.world.Value.farmhandData.Count() == 4 &&
                 home.furniture.OfType<StardewValley.Objects.BedFurniture>().Count() == 4, "four beds or profiles");
+        }
+        foreach (var p in players) p.CheckFourDay(resume ? days + 1 : 1);
+        if (resume)
+        {
+            Console.WriteLine($"PASS loopback four players rejoined in reverse order on day {days + 1}");
+            return;
         }
         for (int i = 0; i < players.Length; i++)
         {
@@ -916,24 +682,34 @@ internal sealed class Pair : IDisposable
             foreach (var p in players.Where(p => p != current)) p.PeerEdit(current.id);
             foreach (var p in players.Take(i)) current.PeerEdit(p.id);
         }
-        for (int i = 0; i < players.Length; i++)
+        for (int night = 1; night <= days; night++)
         {
-            var current = players[i];
-            var bed = new Vector2(5 + i % 2 * 4, 5.25f + i / 2 * 4);
-            foreach (var tile in new[] { new Vector2(6, 8), bed })
+            for (int i = 0; i < players.Length; i++)
             {
-                current.Actor.Position = tile * 64;
-                current.SendBag();
-                foreach (var p in players.Where(p => p != current))
+                var current = players[i];
+                // Local animations are disabled. Simulate the step back to bed
+                // with a distinct, valid position each night.
+                var bed = new Vector2(5 + i % 2 * 4, 5 + i / 2 * 4 + (night % 2) * 0.25f);
+                if (night == 1) Step(new Vector2(6, 8));
+                Step(bed);
+
+                void Step(Vector2 tile)
                 {
-                    p.PeerEdit(current.id);
-                    Require(p.peers[current.id].Value.Position == tile * 64, "peer movement");
+                    current.Actor.Position = tile * 64;
+                    current.SendBag();
+                    foreach (var p in players.Where(p => p != current))
+                    {
+                        p.PeerEdit(current.id);
+                        Require(p.peers[current.id].Value.Position == tile * 64, "peer movement");
+                    }
                 }
             }
+            Settle(players, null, false, day: night + 1);
+            foreach (var p in players) p.CheckFourDay(night + 1);
+            Console.WriteLine($"MORNING {night + 1}");
         }
-        Settle(players, null, false);
         string transport = server == null ? "loopback" : "LAN";
-        Console.WriteLine($"PASS {transport} four occupied beds, 12 peer roots and synchronized morning");
+        Console.WriteLine($"PASS {transport} four occupied beds, 12 peer roots and {days} synchronized morning{(days == 1 ? "" : "s")}");
     }
 
     private static void MeetIndoors(Pair a, Pair b)
@@ -955,7 +731,7 @@ internal sealed class Pair : IDisposable
         Settle(players, tile, true);
     }
 
-    private static void Settle(Pair[] players, Vector2? tile, bool payouts, int extraObjects = 0)
+    private static void Settle(Pair[] players, Vector2? tile, bool payouts, int extraObjects = 0, int day = 2)
     {
         Vote(players, "sleep");
         foreach (var p in players)
@@ -1008,7 +784,7 @@ internal sealed class Pair : IDisposable
             if (payouts) p.Expect(13, -2, p.team.Read);
             foreach (var other in players.Where(other => other != p)) p.PeerEdit(other.id);
             for (int i = 0; i < 20; i++) { p.team.TickTree(); p.host.TickTree(); p.world.TickTree(); }
-            Require(p.Actor.Stamina == 270 && p.host.Value.stats.DaysPlayed == 2, "morning");
+            Require(p.Actor.Stamina == 270 && p.host.Value.stats.DaysPlayed == day, "morning " + day);
             if (tile.HasValue)
                 Require(p.team.Value.money.Value == 6 && ((HoeDirt)p.Map.terrainFeatures[tile.Value]).state.Value == 0,
                     "single shared credit and dry soil");

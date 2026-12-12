@@ -60,9 +60,12 @@ internal static class NetcodeTests
         Check(entries.Publish(clock, 2, 15, false, (_, _, v) => v == new NetVersion(3, 0)) &&
             !entries.Forget(2, new(1, 0)), "stale key removal");
         entries.Reset();
-        clock.Reset();
-        Check(!entries.TryGet(1, out _) && clock.Sent == 0 && clock.Accept(1, 0), "baseline clock reset");
-        Console.WriteLine("PASS replica clocks, key reuse, replay, failed queue and baseline reset");
+        Check(!clock.Replace(_ => false) && clock.Sent == 3 && clock.Received == 4 && clock.Accept(5, 1),
+            "failed replacement invalidated the active root");
+        Check(!entries.TryGet(1, out _) && clock.Replace(tick => tick == 4) && clock.Sent == 4 &&
+            clock.Received == null && !clock.Accept(100, 3) && !clock.Accept(100, 5) && clock.Accept(1, 4) &&
+            !clock.Accept(1, 4), "replacement clock or replay");
+        Console.WriteLine("PASS replica clocks, key reuse, replay, failed queue and baseline replacement");
 
         // Captured from a locally serialized Farm NetRoot. Preserve an independent compatibility fixture.
         var soil = new SoilTile("Farm", new(60, 18), 1, false, 0);

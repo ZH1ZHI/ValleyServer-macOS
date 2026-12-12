@@ -8,6 +8,81 @@ static class GatheringTests
     private static readonly Position Source = new(2, 3);
     private static async Task<long> Revision(ServerEngine e) => (await e.InspectAsync()).World.Revision;
 
+    public static async Task Sites()
+    {
+        var wood = new ForageSite(new(1, 2), new("wood", 5));
+        var stone = new ForageSite(new(1, 1), new("stone", 3));
+        var seed = new ForageSite(new(2, 1), new("turnip-seed", 3)) { ForagingExperience = 100 };
+        var untouched = new ForageSite(new(3, 1), new("bean-seed", 1));
+        var initial = InitialWorld.Create();
+        WorldSnapshot WithSites(params ForageSite[] sites) => initial with
+        {
+            Locations = initial.Locations.Select(l => l.Id == "Farm"
+                ? l with { ForageSites = sites.ToImmutableArray() } : l).ToImmutableArray()
+        };
+        foreach (var bad in new[] { wood, wood with { Tile = Source }, wood with { Tile = new(1, 1.5) },
+            stone with { Reward = new("tool", 1) }, stone with { Reward = new("wood", 100) },
+            stone with { Reward = new("wood", 1, ItemQuality.Gold) }, stone with { Reward = new("unknown", 1) },
+            stone with { Reward = new("wood", 0) }, stone with { ForagingExperience = -1 },
+            stone with { ForagingExperience = SkillProgress.Thresholds[^1] + 1 } })
+            FarmFixture.Invalid(WithSites(wood, bad));
+        var store = new MemoryStore();
+        await using var e = await ServerEngine.CreateAsync(store, initialWorld: WithSites(wood, stone, seed, untouched));
+        var a = await SoilTests.Ready(e);
+        var b = await SoilTests.Ready(e, 2);
+        foreach (var site in new[] { wood, stone, seed, untouched })
+            await FarmFixture.Host(e.GenerateForageAsync(new("Farm", site.Tile, ResourceNodeKind.Forage, await Revision(e))));
+        var view = (await e.GetActiveMapsAsync(a, 1))!;
+        long Version(ForageSite site) => view.Forage.Single(p => p.Node.Position == site.Tile).Node.Version;
+        Check(view.Forage.Length == 4 && view.Forage.Any(p => p.Reward == seed.Reward), "forage projection");
+        var collected = await Task.WhenAll(e.CollectForageAtAsync(a, 1, "Farm", wood.Tile, Version(wood), 12),
+            e.CollectForageAtAsync(b, 1, "Farm", wood.Tile, Version(wood), 12));
+        Check(collected.Count(success => success) == 1, "two collectors won");
+        var revision = await Revision(e);
+        Check(!await e.CollectForageAtAsync(a, 1, "Farm", seed.Tile, Version(seed), 5) &&
+            !await e.CollectForageAtAsync(a, 0, "Farm", seed.Tile, Version(seed), 12) &&
+            !await e.CollectForageAtAsync(a, 1, "Farm", seed.Tile, Version(seed) + 1, 12) &&
+            await Revision(e) == revision, "hidden slot, wrong epoch or stale node");
+        Check(await e.CollectForageAtAsync(a, 1, "Farm", seed.Tile, Version(seed), 12) &&
+            await e.CollectForageAtAsync(b, 1, "Farm", stone.Tile, Version(stone), 12), "valid collections");
+        Check(await e.ApplyFarmToolAsync(a, 1, seed.Tile, null) != null, "vacated tile is not buildable");
+        var w = await FarmFixture.Snapshot(e);
+        Check(w.Players.Sum(p => p.Activity.Counter(PlayerStat.ItemsFound).Value) == 11 &&
+            w.ItemFlows!.Count(flow => flow.RuleReference.StartsWith("forage:Farm:")) == 3 &&
+            FarmFixture.Backpack(w, 1).Slots[0]!.Quantity + FarmFixture.Backpack(w, 2).Slots[0]!.Quantity == 25,
+            "grant or collection accounting");
+        var awards = (await e.EventsAsync()).Where(x => x.Payload is SkillExperienceGained { Skill: SkillKind.Foraging }).ToArray();
+        Check(awards is [{ Payload: SkillExperienceGained { PlayerId: 1, Applied: 100, Source: "forage:Farm:2:1" } }] &&
+            awards[0].WorldRevision == w.ItemFlows!.Single(f => f.RuleReference == "forage:Farm:2:1").WorldRevision &&
+            w.Players.Single(p => p.Id == 1).Skills[SkillKind.Foraging] is { Experience: 100, Level: 1 } &&
+            w.Players.Single(p => p.Id == 2).Skills[SkillKind.Foraging] == SkillProgress.Initial,
+            "site experience must accompany only the winning committed collection");
+
+        store.Fail = true;
+        await e.BeginDayTransitionAsync(new(1));
+        var pending = await e.InspectAsync();
+        Check(pending.World.Entities!.Resources is [{ CreatedDayId: 1 }] &&
+            !(await e.EventsAsync()).Any(x => x.Payload is ForageSpawned { Node.CreatedDayId: 2 }),
+            "replenished before save");
+        store.Fail = false;
+        await e.RetryDayTransitionAsync(new(pending.Transition!.TransitionId));
+        var morning = store.Snapshot!;
+        var nodes = morning.Entities!.Resources;
+        Check(nodes.Length == 3 && nodes.All(n => n.Position != seed.Tile) &&
+            nodes.Single(n => n.Position == untouched.Tile).Version == Version(untouched) &&
+            nodes.Count(n => n.CreatedDayId == 2) == 2 &&
+            (await e.EventsAsync()).Count(x => x.Payload is ForageSpawned { Node.CreatedDayId: 2 }) == 2,
+            "morning replaced an untouched pile, duplicated a retry or covered soil");
+        InitialWorld.Validate(morning);
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var player = await FarmFixture.JoinFarm(restored);
+        await FarmFixture.Travel(restored, player, "Farm");
+        var epoch = (await FarmFixture.Actor(restored, player)).MovementEpoch;
+        long fresh = nodes.Single(n => n.Position == wood.Tile).Version;
+        Check(fresh != Version(wood) && !await restored.CollectForageAtAsync(player, epoch, "Farm", wood.Tile, Version(wood), 12)
+            && await restored.CollectForageAtAsync(player, epoch, "Farm", wood.Tile, fresh, 12), "generation replay");
+    }
+
     public static async Task Forage()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore());

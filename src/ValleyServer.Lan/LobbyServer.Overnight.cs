@@ -29,16 +29,21 @@ internal sealed partial class LobbyServer
             session.Note = new();
             session.Fare = null;
             session.ArrivalUntil = 0;
+            session.RestoringUntil = 0;
+            session.Contact = null;
+            session.AwaitingMineLanding = false;
+            session.MineDrops.Reset();
             session.Actor = player;
             session.WakeLocation = null;
+            session.CorrectPosition = false;
             var bed = view.World.Players.Single(p => p.Id == player.PlayerId).BedPosition;
             // A 1.6.15 cabin shifts its occupant one tile left and half a tile
             // down. The position edit can be coalesced with unrelated progress.
             session.WakeDefault = player.LocationId == "Cabin" && bed is { X: >= 2 and <= 10, Y: >= 5 and <= 9 } tile
                 ? new Position(tile.X - 1, tile.Y + 0.5) : null;
-            session.Chest = null;
-            session.Drag = null;
-            session.Discard = null;
+            // The engine has released all leases. Retain the last private chest
+            // projection until reconciliation can clear it on the cached Cabin.
+            session.CancelPendingItems();
             session.Conditions = view.World.Conditions;
             session.Date = view.World.Calendar;
             active.Add(session.Id);
@@ -164,10 +169,8 @@ internal sealed partial class LobbyServer
             var state = await engine.GetPrivatePlayerStateAsync(member.Id, actor.PlayerId);
             if (state == null || !SyncPrivate(target, member, state, refresh: true)) continue;
             member.CorrectPlayer = false;
-            foreach (var (_, other) in peers)
-                if (other.Actor is { } partner && member.Peers.TryGetValue(partner.PlayerId, out var clock))
-                    clock.Send(tick => Send(target, LobbyProtocol.PeerMovement(partner, tick, location: true)));
         }
+        foreach (var (target, member) in peers) RestorePeers(target, member, force: false);
         Console.WriteLine($"Day {round.Date.DayId} resumed for {peers.Length} players");
     }
 

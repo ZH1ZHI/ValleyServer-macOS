@@ -20,6 +20,65 @@ static class SoilTests
     private static InventoryState Bag(WorldSnapshot world) => world.Entities!.Inventories.Single(i => i.Id == "player:1");
     private static async Task<SoilTile> Current(ServerEngine e) => (await e.InspectAsync()).World.Entities!.Soil.Single();
 
+    public static async Task GroupedTools()
+    {
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore());
+        var id = await Ready(e);
+        await e.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Sunny, 1, 0));
+        var start = (await e.InspectAsync()).World;
+        var before = (await e.EventsAsync()).Length;
+        ImmutableArray<FarmToolEdit> row = [new(new(1, 1), null), new(new(2, 1), null), new(new(3, 1), null)];
+        async Task Deny(ImmutableArray<FarmToolEdit> group, int slots = 12, long epoch = 1)
+        {
+            var revision = (await e.InspectAsync()).World.Revision;
+            int events = (await e.EventsAsync()).Length;
+            Check((await e.ApplyFarmToolsAsync(id, epoch, group, slots)).IsEmpty &&
+                (await e.InspectAsync()).World.Revision == revision && (await e.EventsAsync()).Length == events,
+                "failed batch committed a selection, cost, event or tile");
+        }
+
+        await Deny([]);
+        await Deny(row, 2);
+        await Deny(row, epoch: 0);
+        await Deny([row[0], row[0]]);
+        await Deny([..row, new(new(2, 3), null)]); // water source
+        await Deny([..row, new(new(2, 2), null)]); // occupant
+        await Deny([..row, new(new(9, 9), null)]);
+        await Deny([row[0], new(new(3, 1), 1)]);
+        await Deny([new(new(1, 1), null, true)]);
+        Check((await e.EventsAsync()).Length == before, "failed batch emitted events");
+
+        ImmutableArray<FarmToolEdit> field = [..row, new(new(1, 2), null), new(new(3, 2), null),
+            new(new(1, 3), null), new(new(3, 3), null)];
+        var tilled = await e.ApplyFarmToolsAsync(id, 1, field, 3);
+        Check(tilled.Select(t => t.Position).SequenceEqual(field.Select(f => f.Target)) && tilled.All(t => !t.IsWet),
+            "missing or reordered till");
+        var water = tilled.Select(t => new FarmToolEdit(t.Position, t.Version)).ToImmutableArray();
+        await Deny(water); // six charges, seven targets
+        await Deny(water[..2], 3);
+        await Deny([water[0], water[1] with { SoilVersion = 500 }]);
+        await Deny([water[0], water[1] with { Remove = true }]);
+        var state = (await e.InspectAsync()).World;
+        Check(Bag(state).ActiveSlot == 2 && Bag(state).Slots[3]!.Instance!.Charge == 6 &&
+            Bag(state).Slots[2]!.Instance!.Durability == 93 && state.Revision == start.Revision + 7,
+            "failed group spent resources");
+        var wet = await e.ApplyFarmToolsAsync(id, 1, water[..6], 4);
+        Check(wet.Length == 6 && wet.All(t => t.IsWet), "water");
+        await Deny(water[..6]);
+        await Deny(water[6..]);
+        var remove = wet.Take(2).Select(t => new FarmToolEdit(t.Position, t.Version, true)).ToImmutableArray();
+        await Deny([remove[0], remove[1] with { SoilVersion = 0 }]);
+        Check((await e.ApplyFarmToolsAsync(id, 1, remove, 4)).Length == 2, "remove");
+        state = (await e.InspectAsync()).World;
+        var facts = await e.EventsAsync();
+        Check(state.Entities!.Soil.Length == 5 && state.Entities.Soil.Count(t => t.IsWet) == 4 &&
+            Bag(state).Slots[2]!.Instance!.Durability == 91 && Bag(state).Slots[3]!.Instance is { Durability: 94, Charge: 0 } &&
+            state.Players[0].Vitals!.Stamina == 240 && facts.Count(f => f.Payload is ToolUseResolved) == 15 &&
+            facts.Where(f => f.Payload is SoilWatered).Select(f => f.CausationId).Distinct().Count() == 1,
+            "group accounting");
+        InitialWorld.Validate(state);
+    }
+
     public static async Task Tools()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore());

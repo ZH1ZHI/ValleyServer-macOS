@@ -2,20 +2,40 @@ using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
 
-internal enum ObjectAction { Place, Remove, Insert, Collect, OpenGate, CloseGate, Repair }
+internal enum ObjectAction { Place, Remove, Insert, Collect, OpenGate, CloseGate, Repair, Display }
 
 internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersion Creation,
     ObjectAction Action, string? Item = null, LocationDelta? Dirt = null, DropDelta? Debris = null)
 {
+    public ItemHint? Icon { get; init; }
+
     public static FarmObjectDelta? Read(ReadOnlySpan<byte> data, long player, FarmScene scene = default)
     {
         if (!scene.Read(data, player, out var r, out var fields, out var clock) ||
             scene.CabinId != null && fields.Has(19)) return null;
+        return ReadBody(r, fields, clock, player, scene.Location);
+    }
+
+    // Other outdoor roots currently accept only a single forage removal.
+    // Use the active scene's declared width. Equal widths do not imply equal maps.
+    public static FarmObjectDelta? ReadOutdoor(ReadOnlySpan<byte> data, long player, string location)
+    {
+        if (location is "Farm" or "Cabin" || !ClientMap.Supported.TryGetValue(location, out var map)) return null;
+        var r = NetReader.Frame(data, 6, player, out _);
+        if (r.Boolean() || r.String(16) != location) return null;
+        var fields = r.Root(map.FieldCount, out var clock);
+        return fields.Only(16, 22) ? ReadBody(r, fields, clock, player, location) : null;
+    }
+
+    private static FarmObjectDelta? ReadBody(NetReader r, NetMask fields, NetVersion clock,
+        long player, string location)
+    {
         if (!fields.Has(16) || !fields.Only(16, 19, 21, 22) ||
             !NetDictionary.Single(ref r, out var operation)) return null;
+        if (location is not ("Farm" or "Cabin") && operation != NetEdit.Remove) return null;
         var tile = new Position(r.Single(), r.Single());
         if (tile.X != Math.Truncate(tile.X) || tile.Y != Math.Truncate(tile.Y) ||
-            !WarpRequest.InBounds(scene.Location, tile)) return null;
+            !WarpRequest.InBounds(location, tile)) return null;
         var creation = r.Version();
         if (!r.Valid || creation.Host > clock.Host || creation.Client > clock.Client) return null;
         ObjectAction action;
@@ -31,7 +51,7 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
             string type = head.String(32);
             if (type == "StardewValley.Fence")
             {
-                if (scene.CabinId != null || LobbyProtocol.ReadNewFence(ref head, tile) is not { } fence ||
+                if (location != "Farm" || LobbyProtocol.ReadNewFence(ref head, tile) is not { } fence ||
                     head.Count(0) != 0 || fields.Has(22) && !LocationDelta.SkipAudio(ref head) || !head.End) return null;
                 return new(clock, tile, creation, ObjectAction.Place, fence);
             }
@@ -44,7 +64,7 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
             if (item == null) return null;
             using var buffer = new MemoryStream();
             using var w = new BinaryWriter(buffer);
-            LobbyProtocol.WriteObjectAt(w, new("", scene.Location, tile, new(item, 1)), player);
+            LobbyProtocol.WriteObjectAt(w, new("", location, tile, new(item, 1)), player);
             int length = checked((int)buffer.Length);
             if (!r.Take(length).SequenceEqual(buffer.GetBuffer().AsSpan(0, length)) || r.Count(0) != 0) return null;
             action = ObjectAction.Place;
@@ -71,9 +91,19 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
             var body = update.Block();
             if (!update.End) return null;
             var head = body;
-            if (head.Byte() == NetSchema.Fence)
+            byte width = head.Byte();
+            if (width == NetSchema.Sign)
             {
-                if (scene.CabinId != null || LobbyProtocol.ReadFenceAction(ref body) is not { } actionHint ||
+                var sign = body.Fields(NetSchema.Sign);
+                if (!sign.Only(42, 43) || !sign.Has(42) ||
+                    !InventoryDelta.ReadRef(ref body, clock, out var icon) || icon is { Quantity: not 1 } ||
+                    sign.Has(43) && body.Int32() != LobbyProtocol.SignType(icon?.Id) ||
+                    !body.End || fields.Has(22) && !LocationDelta.SkipAudio(ref r) || !r.End) return null;
+                return new(clock, tile, creation, ObjectAction.Display) { Icon = icon };
+            }
+            if (width == NetSchema.Fence)
+            {
+                if (location != "Farm" || LobbyProtocol.ReadFenceAction(ref body) is not { } actionHint ||
                     !body.End || fields.Has(22) && !LocationDelta.SkipAudio(ref r) || !r.End) return null;
                 return new(clock, tile, creation, actionHint);
             }
@@ -112,6 +142,22 @@ internal static partial class LobbyProtocol
         WarpRequest.InBounds(obj.LocationId, obj.Position) && obj.ReturnItem.DefinitionId is "sign" or "preserver" or "fence" or "gate" &&
         (obj.Machine?.Batch == null || obj.Machine.Batch.RecipeId == "pickle");
 
+    internal static int SignType(string? id) => id switch
+    {
+        null => 0,
+        "hat" => 2,
+        "ring" => 4,
+        _ => Objects.GetValueOrDefault(id)?.Category == -9 ? 3 : 1
+    };
+
+    private static ItemStack? SignItem(SignDisplay? icon)
+    {
+        if (icon == null) return null;
+        var item = new ItemStack(icon.DefinitionId, 1, icon.Quality,
+            icon.UpgradeLevel == 0 ? null : new(Guid.Empty, icon.UpgradeLevel));
+        return Mapped(item) ? item : null;
+    }
+
     private static int Minutes(ProcessingBatch? batch) => batch == null ? 0 :
         checked((int)(batch.FinishStep - batch.StartedStep - batch.CompletedSteps) * 10);
 
@@ -143,7 +189,12 @@ internal static partial class LobbyProtocol
         w.Write(Minutes(batch));
         w.Write((int)tile.X * 64); w.Write((int)tile.Y * 64); w.Write(64); w.Write(64);
         Zeros(w, 8);
-        if (sign) Zeros(w, 6);
+        if (sign)
+        {
+            var icon = SignItem(obj.Display);
+            WriteItem(w, icon, default);
+            w.Write(SignType(icon?.DefinitionId));
+        }
     }
 
     internal static byte[] FarmObjectUpdate(WorldObjectState obj, NetEdit operation, NetVersion clock,
@@ -166,6 +217,14 @@ internal static partial class LobbyProtocol
                     {
                         body.Fields(NetSchema.Fence, 42, 43, 44, 45, 46);
                         WriteFenceState(body, fixture);
+                        return;
+                    }
+                    if (obj.ReturnItem.DefinitionId == "sign")
+                    {
+                        var icon = SignItem(obj.Display);
+                        body.Fields(NetSchema.Sign, 42, 43);
+                        ReplaceItem(body, icon, clock);
+                        body.Write(SignType(icon?.DefinitionId));
                         return;
                     }
                     var batch = obj.Machine?.Batch;

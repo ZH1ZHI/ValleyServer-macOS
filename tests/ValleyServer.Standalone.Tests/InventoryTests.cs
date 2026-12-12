@@ -21,6 +21,64 @@ static class InventoryTests
         return new(session, source, from, target, to, amount, Inventory(view, source).Version,
             Inventory(view, target).Version, view.ChestAccess.FirstOrDefault(l => l.SessionId == session)?.LeaseId);
     }
+    public static async Task Bulk()
+    {
+        await using var engine = await ServerEngine.CreateAsync(new MemoryStore());
+        var a = await Connect(engine);
+        var b = await Connect(engine, 2);
+        await FarmFixture.Apply(engine, new OpenChest(a, "starter"));
+        var access = (await engine.GetOpenChestAsync(a))!;
+        var lease = access.LeaseId;
+        var initial = await engine.InspectAsync();
+        var hoe = access.Inventory.Slots[1];
+        var deposit = new DepositChestStacks(a, "starter", lease, 0, 0,
+            [new(0, 0, 4), new(1, 2, 3), new(0, 3, 2)]);
+        await FarmFixture.RejectWith(engine, deposit with { SessionId = b }, ErrorCode.AccessDenied);
+        await FarmFixture.RejectWith(engine, deposit with { LeaseId = Guid.NewGuid() }, ErrorCode.AccessDenied);
+        await FarmFixture.RejectWith(engine, deposit with { ExpectedBackpackVersion = 1 }, ErrorCode.StaleInventory);
+        await FarmFixture.RejectWith(engine, deposit with { Moves = [new(0, 0, 4), new(0, 3, 7)] }, ErrorCode.InsufficientItems);
+        await FarmFixture.RejectWith(engine, deposit with { Moves = [new(0, 0, 4), new(1, 0, 1)] }, ErrorCode.IncompatibleStack);
+        await FarmFixture.RejectWith(engine, deposit with { Moves = [new(0, 0, 4), new(1, 99, 1)] }, ErrorCode.InvalidSlot);
+        Check(!(await engine.EventsAsync()).Any(e => e.Payload is ItemsTransferred) &&
+            (await engine.GetOpenChestAsync(a))!.Inventory == access.Inventory, "rejected edit applied partially");
+
+        var results = await Task.WhenAll(engine.ExecuteAsync(deposit), engine.ExecuteAsync(deposit));
+        Check(results.Count(r => r.Kind == ResultKind.Applied) == 1 &&
+            results.Count(r => r.Error == ErrorCode.StaleInventory) == 1, "bulk replay");
+        var facts = (await engine.EventsAsync()).Where(e => e.Payload is ItemsTransferred).ToArray();
+        var current = await engine.InspectAsync();
+        Check(current.World.Revision == initial.World.Revision + 1 && facts.Length == 3 &&
+            facts.All(e => e.WorldRevision == current.World.Revision && e.CausationId == facts[0].CausationId) &&
+            Inventory(current, "player:1").Slots[0]?.Quantity == 4 && Inventory(current, "player:1").Slots[1]?.Quantity == 2 &&
+            Inventory(current, access.Inventory.Id).Version == 3 && Total(initial) == Total(current), "atomic transfer");
+        var external = (await engine.DrainOutboundAsync(b)).Select(e => e.Payload).OfType<EventUpdate>()
+            .Select(e => e.Event.Payload).OfType<ItemsTransferred>();
+        Check(external.All(e => e.Changes.All(c => c.InventoryId == access.Inventory.Id) &&
+            e.Versions.All(v => v.InventoryId == access.Inventory.Id)), "other player's bag was exposed");
+        var layout = new ReorderChest(a, "starter", lease, 3, [new(1, 0, 1), new(0, 1, 9), new(3, 1, 2)]);
+        await FarmFixture.RejectWith(engine, layout with { Moves = [new(1, 0, 1), new(1, 2, 1)] }, ErrorCode.InsufficientItems);
+        await FarmFixture.Apply(engine, layout);
+        var sorted = (await engine.GetOpenChestAsync(a))!.Inventory;
+        Check(sorted.Version == 4 && sorted.Slots[0] == hoe && sorted.Slots[1]?.Quantity == 11 &&
+            sorted.Slots[3] == null, "instance identity or merge");
+        var take = new WithdrawChestStacks(a, "starter", lease, 4, 3, [new(1, 11), new(2, 3), new(0, 1)], 2);
+        await FarmFixture.RejectWith(engine, take, ErrorCode.InventoryFull);
+        await FarmFixture.RejectWith(engine, take with { Stacks = [new(1, 1), new(1, 1)] }, ErrorCode.InvalidPayload);
+        await FarmFixture.RejectWith(engine, take with { Stacks = [new(1, 1), new(2, 0)] }, ErrorCode.InvalidPayload);
+        Check((await engine.GetOpenChestAsync(a))!.Inventory == sorted, "failed take changed stock");
+        await FarmFixture.Apply(engine, new CloseChest(a, "starter", lease));
+        await FarmFixture.Apply(engine, new OpenChest(a, "starter"));
+        await FarmFixture.RejectWith(engine, take with { VisibleBackpackSlots = 12 }, ErrorCode.AccessDenied);
+        await FarmFixture.Apply(engine, take with { VisibleBackpackSlots = 12,
+            LeaseId = (await engine.GetOpenChestAsync(a))!.LeaseId });
+        var end = await engine.InspectAsync();
+        var bag = Inventory(end, "player:1");
+        Check(bag.Slots[0]?.Quantity == 15 && bag.Slots[1]?.Quantity == 5 && bag.Slots[2] == hoe &&
+            Inventory(end, sorted.Id).Slots.All(s => s == null) && Total(end) == Total(initial) &&
+            end.World.ItemFlows!.Count == 0, "invalid batch outcome");
+        InitialWorld.Validate(end.World);
+    }
+
     public static async Task Transfer()
     {
         await using var server = await ServerEngine.CreateAsync(new MemoryStore());

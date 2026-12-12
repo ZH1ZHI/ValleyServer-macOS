@@ -85,6 +85,31 @@ public sealed partial class ServerEngine
         return Applied();
     }
 
+    private CommandResult ChangeSignDisplay(SetSignDisplay command)
+    {
+        var error = CheckActor(command.SessionId, command.ExpectedMovementEpoch, out var actor);
+        if (error != ErrorCode.None) return Reject(error);
+        if (string.IsNullOrWhiteSpace(command.ObjectId) || !_objects.TryGetValue(command.ObjectId, out var sign) ||
+            sign.ReturnItem.DefinitionId != "sign") return Reject(ErrorCode.InvalidObject);
+        if (sign.Version != command.ExpectedObjectVersion) return Reject(ErrorCode.StaleEntity);
+        if (sign.LocationId != actor.LocationId || !CanReachPosition(actor, sign.Position)) return Reject(ErrorCode.OutOfReach);
+        var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
+        if (bag.Version != command.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
+        SignDisplay? icon = null;
+        if (command.SourceSlot is int slot)
+        {
+            if (bag.ActiveSlot != slot || bag.Slots[slot] is not { } item) return Reject(ErrorCode.InvalidSlot);
+            icon = new(item.DefinitionId, item.Quality, item.Instance?.UpgradeLevel ?? 0);
+        }
+        if (icon == sign.Display) return NoChange();
+        if (sign.Version == long.MaxValue || _revision == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
+        var updated = sign with { Version = sign.Version + 1, Display = icon };
+        _objects[sign.Id] = updated;
+        _revision++;
+        Broadcast(Emit(new SignDisplayChanged(actor.PlayerId, sign, updated)));
+        return Applied();
+    }
+
     private CommandResult RemoveWorldObject(RemoveObject command)
     {
         if (!TryPlayer(command.SessionId, out var player)) return Reject(ErrorCode.InvalidSession);

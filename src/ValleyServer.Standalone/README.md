@@ -184,6 +184,8 @@ item-flows
 
 玩家可整理自己的背包，或凭有效访问租约整理可达的箱子。`SortInventory` 按物品 ID 的序数顺序、品质升序排列。同类型同品质按堆叠上限填满后再建下一堆，空位集中在末尾。布局已相同时返回 NoChange。有变化时递增库存版本和世界修订号，箱子调容也递增实体版本。调容发布 `InventoryCapacityChanged`，箱子额外发布同次提交的 `ContainerCapacityChanged`。整理发布带完整新槽位布局的 `InventorySorted`。
 
+持锁者还可提交 `ReorderChest` 变更布局，或用 `DepositChestStacks`、`WithdrawChestStacks` 在箱子和背包之间批量转移。请求携带箱子 ID、有效租约和库存版本。跨库存操作还需背包版本。服务端根据原槽位及数量确定物品身份与品质，取出时先补同类同品质的现有堆，再用允许范围内的空格。任一移动失败都不会改动库存。成功时整批使用一个世界修订号，每次移动按顺序发布 `ItemsTransferred`，纯重排发布 `InventorySorted`。
+
 新世界控制台示例：
 
 ```text
@@ -219,6 +221,8 @@ objects
 复制输出中的物件 ID，执行 `object-remove a <物件ID> 2` 即可返还到槽 2。旧世界若已有同名自定义定义，升级时保留其原有用途。
 
 `PlaceObject` 从本人背包扣除一件标记为 `PlaceableObject` 的物品。物件与箱子共用单格占地，目标必须是同场景内可达的整数格，并避开在线玩家。共享农场内的附近玩家可用 `RemoveObject` 拆除，返还原类型和品质到拆除者指定槽。槽位不兼容或已满时整笔拒绝。两个请求均校验背包版本，拆除还校验实体版本。
+
+`SetSignDisplay` 校验木牌、移动代次、距离、背包版本和手持槽。传入当前手持槽会复制物品类型、品质与升级等级作为图标，空值用于清除。操作不转移物品，也不会把实例 ID 或其他背包内容放到牌上。变化时提高木牌版本，发布 `SignDisplayChanged`。图标随物件存档，旧档缺少该字段时显示空白。
 
 `ObjectPlaced` 和 `ObjectRemoved` 各自包含物件、操作者、背包槽位和版本变化。v9 快照保存物件，加载时重建占地。旧存档升级后物件列表为空。
 
@@ -663,6 +667,14 @@ events
 
 ## S4 耕地、浇水与跨天更新
 
+### 农场成组操作
+
+`ApplyFarmToolsAsync` 接受一组 `FarmToolEdit`，用于同一批开垦、浇水或移除空地。`CultivateFarm` 接受一组带耕地版本的 `FarmTarget`，用于施加同一种肥料、播种同一种种子、清除肥料或采收普通作物。每批 1–16 个不同的 Farm 坐标，受角色位置、移动代次、权限和背包可见范围约束。
+
+引擎先在临时状态上逐格校验消耗、背包空间和目标版本。最后一格失败也不会改变工具选择、体力、库存、耕地、统计或流水。通过后在同一次引擎处理过程中按顺序提交各格原有事件及修订号。采收保留逐格的品质、经验和任务进度。巨大作物仍走单独的采收规则。
+
+### 单格请求
+
 v24 在 `WorldEntities.Soil` 保存耕地。每个 `SoilTile` 以场景 ID 和整数格坐标定位，记录开垦日、是否湿润和版本。旧存档从空列表开始，加入基线包含当前地块。重启后从快照重建占地索引。
 
 - `TillSoil` 使用样例工具 `tool` 作为锄头。仅 Farm 天气区可开垦，包含绑定该地区的动态场景。目标必须在触及范围内，且无水源、箱子、物件、玩家或已有耕地。成功时发布 `SoilTilled`，新地块以最近一次清地的世界修订号作为起始版本，未清过地时为 0。雨或雷暴中开垦的新地立即湿润。
@@ -807,14 +819,16 @@ drops
 
 ### 资源与采集
 
-宿主通过 `spread-grass`、`debris` 和 `spawn-forage` 指定场景、坐标和预期世界修订号。`resources` 列出当前世界修订号和各节点版本。草和杂物限 Farm 天气区，采集点和文物点可放在绑定天气的户外场景。宿主负责初始布局和补充节点。
+宿主通过 `spread-grass`、`debris` 和 `spawn-forage` 指定场景、坐标和预期世界修订号。`resources` 列出当前世界修订号和各节点版本。草和杂物限 Farm 天气区，采集点和文物点可放在绑定天气的户外场景。宿主可指定初始布局和补充节点。
+
+场景可选配 `LocationDefinition.ForageSites`，每处 `ForageSite` 指定坐标和一组奖励。`ForagingExperience` 默认为 0，配置后在采集成功的同一笔世界修订中发放一次采集经验。夜间更新在空闲的点位补充一个 `Forage` 节点，冬季也可补充。未被采集的节点保留原版本和数量。采集后地块可用于耕种或建造。若已被占用，次日跳过该点。`CollectForageAtAsync` 校验场景、移动代次和节点版本后自动查找可见背包槽位。玩家采集成功后发布 `ForageCollected` 并登记物品流水，夜间新增发布 `ForageSpawned`。旧存档缺省时不会获得新点位。
 
 | 节点或地点 | 请求 | 结果 |
 | --- | --- | --- |
 | Grass | `CutGrass` | 掉落 1 份纤维 |
 | Rock、Branch | `BreakResourceNode` | 掉落 1 份石头或木材 |
 | ArtifactSpot | `DigArtifactSpot` | 掉落 1 件文物 |
-| Forage | `CollectForage` | 1 份野草药放入背包 |
+| Forage | `CollectForage` | 按点位配置发放，未配置时为 1 份野草药 |
 | Town (2, 3) | `SearchGarbageCan` | 每位玩家每天获得 1 份木材 |
 | 场景水源格 | `PanForResources` | 每位玩家每天获得 1 份矿石，所有水源共用一次额度 |
 

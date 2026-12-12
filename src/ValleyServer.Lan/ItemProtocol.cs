@@ -94,17 +94,30 @@ internal static partial class LobbyProtocol
                 w.Write(100);
                 break;
             default:
-                ObjectInfo obj = Objects[item.DefinitionId];
-                ItemHeader(w, item, "Object", obj.Category, obj.Name, obj.Index, obj.Index.ToString(CultureInfo.InvariantCulture));
-                Zeros(w, 16);
-                Text(w, obj.Type);
-                w.Write(true); w.Write(true); Zeros(w, 3); w.Write(true);
-                w.Write(0); w.Write(obj.Price); w.Write(obj.Edibility); w.Write(0);
-                bool big = obj.Category == -9;
-                w.Write(big); w.Write(big); w.Write(big);
-                Zeros(w, 13 + 16 + 8);
+                WriteBasicObject(w, item);
                 break;
         }
+    }
+
+    private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null)
+    {
+        ObjectInfo obj = Objects[item.DefinitionId];
+        ItemHeader(w, item, "Object", obj.Category, obj.Name, obj.Index, obj.Index.ToString(CultureInfo.InvariantCulture));
+        w.Write((float)(forage?.X ?? 0)); w.Write((float)(forage?.Y ?? 0));
+        w.Write(0L);
+        Text(w, obj.Type);
+        w.Write(true); w.Write(true); w.Write(forage.HasValue); Zeros(w, 2); w.Write(true);
+        w.Write(0); w.Write(obj.Price); w.Write(obj.Edibility); w.Write(0);
+        bool big = obj.Category == -9;
+        w.Write(big); w.Write(big); w.Write(big);
+        Zeros(w, 13);
+        if (forage is { } tile)
+        {
+            w.Write((int)tile.X * 64); w.Write((int)tile.Y * 64);
+            w.Write(64); w.Write(64);
+        }
+        else Zeros(w, 16);
+        Zeros(w, 8);
     }
 
     private static void ItemHeader(BinaryWriter w, ItemStack item, string type, int category, string name, int index, string id)

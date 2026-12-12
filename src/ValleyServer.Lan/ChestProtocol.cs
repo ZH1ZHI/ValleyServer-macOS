@@ -109,9 +109,9 @@ internal static partial class LobbyProtocol
                             if (contents == null) ObjectList(b, "StardewValley.Item");
                             else
                             {
-                                int count = Math.Min(36, contents.Slots.Length);
-                                while (count > 0 && contents.Slots[count - 1] == null) count--;
-                                WriteItemList(b, contents.Slots, count, clock);
+                                int count = Math.Min(ChestTransfer.Limit, contents.Slots.Length);
+                                while (count > 0 && !Mapped(contents.Slots[count - 1])) count--;
+                                WriteItemList(b, contents.Slots, count, clock, ChestTransfer.Capacity(contents));
                             }
                         });
                     }

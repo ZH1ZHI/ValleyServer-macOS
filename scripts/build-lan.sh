@@ -55,7 +55,8 @@ if grep -Eiq 'Stardew|MonoGame|SMAPI|xTile' "$stage/app/ValleyServer.Lan.deps.js
     exit 1
 fi
 "$stage/启动独立服.command" --help
-(cd "$work" && /usr/bin/zip -q -r "$name.zip" "$name")
+# The macOS zip utility omits the UTF-8 flag on the Chinese launcher's name.
+dotnet run --file scripts/lan/Archive.cs -- "$stage" "$work/$name.zip"
 mv "$work/$name.zip" "$root/dist/$name.zip"
 (cd "$root/dist" && shasum -a 256 "$name.zip" > "$name.zip.sha256")
 printf 'Built %s\n' "$root/dist/$name.zip"

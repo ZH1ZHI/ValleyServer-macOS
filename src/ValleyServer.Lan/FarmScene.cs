@@ -1,9 +1,40 @@
+using ValleyServer.Standalone;
+
 namespace ValleyServer.Lan;
 
 // Interior objects live inside Farm.buildings[id].indoors. Only the outer root
 // owns a clock. The nested references must point to the advertised building.
 internal readonly record struct FarmScene(Guid? CabinId = null)
 {
+    public const int CabinX = 40, CabinY = 20, CabinWidth = 5, CabinHeight = 3;
+    public const int DoorX = 2, DoorY = CabinHeight - 1;
+    public const int LandingX = 3, LandingY = 11;
+    public static readonly Position Entrance = new(CabinX + DoorX, CabinY + CabinHeight);
+    public static readonly Position Landing = new(LandingX, LandingY);
+
+    // Reserve exactly the fixtures projected into the client's Farm root. The
+    // standalone world's occupancy index cannot see this synthetic building.
+    public static IEnumerable<(string Location, Position Tile)> Reserved(EntryMapSnapshot snapshot)
+    {
+        var farm = snapshot.Locations.FirstOrDefault(l => l.Id == "Farm");
+        if (farm?.WaterSource is { } water) yield return ("Farm", water);
+        if (farm?.ShippingBin is { } bin)
+        {
+            yield return ("Farm", bin);
+            yield return ("Farm", bin with { X = bin.X + 1 });
+        }
+        if (!snapshot.Locations.Any(l => l.Id == "Cabin" && l.InstanceId == null)) yield break;
+        for (int x = CabinX; x < CabinX + CabinWidth; x++)
+            for (int y = CabinY; y < CabinY + CabinHeight; y++)
+                yield return ("Farm", new(x, y));
+        yield return ("Farm", Entrance);
+        yield return ("Cabin", Landing);
+        foreach (var bed in LobbyProtocol.VisibleBeds(snapshot))
+            for (int dx = -1; dx <= 0; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    yield return ("Cabin", new(bed.X + dx, bed.Y + dy));
+    }
+
     public string Location => CabinId.HasValue ? "Cabin" : "Farm";
 
     public static Guid BuildingId(Guid world, bool cabin)

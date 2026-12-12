@@ -66,7 +66,7 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
     private Task? run;
     public ServerEngine Engine => engine;
 
-    public async Task Join(long id, int scenes = 1)
+    public async Task Join(long id, Action<long, byte[]>? onPeer = null, int scenes = 1)
     {
         run ??= server.RunAsync(stop.Token);
         var world = (await engine.InspectAsync()).World;
@@ -82,7 +82,8 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
         TestClients.Check(BitConverter.ToInt64(own, 13) == id, "wrong owner");
         foreach (long other in clients.Keys.Where(n => n != id))
         {
-            await Expect(id, 2, other);
+            var frame = await Expect(id, 2, other);
+            onPeer?.Invoke(other, frame);
             await Expect(other, 2, id);
         }
     }

@@ -6,39 +6,39 @@ namespace ValleyServer.Lan;
 
 // Metadata for addressing the installed client's maps. No map tiles, textures,
 // scripts or client paths are read from the world or from network requests.
-internal sealed record ClientMap(string Id, int Width, int Height, string Type, WeatherRegion Region,
+internal sealed record ClientMap(string Id, int Width, int Height, string Type, WeatherRegion Region, int FieldCount,
     string? Asset = null, bool Indoors = false)
 {
     public static readonly FrozenDictionary<string, ClientMap> Supported = new ClientMap[]
     {
-        new("Farm", 80, 65, "StardewValley.Farm", WeatherRegion.Farm),
-        new("Cabin", 12, 12, "StardewValley.Locations.Cabin", WeatherRegion.Farm, "FarmHouse", Indoors: true),
-        new("BusStop", 65, 30, "StardewValley.Locations.BusStop", WeatherRegion.Farm),
-        new("Town", 130, 110, "StardewValley.Locations.Town", WeatherRegion.Town),
-        new("Forest", 120, 120, "StardewValley.Locations.Forest", WeatherRegion.Farm),
-        new("Backwoods", 50, 40, "StardewValley.GameLocation", WeatherRegion.Farm),
-        new("Mountain", 135, 41, "StardewValley.Locations.Mountain", WeatherRegion.Town),
-        new("Beach", 104, 50, "StardewValley.Locations.Beach", WeatherRegion.Town),
-        new("Railroad", 70, 62, "StardewValley.Locations.Railroad", WeatherRegion.Town),
-        new("SeedShop", 48, 32, "StardewValley.Locations.SeedShop", WeatherRegion.Town, Indoors: true),
-        new("Saloon", 46, 25, "StardewValley.GameLocation", WeatherRegion.Town, Indoors: true),
-        new("BoatTunnel", 16, 14, "StardewValley.Locations.BoatTunnel", WeatherRegion.Town, Indoors: true),
-        new("FishShop", 12, 10, "StardewValley.Locations.FishShop", WeatherRegion.Town, Indoors: true),
-        new("Hospital", 24, 20, "StardewValley.GameLocation", WeatherRegion.Town, Indoors: true),
-        new("AnimalShop", 35, 20, "StardewValley.GameLocation", WeatherRegion.Farm, Indoors: true),
-        new("Blacksmith", 15, 20, "StardewValley.GameLocation", WeatherRegion.Town, Indoors: true),
-        new("ScienceHouse", 32, 25, "StardewValley.GameLocation", WeatherRegion.Town, Indoors: true),
-        new("SamHouse", 25, 25, "StardewValley.GameLocation", WeatherRegion.Town, Indoors: true),
-        new("HaleyHouse", 25, 30, "StardewValley.GameLocation", WeatherRegion.Town, Indoors: true),
-        new("CommunityCenter", 70, 30, "StardewValley.Locations.CommunityCenter", WeatherRegion.Town,
+        new("Farm", 80, 65, "StardewValley.Farm", WeatherRegion.Farm, NetSchema.Farm),
+        new("Cabin", 12, 12, "StardewValley.Locations.Cabin", WeatherRegion.Farm, NetSchema.Cabin, "FarmHouse", Indoors: true),
+        new("BusStop", 65, 30, "StardewValley.Locations.BusStop", WeatherRegion.Farm, 44),
+        new("Town", 130, 110, "StardewValley.Locations.Town", WeatherRegion.Town, 45),
+        new("Forest", 120, 120, "StardewValley.Locations.Forest", WeatherRegion.Farm, 49),
+        new("Backwoods", 50, 40, "StardewValley.GameLocation", WeatherRegion.Farm, 44),
+        new("Mountain", 135, 41, "StardewValley.Locations.Mountain", WeatherRegion.Town, 47),
+        new("Beach", 104, 50, "StardewValley.Locations.Beach", WeatherRegion.Town, 46),
+        new("Railroad", 70, 62, "StardewValley.Locations.Railroad", WeatherRegion.Town, 48),
+        new("SeedShop", 48, 32, "StardewValley.Locations.SeedShop", WeatherRegion.Town, 46, Indoors: true),
+        new("Saloon", 46, 25, "StardewValley.GameLocation", WeatherRegion.Town, 44, Indoors: true),
+        new("BoatTunnel", 16, 14, "StardewValley.Locations.BoatTunnel", WeatherRegion.Town, 44, Indoors: true),
+        new("FishShop", 12, 10, "StardewValley.Locations.FishShop", WeatherRegion.Town, 46, Indoors: true),
+        new("Hospital", 24, 20, "StardewValley.GameLocation", WeatherRegion.Town, 44, Indoors: true),
+        new("AnimalShop", 35, 20, "StardewValley.GameLocation", WeatherRegion.Farm, 44, Indoors: true),
+        new("Blacksmith", 15, 20, "StardewValley.GameLocation", WeatherRegion.Town, 44, Indoors: true),
+        new("ScienceHouse", 32, 25, "StardewValley.GameLocation", WeatherRegion.Town, 44, Indoors: true),
+        new("SamHouse", 25, 25, "StardewValley.GameLocation", WeatherRegion.Town, 44, Indoors: true),
+        new("HaleyHouse", 25, 30, "StardewValley.GameLocation", WeatherRegion.Town, 44, Indoors: true),
+        new("CommunityCenter", 70, 30, "StardewValley.Locations.CommunityCenter", WeatherRegion.Town, 60,
             "CommunityCenter_Ruins", Indoors: true),
-        new("WizardHouse", 14, 25, "StardewValley.Locations.WizardHouse", WeatherRegion.Farm, Indoors: true),
-        new("Woods", 60, 32, "StardewValley.Locations.Woods", WeatherRegion.Farm),
-        new("Mine", 77, 20, "StardewValley.Locations.Mine", WeatherRegion.Town, Indoors: true),
-        new("UndergroundMine1", 20, 20, "StardewValley.Locations.MineShaft", WeatherRegion.Town, @"Mines\1", true),
-        new("UndergroundMine2", 35, 35, "StardewValley.Locations.MineShaft", WeatherRegion.Town, @"Mines\2", true),
-        new("Desert", 50, 60, "StardewValley.Locations.Desert", WeatherRegion.Farm),
-        new("IslandSouth", 43, 60, "StardewValley.Locations.IslandSouth", WeatherRegion.Town, "Island_S")
+        new("WizardHouse", 14, 25, "StardewValley.Locations.WizardHouse", WeatherRegion.Farm, 44, Indoors: true),
+        new("Woods", 60, 32, "StardewValley.Locations.Woods", WeatherRegion.Farm, 47),
+        new("Mine", 77, 20, "StardewValley.Locations.Mine", WeatherRegion.Town, 44, Indoors: true),
+        new("UndergroundMine1", 20, 20, "StardewValley.Locations.MineShaft", WeatherRegion.Town, 66, @"Mines\1", true),
+        new("UndergroundMine2", 35, 35, "StardewValley.Locations.MineShaft", WeatherRegion.Town, 66, @"Mines\2", true),
+        new("Desert", 50, 60, "StardewValley.Locations.Desert", WeatherRegion.Farm, 44),
+        new("IslandSouth", 43, 60, "StardewValley.Locations.IslandSouth", WeatherRegion.Town, 52, "Island_S")
     }.ToFrozenDictionary(map => map.Id, StringComparer.Ordinal);
 
     public bool Contains(Position p) => p.IsFinite && p.X >= 0 && p.X < Width && p.Y >= 0 && p.Y < Height;
@@ -46,18 +46,35 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
     // Only used for fresh LAN worlds. Leave existing world definitions intact.
     public static ImmutableArray<LocationDefinition> NewLocations(ImmutableArray<LocationDefinition> locations)
     {
-        var result = locations.Select(l => l.Id switch
-        {
-            "Town" => l with { Width = Supported[l.Id].Width, Height = Supported[l.Id].Height },
-            // The north shore of the eastern pond is accessible to the client.
-            "Farm" => l with { WaterSource = new(71, 28), ShippingBin = new(64, 18) },
-            _ => l
-        }).ToImmutableArray();
+        var result = locations;
         foreach (var map in Supported.Values.OrderBy(m => m.Id, StringComparer.Ordinal))
             if (!result.Any(l => l.Id == map.Id))
                 result = result.Add(new(map.Id, map.Width, map.Height, false, Region: map.Region));
-        return result;
+        return result.Select(l => l.Id switch
+        {
+            "Town" => l with { Width = Supported[l.Id].Width, Height = Supported[l.Id].Height, ForageSites = Sites(l.Id) },
+            "Farm" => l with { WaterSource = new(71, 28), ShippingBin = new(64, 18), ForageSites = Sites(l.Id) },
+            _ => l with { ForageSites = Sites(l.Id) }
+        }).ToImmutableArray();
     }
+
+    // The piles are near, but clear of, the sample arrival and exit tiles.
+    private static ImmutableArray<ForageSite> Sites(string location) => location switch
+    {
+        "Farm" =>
+        [
+            new(new(56, 20), new("wood", 5)), new(new(57, 20), new("stone", 3)),
+            new(new(56, 22), new("turnip-seed", 3)), new(new(57, 22), new("bean-seed", 1))
+        ],
+        "BusStop" => [new(new(13, 23), new("wood", 3))],
+        "Town" => [new(new(3, 53), new("turnip", 1)) { ForagingExperience = 7 }],
+        "Forest" => [new(new(70, 3), new("bean", 1)) { ForagingExperience = 7 }],
+        "Backwoods" => [new(new(15, 36), new("wood", 5))],
+        "Mountain" => [new(new(16, 37), new("stone", 5))],
+        "Beach" => [new(new(39, 3), new("stone", 3))],
+        "Railroad" => [new(new(30, 60), new("wood", 3))],
+        _ => default
+    };
 }
 
 internal readonly record struct TravelLink(int X, int Y, string Destination, int ToX, int ToY);
@@ -68,7 +85,8 @@ internal static class Travel
     // door leads back to the anchor chosen in WriteBuilding.
     private static IEnumerable<TravelLink> Exits(string scene) => scene switch
     {
-        "Cabin" => [new(3, 12, "Farm", 42, 23)],
+        "Cabin" => [new(FarmScene.LandingX, FarmScene.LandingY + 1, "Farm",
+            (int)FarmScene.Entrance.X, (int)FarmScene.Entrance.Y)],
         "Farm" => [..Vertical(80, 15, 18, "BusStop", 12, 24),
                    ..Horizontal(65, 40, 42, "Forest", 69, 2), ..Horizontal(-1, 40, 41, "Backwoods", 14, 37)],
         "BusStop" => [..Vertical(9, 22, 25, "Farm", 77, 17), ..Vertical(44, 22, 25, "Town", 2, 54),

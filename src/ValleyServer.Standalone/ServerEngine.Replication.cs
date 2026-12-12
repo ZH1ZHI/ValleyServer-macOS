@@ -18,6 +18,8 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     public int DeepestMineFloor { get; init; }
     public int? MineTargetHealth { get; init; }
 }
+public sealed record MapForage(ResourceNode Node, ItemStack Reward);
+
 public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
     ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
 {
@@ -26,6 +28,7 @@ public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string Resume
     public ImmutableArray<Position> CabinBeds { get; init; } = [];
     public ImmutableArray<WorldDropState> Drops { get; init; } = [];
     public ImmutableArray<WorldObjectState> Objects { get; init; } = [];
+    public ImmutableArray<MapForage> Forage { get; init; } = [];
     public ImmutableArray<LocationDefinition> StaticLocations { get; init; } = [];
 }
 
@@ -126,6 +129,8 @@ public sealed partial class ServerEngine
                 .ToImmutableArray(),
             CabinBeds = _players.Values.Where(p => p.HomeLocationId == "Cabin" && ids.Contains(p.HomeLocationId))
                 .OrderBy(p => p.Id).Select(p => p.BedPosition!.Value).ToImmutableArray(),
+            Forage = CaptureResources().Where(n => ids.Contains(n.LocationId) && n.Kind == ResourceNodeKind.Forage)
+                .Select(n => new MapForage(n, _locations[n.LocationId].ForageAt(n.Position).Reward)).ToImmutableArray(),
             Drops = _drops.Values.Where(drop => ids.Contains(drop.LocationId)).OrderBy(d => d.Id, StringComparer.Ordinal).ToImmutableArray()
         };
     }

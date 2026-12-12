@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Lidgren.Network;
 using ValleyServer.Standalone;
 
@@ -41,47 +42,27 @@ internal sealed partial class LobbyServer
             farm.Tiles.Forget(tile.Position, seen.Creation);
     }
 
-    private async Task<bool> ApplySoilAsync(NetConnection source, PeerSession session, OnlinePlayer actor, LocationDelta change)
+    private async Task<bool> ApplySoilAsync(NetConnection source, PeerSession session, OnlinePlayer actor, LocationDelta[] changes)
     {
         var farm = session.Farm;
+        var change = changes[0];
         if (!farm.Clock.Accept(change.Tick, change.Host)) return true;
-        bool known = farm.Tiles.TryGet(change.Tile, out var existing);
-        if (!change.Add && (!known || existing.Creation != change.Version)) return true;
-        if (change.Action == FarmAction.Water && existing.State.IsWet) return true;
-        var epoch = actor.MovementEpoch;
-        var position = change.Tile;
-        int visible = session.Private == null ? 0 : LobbyProtocol.SlotCount(session.Private.Backpack);
-        bool accepted;
-        if (session.Drag != null || change.Add && known ||
-            change.DigPrediction is { } prediction && farm.Drops.TryGet(prediction.Key, out _)) accepted = false;
-        else if (change.Action is FarmAction.Till or FarmAction.Water or FarmAction.RemoveSoil)
+        // Match both the lifetime of the dictionary reference and the latest
+        // content sent on that key. A stale clear must not erase newer fertilizer.
+        if (!change.Add)
         {
-            bool remove = change.Action == FarmAction.RemoveSoil;
-            var tile = await engine.ApplyFarmToolAsync(session.Id, epoch, position,
-                change.Add ? null : existing.Revision, remove);
-            accepted = tile != null && (remove || tile.IsWet == change.Wet);
-            if (accepted && tile != null)
+            foreach (var entry in changes)
             {
-                // The origin already holds its own dictionary entry.
-                if (remove) farm.Tiles.Forget(position, change.Version);
-                else farm.Tiles.Remember(position, change.Version, tile.Version, tile);
+                bool matches = farm.Tiles.TryGet(entry.Tile, out var known) && known.Creation == entry.Version;
+                if (matches && entry.Host >= known.LastSent) continue;
+                if (!matches && changes.Length == 1) return true;
+                session.CorrectPlayer = true;
+                return await RefreshFarmAsync(source, session, actor);
             }
         }
-        else
-        {
-            // The server's canonical crop and fertilizer will be published to the origin as well.
-            accepted = change.Action switch
-            {
-                FarmAction.Plant or FarmAction.Fertilize when change.Input != null =>
-                    await engine.ApplyFarmInputAsync(session.Id, epoch, position, existing.Revision, change.Input, visible),
-                FarmAction.Harvest =>
-                    await engine.HarvestFarmAsync(session.Id, epoch, position, existing.Revision, visible),
-                FarmAction.ClearFertilizer =>
-                    (await engine.ExecuteAsync(new RemoveFertilizer(session.Id, position, epoch, existing.Revision)))
-                        .Kind == ResultKind.Applied,
-                _ => false
-            };
-        }
+        bool accepted = session.Drag == null && session.Private != null &&
+            (change.DigPrediction == null || !farm.Drops.TryGet(change.DigPrediction.Key, out _)) &&
+            await ApplyFieldAsync(session, actor.MovementEpoch, changes, LobbyProtocol.SlotCount(session.Private.Backpack));
         if (!accepted)
         {
             session.CorrectPlayer = true;
@@ -93,7 +74,55 @@ internal sealed partial class LobbyServer
             if (!farm.Clock.Send(tick => Send(source,
                 LobbyProtocol.DropUpdate(dig.Key, null, dig.Creation, new(tick, farm.Clock.Received ?? 0))))) return false;
         }
-        Console.WriteLine($"Farm {actor.PlayerId} {change.Action} ({position.X}, {position.Y}) {change.Input}");
+        foreach (var entry in changes)
+            Console.WriteLine($"Farm {actor.PlayerId} {entry.Action} ({entry.Tile.X}, {entry.Tile.Y}) {entry.Input}");
         return true;
+    }
+
+    private async Task<bool> ApplyFieldAsync(PeerSession session, long epoch, LocationDelta[] changes, int visible)
+    {
+        var farm = session.Farm;
+        var first = changes[0];
+        if (first.Action is FarmAction.Plant or FarmAction.Fertilize or FarmAction.Harvest or FarmAction.ClearFertilizer)
+        {
+            var operation = first.Action switch
+            {
+                FarmAction.Harvest => FarmOperation.Harvest,
+                FarmAction.ClearFertilizer => FarmOperation.RemoveFertilizer,
+                _ => FarmOperation.ApplyItem
+            };
+            var targets = ImmutableArray.CreateBuilder<FarmTarget>(changes.Length);
+            foreach (var entry in changes)
+            {
+                if (!farm.Tiles.TryGet(entry.Tile, out var seen)) return false;
+                targets.Add(new(entry.Tile, seen.Revision));
+            }
+            // Send authoritative crop and fertilizer changes back to the initiator too.
+            var result = await engine.ExecuteAsync(new CultivateFarm(session.Id, epoch, operation,
+                targets.MoveToImmutable(), visible, first.Input));
+            return result.Kind != ResultKind.Rejected;
+        }
+
+        bool remove = first.Action == FarmAction.RemoveSoil;
+        var edits = ImmutableArray.CreateBuilder<FarmToolEdit>(changes.Length);
+        foreach (var entry in changes)
+        {
+            bool found = farm.Tiles.TryGet(entry.Tile, out var current);
+            if (entry.Add && (found || farm.Blocked("Farm", entry.Tile))) return false;
+            if (entry.Action == FarmAction.Water && current.State.IsWet) continue;
+            edits.Add(new(entry.Tile, entry.Add ? null : current.Revision, remove));
+        }
+        if (edits.Count == 0) return true;
+        var tiles = await engine.ApplyFarmToolsAsync(session.Id, epoch, edits.ToImmutable(), visible);
+        if (tiles.Length != edits.Count) return false;
+        bool matches = true;
+        foreach (var tile in tiles)
+        {
+            var entry = Array.Find(changes, e => e.Tile == tile.Position)!;
+            if (remove) farm.Tiles.Forget(tile.Position, entry.Version);
+            else if (entry.Wet != tile.IsWet) matches = false;
+            else farm.Tiles.Remember(tile.Position, entry.Version, tile.Version, tile, entry.Host);
+        }
+        return matches;
     }
 }

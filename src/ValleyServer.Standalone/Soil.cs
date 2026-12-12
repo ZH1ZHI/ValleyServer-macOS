@@ -20,6 +20,13 @@ public sealed record SoilTile(string LocationId, Position Position, long TilledD
         IsWet == wet ? this : this with { IsWet = wet, Version = checked(Version + 1) };
 }
 
+// One field operation affects distinct tiles. Every target carries the last
+// soil version observed by its caller. The server chooses actual bag slots.
+public readonly record struct FarmTarget(Position Position, long SoilVersion);
+public enum FarmOperation { ApplyItem, RemoveFertilizer, Harvest }
+public sealed record CultivateFarm(Guid SessionId, long ExpectedMovementEpoch, FarmOperation Operation,
+    ImmutableArray<FarmTarget> Targets, int VisibleSlots, string? ItemId = null) : AwakePlayerCommand(SessionId);
+
 public abstract record SoilAction(Guid SessionId, Position Target, long ExpectedMovementEpoch, long ExpectedSoilVersion)
     : AwakePlayerCommand(SessionId);
 public abstract record SoilItemAction(Guid SessionId, Position Target, int SourceSlot, long ExpectedBackpackVersion,

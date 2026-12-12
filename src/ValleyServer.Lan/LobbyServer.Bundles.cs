@@ -8,7 +8,7 @@ internal sealed partial class LobbyServer
     // Room ownership is per connection. It never grants a donation by itself.
     private sealed class NoteSession
     {
-        public ReplicaClock Clock { get; } = new();
+        public ReplicaClock Clock { get; init; } = new();
         public int? Room;
         public long Epoch;
         public CenterOffering? Offer;
@@ -42,14 +42,28 @@ internal sealed partial class LobbyServer
         return true;
     }
 
+    private bool SendOwner(NetConnection connection, PeerSession viewer, int room, long owner)
+    {
+        var clock = viewer.Note.Clock;
+        return clock.Send(tick => Send(connection, LobbyProtocol.CenterOwner(new(tick, clock.Received ?? 0), room, owner)));
+    }
+
+    // The full center has empty mutexes. Only replay live leases to this
+    // viewer, after the typed root is installed on their own map clock.
+    private bool ReplayNoteOwners(NetConnection connection, PeerSession viewer)
+    {
+        foreach (var holder in sessions.Values)
+            if (holder.Note.Room is int room && holder.Actor is { LocationId: "CommunityCenter" } actor &&
+                !SendOwner(connection, viewer, room, actor.PlayerId)) return false;
+        return true;
+    }
+
     private void PublishOwner(int room, long owner)
     {
         foreach (var (connection, viewer) in sessions)
-            if (viewer.Actor?.LocationId == "CommunityCenter")
-            {
-                var clock = viewer.Note.Clock;
-                clock.Send(tick => Send(connection, LobbyProtocol.CenterOwner(new(tick, clock.Received ?? 0), room, owner)));
-            }
+            if (viewer.Actor?.LocationId == "CommunityCenter" &&
+                viewer.Outdoors.TryGetValue("CommunityCenter", out var map) && viewer.Note.Clock == map.Clock)
+                SendOwner(connection, viewer, room, owner);
     }
 
     private void ReleaseNote(PeerSession session)

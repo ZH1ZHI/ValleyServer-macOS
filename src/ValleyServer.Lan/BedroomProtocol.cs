@@ -7,7 +7,7 @@ namespace ValleyServer.Lan;
 internal static partial class LobbyProtocol
 {
     // A bed occupies 2x3 tiles. The engine stores its interaction tile.
-    private static void WriteBeds(BinaryWriter w, EntryMapSnapshot snapshot)
+    internal static List<Position> VisibleBeds(EntryMapSnapshot snapshot)
     {
         var beds = new List<Position>();
         foreach (var spot in snapshot.CabinBeds)
@@ -19,6 +19,12 @@ internal static partial class LobbyProtocol
                     c.Position.X <= spot.X && Math.Abs(c.Position.Y - spot.Y) <= 1)) continue;
             beds.Add(spot);
         }
+        return beds;
+    }
+
+    private static void WriteBeds(BinaryWriter w, EntryMapSnapshot snapshot)
+    {
+        var beds = VisibleBeds(snapshot);
         w.Write(beds.Count);
         foreach (var spot in beds)
         {

@@ -65,6 +65,8 @@ internal static class Contracts
         Game1.multiplayerMode = 1;
         Game1.otherFarmers = new NetRootDictionary<long, Farmer>();
         Game1.options = Blank<Options>();
+        // Local forage quality evaluates the empty buff list and marks its UI dirty.
+        Set("buffsDisplay", Blank<StardewValley.Menus.BuffsDisplay>());
         Set("_temporaryContent", Game1.content.CreateTemporary());
         typeof(ItemRegistry).GetMethod("RegisterItemTypes", Flags).Invoke(null, null);
         Game1.locationData = DataLoader.Locations(Game1.content);
@@ -375,11 +377,21 @@ internal static class Contracts
             else
             {
                 Setup();
-                if (args.Length > 2 && (args.Length != 3 || args[1] != "four"))
-                    throw new ArgumentException("Only the four-player test accepts a LAN address");
+                if (args.Length > 3 || args.Length == 3 && args[1] is not ("four" or "four-resume" or "lan-four"))
+                    throw new ArgumentException("Expected a port, case and optional night count");
+                if (args.Length == 2 && args[1] == "lan-four") throw new ArgumentException("Expected a LAN address");
+                int days = args.Length == 3 && args[1] != "lan-four" ? int.Parse(args[2]) : 1;
+                if (days is < 1 or > 1120) throw new ArgumentOutOfRangeException(nameof(days));
                 int port = int.Parse(args[0]);
+                Console.WriteLine("READY network client");
                 switch (args.Length == 1 ? "pair" : args[1])
                 {
+                    case "forage": Pair.Forage(port); break;
+                    case "outdoors": Pair.Outdoors(port, false); break;
+                    case "outdoors-resume": Pair.Outdoors(port, true); break;
+                    case "rows": Pair.Rows(port); break;
+                    case "rebase": Pair.Rebase(port); break;
+                    case "field": Pair.Field(port); break;
                     case "npc-day": Pair.Residents(port, false); break;
                     case "npc-resume": Pair.Residents(port, true); break;
                     case "pair": Pair.Test(port); break;
@@ -388,7 +400,13 @@ internal static class Contracts
                     case "resident": Pair.Resident(port, false); break;
                     case "resident-resume": Pair.Resident(port, true); break;
                     case "gift": Pair.Gift(port); break;
-                    case "four": Pair.Four(port, args.Length == 3 ? System.Net.IPAddress.Parse(args[2]) : null); break;
+                    case "lan-four": Pair.Four(port, 1, false, System.Net.IPAddress.Parse(args[2])); break;
+                    case "four": Pair.Four(port, days, false); break;
+                    case "four-resume": Pair.Four(port, days, true); break;
+                    case "storage": Pair.Storage(port); break;
+                    case "legacy": Pair.Storage(port, legacy: true); break;
+                    case "sign": Pair.Signs(port, false); break;
+                    case "sign-resume": Pair.Signs(port, true); break;
                     case "cabin": Pair.Cabin(port); break;
                     case "workshop": Pair.Workshop(port); break;
                     case "craft": Pair.Craft(port); break;

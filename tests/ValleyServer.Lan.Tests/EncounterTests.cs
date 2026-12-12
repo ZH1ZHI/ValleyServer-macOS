@@ -33,10 +33,14 @@ internal static class EncounterTests
         foreach (int attacker in new[] { 1, 2 })
         {
             lan.Send(attacker, Attack(attacker));
-            var expected = LobbyProtocol.EncounterUpdate(2 - attacker);
             foreach (int id in new[] { 1, 2 })
+            {
+                // Only the first player has already replaced the entrance map.
+                uint tick = (uint)(attacker + (id == 1 ? 1 : 0));
+                var expected = LobbyProtocol.EncounterUpdate(2 - attacker, new NetVersion(tick, 0));
                 Check((await lan.Expect(id, 6, LobbyProtocol.HostId, true)).SequenceEqual(expected),
                     "missing encounter update");
+            }
         }
         lan.Send(1, WorldProtocolTests.Warp(1, "Mountain", 54, 5, 36));
         await lan.Expect(1, 3, skipOthers: true);

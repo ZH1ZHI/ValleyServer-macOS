@@ -5,6 +5,59 @@ namespace ValleyServer.Lan;
 
 internal sealed partial class LobbyServer
 {
+    private async Task ApplyPrivateInputAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
+        FarmerDelta delta)
+    {
+        if (delta.Resident is { } resident)
+            await ApplyResidentAsync(session, actor, delta, resident);
+        else if (delta.Craft != null)
+        {
+            await ApplyCraftAsync(session, actor, delta, delta.Craft);
+        }
+        else if (delta.PersonalBinChanged)
+        {
+            if (session.Private is { PersonalShipping: { } bin } owner && delta.Shipment is { } request &&
+                delta.Acknowledged >= session.BagSent)
+                await TryShipAsync(session, actor, owner, bin, request, delta.Items);
+        }
+        else if (delta.Meal != null)
+        {
+            await ApplyMealAsync(session, actor, delta, delta.Meal);
+        }
+        else if (delta.Items != null && session.Private is { } currentBag &&
+            !await ApplyShopItemsAsync(connection, session, actor, delta) &&
+            !await ApplyLayoutAsync(connection, session, currentBag, delta.Items, delta.Acknowledged))
+        {
+            session.Drag = null;
+            session.CorrectPlayer = true;
+            return;
+        }
+        if (delta.CheckState) session.CorrectPlayer = true;
+        if (delta.Slot is int selected && session.Private is { } state)
+        {
+            var bag = state.Backpack;
+            if (selected >= LobbyProtocol.SlotCount(bag) || selected >= bag.Slots.Length)
+                session.CorrectPlayer = true;
+            else
+            {
+                int? slot = selected >= 0 && LobbyProtocol.Mapped(bag.Slots[selected]) ? selected : null;
+                var selectedResult = await engine.ExecuteAsync(new SelectActiveItem(session.Id, slot, bag.Version));
+                if (selectedResult.Kind == ResultKind.Rejected) session.CorrectPlayer = true;
+            }
+        }
+        if (delta.RefillSlot is int can && delta.Acknowledged >= session.BagSent &&
+            session.Drag == null && session.Discard == null && session.Chest == null &&
+            session.Private?.Backpack is { } pack && pack.ActiveSlot == can &&
+            (delta.Slot == null || delta.Slot == can) && can < pack.Slots.Length &&
+            pack.Slots[can] is { DefinitionId: "watering-can", Instance.UpgradeLevel: 0 } &&
+            actor.LocationId == "Farm" && session.Destinations["Farm"].WaterSource is { } water)
+        {
+            // RefillTool validates the server position, selected tool and bag version.
+            // The original client predicts 40. Our catalog supplies the actual capacity.
+            await engine.ExecuteAsync(new RefillTool(session.Id, water, pack.Version, actor.PowerVersion, actor.MovementEpoch));
+        }
+    }
+
     private async Task ApplyMealAsync(PeerSession session, OnlinePlayer actor, FarmerDelta delta, ItemHint meal)
     {
         if (meal is not { Id: "turnip" or "bean", Quantity: 1 } || session.Private is not { } state ||
@@ -52,7 +105,7 @@ internal sealed partial class LobbyServer
     {
         if (state.PlayerId != session.Actor?.PlayerId) return false;
         var old = session.Private;
-        if (!refresh && old == state) return true;
+        if (!refresh && !session.CorrectPosition && old == state) return true;
         bool changedBag = old == null || old.Backpack.Slots != state.Backpack.Slots;
         if (session.Drag != null && (changedBag || old?.Backpack.Version != state.Backpack.Version)) refresh = true;
         var clock = session.Farmer;
@@ -61,11 +114,13 @@ internal sealed partial class LobbyServer
         // it on an exact predicted withdrawal leaves subsequent clicks editing
         // an orphaned list. Always send failures and unrelated inventory edits.
         bool predicted = !refresh && changedBag && predictedBagVersion == state.Backpack.Version;
-        var fields = LobbyProtocol.PlayerChanges(refresh ? null : old, state, version, predicted);
+        var fields = LobbyProtocol.PlayerChanges(old, state, version, refresh, predicted);
+        if (session.CorrectPosition) LobbyProtocol.AddPosition(fields, session.Actor);
         var commitResidents = session.ResidentBonds.Plan(fields, state, version, refresh);
         var commitRecipes = session.Recipes.Plan(fields, state, version, refresh);
         if (!fields.Empty && !clock.Send(_ => Send(target, LobbyProtocol.PrivateUpdate(state.PlayerId, version, fields))))
             return false;
+        session.CorrectPosition = false;
         commitResidents?.Invoke();
         commitRecipes?.Invoke();
         bool changedBin = old?.PersonalShipping == null ? state.PersonalShipping != null :
@@ -90,8 +145,9 @@ internal sealed partial class LobbyServer
         {
             foreach (var (peer, viewer) in sessions)
             {
-                if (viewer.Peers.TryGetValue(state.PlayerId, out var other))
-                    other.Send(tick => Send(peer, LobbyProtocol.PeerItems(state.PlayerId, tick, previous, look)));
+                if (viewer.Actor?.LocationId == session.Actor.LocationId &&
+                    viewer.Peers.TryGetValue(state.PlayerId, out var other) && other.Look != look)
+                    other.Send(tick => Send(peer, LobbyProtocol.PeerItems(state.PlayerId, tick, other.Look, look)), look);
             }
         }
         session.Look = look;

@@ -12,6 +12,12 @@ public sealed partial class ServerEngine
         bag = _inventories[InventoryModel.BackpackId(player.PlayerId)];
         if (bag.Version != bagVersion) return ErrorCode.StaleInventory;
         if (player.PowerVersion != powerVersion) return ErrorCode.StaleEntity;
+        return CheckSelectedTool(player, bag, out tool);
+    }
+
+    private ErrorCode CheckSelectedTool(OnlinePlayer player, InventoryState bag, out ItemStack tool)
+    {
+        tool = null!;
         if (bag.ActiveSlot is not int slot || bag.Slots[slot] is not { Instance: { } instance } held)
             return ErrorCode.InvalidTool;
         var definition = _itemDefinitions[held.DefinitionId];
@@ -123,8 +129,25 @@ public sealed partial class ServerEngine
         var player = _players[online.PlayerId];
         var before = player.Vitals!;
         if (before.Version != command.ExpectedVitalsVersion) return Reject(ErrorCode.StaleEntity);
+        error = PlanToolUse(command, online, bag, tool, player, _revision, out var use);
+        if (error != ErrorCode.None) return Reject(error);
+        CommitToolUse(online, use!);
+        return Applied();
+    }
+
+    private sealed record ToolUsePlan(TargetedToolCommand Command, InventoryState Bag, InventoryState Updated,
+        PlayerVitals Before, PlayerVitals After, ActivityChange Change, int Level, decimal Cost, string Source,
+        ResourceNode? Node, TreeHit? Hit, SoilTile? Soil);
+
+    // Shared by normal commands and grouped farm edits. No events or live changes
+    // until every target and the cost of the final tool use have been checked.
+    private ErrorCode PlanToolUse(TargetedToolCommand command, OnlinePlayer online, InventoryState bag,
+        ItemStack tool, PlayerRecord player, long revision, out ToolUsePlan? use)
+    {
+        use = null;
+        var before = player.Vitals!;
         var targetError = CheckTargetTile(online, command.Target);
-        if (targetError != ErrorCode.None) return Reject(targetError);
+        if (targetError != ErrorCode.None) return targetError;
         int level = online.Power?.Level ?? 0;
         TreeHit? hit = null;
         SoilTile? soil = null;
@@ -135,23 +158,32 @@ public sealed partial class ServerEngine
             CutGrass or BreakResourceNode or DigArtifactSpot => PlanResource(command, online, tool, out node),
             _ => PlanSoil(command, online, tool, out soil)
         };
-        if (actionError != ErrorCode.None) return Reject(actionError);
+        if (actionError != ErrorCode.None) return actionError;
         var instance = tool.Instance!;
         int waterCost = 1 + level;
-        if (instance.Charge < waterCost) return Reject(ErrorCode.InsufficientToolCharge);
+        if (instance.Charge < waterCost) return ErrorCode.InsufficientToolCharge;
         decimal cost = 2 + level;
-        if (before.Stamina < cost) return Reject(ErrorCode.InsufficientStamina);
-        if (_revision == long.MaxValue || bag.Version == long.MaxValue || before.Version == long.MaxValue)
-            return Reject(ErrorCode.InvalidPhase);
+        if (before.Stamina < cost) return ErrorCode.InsufficientStamina;
+        if (revision == long.MaxValue || bag.Version == long.MaxValue || before.Version == long.MaxValue)
+            return ErrorCode.InvalidPhase;
 
         string source = $"tool:{instance.Id:N}";
         var change = PlanStat(player, PlayerStat.ToolsUsed, 1, source);
-        if (change is null) return Reject(ErrorCode.CapacityExceeded);
+        if (change is null) return ErrorCode.CapacityExceeded;
         int slot = bag.ActiveSlot!.Value;
         var worn = tool with { Instance = instance with
             { Durability = IsReusableFarmTool(tool) ? 100 : instance.Durability - 1, Charge = instance.Charge - waterCost } };
         var updated = bag.ReplaceSlot(slot, worn);
         var after = before with { Stamina = before.Stamina - cost, Version = before.Version + 1 };
+        use = new(command, bag, updated, before, after, change, level, cost, source, node, hit, soil);
+        return ErrorCode.None;
+    }
+
+    private void CommitToolUse(OnlinePlayer online, ToolUsePlan use)
+    {
+        var (command, bag, updated, before, after, change, level, cost, source, node, hit, soil) = use;
+        var player = _players[online.PlayerId];
+        var instance = bag.Slots[bag.ActiveSlot!.Value]!.Instance!;
         _inventories[bag.Id] = updated;
         _players[player.Id] = player with { Vitals = after, Activity = change.State };
         _revision++;
@@ -159,12 +191,11 @@ public sealed partial class ServerEngine
         PublishToolChange(online, bag, updated, command.Target, ToolChargeReason.Used);
         PublishStamina(player.Id, before, after, -cost, source);
         Broadcast(Emit(new ToolUseResolved(player.Id, instance.Id, online.LocationId, command.Target, level, cost,
-            worn.Instance.Durability)));
+            updated.Slots[bag.ActiveSlot.Value]!.Instance!.Durability)));
         if (node is not null) CommitResource(player.Id, instance.Id, node);
         if (hit is not null) CommitChop(player.Id, instance.Id, hit);
         if (soil is not null) CommitSoil(player.Id, instance.Id, soil, command);
         PublishActivity(change);
         PresentToolUse(online, command.Target, instance, level);
-        return Applied();
     }
 }

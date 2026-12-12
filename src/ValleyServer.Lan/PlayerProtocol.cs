@@ -22,9 +22,10 @@ internal static partial class LobbyProtocol
 
     // The owner of this particular root is the client. The server must acknowledge the
     // latest client version before overriding a locally changed value such as stamina.
-    internal static NetChanges PlayerChanges(PrivatePlayerState? prior, PrivatePlayerState next, NetVersion version,
-        bool predictedBackpack = false)
+    internal static NetChanges PlayerChanges(PrivatePlayerState? previous, PrivatePlayerState next, NetVersion version,
+        bool refresh = false, bool predictedBackpack = false)
     {
+        var prior = refresh ? null : previous;
         var changes = new NetChanges(NetSchema.Farmer);
         var bag = next.Backpack;
         if (prior == null || !predictedBackpack && prior.Backpack.Slots != bag.Slots)
@@ -59,7 +60,7 @@ internal static partial class LobbyProtocol
             changes.Add(106, w => w.Write(next.Vitals.Exhausted));
         if (prior?.DeepestMineFloor != next.DeepestMineFloor)
             changes.Add(107, w => w.Write(next.DeepestMineFloor));
-        if ((next.PersonalShipping != null || prior?.PersonalShipping != null) &&
+        if ((next.PersonalShipping != null || previous?.PersonalShipping != null) &&
             (prior?.PersonalShipping == null || next.PersonalShipping == null ||
              !prior.PersonalShipping.Pending.SequenceEqual(next.PersonalShipping.Pending)))
             changes.Add(114, w =>

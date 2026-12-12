@@ -62,11 +62,22 @@ internal sealed partial class LobbyServer
                 : "Move near Mine (18,11) and wait 0.8 s / 请靠近矿洞目标并等待冷却"));
             return true;
         }
-        var delta = LobbyProtocol.EncounterUpdate(encounter.Health);
         foreach (var (target, other) in sessions)
-            if (other.Actor is { LocationId: "Mine" } viewer && Send(target, delta))
+            if (other.Actor is { LocationId: "Mine" } viewer && SyncEncounter(target, other))
                 Send(target, LobbyProtocol.Notice(viewer.PlayerId, encounter.Health == 0
                     ? "Target defeated / 目标已被击败" : "Hit / 命中 1 HP"));
+        return true;
+    }
+
+    // A visitor may have replaced this map more often than other players,
+    // or missed a hit while away and returned to a cached entrance.
+    private bool SyncEncounter(NetConnection connection, PeerSession session)
+    {
+        if (session.EncounterHealth == encounter.Health) return true;
+        var clock = session.Outdoors["Mine"].Clock;
+        if (!clock.Send(tick => Send(connection,
+                LobbyProtocol.EncounterUpdate(encounter.Health, new NetVersion(tick, clock.Received ?? 0))))) return false;
+        session.EncounterHealth = encounter.Health;
         return true;
     }
 }

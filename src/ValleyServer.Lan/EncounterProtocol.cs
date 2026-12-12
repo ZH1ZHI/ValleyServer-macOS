@@ -64,11 +64,11 @@ internal static partial class LobbyProtocol
         });
     }, HostId);
 
-    internal static byte[] EncounterUpdate(int remaining) => Frame(6, w =>
+    internal static byte[] EncounterUpdate(int remaining, NetVersion? version = null) => Frame(6, w =>
     {
         w.Write(false);
         w.Write("Mine");
-        w.Root(new((uint)(MineEncounter.MaxHealth - remaining), 0), fields =>
+        w.Root(version ?? new NetVersion((uint)(MineEncounter.MaxHealth - remaining), 0), fields =>
         {
             fields.Fields(44, 20); // Mine.characters
             fields.Edit(remaining == 0 ? NetEdit.Remove : NetEdit.Update, default,

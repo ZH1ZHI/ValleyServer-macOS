@@ -652,6 +652,7 @@ sealed partial class Client
     private static IEnumerable<int> LeaveCenter()
     {
         foreach (var delay in WaitScene("CommunityCenter")) yield return delay;
+        Check(Map is StardewValley.Locations.CommunityCenter, "restored the interactive Community Center");
         foreach (var delay in Cross(32, 23, 2, "Town")) yield return delay;
     }
 

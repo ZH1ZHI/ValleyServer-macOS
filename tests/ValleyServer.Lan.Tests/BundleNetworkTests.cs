@@ -5,10 +5,10 @@ using static TestClients;
 
 internal static class BundleNetworkTests
 {
-    private static byte[] Note(long player, uint tick, bool acquire = true, int room = 1) => LobbyProtocol.Frame(6, w =>
+    private static byte[] Note(long player, uint tick, bool acquire = true, int room = 1, uint host = 0) => LobbyProtocol.Frame(6, w =>
     {
         w.Write(false); w.Write("CommunityCenter");
-        w.Root(new(0, tick), f =>
+        w.Root(new(host, tick), f =>
         {
             f.Fields(60, 53 + room); f.Fields(2, acquire ? 1 : 0);
             if (acquire) { f.Write((byte)1); f.Write(0u); }
@@ -61,12 +61,63 @@ internal static class BundleNetworkTests
         Console.WriteLine("PASS passout releases an open bundle note before another player visits the next day");
     }
 
-    private static async Task Owner(LanFixture lan, long viewer, long owner)
+    private static async Task<NetVersion> Owner(LanFixture lan, long viewer, long owner)
     {
         var packet = await lan.Expect(viewer, 6, LobbyProtocol.HostId, true);
         var r = NetReader.Frame(packet, 6, LobbyProtocol.HostId, out _);
-        Check(!r.Boolean() && r.String(32) == "CommunityCenter" && r.Root(60, out _).Has(54) &&
-            r.Fields(2).Has(0) && r.Int64() == owner && r.End, $"expected room owner {owner} for viewer {viewer}");
+        Check(!r.Boolean() && r.String(32) == "CommunityCenter", "note in wrong scene");
+        Check(r.Root(60, out var version).Has(54) && r.Fields(2).Has(0) && r.Int64() == owner && r.End,
+            $"expected room owner {owner} for viewer {viewer}");
+        return version;
+    }
+
+    private static async Task ResumeAndReturn(WorldSnapshot initial)
+    {
+        var world = initial with
+        {
+            Players = initial.Players.Select(p => p with
+                { ResumeLocationId = "CommunityCenter", ResumePosition = new(14, 24.25) }).ToImmutableArray()
+        };
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+        await using var lan = new LanFixture(engine);
+
+        async Task<uint> Refresh(long player)
+        {
+            var packet = await lan.Expect(player, 3, skipOthers: true);
+            var r = NetReader.Frame(packet, 3, 0, out _);
+            Check(!r.Boolean() && r.Byte() == 1 && r.Byte() == 2, "expected a non-activating center refresh");
+            uint host = r.UInt32();
+            Check(host > 0 && r.UInt32() == 0 && r.Byte() == 0 &&
+                r.String(96) == "StardewValley.Locations.CommunityCenter", "generic center remained after host introduction");
+            return host;
+        }
+
+        await lan.Join(1, scenes: 2);
+        uint first = await Refresh(1);
+        lan.Send(1, Note(1, 1, host: first));
+        await Owner(lan, 1, 1);
+
+        // Another connection already owns the note when this viewer resumes.
+        await lan.Join(2, scenes: 2);
+        uint second = await Refresh(2);
+        var held = await Owner(lan, 2, 1);
+        Check(held.Host > second && held.Client == 0, "holder not replayed on the new viewer's clock");
+
+        await RetailTests.Enter(lan, 2, "Town", 53, 22);
+        lan.Send(1, Note(1, 2, acquire: false, host: first));
+        await Owner(lan, 1, -1);
+
+        // This viewer was away for the release. A cached return must clear the
+        // obsolete owner and reject any delayed request from the previous root.
+        lan.Send(2, WorldProtocolTests.Warp(2, "CommunityCenter", 14, 24, 32));
+        uint current = await Refresh(2);
+        Check(current > held.Host, "cached return reused a stale room clock");
+        lan.Send(2, Note(2, 8, host: held.Host));
+        lan.Send(2, Note(2, 1, host: current));
+        var claimed = await Owner(lan, 2, 2);
+        Check(claimed.Host > current && claimed.Client == 1, "accepted an old request after the cached return");
+        await Owner(lan, 1, 2);
+        Console.WriteLine("PASS center rejoin and cached return restore the typed map, live owner and fresh lock clock");
     }
 
     public static async Task Run()
@@ -87,6 +138,7 @@ internal static class BundleNetworkTests
                 Version = 4, ScrollDays = initial.Restoration.ScrollDays.Add(1, 1).Add(2, 1), Readers = [1, 2]
             }
         };
+        await ResumeAndReturn(world);
         await ForcedOvernight(world);
         await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
         await using var lan = new LanFixture(engine);

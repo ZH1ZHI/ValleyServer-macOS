@@ -9,11 +9,17 @@ internal static class PlayerProtocolTests
         if (!condition) throw new Exception(message);
     }
 
-    public static void CheckBag(byte[] bytes, long id, int water)
+    public static void CheckBag(byte[] bytes, long id, int water, OnlinePlayer? actor = null)
     {
         var frame = NetReader.Frame(bytes, 0, LobbyProtocol.HostId, out _);
         Check(frame.Int64() == id, "private recipient");
         var fields = frame.Root(NetSchema.Farmer, out var version);
+        if (actor != null)
+        {
+            Check(fields.Has(1) && fields.Has(2) && frame.Fields(NetSchema.Position).Only(0, 2) &&
+                frame.Single() == actor.Position.X * 64 && frame.Single() == actor.Position.Y * 64 &&
+                !frame.Boolean() && frame.Int32() == actor.Facing, "missing owner movement on resync");
+        }
         Check(fields.Has(39) && frame.Boolean(), "no private bag");
         var bag = frame.Block();
         Check(bag.Version() == version && bag.Match("StardewValley.Inventories.Inventory"u8) &&
@@ -43,8 +49,52 @@ internal static class PlayerProtocolTests
         });
     }, id);
 
+    private static void EmptyBuffList()
+    {
+        var clock = new NetVersion(22, 1);
+        byte[] Packet(int count = 0, int capacity = 10, uint tick = 22, uint ack = 1,
+            int width = 10, byte last = 0, bool replace = true, int field = 0, string type = "System.String") =>
+            LobbyProtocol.Frame(0, w =>
+            {
+                w.Write(1L);
+                w.Root(clock, f =>
+                {
+                    f.Fields(NetSchema.Farmer, 2, 85, 143, 155);
+                    f.Write(3); // Facing
+                    f.Fields(6, 2);
+                    f.Write(999); // A hint only, even with a valid list
+                    f.Fields(2, field);
+                    f.Write(count);
+                    f.Write(replace);
+                    f.Block(list =>
+                    {
+                        new NetVersion(tick, ack).Write(list);
+                        list.Write("Netcode.NetArray`2");
+                        list.Write(type);
+                        list.Write("Netcode.NetString");
+                        list.Write(capacity);
+                        list.Write(new byte[width - 1]);
+                        list.Write(last);
+                    });
+                    f.Write(false);
+                });
+            }, 1);
+
+        var valid = Packet();
+        Check(FarmerDelta.ReadFrame(valid, 1, 1) == new FarmerDelta(22, null, 3, 1, CheckState: true),
+            "empty buff list masked facing or imported experience");
+        foreach (var invalid in new[] { Packet(count: 1), Packet(capacity: 11), Packet(tick: 23), Packet(ack: 2),
+            Packet(field: 1), Packet(replace: false), Packet(type: "System.Int32"), Packet(last: 1),
+            Packet(width: 9), Packet(width: 11) })
+            Check(FarmerDelta.ReadFrame(invalid, 1, 1) == null, "invalid buff list accepted");
+        for (int i = 0; i < valid.Length; i++)
+            Check(FarmerDelta.ReadFrame(valid.AsSpan(0, i), 1, 1) == null, "short buff list accepted");
+        Console.WriteLine("PASS empty BuffManager refresh preserves farmer input and rejects untrusted list edits");
+    }
+
     public static void Run()
     {
+        EmptyBuffList();
         var raw = Select(1, 173, 5, 3);
         Check(FarmerDelta.ReadFrame(raw, 1, 5) == new FarmerDelta(173, null, null, 5, 3) &&
             FarmerDelta.ReadFrame(raw, 1, 4) == null && FarmerDelta.ReadFrame(raw, 2, 5) == null &&

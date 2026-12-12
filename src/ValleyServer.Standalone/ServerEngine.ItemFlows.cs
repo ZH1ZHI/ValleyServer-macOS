@@ -13,9 +13,24 @@ public sealed partial class ServerEngine
     public Task<CommandResult> ConsumeItemsAsync(ConsumeItems c) => InvokeAsync(() =>
         ApplyItemFlow(ItemFlowKind.Consume, c.OperationId, c.InventoryId, c.Slot, c.Item, c.ExpectedVersion, c.Destination));
 
+    private sealed record ItemFlowPlan(InventoryState Before, InventoryState After, ItemFlow Flow);
+
     private CommandResult ApplyItemFlow(ItemFlowKind kind, Guid id, string inventoryId, int slot,
         ItemStack item, long expectedVersion, string ruleReference, Guid? closedOperationId = null, long? shopDayId = null)
     {
+        var result = PlanItemFlow(kind, id, inventoryId, slot, item, expectedVersion, ruleReference,
+            null, _revision, out var plan, closedOperationId, shopDayId);
+        if (plan != null) CommitItemFlow(plan);
+        return result;
+    }
+
+    // A multi-tile operation advances an immutable draft after each planned
+    // flow. Nothing is published until every slot and version has been checked.
+    private CommandResult PlanItemFlow(ItemFlowKind kind, Guid id, string inventoryId, int slot,
+        ItemStack item, long expectedVersion, string ruleReference, InventoryState? draft, long revision,
+        out ItemFlowPlan? plan, Guid? closedOperationId = null, long? shopDayId = null)
+    {
+        plan = null;
         if (_phase == WorldPhase.Stopping) return Reject(ErrorCode.ServerStopping);
         if (_phase != WorldPhase.Running) return Reject(ErrorCode.InvalidPhase);
         if (id == Guid.Empty || !ItemFlowModel.ValidReference(ruleReference) || string.IsNullOrWhiteSpace(inventoryId)
@@ -28,11 +43,12 @@ public sealed partial class ServerEngine
                 && previous.Change.InventoryId == inventoryId && previous.Change.Slot == slot && previous.InventoryVersion.Before == expectedVersion;
             return same ? NoChange() : Reject(ErrorCode.InvalidPayload, "Operation ID already used for a different request.");
         }
-        if (!_inventories.TryGetValue(inventoryId, out var inventory)) return Reject(ErrorCode.InvalidContainer);
+        var inventory = draft ?? _inventories.GetValueOrDefault(inventoryId);
+        if (inventory == null || inventory.Id != inventoryId) return Reject(ErrorCode.InvalidContainer);
         if (inventory.Version != expectedVersion) return Reject(ErrorCode.StaleInventory);
         if (slot < 0 || slot >= inventory.Slots.Length) return Reject(ErrorCode.InvalidSlot);
         if (ChestLocks.Any(l => _chests[l.Resource.Id].InventoryId == inventoryId)) return Reject(ErrorCode.ContainerBusy);
-        if (_revision == long.MaxValue || inventory.Version == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
+        if (revision == long.MaxValue || inventory.Version == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
 
         var before = inventory.Slots[slot];
         if (before is not null && (before.DefinitionId != item.DefinitionId || before.Quality != item.Quality))
@@ -45,17 +61,22 @@ public sealed partial class ServerEngine
             Instance = definition.IsInstance ? ItemInstance.Create(definition) : null };
         var updated = inventory.ReplaceSlot(slot, after);
         var flow = new ItemFlow(id, kind, ruleReference, item, new(inventoryId, slot, before, after),
-            new(inventoryId, inventory.Version, updated.Version), _revision + 1,
+            new(inventoryId, inventory.Version, updated.Version), revision + 1,
             ClosedOperationId: closedOperationId, ShopDayId: shopDayId);
-
-        _itemFlows = _itemFlows.Add(flow);
-        _flowsById.Add(id, flow);
-        _inventories[inventoryId] = updated;
-        _revision++;
-        Broadcast(Emit(kind == ItemFlowKind.Grant ? new ItemsGranted(flow) : new ItemsConsumed(flow)));
-        if (inventory.ActiveSlot != updated.ActiveSlot)
-            PublishSelection(_players.Keys.Single(id => InventoryModel.BackpackId(id) == inventoryId), inventory, updated);
-        PublishFridge(inventory, updated, "rule");
+        plan = new(inventory, updated, flow);
         return Applied();
+    }
+
+    private void CommitItemFlow(ItemFlowPlan plan)
+    {
+        var (inventory, updated, flow) = plan;
+        _itemFlows = _itemFlows.Add(flow);
+        _flowsById.Add(flow.OperationId, flow);
+        _inventories[inventory.Id] = updated;
+        _revision++;
+        Broadcast(Emit(flow.Kind == ItemFlowKind.Grant ? new ItemsGranted(flow) : new ItemsConsumed(flow)));
+        if (inventory.ActiveSlot != updated.ActiveSlot)
+            PublishSelection(_players.Keys.Single(id => InventoryModel.BackpackId(id) == inventory.Id), inventory, updated);
+        PublishFridge(inventory, updated, "rule");
     }
 }

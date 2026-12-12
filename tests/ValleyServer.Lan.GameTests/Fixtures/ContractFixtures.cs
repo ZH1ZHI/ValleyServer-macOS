@@ -30,7 +30,7 @@ internal static class ContractFixtures
             {
                 ResumeLocationId = location.Id,
                 Locations = [location]
-            }, MineEncounter.MaxHealth));
+            }, mineHealth: MineEncounter.MaxHealth));
         foreach (var location in maps.StaticLocations)
         {
             var date = maps.State.Calendar with { TimeOfDay = 900 };

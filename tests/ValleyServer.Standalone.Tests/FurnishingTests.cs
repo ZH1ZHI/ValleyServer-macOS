@@ -46,6 +46,31 @@ static class FurnishingTests
             && (await r.EventsAsync()).Count(x => x.Payload is FurnitureRemoved) == 1, "one returned chair");
     });
 
+    public static async Task Crossings()
+    {
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore());
+        var player = await JoinFarm(e);
+        await Grant(e, 2, "gate");
+        await Grant(e, 3, "fence");
+        await Travel(e, player, "Farm", 10, 10);
+        await Apply(e, new PlaceObject(player, 2, new(10, 11), 2));
+        await Apply(e, new PlaceObject(player, 3, new(11, 11), 3));
+        var gate = (await Snapshot(e)).Entities!.Objects.Single(o => o.Fixture?.Kind == FixtureKind.Gate);
+        var step = new ApplyPlayerMovement(player, new(10, 13), 2, 1, 1);
+        await RejectWith(e, step, ErrorCode.PositionBlocked);
+        await RejectWith(e, step with { Position = new(12, 12) }, ErrorCode.PositionBlocked);
+        await Apply(e, new ToggleGate(player, gate.Id, 0, 1, true));
+        await Apply(e, step);
+        await Apply(e, step with { Position = new(10, 10), Sequence = 2 });
+        await Apply(e, new ToggleGate(player, gate.Id, 1, 1, false));
+        // Walking along the west side of the gate must remain possible.
+        await RejectWith(e, step with { Position = new(10.25, 12.25), Sequence = 3 }, ErrorCode.PositionBlocked);
+        await Apply(e, step with { Position = new(9, 11), Sequence = 3 });
+        await Apply(e, step with { Position = new(9, 13), Sequence = 4 });
+        await RejectWith(e, step with { Position = new(12, 10), Sequence = 5 }, ErrorCode.PositionBlocked);
+        Require((await Actor(e, player)).Position == new Position(9, 13), "rejected step published");
+    }
+
     public static async Task Gate()
     {
         var store = new MemoryStore();

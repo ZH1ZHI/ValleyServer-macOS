@@ -11,18 +11,22 @@ internal static partial class LobbyProtocol
         {
             if (location.InstanceId != null || location.BuildingId != null || location.Id == "Cabin" ||
                 !ClientMap.Supported.ContainsKey(location.Id)) continue;
-            yield return Frame(3, w => WriteLocation(w, location, snapshot, mineHealth));
+            yield return Frame(3, w => WriteLocation(w, location, snapshot, mineHealth, preload: true));
         }
     }
 
-    public static byte[] RefreshFarm(EntryMapSnapshot snapshot) =>
-        Frame(3, w => WriteLocation(w, snapshot.Locations.Single(l => l.Id == "Farm"), snapshot));
+    public static byte[] RefreshFarm(EntryMapSnapshot snapshot, uint hostTick = 0) =>
+        RefreshLocation(snapshot, "Farm", hostTick);
 
-    private static void WriteLocation(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot, int mineHealth = 0)
+    internal static byte[] RefreshLocation(EntryMapSnapshot snapshot, string id, uint hostTick, int mineHealth = 0) =>
+        Frame(3, w => WriteLocation(w, snapshot.Locations.Single(l => l.Id == id), snapshot, mineHealth, hostTick));
+
+    private static void WriteLocation(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot,
+        int mineHealth, uint hostTick = 0, bool preload = false)
     {
         w.Write(false); // Preload or replace the root without requesting a warp.
-        RootHeader(w);
-        WriteScene(w, location, snapshot, mineHealth, preload: true);
+        RootHeader(w, hostTick);
+        WriteScene(w, location, snapshot, mineHealth, preload);
     }
 
     private static void WriteScene(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot,
@@ -54,7 +58,9 @@ internal static partial class LobbyProtocol
         w.Write(0x54545454);
         var chests = snapshot.Chests.Where(c => c.LocationId == location.Id && Fits(c.Position)).ToArray();
         var objects = snapshot.Objects.Where(o => o.LocationId == location.Id && Fits(o.Position) && VisibleObject(o)).ToArray();
-        w.Write(chests.Length + objects.Length);
+        var forage = snapshot.Forage.Where(f => f.Node.LocationId == location.Id && Fits(f.Node.Position) &&
+            VisibleForage(f)).ToArray();
+        w.Write(chests.Length + objects.Length + forage.Length);
         foreach (var chest in chests)
         {
             w.Write((float)chest.Position.X); w.Write((float)chest.Position.Y);
@@ -66,6 +72,12 @@ internal static partial class LobbyProtocol
             w.Write((float)item.Position.X); w.Write((float)item.Position.Y);
             w.Write((byte)0);
             WriteObjectAt(w, item);
+        }
+        foreach (var pile in forage)
+        {
+            w.Write((float)pile.Node.Position.X); w.Write((float)pile.Node.Position.Y);
+            w.Write((byte)0);
+            WriteForage(w, pile);
         }
         Zeros(w, 2 * 4); // projectiles, large terrain features
         var tiles = snapshot.Soil.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
@@ -90,7 +102,7 @@ internal static partial class LobbyProtocol
             var bin = location.ShippingBin is { } site && Fits(site) && Fits(site with { X = site.X + 1 })
                 ? location.ShippingBin : null;
             w.Write((home == null ? 0 : 1) + (bin.HasValue ? 1 : 0));
-            if (home != null) WriteBuilding(w, snapshot, home, new(40, 20));
+            if (home != null) WriteBuilding(w, snapshot, home, new(FarmScene.CabinX, FarmScene.CabinY));
             if (bin is { } tile) WriteBuilding(w, snapshot, null, tile);
         }
         else w.Write(0);

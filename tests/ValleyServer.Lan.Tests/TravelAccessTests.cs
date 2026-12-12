@@ -30,13 +30,17 @@ internal static class TravelAccessTests
             var original = (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 1);
             Check(original.LocationId == from, "could not reach " + from);
             var owner = await engine.GetPrivatePlayerStateAsync(original.SessionId, 1);
+            uint lastTick = 0;
             foreach (byte flags in new byte[] { 36, 32 })
             {
                 lan.Send(1, WorldProtocolTests.Warp(1, to, x, y, flags));
                 var map = await lan.Expect(1, 3, skipOthers: true);
                 var reader = NetReader.Frame(map, 3, 0, out _);
-                Check(reader.Boolean() && reader.Byte() == 1 && reader.Int64() == 2 && reader.Int16() == 0 &&
+                Check(reader.Boolean() && reader.Byte() == 1 && reader.Byte() == 2, "invalid replacement root");
+                uint tick = reader.UInt32();
+                Check(tick > lastTick && reader.UInt32() == 0 && reader.Byte() == 0 &&
                     reader.String(96) == ClientMap.Supported[from].Type, "locked destination changed the map to " + to);
+                lastTick = tick;
                 var frame = await lan.Expect(1, 10, LobbyProtocol.HostId, true);
                 var notice = NetReader.Frame(frame, 10, LobbyProtocol.HostId, out _);
                 Check(notice.Int64() == 1 && notice.Int16() == 0 &&
