@@ -66,7 +66,8 @@ public static partial class StandardBundles
     {
         var entities = world.Entities!;
         var known = entities.ItemDefinitions.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
-        var extra = Definitions.Where(d => !known.Contains(d.Id)).ToArray();
+        var extra = Definitions.Concat(MarketCrop.All.Select(c => c.Definition)).Append(FertilizerState.Quality)
+            .Where(d => !known.Contains(d.Id)).ToArray();
         return extra.Length == 0 ? world : world with { Entities = entities with
             { ItemDefinitions = entities.ItemDefinitions.AddRange(extra) } };
     }

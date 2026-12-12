@@ -175,7 +175,12 @@ internal sealed partial class LobbyServer
         string? id = parts.Length is 3 or 4 ? parts[1] switch
         {
             "472" => "turnip-seed", "473" => "bean-seed", "368" => "fertilizer",
-            "24" => "turnip", "188" => "bean", "378" => "ore", "685" => "bait", _ => null
+            "369" => "quality-fertilizer", "370" => "retaining-soil",
+            "24" => "turnip", "188" => "bean", "378" => "ore", "685" => "bait",
+            var code when code.Length == 3 && int.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+                => MarketCrop.All.FirstOrDefault(c => c.SeedNumber == number)?.SeedId
+                    ?? MarketCrop.All.FirstOrDefault(c => c.ProductNumber == number)?.ProductId,
+            _ => null
         } : null;
         if (id == null || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int qty) || qty < 1)
             return Reply("Use !buy 472 1 or !sell 24 1 at a counter. Optional final word is an order ID.");

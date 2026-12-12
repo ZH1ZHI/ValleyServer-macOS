@@ -111,6 +111,7 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
                         input = dirt.String(6) switch
                         {
                             "(O)368" => "fertilizer",
+                            "(O)369" => "quality-fertilizer",
                             "(O)370" => "retaining-soil",
                             _ => null
                         };

@@ -23,13 +23,19 @@ internal static class FreshFarmSupply
             if (!sources.TryGetValue(reward.DefinitionId, out var quality) || reward.Quality > quality)
                 sources[reward.DefinitionId] = reward.Quality;
         }
-        // Starter seeds alone wouldn't establish a renewable crop. The two
-        // recurring seed piles do. Fertilized harvests reach silver, never gold.
+        // Include a retail source only when the host can actually sell its
+        // seed in a supported season. Exclude starting inventory and fixtures.
+        bool Sold(string id) => ShopOffer.Find(id)?.Available(definitions) == true && LobbyProtocol.Mapped(new(id, 1)) &&
+            Enumerable.Range(0, 8).Any(s => RetailCatalog.UnitPrice("SeedShop", id, false, ItemQuality.Normal, 1 + s * 28) > 0);
+        foreach (var crop in MarketCrop.All.Where(c => Sold(c.SeedId)))
+            sources[crop.SeedId] = ItemQuality.Normal;
+        var maximum = Sold("quality-fertilizer") ? ItemQuality.Gold :
+            Sold("fertilizer") ? ItemQuality.Silver : ItemQuality.Normal;
         foreach (var seed in definitions.Values.Where(d => d.Crop != null && sources.ContainsKey(d.Id)))
         {
             string id = seed.Crop!.Id;
-            if (LobbyProtocol.Mapped(new(id, 1)) && sources.GetValueOrDefault(id) < ItemQuality.Silver)
-                sources[id] = ItemQuality.Silver;
+            if (LobbyProtocol.Mapped(new(id, 1)) && (!sources.TryGetValue(id, out var have) || have < maximum))
+                sources[id] = maximum;
         }
         bool Available(StandardIngredient need)
         {
@@ -57,6 +63,8 @@ internal static class FreshFarmSupply
         }
         Check(ShippingState.Quote(new("cc-709", 1)) == 0 && ShippingState.Quote(new("cc-999", 1)) == 0,
             "registry-only items must not become saleable");
+        Check(Enumerable.Range(0, 4).All(id => StandardBundles.Find(id)!.Items.All(Available)),
+            "seasonal pantry crops lack a source");
         if (!print)
         {
             Console.WriteLine("PASS fresh farm supply audit, seasonal bundle quantities, quality and sale prices");

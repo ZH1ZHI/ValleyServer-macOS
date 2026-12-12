@@ -52,7 +52,8 @@ public sealed partial class ServerEngine
     private CommandResult Purchase(ShopCommand command, long playerId, InventoryState bag, int? retailPrice)
     {
         if (_shop.DayId != command.ExpectedDayId || _shop.Version != command.ExpectedShopVersion) return Reject(ErrorCode.StaleEntity);
-        if (command.Quantity <= 0 || ShopOffer.Find(command.ItemId) is not { } offer || ShopOffer.RetailOnly.Contains(offer) || !offer.Available(_itemDefinitions))
+        if (command.Quantity <= 0 || ShopOffer.Find(command.ItemId) is not { } offer ||
+            (retailPrice == null && ShopOffer.RetailOnly.Contains(offer)) || !offer.Available(_itemDefinitions))
             return Reject(ErrorCode.InvalidPayload);
         if (command.Quantity > _shop.Remaining(offer)) return Reject(ErrorCode.OutOfStock);
         if (command.Quantity > _shop.Allowance(offer, playerId)) return Reject(ErrorCode.PurchaseLimit);
@@ -65,13 +66,14 @@ public sealed partial class ServerEngine
         if (command is not BuyItem buy || offer.BarterItem != null) return Reject(ErrorCode.InvalidPayload);
         if (_wallet.Version != buy.ExpectedWalletVersion) return Reject(ErrorCode.StaleEntity);
         long total = (long)(retailPrice ?? offer.UnitCost) * command.Quantity;
-        var error = _wallet.Plan(playerId, offer.Currency, -total, out var next);
+        var currency = retailPrice.HasValue ? CurrencyKind.Gold : offer.Currency;
+        var error = _wallet.Plan(playerId, currency, -total, out var next);
         if (error != ErrorCode.None) return Reject(error);
         var result = ApplyItemFlow(ItemFlowKind.Grant, purchase.GrantId, bag.Id, command.TargetSlot, product, bag.Version, source, shopDayId: _shop.DayId);
         if (result.Kind != ResultKind.Applied) return result;
         _shop = nextStock;
         CommitWallet(next, source);
-        Broadcast(Emit(new ShopPurchaseCompleted(purchase, _shop.Version, offer.Currency, total, next.Version)));
+        Broadcast(Emit(new ShopPurchaseCompleted(purchase, _shop.Version, currency, total, next.Version)));
         return result;
     }
 

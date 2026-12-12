@@ -37,6 +37,7 @@ public sealed record ShippingState([property: JsonRequired] long Version, Immuta
             "cc-396" or "cc-398" => 80, "cc-402" => 50,
             "cc-404" => 40, "cc-406" => 80, "cc-408" => 90, "cc-410" => 20,
             "cc-412" => 70, "cc-414" => 150, "cc-416" => 100, "cc-418" => 60,
+            var id when MarketCrop.Products.TryGetValue(id, out var product) => product.SalePrice,
             _ => 0
         };
         return item.Quality switch

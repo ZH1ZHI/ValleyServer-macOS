@@ -28,6 +28,10 @@
 
 ## 普通农场与旧档
 
+杂货店在 09:00 至 17:00 前受理交易。春季可用 `!buy 474 1` 和 `!buy 475 1` 买花椰菜和土豆种子，分别需要 80g 和 50g。夏季有甜瓜、番茄、蓝莓、辣椒和虞美人，秋季有茄子、南瓜和山药，玉米和小麦横跨夏秋两季。红叶卷心菜种子从第二年夏天起出售。可以直接用商店菜单，也可在柜台前用物品编号下单。
+
+独立服按实际生长日计算品质。每个生长日都有初级或高级肥料可得银星，全程高级肥料可得金星。第 15 天起出售初级肥料和初级保湿土，各 100g。第二年起出售高级肥料，150g。再生作物每次采收后重新计算。旧世界可在备份副本上运行 `--extend-maps` 补种子和肥料定义。这个操作不改变已有采集点。
+
 1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./start.sh`。本地构建未经 Apple 公证。
 2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，提供两个角色。
 3. 新角色出生在农场东北区域。东侧池塘 (71, 28) 北岸可补水，容量 6。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
@@ -69,6 +73,8 @@
 此选项仅追加缺少的场景，保留原位置、钱包、物品和已有地图定义。后续使用相同的 `--data` 路径即可。请使用独立服的快照目录，原版游戏和游戏依赖版存档格式不兼容。
 
 ## New farms
+
+At the general store between 09:00 and 17:00, use the menu or buy spring cauliflower and potato seeds with `!buy 474 1` and `!buy 475 1` for 80g and 50g. The counter also offers summer and fall crops. Corn and wheat span both seasons. Red cabbage seeds start in the second summer. Basic fertilizer and retaining soil cost 100g from day 15. Quality fertilizer costs 150g from year two. On this host, fertilizing every growth day earns silver, or gold if every growth day used quality fertilizer. Regrowth starts a new count. Run `--extend-maps` on a backup copy to add the new definitions to an older world.
 
 Seasonal sites supply all four seasonal Crafts Room bundles. Three are active in summer and four in each other season. For the spring bundle, visit Forest (68, 3), BusStop (11, 23), Mountain (14, 37) and Backwoods (13, 36). Each pickup grants one item and 7 XP. Mountain items have silver quality. Keep a spare inventory slot for client predictions. Items can be offered or shipped. A season change clears uncollected seasonal items on the ground and preserves stored stacks.
 

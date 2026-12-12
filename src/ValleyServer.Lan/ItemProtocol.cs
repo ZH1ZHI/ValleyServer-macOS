@@ -27,17 +27,34 @@ internal static partial class LobbyProtocol
         ["bean-seed"] = new(473, "Bean Starter", -74, 30, "Seeds"),
         ["bean"] = new(188, "Green Bean", -75, 40, Edibility: 10),
         ["fertilizer"] = new(368, "Basic Fertilizer", -19, 2),
+        ["quality-fertilizer"] = new(369, "Quality Fertilizer", -19, 10),
         ["retaining-soil"] = new(370, "Basic Retaining Soil", -19, 4)
     };
 
     static LobbyProtocol()
     {
+        // A cursor purchase creates a new client object. Its protocol name
+        // must match the same item on the server before the bag edit is paired.
+        foreach (var crop in MarketCrop.All)
+        {
+            string name = crop.ProductNumber switch
+            {
+                190 => "Cauliflower", 192 => "Potato", 254 => "Melon", 256 => "Tomato", 258 => "Blueberry",
+                260 => "Hot Pepper", 270 => "Corn", 272 => "Eggplant", 276 => "Pumpkin", 280 => "Yam",
+                376 => "Poppy", 262 => "Wheat", 266 => "Red Cabbage",
+                _ => throw new InvalidOperationException($"Missing product mapping for {crop.ProductId}")
+            };
+            int category = crop.ProductNumber switch { 254 or 258 or 260 => -79, 376 => -80, _ => -75 };
+            string seed = crop.SeedNumber == 482 ? "Pepper Seeds" : name + " Seeds";
+            Objects.Add(crop.SeedId, new(crop.SeedNumber, seed, -74, crop.Cost / 2, "Seeds"));
+            Objects.Add(crop.ProductId, new(crop.ProductNumber, name, category, crop.SalePrice));
+        }
         // The installed client localizes these IDs. Use the same base price as
         // the shipping ledger. Quality is transmitted separately.
         foreach (int number in StandardBundles.ObjectIds)
         {
             string id = StandardBundles.ItemId(number);
-            if (id.StartsWith("cc-", StringComparison.Ordinal))
+            if (id.StartsWith("cc-", StringComparison.Ordinal) && !Objects.ContainsKey(id))
             {
                 int category = SeasonalForage.ByItem.TryGetValue(id, out var forage) ? forage.Category : 0;
                 Objects.Add(id, new(number, "Offering " + number.ToString(CultureInfo.InvariantCulture),

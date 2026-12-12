@@ -15,7 +15,8 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
     ];
 
     internal static readonly ImmutableArray<ShopOffer> RetailOnly =
-        [new("ore", 20, 12, 75), new("bait", 20, 12, 5)];
+        [new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("quality-fertilizer", 10, 6, 150),
+            .. MarketCrop.All.Select(c => new ShopOffer(c.SeedId, 20, 12, c.Cost))];
     public static ShopOffer? Find(string id) => Catalog.FirstOrDefault(o => o.ItemId == id)
         ?? RetailOnly.FirstOrDefault(o => o.ItemId == id);
     public bool Available(IReadOnlyDictionary<string, ItemDefinition> definitions)
@@ -27,6 +28,7 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
             "ore" or "bait" => InventoryModel.SupportsResource(product, PerPlayer),
             "preserver" => product.Machine == MachineKind.Preserver,
             "fertilizer" => product.Fertilizer == FertilizerKind.Basic,
+            "quality-fertilizer" => product.Fertilizer == FertilizerKind.Quality,
             "retaining-soil" => product.Fertilizer == FertilizerKind.Retaining,
             "apple-sapling" => product.Tree == TreeKind.Apple,
             "acorn" => product.Tree == TreeKind.Oak && definitions.TryGetValue("wood", out var wood)

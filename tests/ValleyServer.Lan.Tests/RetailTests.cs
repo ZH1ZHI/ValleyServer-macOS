@@ -77,6 +77,11 @@ internal static class RetailTests
         await Reject(start, "SeedShop", 4, 19, "!buy 472 13", ErrorCode.PurchaseLimit);
         await Reject(start, "SeedShop", 4, 19, "!buy 472 21", ErrorCode.OutOfStock);
         await Reject(start, "SeedShop", 4, 19, "!buy 368 1", ErrorCode.InvalidPayload);
+        await Reject(start, "SeedShop", 4, 19, "!buy 369 1", ErrorCode.InvalidPayload);
+        await Reject(start, "SeedShop", 4, 19, "!buy 370 1", ErrorCode.InvalidPayload);
+        await Reject(start, "SeedShop", 4, 19, "!buy 479 1", ErrorCode.InvalidPayload);
+        await Reject(start, "SeedShop", 4, 19, "!buy 190 1", ErrorCode.InvalidPayload);
+        await Reject(full, "SeedShop", 4, 19, "!buy 474 1", ErrorCode.InventoryFull);
         await Reject(start, "SeedShop", 4, 19, "!sell 378 1", ErrorCode.InvalidPayload);
         await Reject(start, "Blacksmith", 8, 15, "!buy 378 1", ErrorCode.OutOfReach);
         await Reject(Farm(1000, hour: 1600), "Blacksmith", 3, 15, "!buy 378 1", ErrorCode.InvalidPhase);
@@ -218,11 +223,75 @@ internal static class RetailTests
         Console.WriteLine("PASS UDP multi-slot inventory deltas, both sale packet orders, rejection of incorrect proceeds");
     }
 
+    private static async Task SpringSeeds()
+    {
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), Farm(130));
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        await Enter(lan, 1, "SeedShop", 4, 19);
+        await Enter(lan, 2, "SeedShop", 5, 19);
+        await Order(lan, 1, "!buy 474 1 cauliflower");
+        Check((await Order(lan, 1, "!buy 474 1 cauliflower")).Contains("Already processed"), "replay");
+        await Order(lan, 2, "!buy 475 1 potato");
+        var saved = (await engine.InspectAsync()).World;
+        Check(saved.Wallet.Balance(1) == 0 && saved.Shop.Purchases.Length == 2 &&
+            saved.ItemFlows!.Select(f => f.Retail?.UnitPrice).SequenceEqual(new int?[] { 80, 50 }) &&
+            Bag(saved).Slots[9] == new ItemStack("seed-474", 1) &&
+            Bag(saved, 2).Slots[9] == new ItemStack("seed-475", 1), "spring seed receipts or buyers");
+        InitialWorld.Validate(saved);
+        Console.WriteLine("PASS two spring seed purchases, repeated order and authoritative shared balance");
+    }
+
+    private static async Task SecondYearSupplies()
+    {
+        var farm = Farm(1000);
+        var date = new Calendar(2, 0, 1, 1000);
+        var start = farm with
+        {
+            Revision = 200, Calendar = date, Shop = ShopState.Fresh(date.DayId),
+            Entities = farm.Entities! with { Resources = LobbySnapshot.InitialForage(farm.Locations, date, 200) },
+            Conditions = DailyConditions.Create(farm.WorldId, date.DayId)
+        };
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), start);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        await Enter(lan, 1, "SeedShop", 4, 19);
+        await Enter(lan, 2, "SeedShop", 5, 19);
+        await Order(lan, 1, "!buy 369 5 grade");
+        var paid = (await engine.InspectAsync()).World;
+        Check(Bag(paid).Slots[9] == new ItemStack("quality-fertilizer", 5) && paid.Wallet.Balance(2) == 250 &&
+            paid.ItemFlows!.Single().Retail is { UnitPrice: 150, Quantity: 5 }, "quality fertilizer payment");
+
+        async Task Counter(string id, int quantity, int slot)
+        {
+            var view = await engine.InspectAsync();
+            var current = view.World;
+            var actor = view.OnlinePlayers.Single(p => p.PlayerId == 2);
+            var order = new BuyItem(actor.SessionId, id, quantity, slot, Bag(current, 2).Version, actor.MovementEpoch,
+                date.DayId, current.Shop.Version, current.Wallet.Version);
+            Check((await engine.ExecuteAsync(order)).Kind == ResultKind.Applied, "physical store order " + id);
+        }
+        // The sample town offers retaining soil for vouchers. The physical
+        // store uses its own gold price for the very same stack.
+        await Counter("retaining-soil", 1, 8);
+        await Counter("seed-475", 3, 9);
+        var saved = (await engine.InspectAsync()).World;
+        Check(saved.Wallet.Balance(1) == 0 && saved.Shop.Purchases.Length == 3 &&
+            Bag(saved, 2).Slots[8] == new ItemStack("retaining-soil", 4) &&
+            Bag(saved, 2).Slots[9] == new ItemStack("seed-475", 3), "counter currency or quantity");
+        InitialWorld.Validate(saved);
+        Console.WriteLine("PASS year-two quality fertilizer, retaining soil and seed orders use the physical gold price");
+    }
+
     public static async Task Run()
     {
         await RetailRecoveryTests.Run();
         await Menu();
         await RejectOrders();
+        await SpringSeeds();
+        await SecondYearSupplies();
         var start = Farm(2000);
         start = start with { Calendar = new(1, 0, 15, 1200), Shop = ShopState.Fresh(15),
             Conditions = DailyConditions.Create(start.WorldId, 15) };
