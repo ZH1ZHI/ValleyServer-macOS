@@ -1,0 +1,56 @@
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+
+internal static class ContractFixtures
+{
+    public static async Task Create(string path, WorldSnapshot world)
+    {
+        Directory.CreateDirectory(path);
+        void Write(string name, byte[] data) => File.WriteAllBytes(Path.Combine(path, name), data);
+        await using var server = await ServerEngine.CreateAsync(new FileSnapshotStore(Path.Combine(path, "store")), initialWorld: world);
+        var session = Guid.NewGuid();
+        await server.ExecuteAsync(new OpenSession(session));
+        await server.ExecuteAsync(new ReservePlayer(session, 1, 0));
+        var maps = await server.GetEntryMapsAsync(session, 1) ?? throw new InvalidOperationException("Reservation");
+        Write("farm", LobbyProtocol.IntroduceLocations(maps).Single());
+        Write("host", LobbyProtocol.IntroduceServer(maps));
+        Write("clock", LobbyProtocol.WorldTime(1, 610));
+        await server.ExecuteAsync(new JoinPlayer(session, 1));
+        var state = (await server.GetPrivatePlayerStateAsync(session, 1))!;
+        var version = new NetVersion(0, 1);
+        Write("bag", LobbyProtocol.PrivateUpdate(1, version, LobbyProtocol.PlayerChanges(null, state, version)));
+        var tile = new SoilTile("Farm", new(60, 18), 1, false, 1);
+        Write("till", LobbyProtocol.SoilUpdate(tile, true, 1, new(1, 0)));
+        Write("water", LobbyProtocol.SoilUpdate(tile with { IsWet = true, Version = 2 }, false, 2, new(1, 0), tile));
+        Write("chest", LobbyProtocol.ChestUpdate(new("Farm", new(60, 19), 0x077bbe), NetEdit.Add, new(3, 0), new(3, 0)));
+        Write("jar", LobbyProtocol.FarmObjectUpdate(new("jar", "Farm", new(61, 18), new("preserver", 1)),
+            NetEdit.Add, new(4, 0), new(4, 0)));
+        var id = Guid.NewGuid();
+        Write("drop", LobbyProtocol.DropUpdate(id, new(id.ToString("N"), "Farm", new(60, 17), new("wood", 2), 1),
+            new(5, 0), new(5, 0)));
+        var shipped = new ShippingEntry(Guid.NewGuid(), 1, 1, new("wood", 4), 2);
+        Write("sold", LobbyProtocol.ShippingUpdate(new(1, [shipped]), new(7, 0)));
+        Write("empty", LobbyProtocol.ShippingUpdate(new(2, []), new(8, 0)));
+        Write("pickup", LobbyProtocol.DropUpdate(id, null, new(5, 0), new(6, 0)));
+    }
+
+    public static void Validate(string path)
+    {
+        byte[] Read(string name) => File.ReadAllBytes(Path.Combine(path, name));
+        var bag = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read("refill")); }, 1);
+        if (FarmerDelta.ReadFrame(bag, 1, 1) is not { RefillSlot: 3 }) throw new InvalidDataException("Refill request");
+        var mixed = LobbyProtocol.Frame(6, w => { w.Write(false); w.Write("Farm"); w.Write(Read("dig")); }, 1);
+        if (LocationDelta.Read(mixed, 1) is not { Add: true, Tile: { X: 62, Y: 19 }, DigPrediction: not null })
+            throw new InvalidDataException("Combined till and local debris request");
+        Console.WriteLine("PASS independent reader accepts combined client till and dig prediction");
+        ShippingDelta? Shipment(string name)
+        {
+            var edit = LobbyProtocol.Frame(6, w => { w.Write(false); w.Write("Farm"); w.Write(Read(name)); }, 1);
+            return ShippingDelta.Read(edit, 1);
+        }
+        if (Shipment("deposit") is not { Index: 0, Deposit: { Id: "wood", Quantity: 3 } } ||
+            Shipment("undo") is not { Index: 0, Deposit: null }) throw new InvalidDataException("Bin requests");
+        Console.WriteLine("PASS independent reader accepts the client's deposit and undo");
+        Console.WriteLine("PASS independent reader accepts the client's refill request");
+    }
+}

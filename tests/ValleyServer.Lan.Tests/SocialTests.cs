@@ -1,0 +1,86 @@
+using System.Collections.Immutable;
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+using static TestClients;
+
+internal static class SocialTests
+{
+    private static byte[] Chat(long id, long to, string text, short language = 3) =>
+        LobbyProtocol.Frame(10, w => { w.Write(to); w.Write(language); w.Write(text); }, id);
+
+    public static async Task Run()
+    {
+        var line = Chat(1, 2, "一起种田");
+        Check(ChatInput.Read(line, 1) == new ChatInput(2, "zh", "一起种田"), "language");
+        foreach (var invalid in new[] { Chat(3, 2, "sender"), Chat(1, -2, "host"), Chat(1, 1, "self"),
+            Chat(1, 0, "unknown", 13), Chat(1, 0, "invalid", -1), Chat(1, 2, "tab\tline"),
+            Chat(1, 2, " "), Chat(1, 2, new string('x', 257)), line[..^1], line.Concat(new byte[1]).ToArray() })
+            Check(ChatInput.Read(invalid, 1) == null, "invalid chat");
+        var invalidUtf8 = Chat(1, 0, "x");
+        invalidUtf8[^1] = 0xff;
+        Check(ChatInput.Read(invalidUtf8, 1) == null && ChatInput.Read(Chat(1, 0, new string('水', 256)), 1) != null,
+            "UTF-8 bounds");
+        var emote = LobbyProtocol.PeerEmote(1, 5, "heart");
+        Check(FarmerDelta.Read(emote, 1) is { Emote: "heart" } && FarmerDelta.Read(emote, 2) == null &&
+            FarmerDelta.Read(emote[..^1], 1) == null && FarmerDelta.Read(LobbyProtocol.PeerEmote(1, 6, "unknown"), 1) == null,
+            "emote event");
+        Console.WriteLine("PASS bounded UTF-8 chat, language, identity, built-in emote and recipient checks");
+
+        var world = LobbySnapshot.NewFarm();
+        await using (var seed = await ServerEngine.CreateAsync(new Store(), initialWorld: world))
+        {
+            Check((await seed.CreatePlayerAsync(new(3, "Ivy", "Cabin", new(4, 2), 0))).Kind == ResultKind.Applied, "third player");
+            world = (await seed.InspectAsync()).World;
+        }
+        world = world with { Players = world.Players.Select(p => p.Id == 3
+            ? p with { ResumeLocationId = "Farm", ResumePosition = new(62, 17) } : p).ToImmutableArray() };
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        await lan.Join(3);
+        lan.Send(1, Chat(2, 0, "forged"));
+        lan.Send(1, Chat(1, 4, "offline"));
+        lan.Send(1, line);
+        var shared = Chat(1, 0, "everyone", 0);
+        lan.Send(1, shared);
+        Check((await lan.Expect(2, 10, 1)).SequenceEqual(line), "private");
+        foreach (int id in new[] { 2, 3 })
+            Check((await lan.Expect(id, 10, 1)).SequenceEqual(shared), "private leaked or team missed");
+        lan.Send(1, emote);
+        lan.Send(1, emote);
+        foreach (int id in new[] { 2, 3 })
+            Check((await lan.Expect(id, 0, 1)).SequenceEqual(LobbyProtocol.PeerEmote(1, 1, "heart")), "emote");
+        lan.Send(2, Chat(2, 1, "reply"));
+        Check((await lan.Expect(1, 10, 2)).SequenceEqual(Chat(2, 1, "reply")), "own message echoed");
+        Check((await engine.EventsAsync()).Count(e => e.Payload is PlayerEmoteTriggered) == 1, "duplicate animation");
+        Console.WriteLine("PASS three LAN sessions, no private leak, duplicate or sender echo, and one emote per peer");
+
+        lan.Send(3, WorldProtocolTests.Warp(3, "Cabin", 4, 8, 33));
+        await lan.Expect(1, 0, 3);
+        await lan.Expect(2, 0, 3);
+        lan.Send(1, LobbyProtocol.PeerEmote(1, 6, "happy"));
+        lan.Send(1, shared);
+        Check((await lan.Expect(2, 0, 1)).SequenceEqual(LobbyProtocol.PeerEmote(1, 2, "happy")), "clock");
+        foreach (int id in new[] { 2, 3 })
+            Check((await lan.Expect(id, 10, 1)).SequenceEqual(shared), "wrong scope");
+        Console.WriteLine("PASS cross-map team chat and local-only emotes");
+
+        await lan.Drop(2);
+        await lan.Expect(1, 19, 2);
+        await lan.Expect(3, 19, 2);
+        // The first new introduction for 2 and 3 happens on different maps.
+        await lan.Join(2);
+        var remote = Chat(3, 2, "在小屋里");
+        lan.Send(3, LobbyProtocol.PeerEmote(3, 20, "heart"));
+        lan.Send(3, remote);
+        Check((await lan.Expect(2, 10, 3)).SequenceEqual(remote), "new off-map recipient");
+        lan.Send(2, WorldProtocolTests.Warp(2, "Cabin", 4, 8, 33));
+        await lan.Expect(2, 0, 3);
+        await lan.Expect(3, 0, 2);
+        lan.Send(3, LobbyProtocol.PeerEmote(3, 21, "happy"));
+        Check((await lan.Expect(2, 0, 3)).SequenceEqual(LobbyProtocol.PeerEmote(3, 2, "happy")),
+            "peer root recreated or out of order");
+        Console.WriteLine("PASS first introduction across maps, private message, reunion and continuous peer clock");
+    }
+}

@@ -1,0 +1,79 @@
+using System.Collections.Immutable;
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+using static TestClients;
+
+internal static class RefillTests
+{
+    // The original watering can sends an edit to field 22 at its local capacity.
+    private static byte[] Refill(uint tick, uint ack, int amount = 40, byte slotMask = 8) =>
+        LobbyProtocol.Frame(0, w =>
+        {
+            w.Write(1L);
+            w.Root(new(tick, ack), f =>
+            {
+                f.Fields(158, 39, 74);
+                f.Write(false);
+                f.Block(list =>
+                {
+                    list.Fields(1, 0);
+                    list.Write(12);
+                    list.Write(false);
+                    list.Block(items =>
+                    {
+                        items.Write((byte)20); items.Write(slotMask); items.Write((short)0);
+                        items.Write(false);
+                        items.Block(edit => { edit.Write(new byte[] { 23, 0, 0, 64 }); edit.Write(amount); });
+                    });
+                });
+                f.Write(2064L);
+            });
+        }, 1);
+
+    public static async Task Run()
+    {
+        await FarmToolTests.Run();
+        var raw = Refill(129, 2);
+        Check(FarmerDelta.ReadFrame(raw, 1, 2) is { RefillSlot: 3, CheckState: true, Items: null } &&
+            FarmerDelta.ReadFrame(raw, 2, 2) == null && FarmerDelta.ReadFrame(raw, 1, 1) == null, "refill frame");
+        for (int n = 0; n < raw.Length; n++)
+            Check(FarmerDelta.ReadFrame(raw.AsSpan(0, n), 1, 2) == null, "short refill");
+        foreach (int q in new[] { -1, 0, 6, 39, 41, int.MaxValue })
+            Check(FarmerDelta.ReadFrame(Refill(5, 1, q), 1, 1) is { RefillSlot: null, CheckState: true },
+                "client charge was accepted");
+        Console.WriteLine("PASS refill detection, frame bounds and rejection of arbitrary water edits");
+
+        var world = LobbySnapshot.NewFarm();
+        var entries = world.Entities!;
+        var bag = entries.Inventories.Single(b => b.Id == "player:1");
+        var can = bag.Slots[3]!;
+        var dry = can with { Instance = can.Instance! with { Charge = 0 } };
+        world = world with { Entities = entries with
+        {
+            Inventories = entries.Inventories.Replace(bag, bag with { Slots = bag.Slots.SetItem(3, dry), ActiveSlot = 3 })
+        }};
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        lan.Send(1, Refill(100, 1));
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 0);
+        lan.Send(1, WorldProtocolTests.Warp(1, "Farm", 71, 27, 32));
+        await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Single().Position.X == 71);
+        lan.Send(1, Refill(101, 2, slotMask: 4));
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 0);
+        lan.Send(1, Refill(102, 1));
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 0);
+        lan.Send(1, Refill(103, 4));
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        lan.Send(1, Refill(103, 4));
+        lan.Send(1, Refill(104, 5));
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        var final = (await engine.InspectAsync()).World;
+        var state = final.Entities!.Inventories.Single(b => b.Id == bag.Id);
+        Check(state.Slots[3] == can && state.Version == bag.Version + 1 &&
+            final.Players[0].Vitals == world.Players[0].Vitals && (await engine.EventsAsync()).Count(e =>
+                e.Payload is ToolChargeChanged { Reason: ToolChargeReason.Refilled, Before: 0, After: 6 }) == 1,
+            "wrong tool charge, consumption or replay");
+        Console.WriteLine("PASS only the held can near the pond refills once, preserving identity, stamina and server capacity");
+    }
+}

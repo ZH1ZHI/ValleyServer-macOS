@@ -1,0 +1,150 @@
+using System.Collections.Immutable;
+
+namespace ValleyServer.Standalone;
+
+public sealed record MapChest(string LocationId, Position Position, int? ColorRgb,
+    string Id = "", long Version = 0, long? LockedBy = null)
+{
+    public static MapChest From(ChestState chest, long? owner = null) =>
+        new(chest.LocationId, chest.Position, chest.ColorRgb, chest.Id, chest.Version, owner);
+}
+public sealed record FarmMember(long Id, string Name, string Home);
+public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long PlayerId, Position ResumePosition,
+    long Gold, WalletMode WalletMode,
+    DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100);
+public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
+    ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
+{
+    public ImmutableArray<FarmMember> Members { get; init; } = [];
+    public ShippingState Shipping { get; init; } = ShippingState.Empty;
+    public ImmutableArray<Position> CabinBeds { get; init; } = [];
+    public ImmutableArray<WorldDropState> Drops { get; init; } = [];
+    public ImmutableArray<WorldObjectState> Objects { get; init; } = [];
+    public ImmutableArray<LocationDefinition> StaticLocations { get; init; } = [];
+}
+
+// Read only the bound player's state. Never send this view with a roster or a peer introduction.
+public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, PlayerVitals Vitals,
+    ImmutableSortedDictionary<SkillKind, SkillProgress> Skills, ImmutableDictionary<EquipmentSlot, ItemStack> Equipment,
+    WalletMode WalletMode, long Gold)
+{
+    public ShippingState? PersonalShipping { get; init; }
+    public ImmutableArray<string> KnownRecipes { get; init; } = [];
+    public ImmutableDictionary<string, CollectionEntry> Crafted { get; init; } =
+        ImmutableDictionary<string, CollectionEntry>.Empty;
+
+    public static PrivatePlayerState FromBaseline(JoinBaseline baseline)
+    {
+        var world = baseline.World;
+        var player = world.Players.Single(p => p.Id == world.ViewerId);
+        var bag = world.Entities!.Inventories.Single(b => b.Id == InventoryModel.BackpackId(player.Id));
+        return Project(player, bag, world.Wallet, world.Shipping);
+    }
+
+    internal static PrivatePlayerState Project(PlayerRecord player, InventoryState bag, WalletState wallet,
+        ShippingState shipping) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
+        {
+            PersonalShipping = wallet.Mode == WalletMode.Separate ? shipping.ForOwner(player.Id) : null,
+            KnownRecipes = player.KnownRecipes,
+            Crafted = player.Activity.Collections.GetValueOrDefault(CollectionKind.Crafted)
+                ?? ImmutableDictionary<string, CollectionEntry>.Empty
+        };
+}
+
+public sealed partial class ServerEngine
+{
+    public Task<PrivatePlayerState?> GetPrivatePlayerStateAsync(Guid sessionId, long playerId) => InvokeAsync(() =>
+        TryPlayer(sessionId, out var actor) && actor.PlayerId == playerId
+            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet, _shipping)
+            : null);
+
+
+    public Task<ChestInventoryBaseline?> GetOpenChestAsync(Guid sessionId) => InvokeAsync(() =>
+    {
+        if (!TryPlayer(sessionId, out var actor) ||
+            ChestLocks.FirstOrDefault(l => l.SessionId == sessionId) is not { } lease ||
+            !_chests.TryGetValue(lease.Resource.Id, out var chest) || !CanReach(actor, chest)) return null;
+        return new ChestInventoryBaseline(chest, _inventories[chest.InventoryId], lease.LeaseId);
+    });
+
+    public Task<bool> IsPlayerActiveAsync(Guid sessionId, long playerId) =>
+        InvokeAsync(() => TryPlayer(sessionId, out var player) && player.PlayerId == playerId);
+
+    // Capture the reserved player's initial scene scope in one turn, before activating them.
+    public Task<EntryMapSnapshot?> GetEntryMapsAsync(Guid sessionId, long playerId) => InvokeAsync(() =>
+    {
+        if (_phase != WorldPhase.Running || !TrySession(sessionId, out var session) ||
+            session.Phase != SessionPhase.Reserved || session.PlayerId != playerId) return null;
+        return CaptureMaps(_players[playerId]);
+    });
+
+    public Task<EntryMapSnapshot?> GetActiveMapsAsync(Guid sessionId, long playerId) => InvokeAsync(() =>
+        TryPlayer(sessionId, out var online) && online.PlayerId == playerId
+            ? CaptureMaps(Project(online)) : null);
+
+    private EntryMapSnapshot CaptureMaps(PlayerRecord player)
+    {
+        long playerId = player.Id;
+        var locations = _locations.Values.Where(l => l.AlwaysActive || l.Id == player.ResumeLocationId ||
+            l.Id == player.HomeLocationId).OrderBy(l => l.Id, StringComparer.Ordinal).ToImmutableArray();
+        var ids = locations.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        return new EntryMapSnapshot(_worldId, _revision, player.ResumeLocationId, locations,
+            CaptureSoil().Where(tile => ids.Contains(tile.LocationId)).ToImmutableArray(),
+            _chests.Values.Where(c => ids.Contains(c.LocationId)).OrderBy(c => c.Id, StringComparer.Ordinal)
+                .Select(c => MapChest.From(c, _locks.GetValueOrDefault(new(ResourceKind.Chest, c.Id))?.PlayerId)).ToImmutableArray(),
+            new EntryWorldState(_calendar, _options.MaxPlayers, playerId, player.ResumePosition,
+                _wallet.Balance(playerId), _wallet.Mode,
+                _conditions, _dungeon.Difficulty, _island.Balance, _island.Finds.Count,
+                player.Vitals!.Health, player.Vitals.MaxHealth))
+        {
+            Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
+                .ToImmutableArray(),
+            Shipping = _wallet.Mode == WalletMode.Shared ? _shipping : _shipping.ForOwner(playerId),
+            StaticLocations = _locations.Values.Where(l => l.InstanceId == null && l.BuildingId == null)
+                .OrderBy(l => l.Id, StringComparer.Ordinal).ToImmutableArray(),
+            Objects = _objects.Values.Where(o => ids.Contains(o.LocationId)).OrderBy(o => o.Id, StringComparer.Ordinal)
+                .ToImmutableArray(),
+            CabinBeds = _players.Values.Where(p => p.HomeLocationId == "Cabin" && ids.Contains(p.HomeLocationId))
+                .OrderBy(p => p.Id).Select(p => p.BedPosition!.Value).ToImmutableArray(),
+            Drops = _drops.Values.Where(drop => ids.Contains(drop.LocationId)).OrderBy(d => d.Id, StringComparer.Ordinal).ToImmutableArray()
+        };
+    }
+
+    private CommandResult AttemptJoin(JoinPlayer command)
+    {
+        var result = Join(command);
+        if (result.Kind == ResultKind.Rejected)
+            Emit(new PlayerJoinAborted(command.SessionId, command.PlayerId, _cause, result.Error));
+        return result;
+    }
+
+    private CommandResult Resync(RequestResync command)
+    {
+        if (!TryPlayer(command.SessionId, out var p)) return Reject(ErrorCode.InvalidSession);
+        if (_phase != WorldPhase.Running) return Reject(ErrorCode.InvalidPhase);
+        if (command.LastRevision < 0) return Reject(ErrorCode.InvalidPayload);
+        var session = _sessions[p.SessionId];
+        if (session.Outbox.Count >= _options.OutboundCapacity) return Reject(ErrorCode.CapacityExceeded);
+        // Retain already queued reliable messages. Everything after this baseline belongs to the new view.
+        Emit(new ReplicationResyncRequired(session.Id, command.LastRevision, "requested"));
+        session.Presentations.Clear();
+        SendBaseline(session, p.PlayerId, resync: true);
+        return Applied();
+    }
+
+    private void SendBaseline(Session session, long viewer, bool resync)
+    {
+        var baseline = new JoinBaseline(ForViewer(viewer), _online.Values.OrderBy(p => p.PlayerId)
+            .Select(p => VisibleActor(p, viewer)).ToImmutableArray(),
+            session.Subscriptions.Order(StringComparer.Ordinal).ToImmutableArray(), ChestAccess(),
+            _locks.Values.ToImmutableArray(), ActiveLocations(), AnimalPositions(), Levels())
+        {
+            Invitations = _invitations.Values
+                .Where(i => i.RecipientSession == session.Id && i.RecipientId == viewer)
+                .Select(i => i.ForRecipient()).ToImmutableArray(),
+            ReadyCheck = _readyCheck
+        };
+        Send(session, baseline);
+        Emit(new ReplicationBaselineEstablished(session.Id, viewer, baseline.World.Revision, resync));
+    }
+}
