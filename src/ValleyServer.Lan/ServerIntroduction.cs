@@ -21,11 +21,10 @@ internal static partial class LobbyProtocol
         WriteWorld(w, snapshot.WorldId, snapshot.State, Region(snapshot.ResumeLocationId), snapshot.Members);
     }, HostId);
 
-    private static void RootHeader(BinaryWriter w)
+    private static void RootHeader(BinaryWriter w, uint hostTick = 0)
     {
-        w.Write((byte)1);
-        w.Write(2L);
-        w.Write((byte)0);
+        w.Write((byte)1); // viewer index
+        new NetVersion(hostTick, 0).Write(w, root: true);
     }
 
     private static void WriteTeam(BinaryWriter w, EntryWorldState state)

@@ -151,6 +151,7 @@ internal static class OvernightTests
         await FourPlayers();
         await RetrySettlement(sleep: true);
         await RetrySettlement(sleep: false);
+        await ForcedChest();
         var initial = LobbySnapshot.NewFarm();
         initial = initial with { Entities = initial.Entities! with { Soil = [new("Farm", new(60, 18), 1, false, 0)] } };
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: initial);
@@ -267,6 +268,51 @@ internal static class OvernightTests
         Check((await engine.GetSleepRosterAsync()) is { DayId: 2, Players.Length: 1 } &&
             (await engine.EventsAsync()).Count(e => e.Payload is DaySettlementCompleted) == 1, "four-player settlement");
         Console.WriteLine("PASS four farmhands in separate beds, unanimous lock, one settlement and three orderly departures");
+    }
+
+    private static async Task ForcedChest()
+    {
+        var world = LobbySnapshot.NewFarm(playerCount: 1);
+        world = world with
+        {
+            Players = [world.Players[0] with { ResumeLocationId = "Cabin", ResumePosition = new(3, 4) }],
+            Calendar = world.Calendar with { TimeOfDay = 2550 }
+        };
+        var options = new ServerOptions { TimePerTenMinutes = TimeSpan.FromSeconds(2) };
+        await using var engine = await ServerEngine.CreateAsync(new Store(), options, world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        var session = (await engine.InspectAsync()).OnlinePlayers.Single().SessionId;
+        Check((await engine.ExecuteAsync(new OpenChest(session, "starter"))).Kind == ResultKind.Applied, "open chest");
+        CheckChest(await lan.Expect(1, 6, -2), 2);
+        await engine.ExecuteAsync(new RequestResync(session, 0));
+        CheckChest(await lan.Expect(1, 6, -2), 2);
+        await lan.Expect(1, 12, -2);
+        await lan.Expect(1, 13, -2);
+        await lan.Expect(1, 0, -2);
+
+        await lan.Expect(1, 12, -2);
+        await lan.Expect(1, 29, -2);
+        await lan.Expect(1, 30, -2);
+        await lan.Expect(1, 14, -2);
+        lan.Send(1, LobbyProtocol.Barrier("start", 1));
+        await lan.Expect(1, 12, -2);
+        await lan.Expect(1, 13, -2);
+        await lan.Expect(1, 0, -2);
+        await FinishAlone(lan);
+        CheckChest(await lan.Expect(1, 6, -2), 0);
+        await lan.Expect(1, 0, -2);
+        Check(await engine.GetOpenChestAsync(session) == null &&
+            (await engine.InspectAsync()).World.Calendar.DayId == 2, "lease survived forced night");
+        Console.WriteLine("PASS held cabin inventory restored on resync and cleared at forced wake without replacing the parent");
+
+        static void CheckChest(byte[] frame, int size)
+        {
+            var name = "StardewValley.Inventories.Inventory"u8;
+            int index = frame.AsSpan().IndexOf(name);
+            Check(index > 0 && BitConverter.ToInt32(frame, index + name.Length) == size &&
+                (frame.AsSpan().IndexOf("StardewValley.Tools.Hoe"u8) >= 0) == (size > 0), "private chest length");
+        }
     }
 
     private sealed class InterruptedSave : ISnapshotStore

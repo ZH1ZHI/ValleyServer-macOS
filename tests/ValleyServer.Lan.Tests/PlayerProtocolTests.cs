@@ -9,11 +9,17 @@ internal static class PlayerProtocolTests
         if (!condition) throw new Exception(message);
     }
 
-    public static void CheckBag(byte[] bytes, long id, int water)
+    public static void CheckBag(byte[] bytes, long id, int water, OnlinePlayer? actor = null)
     {
         var frame = NetReader.Frame(bytes, 0, LobbyProtocol.HostId, out _);
         Check(frame.Int64() == id, "private recipient");
         var fields = frame.Root(NetSchema.Farmer, out var version);
+        if (actor != null)
+        {
+            Check(fields.Has(1) && fields.Has(2) && frame.Fields(NetSchema.Position).Only(0, 2) &&
+                frame.Single() == actor.Position.X * 64 && frame.Single() == actor.Position.Y * 64 &&
+                !frame.Boolean() && frame.Int32() == actor.Facing, "missing owner movement on resync");
+        }
         Check(fields.Has(39) && frame.Boolean(), "no private bag");
         var bag = frame.Block();
         Check(bag.Version() == version && bag.Match("StardewValley.Inventories.Inventory"u8) &&

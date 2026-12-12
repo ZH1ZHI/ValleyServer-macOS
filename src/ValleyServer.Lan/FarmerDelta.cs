@@ -163,7 +163,8 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         if (fields.Has(155)) r.Boolean();
         return r.End && facing is not (< 0 or > 3) && slot is not (< -1 or >= 36) &&
             (tile != null || facing != null || slot != null || check || bed != null || fields.Has(39) || !items.Empty || emote != null)
-            ? new(clock.Host, tile, facing, clock.Client, slot, check, bed, unsupported || items.Empty ? null : items, scene, emote,
+            ? new(clock.Host, tile, facing, clock.Client, unsupported ? null : slot, check, bed,
+                unsupported || items.Empty ? null : items, scene, emote,
                 unsupported ? null : items.RefillSlot, unsupported ? null : meal, personalBin, unsupported ? null : shipment,
                 unsupported ? null : craft) : null;
     }

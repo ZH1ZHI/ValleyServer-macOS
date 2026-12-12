@@ -38,8 +38,9 @@ internal sealed partial class LobbyServer
                 if (chest.Id != owned?.Chest.Id || !farm.Chests.TryGet(pos, out seen)) continue;
             }
             var contents = owned?.Chest.Id == chest.Id ? owned.Inventory : null;
-            var previous = session.Chest?.Chest.Id == chest.Id ? session.Chest.Inventory : null;
-            if (correctChest != chest.Id && seen.State == chest && previous?.Version == contents?.Version) continue;
+            var previous = session.Chest?.Chest.Id == chest.Id ? session.Chest : null;
+            if (correctChest != chest.Id && seen.State == chest && previous?.Inventory.Version == contents?.Version &&
+                (previous == null || previous.LeaseId == owned?.LeaseId)) continue;
             if (!farm.Clock.Send(tick => Send(connection, LobbyProtocol.ChestUpdate(chest, NetEdit.Update,
                     new(tick, farm.Clock.Received ?? 0), seen.Creation, contents, clear: previous != null, scene: scene)))) return false;
             if (contents != null) session.ChestSent = farm.Clock.Sent;
@@ -104,13 +105,13 @@ internal sealed partial class LobbyServer
             if (session.Drag != null ||
                 await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is not { } player ||
                 !ChestTransfer.Plan(change.Contents, change.Clock, owned, player.Backpack, session.Id, out var transfer) ||
-                transfer != null && (await engine.ExecuteAsync(transfer)).Kind != ResultKind.Applied)
+                transfer == null || (await engine.ExecuteAsync(transfer)).Kind != ResultKind.Applied)
                 correct = true;
             // A matching farmer delta may arrive on either side of the chest delta.
-            // A single engine transfer owns both revisions and the eventual correction.
+            // A single engine transaction owns both inventory revisions.
             session.CorrectPlayer = true;
         }
-        if (change.Color is int color)
+        if (!correct && change.Color is int color)
             await engine.ExecuteAsync(new ChangeChestAppearance(session.Id, id, color == 0 ? null : color,
                 seen.State.Version, owned.LeaseId));
         if (change.Action == ChestAction.Close)

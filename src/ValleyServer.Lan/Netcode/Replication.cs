@@ -6,10 +6,11 @@ internal sealed class ReplicaClock
 {
     public uint Sent { get; private set; }
     public uint? Received { get; private set; }
+    private uint baseline;
 
     public bool Accept(uint remote, uint acknowledged)
     {
-        if (acknowledged > Sent || remote <= Received) return false;
+        if (acknowledged < baseline || acknowledged > Sent || remote <= Received) return false;
         Received = remote;
         return true;
     }
@@ -23,14 +24,19 @@ internal sealed class ReplicaClock
         return true;
     }
 
-    public void Reset()
+    // A replacement root starts its own client counter. Keep host ticks
+    // monotonic so a delayed edit from the previous root cannot address a
+    // different object with the same empty dictionary creation version.
+    public bool Replace(Func<uint, bool> enqueue)
     {
-        Sent = 0;
+        if (!Send(enqueue)) return false;
+        baseline = Sent;
         Received = null;
+        return true;
     }
 }
 
-internal readonly record struct ReplicaEntry<T>(NetVersion Creation, long Revision, T State);
+internal readonly record struct ReplicaEntry<T>(NetVersion Creation, long Revision, T State, uint LastSent);
 
 internal sealed class ReplicaMap<TKey, T> where TKey : notnull
 {
@@ -40,8 +46,8 @@ internal sealed class ReplicaMap<TKey, T> where TKey : notnull
     public void Reset() => entries.Clear();
     public bool TryGet(TKey key, out ReplicaEntry<T> entry) => entries.TryGetValue(key, out entry);
 
-    public void Remember(TKey key, NetVersion version, long revision, T state) =>
-        entries[key] = new(version, revision, state);
+    public void Remember(TKey key, NetVersion version, long revision, T state, uint lastSent = 0) =>
+        entries[key] = new(version, revision, state, lastSent);
 
     public bool Forget(TKey key, NetVersion expected) =>
         entries.TryGetValue(key, out var entry) && entry.Creation == expected && entries.Remove(key);
@@ -55,7 +61,7 @@ internal sealed class ReplicaMap<TKey, T> where TKey : notnull
         {
             var creation = found ? prior.Creation : new NetVersion(tick, 0);
             if (!enqueue(found ? NetEdit.Update : NetEdit.Add, tick, creation)) return false;
-            Remember(key, creation, revision, state);
+            Remember(key, creation, revision, state, tick);
             return true;
         });
     }

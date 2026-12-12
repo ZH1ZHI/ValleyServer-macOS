@@ -15,7 +15,7 @@
 - `...Changed` 不代表每帧都广播或存盘；只在有业务意义的变化或规定的同步节拍产生。
 
 
-共 28 类、317 个候选事件，317 个均有独立原型实现。客户端本地行为另列。
+共 28 类、318 个候选事件，318 个均有独立原型实现。客户端本地行为另列。
 
 
 ## 1. 服务端与世界生命周期
@@ -255,6 +255,7 @@
 | `FenceStateChanged` | 栅栏耐久或连接状态变化 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `GateStateChanged` | 门或栅栏门开关 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `ObjectPlaced` | 放置普通世界物件 | 已实现 | [S1](implementation-roadmap.md#s1) |
+| `SignDisplayChanged` | 变更或清除木牌的物品图标 | 已实现 | [S1](implementation-roadmap.md#s1) |
 | `ObjectRemoved` | 移除普通世界物件 | 已实现 | [S1](implementation-roadmap.md#s1) |
 
 ## 16. 动物、宠物与坐骑

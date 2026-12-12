@@ -9,7 +9,7 @@ internal static class BackpackProtocolTests
     }
 
     public static byte[] Layout(long id, NetVersion clock, Dictionary<int, ItemStack?> replacements,
-        bool changeCursor = false, ItemStack? cursor = null)
+        bool changeCursor = false, ItemStack? cursor = null, Position? step = null)
     {
         void Replace(BinaryWriter w, ItemStack? item)
         {
@@ -25,7 +25,13 @@ internal static class BackpackProtocolTests
             w.Write(id);
             w.Root(clock, f =>
             {
-                f.Fields(NetSchema.Farmer, changeCursor ? [39, 42] : [39]);
+                if (step is { } tile)
+                {
+                    f.Fields(NetSchema.Farmer, 1, 39, 40);
+                    f.Fields(NetSchema.Position, 0);
+                    f.Write((float)tile.X * 64); f.Write((float)tile.Y * 64);
+                }
+                else f.Fields(NetSchema.Farmer, changeCursor ? [39, 42] : [39]);
                 f.Write(false);
                 f.Block(b =>
                 {
@@ -38,6 +44,7 @@ internal static class BackpackProtocolTests
                         foreach (var (slot, stack) in replacements.OrderBy(p => p.Key)) Replace(i, stack);
                     });
                 });
+                if (step != null) f.Write(3);
                 if (changeCursor) Replace(f, cursor);
             });
         }, id);

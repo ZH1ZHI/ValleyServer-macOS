@@ -1,0 +1,330 @@
+using System;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using StardewValley;
+using StardewValley.Tools;
+using Netcode;
+using StardewValley.TerrainFeatures;
+
+internal sealed partial class Pair
+{
+    public static void Forage(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        void Gather(Pair who, Pair partner, int x, int y, int slot, int amount)
+        {
+            who.Activate();
+            Game1.currentLocation = who.Map;
+            who.Actor.currentLocation = who.Map;
+            who.Actor.Position = new Vector2(x, 21) * 64;
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            var key = new Vector2(x, y);
+            var obj = who.Map.objects[key];
+            int before = who.Actor.Items[slot].Stack;
+            Require(obj.IsSpawnedObject && obj.TileLocation == key && obj.Stack == amount &&
+                obj.QualifiedItemId == who.Actor.Items[slot].QualifiedItemId, "mapped forage");
+            Require(who.Map.checkAction(new xTile.Dimensions.Location(x, y),
+                new xTile.Dimensions.Rectangle(), who.Actor), "local pickup");
+            Require(!who.Map.objects.ContainsKey(key) && who.Actor.Items[slot].Stack == before + 1,
+                "client prediction");
+            who.SendBag();
+            who.SendFarm();
+            who.ReceiveBag();
+            partner.ReceiveFarm();
+            Require(!partner.Map.objects.ContainsKey(key) && who.Actor.Items[slot].Stack == before + amount,
+                "authoritative pickup and removal");
+        }
+        Gather(a, b, 56, 20, 0, 5);
+        Gather(b, a, 57, 20, 1, 3);
+        Gather(a, b, 56, 22, 5, 3);
+        Gather(b, a, 57, 22, 6, 1);
+        Console.WriteLine("CHECK original checkAction and private stack corrections");
+        MeetIndoors(a, b);
+        a.Walk(5, 7.25f, b);
+        b.Walk(6, 8, a);
+        b.Walk(9, 7.25f, a);
+        Settle(new[] { a, b }, null, false, extraObjects: 4);
+        foreach (var p in new[] { a, b })
+            Require(p.Map.objects.Count() == 4 && p.Map.objects.Values.All(o => o.IsSpawnedObject) &&
+                p.Map.objects[new Vector2(56, 20)].Stack == 5, "fresh morning piles");
+        Require(a.Actor.Items[0].Stack == 15 && b.Actor.Items[1].Stack == 8, "inventory persisted");
+        Console.WriteLine("PASS loopback original forage action, two players, stack correction and morning replenishment");
+    }
+
+    public static void Outdoors(int port, bool resume)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        if (resume)
+        {
+            b.Join(port, 2, "Forest");
+            a.Join(port, 1, "Forest");
+        }
+        else
+        {
+            a.Join(port, 1);
+            b.Join(port, 2);
+        }
+        a.Peer(2);
+        b.Peer(1);
+
+        void Travel(Pair who, string name, short x, short y, bool load)
+        {
+            who.Send(5, w => { w.Write(x); w.Write(y); w.Write(name); w.Write((byte)(load ? 36 : 32)); });
+            if (load) who.outside = who.ReceiveMap(true, name);
+        }
+
+        if (resume)
+        {
+            var key = new Vector2(70, 3);
+            Require(a.Actor.experiencePoints[2] == 7 && b.Actor.experiencePoints[2] == 7 &&
+                !a.outside.Value.objects.ContainsKey(key) && !b.outside.Value.objects.ContainsKey(key)
+                && a.Actor.Items[9].QualifiedItemId == "(O)188" && b.Actor.Items[9].QualifiedItemId == "(O)24",
+                "preloaded location and inventory");
+            MeetIndoors(a, b);
+            a.Walk(5, 7.25f, b);
+            b.Walk(6, 8, a);
+            b.Walk(9, 7.25f, a);
+            Settle(new[] { a, b }, null, false);
+            Travel(a, "Forest", 69, 2, false);
+            a.ReceiveLocation(a.outside);
+            b.PeerEdit(1);
+            Travel(b, "Forest", 69, 2, true);
+            b.PeerEdit(1);
+            a.PeerEdit(2);
+            foreach (var p in new[] { a, b })
+                Require(p.Map.objects.Count() == 4 && p.outside.Value.objects.Count() == 1 &&
+                    p.outside.Value.objects[key].QualifiedItemId == "(O)188", "replenishment on return");
+            Console.WriteLine("PASS loopback preloaded forest after restart, cached and full return after sleep");
+            return;
+        }
+
+        void Collect(string name, short x, short y, int tx, int ty, Pair who, int slot, string item, int amount)
+        {
+            Travel(a, name, x, y, true);
+            b.PeerEdit(1);
+            Travel(b, name, x, y, true);
+            b.PeerEdit(1);
+            a.PeerEdit(2);
+            var tile = new Vector2(tx, ty);
+            var partner = who == a ? b : a;
+            var area = who.outside.Value;
+            foreach (var p in new[] { who, partner })
+                Require(p.outside.Value.objects.Count() == 1 && p.outside.Value.objects[tile].IsSpawnedObject &&
+                    p.outside.Value.objects[tile].Stack == amount && p.outside.Value.objects[tile].QualifiedItemId == item,
+                    "visible pile in " + name);
+            if (name == "BusStop")
+            {
+                Travel(partner, "Farm", 77, 17, false);
+                who.PeerEdit(partner.id);
+            }
+            who.Activate();
+            Game1.currentLocation = area;
+            who.Actor.currentLocation = area;
+            who.Actor.Position = new Vector2(x, y + 0.25f) * 64;
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            int before = who.Actor.Items[slot]?.Stack ?? 0;
+            Require(area.checkAction(new xTile.Dimensions.Location(tx, ty), new xTile.Dimensions.Rectangle(), who.Actor)
+                && !area.objects.ContainsKey(tile), "client pickup in " + name);
+            // An incorrect client-side XP hint cannot override the site's reward.
+            if (name == "Town") who.Actor.experiencePoints[2] = 999;
+            who.SendBag();
+            who.Send(6, w => { w.Write(false); w.Write(name); who.outside.Write(w); });
+            who.outside.MarkClean();
+            who.outside.TickTree();
+            who.ReceiveBag();
+            if (name == "BusStop") Travel(partner, name, x, y, false);
+            partner.ReceiveLocation(partner.outside);
+            if (name == "BusStop")
+            {
+                partner.PeerEdit(who.id);
+                who.PeerEdit(partner.id);
+            }
+            Require(who.Actor.Items[slot]?.QualifiedItemId == item && who.Actor.Items[slot].Stack == before + amount &&
+                !partner.outside.Value.objects.ContainsKey(tile) && partner.Map.objects.Count() == 4,
+                "inventory, scene or cached farm in " + name);
+            Console.WriteLine("CHECK forage in " + name);
+        }
+        Collect("BusStop", 12, 24, 13, 23, a, 0, "(O)388", 3);
+        Collect("Town", 2, 54, 3, 53, b, 9, "(O)24", 1);
+        Collect("Beach", 38, 2, 39, 3, a, 1, "(O)390", 3);
+        Collect("Mountain", 15, 38, 16, 37, b, 1, "(O)390", 5);
+        Collect("Railroad", 29, 59, 30, 60, a, 0, "(O)388", 3);
+        Collect("Backwoods", 14, 37, 15, 36, b, 0, "(O)388", 5);
+        Collect("Forest", 69, 2, 70, 3, a, 9, "(O)188", 1);
+        Require(a.Actor.experiencePoints[2] == 7 && b.Actor.experiencePoints[2] == 7, "authoritative gathering XP");
+        Console.WriteLine("PASS loopback original client actions and scoped forage changes across seven outdoor scenes");
+    }
+
+    public static void Field(int port)
+    {
+        Game1.cropData = DataLoader.Crops(Game1.content);
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        var players = new[] { a, b };
+        var row = new[] { new Vector2(60, 16), new Vector2(60, 18), new Vector2(61, 18) };
+        HoeDirt Soil(Pair p, Vector2 tile) => (HoeDirt)p.Map.terrainFeatures[tile];
+        void Submit(Pair who, Action<HoeDirt, Vector2> edit)
+        {
+            who.Activate();
+            Game1.currentLocation = who.Map;
+            who.Actor.currentLocation = who.Map;
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            foreach (var t in row) edit(Soil(who, t), t);
+            who.SendFarm();
+            foreach (var p in players)
+                foreach (var t in row) p.ReceiveFarm();
+            who.ReceiveBag();
+        }
+        Submit(a, (soil, _) => soil.fertilizer.Value = "(O)370");
+        Require(a.Actor.Items[8] == null && row.All(t => Soil(b, t).fertilizer.Value == "(O)370"), "row fertilizer");
+        Submit(b, (soil, t) => soil.crop = new Crop("472", (int)t.X, (int)t.Y, b.Map));
+        Require(b.Actor.Items[5].Stack == 7 && row.All(t => Soil(a, t).crop?.indexOfHarvest.Value == "24"), "row seeds");
+        Console.WriteLine("CHECK grouped fertilizer and three seed debits");
+        MeetIndoors(a, b);
+        b.Walk(6, 8, a);
+        for (int day = 2; day <= 4; day++)
+        {
+            float y = 7 + day % 2 * 0.25f;
+            a.Walk(5, y, b);
+            b.Walk(9, y, a);
+            Settle(players, null, false, extraObjects: row.Length, day: day);
+            foreach (var p in players)
+                Require(row.All(t => Soil(p, t).state.Value == 1 &&
+                    Soil(p, t).crop.currentPhase.Value == (day == 4 ? 4 : day - 1)), "overnight row " + day);
+        }
+        a.Send(5, w => { w.Write((short)60); w.Write((short)17); w.Write("Farm"); w.Write((byte)32); });
+        b.PeerEdit(1);
+        b.Send(5, w => { w.Write((short)61); w.Write((short)17); w.Write("Farm"); w.Write((byte)32); });
+        a.PeerEdit(2);
+        b.PeerEdit(1);
+        Submit(a, (soil, _) => soil.crop = null);
+        Require(players.All(p => row.All(t => Soil(p, t).crop == null)) &&
+            a.Actor.Items.Single(i => i?.QualifiedItemId == "(O)24").Stack == 3 &&
+            a.Actor.experiencePoints[0] == 24 && b.Actor.experiencePoints[0] == 0, "shared harvest");
+        Console.WriteLine("PASS loopback grouped fertilizer, planting, three mornings, crop clearing and harvest credit");
+    }
+
+    public static void Rebase(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+
+        var late = new Vector2(61, 18);
+        void LateRequest(NetRoot<GameLocation> old)
+        {
+            // A distinct client tick and a legitimate tile, but the root was replaced.
+            old.Value.terrainFeatures.Add(late, new HoeDirt());
+            a.Send(6, w => { w.Write(false); w.Write("Farm"); old.Write(w); });
+        }
+        void Till(Vector2 tile, int stamina)
+        {
+            a.Map.terrainFeatures.Add(tile, new HoeDirt());
+            a.SendFarm();
+            a.ReceiveBag();
+            b.ReceiveFarm();
+            Require(a.Actor.Stamina == stamina && b.Map.terrainFeatures[tile] is HoeDirt &&
+                !b.Map.terrainFeatures.ContainsKey(late), "late command affected the new scene");
+        }
+
+        // Send only the location half of a discard. After a full correction a
+        // new bag edit of the same amount cannot complete that old transaction.
+        a.Activate();
+        var first = a.scene;
+        var pending = new Debris(ItemRegistry.Create("(O)388", 3), new Vector2(60, 18) * 64, a.Actor.Position);
+        pending.DroppedByPlayerID.Value = a.id;
+        a.Map.debris.Add(pending);
+        a.SendFarm();
+        a.ReceiveFarm();
+        Require(a.Map.debris.Count == 0, "discard prediction not removed");
+        a.Map.terrainFeatures.Add(new Vector2(40, 20), new HoeDirt());
+        a.SendFarm();
+        a.scene = a.ReceiveMap(false);
+        a.ReceiveBag();
+        Require(a.Actor.Stamina == 270 && a.Map.terrainFeatures.Count() == 0, "rejected till");
+        a.Actor.Items[0].Stack -= 3;
+        a.SendBag();
+        a.ReceiveBag();
+        Require(a.Actor.Items[0].Stack == 10 && a.Map.debris.Count == 0, "discard crossed a correction");
+        LateRequest(first);
+        Till(new Vector2(60, 18), 268);
+
+        var refreshed = a.scene;
+        a.EnterCabin();
+        b.PeerEdit(1);
+        a.Send(5, w => { w.Write((short)60); w.Write((short)17); w.Write("Farm"); w.Write((byte)36); });
+        a.scene = a.ReceiveMap(true);
+        a.PeerEdit(2);
+        b.PeerEdit(1);
+        LateRequest(refreshed);
+        Till(new Vector2(59, 18), 266);
+        Require(a.Map.terrainFeatures.Count() == 2 && b.Map.terrainFeatures.Count() == 2, "extra or missing till");
+        Console.WriteLine("PASS loopback replaced farm root rejects old edits after correction and return warp");
+    }
+
+    public static void Rows(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        b.Actor.CurrentToolIndex = 3;
+        b.SendBag();
+        b.ReceiveBag();
+        a.PeerEdit(2);
+        var targets = new[] { new Vector2(60, 18), new Vector2(61, 18), new Vector2(60, 16) };
+        foreach (var tile in targets) a.Map.terrainFeatures.Add(tile, new HoeDirt());
+        a.SendFarm();
+        a.ReceiveBag();
+        foreach (var tile in targets) b.ReceiveFarm();
+        Require(a.Actor.Stamina == 264 && targets.All(t => ((HoeDirt)b.Map.terrainFeatures[t]).state.Value == 0),
+            "grouped till");
+        foreach (var tile in targets) ((HoeDirt)b.Map.terrainFeatures[tile]).state.Value = 1;
+        b.SendFarm();
+        b.ReceiveBag();
+        foreach (var tile in targets) a.ReceiveFarm();
+        Require(b.Actor.Stamina == 264 && ((WateringCan)b.Actor.Items[3]).WaterLeft == 3 &&
+            targets.All(t => ((HoeDirt)a.Map.terrainFeatures[t]).state.Value == 1), "grouped water");
+        foreach (var tile in targets.Take(2)) a.Map.terrainFeatures.Remove(tile);
+        a.SendFarm();
+        a.ReceiveBag();
+        b.ReceiveFarm();
+        b.ReceiveFarm();
+        a.Actor.Items[0].Stack = 99;
+        a.Walk(60, 17.25f, b);
+        a.ReceiveBag();
+        Require(a.Actor.Items[0].Stack == 10 && a.Actor.Position == b.peer.Value.Position,
+            "mixed movement and rejected inventory");
+        Require(a.Actor.Stamina == 260 && new[] { a, b }.All(p => p.Map.terrainFeatures.Count() == 1 &&
+            ((HoeDirt)p.Map.terrainFeatures[targets[2]]).state.Value == 1), "grouped removal");
+        a.EnterCabin();
+        b.PeerEdit(1);
+        b.Actor.CurrentToolIndex = 0;
+        b.SendBag();
+        b.ReceiveBag();
+        a.Send(5, w => { w.Write((short)60); w.Write((short)17); w.Write("Farm"); w.Write((byte)32); });
+        b.PeerEdit(1);
+        a.PeerEdit(2);
+        Require(a.peer.Value.CurrentItem?.QualifiedItemId == "(O)388" && a.peer.Value.CurrentItem.Stack == 1,
+            "reunion hand");
+        Console.WriteLine("PASS loopback grouped till, watering, removal and public hand on reunion");
+    }
+}

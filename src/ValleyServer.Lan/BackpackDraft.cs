@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
@@ -106,33 +105,9 @@ internal sealed class BackpackDraft(PrivatePlayerState source)
             return true;
         }
 
-        // Keep unchanged quantities at their original positions. Match the remainder
-        // deterministically, retaining server instance IDs even for similar tools.
-        var available = new Dictionary<int, int>();
-        var needed = new Dictionary<int, int>();
-        foreach (int i in slots)
-        {
-            var current = bag.Slots[i];
-            var next = proposed[i];
-            int keep = current != null && next?.Matches(current) == true ? Math.Min(next.Quantity, current.Quantity) : 0;
-            available[i] = (current?.Quantity ?? 0) - keep;
-            needed[i] = (next?.Quantity ?? 0) - keep;
-        }
-        var moves = ImmutableArray.CreateBuilder<StackMove>();
-        foreach (int to in slots)
-        {
-            foreach (int from in slots)
-            {
-                if (needed[to] == 0) break;
-                if (available[from] == 0 || !proposed[to]!.Matches(bag.Slots[from]!)) continue;
-                int count = Math.Min(needed[to], available[from]);
-                moves.Add(new(from, to, count));
-                needed[to] -= count;
-                available[from] -= count;
-            }
-            if (needed[to] != 0) return false;
-        }
-        if (moves.Count > 0) command = new ReorderBackpack(session, Version, moves.ToImmutable());
+        var plan = StackLayout.Plan(bag, slots, proposed);
+        if (plan.Missing.Count != 0 || plan.Remaining.Count != 0) return false;
+        if (!plan.Moves.IsEmpty) command = new ReorderBackpack(session, Version, plan.Moves);
         return true;
     }
 }

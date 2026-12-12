@@ -59,6 +59,7 @@ internal static class NetSchema
     public const int Farm = 51;
     public const int Building = 27;
     public const int Cabin = 53;
+    public const int Sign = 44;
     public const int Fence = 47;
     public const int World = 56;
     public const int Team = 77;

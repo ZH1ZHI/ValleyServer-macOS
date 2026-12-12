@@ -32,6 +32,77 @@ static class CropTests
         Check((await e.BeginDayTransitionAsync(new(day))).Kind == ResultKind.Applied, "next day");
     }
 
+    public static async Task Field()
+    {
+        await using var engine = await ServerEngine.CreateAsync(new MemoryStore());
+        var a = await SoilTests.Ready(engine);
+        var b = await FarmFixture.JoinFarm(engine, 2);
+        await engine.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Rain, 1, 0));
+        var tiles = await engine.ApplyFarmToolsAsync(a, 1,
+            [new(new(1, 1), null), new(new(2, 1), null), new(new(3, 1), null)], 12);
+        Check(tiles.Length == 3 && tiles.All(t => t.IsWet), "row");
+        await FarmFixture.Grant(engine, 5, "turnip-seed");
+        await FarmFixture.Grant(engine, 6, "turnip-seed");
+        await FarmFixture.Grant(engine, 7, "fertilizer", 3);
+
+        async Task<CultivateFarm> Batch(FarmOperation op, string? id = null)
+        {
+            var state = await engine.InspectAsync();
+            return new(a, state.OnlinePlayers.Single(p => p.SessionId == a).MovementEpoch, op,
+                state.World.Entities!.Soil.OrderBy(t => t.Position.X).Select(t => new FarmTarget(t.Position, t.Version))
+                    .ToImmutableArray(), 12, id);
+        }
+        async Task Rollback(CultivateFarm input, ErrorCode error)
+        {
+            var before = await FarmFixture.Snapshot(engine);
+            int messages = (await engine.EventsAsync()).Length;
+            await FarmFixture.RejectWith(engine, input, error);
+            var after = await FarmFixture.Snapshot(engine);
+            Check(before.Entities!.Soil.SequenceEqual(after.Entities!.Soil) && before.ItemFlows == after.ItemFlows &&
+                Bag(before) == Bag(after) && messages == (await engine.EventsAsync()).Length, "partial field operation");
+        }
+        var fertilize = await Batch(FarmOperation.ApplyItem, "fertilizer");
+        await Rollback(fertilize with { Targets = [fertilize.Targets[0], fertilize.Targets[0]] }, ErrorCode.InvalidPayload);
+        await Rollback(fertilize with { ExpectedMovementEpoch = 0 }, ErrorCode.StaleUpdate);
+        await FarmFixture.Apply(engine, fertilize);
+        await Rollback(fertilize, ErrorCode.InsufficientItems);
+        var clear = await Batch(FarmOperation.RemoveFertilizer);
+        await Rollback(clear with { Targets = [clear.Targets[0], clear.Targets[1] with { SoilVersion = 0 }] },
+            ErrorCode.StaleEntity);
+        await FarmFixture.Apply(engine, clear with { Targets = [clear.Targets[2]] });
+
+        var seed = await Batch(FarmOperation.ApplyItem, "turnip-seed");
+        await Rollback(seed, ErrorCode.InsufficientItems);
+        await FarmFixture.Grant(engine, 6, "turnip-seed");
+        await Rollback(seed with { VisibleSlots = 6 }, ErrorCode.InsufficientItems);
+        await FarmFixture.Apply(engine, seed);
+        var planted = await FarmFixture.Snapshot(engine);
+        Check(Bag(planted).Slots[5] == null && Bag(planted).Slots[6] == null &&
+            planted.Entities!.Soil.Select(t => t.Crop!.ConsumptionId).Distinct().Count() == 3, "split seed sources");
+        await Rollback(await Batch(FarmOperation.Harvest), ErrorCode.CropNotMature);
+        for (int i = 0; i < 3; i++) await Next(engine);
+        await FarmFixture.Travel(engine, a, "Farm");
+        await FarmFixture.Travel(engine, b, "Farm");
+        await FarmFixture.Apply(engine, new AcceptQuest(a, ObjectiveKind.Harvest, 4));
+        var harvest = await Batch(FarmOperation.Harvest);
+        // Two silver crops fit in slot 5, but the unfertilized final crop needs another slot.
+        await Rollback(harvest with { VisibleSlots = 6 }, ErrorCode.InventoryFull);
+        var rival = harvest with { SessionId = b, ExpectedMovementEpoch = (await FarmFixture.Actor(engine, b)).MovementEpoch };
+        var results = await Task.WhenAll(engine.ExecuteAsync(harvest), engine.ExecuteAsync(rival));
+        Check(results is [{ Kind: ResultKind.Applied }, { Kind: ResultKind.Rejected }], "race committed twice");
+        var final = await FarmFixture.Snapshot(engine);
+        var player = final.Players.Single(p => p.Id == 1);
+        Check(player.Activity.Counter(PlayerStat.QuestsCompleted).Value == 1 &&
+            player.Activity.Counter(PlayerStat.ItemsHarvested).Value == 3 && player.Quests.Single().Stage == QuestStage.Completed &&
+            player.Skills[SkillKind.Farming].Experience == 24 && player.Activity.Collections[CollectionKind.Harvested]["turnip"].Count == 3,
+            "multiple harvests lost quest, collection or XP");
+        Check(Bag(final).Slots[5] is { Quantity: 2, Quality: ItemQuality.Silver } &&
+            Bag(final).Slots[6] is { Quantity: 1, Quality: ItemQuality.Normal } &&
+            final.ItemFlows!.Count(f => f.RuleReference.StartsWith("harvest:", StringComparison.Ordinal)) == 3,
+            "harvest amounts or ledger");
+        InitialWorld.Validate(final);
+    }
+
     public static async Task Plant()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore());

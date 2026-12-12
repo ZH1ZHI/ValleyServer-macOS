@@ -34,45 +34,114 @@ public sealed partial class ServerEngine
         var target = _inventories[command.TargetInventoryId];
         if (source.Version != command.ExpectedSourceVersion || target.Version != command.ExpectedTargetVersion)
             return Reject(ErrorCode.StaleInventory);
-        if (command.SourceSlot < 0 || command.SourceSlot >= source.Slots.Length
-            || command.TargetSlot < 0 || command.TargetSlot >= target.Slots.Length) return Reject(ErrorCode.InvalidSlot);
-        var stack = source.Slots[command.SourceSlot];
-        var destination = target.Slots[command.TargetSlot];
-        if (stack is null || command.Quantity > stack.Quantity) return Reject(ErrorCode.InsufficientItems);
-        if (source.Id == target.Id && command.SourceSlot == command.TargetSlot) return NoChange();
-        if (destination is not null && (destination.DefinitionId != stack.DefinitionId || destination.Quality != stack.Quality))
-            return Reject(ErrorCode.IncompatibleStack);
-        int existingCount = destination?.Quantity ?? 0;
-        if (command.Quantity > _itemDefinitions[stack.DefinitionId].MaxStack - existingCount) return Reject(ErrorCode.InventoryFull);
-        if (source.Version == long.MaxValue || target.Version == long.MaxValue || _revision == long.MaxValue)
-            return Reject(ErrorCode.InvalidPhase, "Version range exhausted.");
-        ItemStack? remainder = command.Quantity == stack.Quantity ? null : stack with { Quantity = stack.Quantity - command.Quantity };
-        var received = stack with { Quantity = existingCount + command.Quantity };
-        InventoryState updatedSource, updatedTarget;
-        ImmutableArray<InventoryVersion> versions;
-        if (source.Id == target.Id)
+        return TransferMany(player, source, target, [new(command.SourceSlot, command.TargetSlot, command.Quantity)]);
+    }
+
+    private CommandResult EditChest(ChestInventoryAction command)
+    {
+        if (!TryPlayer(command.SessionId, out var actor)) return Reject(ErrorCode.InvalidSession);
+        if (_phase != WorldPhase.Running) return Reject(ErrorCode.InvalidPhase);
+        if (string.IsNullOrWhiteSpace(command.ChestId) || !_chests.TryGetValue(command.ChestId, out var chest) ||
+            !CanReach(actor, chest) || !ChestLocks.Any(l => l.Resource.Id == command.ChestId &&
+                l.SessionId == command.SessionId && l.LeaseId == command.LeaseId)) return Reject(ErrorCode.AccessDenied);
+        var inventory = _inventories[chest.InventoryId];
+        if (inventory.Version != command.ExpectedInventoryVersion) return Reject(ErrorCode.StaleInventory);
+        if (command is ReorderChest layout) return ReorderSlots(actor, inventory, layout.Moves);
+        var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
+        if (command is DepositChestStacks deposit)
         {
-            updatedSource = source with { Version = source.Version + 1,
-                ActiveSlot = source.ActiveSlot == command.SourceSlot && remainder is null ? command.TargetSlot : source.ActiveSlot,
-                Slots = source.Slots.SetItem(command.SourceSlot, remainder).SetItem(command.TargetSlot, received) };
-            updatedTarget = updatedSource;
-            versions = [new(source.Id, source.Version, updatedSource.Version)];
+            if (bag.Version != deposit.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
+            return TransferMany(actor, bag, inventory, deposit.Moves);
         }
-        else
+        if (command is not WithdrawChestStacks take || take.Stacks.IsDefaultOrEmpty ||
+            take.Stacks.Length > inventory.Slots.Length || take.VisibleBackpackSlots <= 0) return Reject(ErrorCode.InvalidPayload);
+        if (bag.Version != take.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
+        var slots = new HashSet<int>();
+        var moves = ImmutableArray.CreateBuilder<StackMove>();
+        var draft = bag.Slots.ToBuilder();
+        int visible = Math.Min(take.VisibleBackpackSlots, draft.Count);
+        foreach (var request in take.Stacks)
         {
-            updatedSource = source.ReplaceSlot(command.SourceSlot, remainder);
-            updatedTarget = target with { Version = target.Version + 1, Slots = target.Slots.SetItem(command.TargetSlot, received) };
-            versions = [new(source.Id, source.Version, updatedSource.Version), new(target.Id, target.Version, updatedTarget.Version)];
+            if ((uint)request.Slot >= (uint)inventory.Slots.Length) return Reject(ErrorCode.InvalidSlot);
+            if (!slots.Add(request.Slot) || request.Quantity <= 0) return Reject(ErrorCode.InvalidPayload);
+            if (inventory.Slots[request.Slot] is not { } stack || request.Quantity > stack.Quantity)
+                return Reject(ErrorCode.InsufficientItems);
+            int remaining = request.Quantity;
+            // Fill existing stacks before reserving empty spaces, including
+            // space already used by an earlier withdrawal in this same edit.
+            for (int pass = 0; pass < 2 && remaining > 0; pass++)
+            for (int i = 0; i < visible && remaining > 0; i++)
+            {
+                var existing = draft[i];
+                if (pass == 0 && (existing == null || existing.DefinitionId != stack.DefinitionId ||
+                    existing.Quality != stack.Quality || existing.Instance != null) || pass == 1 && existing != null) continue;
+                int count = existing?.Quantity ?? 0;
+                int n = Math.Min(remaining, _itemDefinitions[stack.DefinitionId].MaxStack - count);
+                if (n <= 0) continue;
+                moves.Add(new(request.Slot, i, n));
+                draft[i] = stack with { Quantity = count + n };
+                remaining -= n;
+            }
+            if (remaining != 0) return Reject(ErrorCode.InventoryFull);
         }
-        // All validation and immutable replacements complete before either inventory is committed.
-        _inventories[source.Id] = updatedSource;
-        _inventories[target.Id] = updatedTarget;
+        return TransferMany(actor, inventory, bag, moves.ToImmutable());
+    }
+
+    // The entire batch is prepared on immutable copies. The original versions
+    // stay current on failure, including a failure at the last destination.
+    private CommandResult TransferMany(OnlinePlayer player, InventoryState source, InventoryState target,
+        ImmutableArray<StackMove> moves)
+    {
+        if (moves.IsDefaultOrEmpty || moves.Length > 2 * (source.Slots.Length + target.Slots.Length) ||
+            source.Id == target.Id && moves.Length != 1) return Reject(ErrorCode.InvalidPayload);
+        var initialSource = source;
+        var initialTarget = target;
+        var events = new List<ItemsTransferred>(moves.Length);
+        foreach (var move in moves)
+        {
+            if (move.Quantity <= 0) return Reject(ErrorCode.InvalidPayload);
+            if (move.From < 0 || move.From >= source.Slots.Length
+                || move.To < 0 || move.To >= target.Slots.Length) return Reject(ErrorCode.InvalidSlot);
+            var stack = source.Slots[move.From];
+            var destination = target.Slots[move.To];
+            if (stack is null || move.Quantity > stack.Quantity) return Reject(ErrorCode.InsufficientItems);
+            if (source.Id == target.Id && move.From == move.To) return NoChange();
+            if (destination is not null && (destination.DefinitionId != stack.DefinitionId || destination.Quality != stack.Quality))
+                return Reject(ErrorCode.IncompatibleStack);
+            int existingCount = destination?.Quantity ?? 0;
+            if (move.Quantity > _itemDefinitions[stack.DefinitionId].MaxStack - existingCount) return Reject(ErrorCode.InventoryFull);
+            if (source.Version == long.MaxValue || target.Version == long.MaxValue || _revision == long.MaxValue)
+                return Reject(ErrorCode.InvalidPhase, "Version range exhausted.");
+            ItemStack? remainder = move.Quantity == stack.Quantity ? null : stack with { Quantity = stack.Quantity - move.Quantity };
+            var received = stack with { Quantity = existingCount + move.Quantity };
+            InventoryState updatedSource, updatedTarget;
+            ImmutableArray<InventoryVersion> versions;
+            if (source.Id == target.Id)
+            {
+                updatedSource = source with { Version = source.Version + 1,
+                    ActiveSlot = source.ActiveSlot == move.From && remainder is null ? move.To : source.ActiveSlot,
+                    Slots = source.Slots.SetItem(move.From, remainder).SetItem(move.To, received) };
+                updatedTarget = updatedSource;
+                versions = [new(source.Id, source.Version, updatedSource.Version)];
+            }
+            else
+            {
+                updatedSource = source.ReplaceSlot(move.From, remainder);
+                updatedTarget = target with { Version = target.Version + 1, Slots = target.Slots.SetItem(move.To, received) };
+                versions = [new(source.Id, source.Version, updatedSource.Version), new(target.Id, target.Version, updatedTarget.Version)];
+            }
+            events.Add(new(player.PlayerId, stack.DefinitionId, stack.Quality, move.Quantity,
+                [new(source.Id, move.From, stack, remainder), new(target.Id, move.To, destination, received)], versions));
+            source = updatedSource;
+            target = updatedTarget;
+        }
+        _inventories[source.Id] = source;
+        _inventories[target.Id] = target;
         _revision++;
-        Broadcast(Emit(new ItemsTransferred(player.PlayerId, stack.DefinitionId, stack.Quality, command.Quantity,
-            [new(source.Id, command.SourceSlot, stack, remainder), new(target.Id, command.TargetSlot, destination, received)], versions)));
-        PublishSelection(player.PlayerId, source, updatedSource);
-        PublishFridge(source, updatedSource, "transfer");
-        if (target.Id != source.Id) PublishFridge(target, updatedTarget, "transfer");
+        foreach (var transfer in events) Broadcast(Emit(transfer));
+        PublishSelection(player.PlayerId, initialSource, source);
+        PublishFridge(initialSource, source, "transfer");
+        if (target.Id != source.Id) PublishFridge(initialTarget, target, "transfer");
         return Applied();
     }
 

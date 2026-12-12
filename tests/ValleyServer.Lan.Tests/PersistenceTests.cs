@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using Lidgren.Network;
 using ValleyServer.Lan;
 using ValleyServer.Standalone;
@@ -62,9 +64,49 @@ internal static class PersistenceTests
                 (await old.LoadAsync())!.Revision == 5, "overzealous generation rotation");
             Console.WriteLine("PASS bounded new snapshots preserve previously existing files and latest state");
             await ProcessRecovery(directory, world);
+            await RecoverForage(Path.Combine(directory, "forage"), world);
             await LaunchOptions(Directory.CreateDirectory(Path.Combine(directory, "options")).FullName);
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    private static async Task RecoverForage(string data, WorldSnapshot world)
+    {
+        var store = new FileSnapshotStore(data);
+        await store.WriteAsync(Guid.NewGuid(), world);
+        await store.WriteAsync(Guid.NewGuid(), world with { Revision = world.Revision + 1 });
+        string manifest = Path.Combine(data, "current.json");
+        var pointer = JsonNode.Parse(await File.ReadAllTextAsync(manifest))!;
+        string FileFor(string generation) => Path.Combine(data, pointer[generation]!["File"]!.GetValue<string>());
+        string current = FileFor("Current"), previous = FileFor("Previous");
+
+        // A valid checksum must not hide a site whose reward configuration is invalid.
+        var saved = JsonNode.Parse(await File.ReadAllTextAsync(current))!;
+        var town = saved["Locations"]!.AsArray().Single(l => l!["Id"]!.GetValue<string>() == "Town")!;
+        town["ForageSites"]![0]!["ForagingExperience"] = -1;
+        await File.WriteAllTextAsync(current, saved.ToJsonString());
+        byte[] invalid = await File.ReadAllBytesAsync(current);
+        pointer["Current"]!["Sha256"] = Convert.ToHexString(SHA256.HashData(invalid));
+        string original = pointer.ToJsonString();
+        await File.WriteAllTextAsync(manifest, original);
+        var load = await store.LoadWithMetadataAsync();
+        Check(load.Recovered && load.World?.WorldId == world.WorldId && load.World.Revision == world.Revision &&
+            load.World.Locations.Single(l => l.Id == "Town").ForageSites.Single().ForagingExperience == 7,
+            "invalid forage configuration displaced the previous generation");
+        Console.WriteLine("PASS invalid forage reward with a valid checksum recovers the previous world");
+
+        await File.WriteAllTextAsync(previous, "broken");
+        using var server = Launch(data, 0, "--new-players", "4");
+        try
+        {
+            await server.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Check(server.ExitCode != 0 && (await server.StandardError.ReadToEndAsync()).Contains("No valid committed snapshot")
+                && (await File.ReadAllTextAsync(manifest)) == original && (await File.ReadAllTextAsync(previous)) == "broken"
+                && (await File.ReadAllBytesAsync(current)).SequenceEqual(invalid)
+                && Directory.GetFiles(data, "snapshot-*.json").Length == 2, "unrecoverable world was overwritten");
+        }
+        finally { await StopTestServer(server); }
+        Console.WriteLine("PASS two damaged generations stop LAN startup without replacing any saved world");
     }
 
     private static Process Launch(string data, int seconds, params string[] arguments)

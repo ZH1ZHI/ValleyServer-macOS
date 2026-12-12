@@ -18,16 +18,32 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
         var world = InitialWorld.Create(playerCount: playerCount);
         if (mode == WalletMode.Separate)
             world = world with { Revision = world.Revision + 1, Wallet = world.Wallet with { Mode = mode, Version = 1 } };
+        var locations = ClientMap.NewLocations(world.Locations);
+        var outdoors = locations.Where(l => !l.ForageSites.IsDefaultOrEmpty);
+        var starter = world.Entities!.Chests.Single(c => c.Id == "starter").InventoryId;
+        var backpacks = world.Players.Select(p => InventoryModel.BackpackId(p.Id)).ToHashSet();
+        long revision = Math.Max(1, world.Revision);
         return world with
         {
-            Locations = ClientMap.NewLocations(world.Locations),
+            Revision = revision,
+            Locations = locations,
             Entities = world.Entities! with
             {
-                ItemDefinitions = world.Entities.ItemDefinitions.Select(item => item.Id is "turnip" or "bean"
-                    ? item with { Food = new(11, 25) } : item).ToImmutableArray(),
-                Inventories = world.Entities.Inventories.Select(bag =>
-                    world.Players.Any(p => InventoryModel.BackpackId(p.Id) == bag.Id)
-                    ? bag with { Slots = bag.Slots
+                Resources = world.Entities.Resources.AddRange(outdoors.SelectMany(l => l.ForageSites.Select(site =>
+                    new ResourceNode(l.Id, site.Tile, ResourceNodeKind.Forage, world.Calendar.DayId, revision)))),
+                ItemDefinitions = world.Entities.ItemDefinitions.Select(item => item.Id switch
+                {
+                    "turnip" or "bean" => item with { Food = new(11, 25) },
+                    "chest" => item with { ChestCapacity = ChestTransfer.Limit },
+                    _ => item
+                }).ToImmutableArray(),
+                Inventories = world.Entities.Inventories.Select(bag => bag.Id switch
+                {
+                    var id when id == starter => bag with
+                    {
+                        Slots = bag.Slots.AddRange(Enumerable.Repeat<ItemStack?>(null, ChestTransfer.Limit - bag.Slots.Length))
+                    },
+                    var id when backpacks.Contains(id) => bag with { Slots = bag.Slots
                         .SetItem(2, new("tool", 1, Instance: new(Guid.NewGuid())))
                         .SetItem(3, new("watering-can", 1, Instance: new(Guid.NewGuid(), Charge: 6)))
                         .SetItem(5, new("turnip-seed", 10))
@@ -35,8 +51,9 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
                         .SetItem(7, new("fertilizer", 5))
                         .SetItem(8, new("retaining-soil", 3))
                         .SetItem(10, new("sign", 1))
-                        .SetItem(11, new("preserver", 1)), ActiveSlot = 2 }
-                    : bag).ToImmutableArray()
+                        .SetItem(11, new("preserver", 1)), ActiveSlot = 2 },
+                    _ => bag
+                }).ToImmutableArray()
             },
             Players = world.Players.Select((p, index) => p with
             {

@@ -16,6 +16,32 @@ internal static class MovementTests
         return frame;
     }
 
+    public static async Task Recovery()
+    {
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: LobbySnapshot.NewFarm());
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        var player = (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 2);
+        for (uint i = 1; i <= 2; i++)
+        {
+            var rejected = Frame(i, i == 1 ? 75 * 64 : -1);
+            lan.Send(2, rejected);
+            lan.Send(2, rejected);
+            var frame = await lan.Expect(2, 0, LobbyProtocol.HostId);
+            var r = NetReader.Frame(frame, 0, LobbyProtocol.HostId, out _);
+            TestClients.Check(r.Int64() == 2 && r.Root(NetSchema.Farmer, out var version).Only(1, 2) &&
+                version == new NetVersion(i, i + 1) && r.Fields(NetSchema.Position).Only(0, 2) &&
+                r.Single() == player.Position.X * 64 && r.Single() == player.Position.Y * 64 &&
+                !r.Boolean() && r.Int32() == player.Facing && r.End, "owner correction, order or acknowledgement");
+        }
+        lan.Send(2, Frame(3, 62 * 64));
+        TestClients.Check(FarmerDelta.Read(await lan.Expect(1, 0, 2), 2) is { Tick: 1, Tile.X: 62 } &&
+            (await engine.EventsAsync()).Count(e => e.Payload is PlayerPositionChanged) == 1,
+            "invalid position escaped to peer or valid step dropped");
+        Console.WriteLine("PASS owner-only position correction and recovery after oversize and out-of-bounds steps");
+    }
+
     public static void Decode()
     {
         var raw = Convert.FromHexString(Step);

@@ -1,6 +1,38 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
+
+// Sites belong to the world definition. A live resource occupies the tile until
+// collected. An empty site is buildable and does not by itself reserve space.
+public sealed record ForageSite(Position Tile, ItemStack Reward)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ForagingExperience { get; init; }
+
+    internal static bool ValidReward(ItemDefinition definition, ItemStack reward) =>
+        reward.Instance == null && reward.Quality == ItemQuality.Normal &&
+        reward.Quantity > 0 && reward.Quantity <= definition.MaxStack &&
+        (InventoryModel.SupportsResource(definition, reward.Quantity) || definition.Crop != null);
+
+    internal static void Validate(WorldSnapshot world, Dictionary<string, ItemDefinition> definitions)
+    {
+        foreach (var location in world.Locations)
+        {
+            if (location.ForageSites.IsDefaultOrEmpty) continue;
+            if (world.SchemaVersion < 30 || location.InstanceId != null || location.BuildingId != null ||
+                location.ForageSites.Length > 256) throw new InvalidDataException("Invalid forage sites.");
+            var seen = new HashSet<Position>();
+            foreach (var site in location.ForageSites)
+                if (site?.Reward == null || site.ForagingExperience < 0 || site.ForagingExperience > SkillProgress.Thresholds[^1] ||
+                    !seen.Add(site.Tile) || location.BinTiles().Contains(site.Tile) ||
+                    !ResourceNode.CanPlace(location, site.Tile, ResourceNodeKind.Forage) ||
+                    string.IsNullOrWhiteSpace(site.Reward.DefinitionId) ||
+                    !definitions.TryGetValue(site.Reward.DefinitionId, out var item) || !ValidReward(item, site.Reward))
+                    throw new InvalidDataException("Invalid forage site or reward.");
+        }
+    }
+}
 
 public sealed record DailySearches(long DayId, Guid? GarbageGrantId = null, Guid? PanningGrantId = null)
 {

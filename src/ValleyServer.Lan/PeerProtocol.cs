@@ -16,10 +16,7 @@ internal static partial class LobbyProtocol
     {
         var version = new NetVersion(tick, 0);
         var changes = new NetChanges(NetSchema.Farmer);
-        if (previous.Hand != current.Hand) changes.Add(41, w => ReplaceItem(w, current.Hand, version));
-        foreach (EquipmentSlot slot in Enum.GetValues<EquipmentSlot>())
-            if (previous.Worn(slot) != current.Worn(slot))
-                changes.Add(46 + (int)slot, w => ReplaceItem(w, current.Worn(slot), version));
+        WriteLoadout(changes, previous, current, version);
         return Frame(0, w =>
         {
             w.Write(playerId);
@@ -27,29 +24,47 @@ internal static partial class LobbyProtocol
         }, playerId);
     }
 
-    public static byte[] PeerMovement(OnlinePlayer actor, uint tick, bool location = false) =>
-        Movement(actor, new(tick, 0), actor.PlayerId, location);
+    private static void WriteLoadout(NetChanges changes, PublicLoadout? previous, PublicLoadout current, NetVersion version)
+    {
+        if (previous == null || previous.Hand != current.Hand)
+            changes.Add(41, w => ReplaceItem(w, current.Hand, version));
+        foreach (EquipmentSlot slot in Enum.GetValues<EquipmentSlot>())
+            if (previous == null || previous.Worn(slot) != current.Worn(slot))
+                changes.Add(46 + (int)slot, w => ReplaceItem(w, current.Worn(slot), version));
+    }
+
+    public static byte[] PeerMovement(OnlinePlayer actor, uint tick, bool location = false,
+        PublicLoadout? previous = null, PublicLoadout? current = null) =>
+        Movement(actor, new(tick, 0), actor.PlayerId, location, previous, current);
 
     internal static byte[] PositionCorrection(OnlinePlayer actor, NetVersion clock) =>
         Movement(actor, clock, HostId, false);
 
-    private static byte[] Movement(OnlinePlayer actor, NetVersion clock, long sender, bool location) => Frame(0, w =>
+    private static byte[] Movement(OnlinePlayer actor, NetVersion clock, long sender, bool location,
+        PublicLoadout? previous = null, PublicLoadout? current = null) => Frame(0, w =>
     {
         w.Write(actor.PlayerId);
-        w.Root(clock, fields =>
+        var changes = new NetChanges(NetSchema.Farmer);
+        AddPosition(changes, actor);
+        if (location) changes.Add(7, fields =>
         {
-            fields.Fields(NetSchema.Farmer, location ? [1, 2, 7] : [1, 2]);
+            fields.Fields(NetSchema.LocationRef, 0, 1);
+            Text(fields, actor.LocationId);
+            fields.Write(actor.LocationId == "Cabin");
+        });
+        if (current != null) WriteLoadout(changes, previous, current, clock);
+        w.Root(clock, changes.Write);
+    }, sender);
+
+    internal static void AddPosition(NetChanges changes, OnlinePlayer actor)
+    {
+        changes.Add(1, fields =>
+        {
             fields.Fields(NetSchema.Position, 0, 2);
             WritePosition(fields, actor);
-            fields.Write(actor.Facing);
-            if (location)
-            {
-                fields.Fields(NetSchema.LocationRef, 0, 1);
-                Text(fields, actor.LocationId);
-                fields.Write(actor.LocationId == "Cabin");
-            }
         });
-    }, sender);
+        changes.Add(2, fields => fields.Write(actor.Facing));
+    }
 
     private static void WritePosition(BinaryWriter w, OnlinePlayer? actor)
     {
@@ -65,6 +80,8 @@ internal static partial class LobbyProtocol
 // the original bag index, quantity, remaining charges, durability or instance ID.
 internal sealed record PublicLoadout(ItemStack? Hand, ItemStack? Hat, ItemStack? Boots, ItemStack? Left, ItemStack? Right)
 {
+    public static PublicLoadout Empty { get; } = new(null, null, null, null, null);
+
     public ItemStack? Worn(EquipmentSlot slot) => slot switch
     {
         EquipmentSlot.Hat => Hat,

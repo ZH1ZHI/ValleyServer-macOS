@@ -4,10 +4,10 @@ using static TestClients;
 
 internal static class TravelTests
 {
-    private static void CheckActive(byte[] frame, ClientMap map)
+    private static void CheckActive(byte[] frame, ClientMap map, uint generation)
     {
         var r = NetReader.Frame(frame, 3, 0, out _);
-        Check(r.Boolean() && r.Byte() == 1 && r.Int64() == 2 && r.Int16() == 0 &&
+        Check(r.Boolean() && r.Byte() == 1 && r.Version(root: true) == new NetVersion(generation, 0) && r.Byte() == 0 &&
             r.String(64) == map.Type && r.Boolean() && r.String(64) == @"Maps\" + (map.Asset ?? map.Id) &&
             !r.Boolean() && r.Boolean() && r.String(32) == map.Id && r.Valid, "wrong active location " + map.Id);
     }
@@ -22,7 +22,7 @@ internal static class TravelTests
         await using var lan = new LanFixture(engine);
         await lan.Join(1);
         lan.Send(1, WorldProtocolTests.Warp(1, "BusStop", 12, 24, 36));
-        CheckActive(await lan.Expect(1, 3), ClientMap.Supported["BusStop"]);
+        CheckActive(await lan.Expect(1, 3), ClientMap.Supported["BusStop"], 0);
         lan.Send(1, WorldProtocolTests.Warp(1, "Farm", 77, 17, 32));
         await Until(async () => !(await engine.InspectAsync()).OnlinePlayers.Any(p => p.LocationId == "BusStop"));
         var view = await engine.InspectAsync();
@@ -98,13 +98,19 @@ internal static class TravelTests
         Console.WriteLine("PASS static travel graph, return paths, legacy maps, canonical IDs and client map bounds");
 
         string current = "Farm";
+        var activations = new Dictionary<string, uint>();
         uint weather = 0;
         foreach (string next in new[] { "BusStop", "Town", "Beach", "Town", "Mountain", "Railroad",
                                         "Mountain", "Backwoods", "Farm", "Forest", "Town", "BusStop", "Farm" })
         {
             var link = Travel.From(current, entry).First(l => l.Destination == next);
             lan.Send(1, WorldProtocolTests.Warp(1, next, link.ToX, link.ToY, (byte)(next == "Farm" ? 32 : 36)));
-            if (next != "Farm") CheckActive(await lan.Expect(1, 3), scenes[next]);
+            if (next != "Farm")
+            {
+                uint previous = activations.GetValueOrDefault(next);
+                CheckActive(await lan.Expect(1, 3), scenes[next], previous);
+                activations[next] = previous + 1;
+            }
             if (scenes[next].Region != scenes[current].Region)
                 WorldProtocolTests.CheckWeather(await lan.Expect(1, 12), ++weather, world.Conditions.Regions[scenes[next].Region]);
             await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Single() is var player &&

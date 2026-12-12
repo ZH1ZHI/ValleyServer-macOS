@@ -186,6 +186,12 @@ internal static class ShippingTests
             var privateState = (await engine.GetPrivatePlayerStateAsync(actor.SessionId, actor.PlayerId))!;
             Check(snapshot.Shipping.Pending.Single().PlayerId == actor.PlayerId &&
                 privateState.PersonalShipping!.Pending.Single().PlayerId == actor.PlayerId, "foreign shipment");
+            // A forced refresh can coincide with a wallet merge. The owner's old list must vanish.
+            var clock = new NetVersion(4, 8);
+            var shared = privateState with { PersonalShipping = null, WalletMode = WalletMode.Shared };
+            var fields = LobbyProtocol.PlayerChanges(privateState, shared, clock, refresh: true);
+            Check(PersonalBin(LobbyProtocol.PrivateUpdate(actor.PlayerId, clock, fields), actor.PlayerId, 0) == clock.Client,
+                "forced refresh retained private shipping");
         }
         Console.WriteLine("PASS concurrent personal bins, owner-only projection, combined withdrawal and replay");
 

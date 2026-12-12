@@ -19,6 +19,33 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+// Reproduce the prior LAN layout on disk without keeping a generated save in git.
+if (args[0] == "legacy")
+{
+    var entities = world.Entities!;
+    world = world with
+    {
+        Revision = 0,
+        Locations = world.Locations.Select(l => l with { ForageSites = default }).ToImmutableArray(),
+        Entities = entities with
+        {
+            Resources = [],
+            ItemDefinitions = entities.ItemDefinitions.Select(i => i.Id == "chest"
+                ? i with { ChestCapacity = 8 } : i).ToImmutableArray(),
+            Inventories = entities.Inventories.Select(i => i.Id == "chest:starter"
+                ? i with { Slots = i.Slots[..8] } : i).ToImmutableArray()
+        }
+    };
+}
+if (args[0] == "field")
+    world = world with { Entities = world.Entities! with
+    {
+        Soil = [new("Farm", new(60, 16), 1, true, 0), new("Farm", new(60, 18), 1, true, 0),
+            new("Farm", new(61, 18), 1, true, 0)]
+    }};
+if (args[0] == "forage")
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumePosition = new(55 + p.Id, 21) }).ToImmutableArray() };
 if (args[0] == "separate")
     world = world with { Players = world.Players.Select(p => p with
         { ResumePosition = p.Id == 1 ? new(63, 17) : new(66, 17) }).ToImmutableArray() };

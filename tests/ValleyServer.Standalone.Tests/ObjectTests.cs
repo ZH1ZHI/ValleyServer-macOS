@@ -97,6 +97,67 @@ static class ObjectTests
         Check((await e.ExecuteAsync(new PlaceChest(a, 4, Tile, 2))).Kind == ResultKind.Applied, "tile released");
     }
 
+    public static async Task Signs()
+    {
+        var store = new MemoryStore();
+        await using (var engine = await ServerEngine.CreateAsync(store))
+        {
+            var a = await Join(engine);
+            var b = await Join(engine, 2);
+            await Supply(engine);
+            await engine.ExecuteAsync(new PlaceObject(a, 2, Tile, 1));
+            await engine.ExecuteAsync(new SelectActiveItem(a, 0, 2));
+            await engine.ExecuteAsync(new SelectActiveItem(b, 1, 0));
+            var view = await engine.InspectAsync();
+            var sign = view.World.Entities!.Objects.Single();
+            var bag = Bag(view.World);
+            var epoch = view.OnlinePlayers.Single(p => p.SessionId == a).MovementEpoch;
+            var request = new SetSignDisplay(a, sign.Id, sign.Version, epoch, bag.Version, 0);
+            foreach (var (input, expected) in new (SetSignDisplay, ErrorCode)[]
+            {
+                (request with { SourceSlot = 1 }, ErrorCode.InvalidSlot),
+                (request with { ExpectedBackpackVersion = bag.Version - 1 }, ErrorCode.StaleInventory),
+                (request with { ObjectId = "missing" }, ErrorCode.InvalidObject),
+                (request with { ExpectedMovementEpoch = epoch + 1 }, ErrorCode.StaleUpdate)
+            })
+                Check((await engine.ExecuteAsync(input)).Error == expected, "accepted stale or unheld sign input");
+            await engine.DrainOutboundAsync(b);
+            Check((await engine.ExecuteAsync(request)).Kind == ResultKind.Applied, "set display");
+            var second = view.World.Entities.Inventories.Single(i => i.Id == "player:2");
+            var other = request with { SessionId = b, SourceSlot = 1, ExpectedBackpackVersion = second.Version,
+                ExpectedMovementEpoch = view.OnlinePlayers.Single(p => p.SessionId == b).MovementEpoch };
+            Check((await engine.ExecuteAsync(other)).Error == ErrorCode.StaleEntity, "competing overwrite");
+            Check((await engine.ExecuteAsync(request with { ExpectedObjectVersion = 1 })).Kind == ResultKind.NoChange, "repeat");
+            var after = (await engine.InspectAsync()).World;
+            Check(Bag(after) == bag && after.Revision == view.World.Revision + 1 &&
+                after.ItemFlows!.Count == view.World.ItemFlows!.Count && after.Entities!.Objects.Single().Display ==
+                    new SignDisplay("wood", ItemQuality.Normal, 0), "icon mutated inventory or ledger");
+            var sent = (await engine.DrainOutboundAsync(b)).Select(m => m.Payload).OfType<EventUpdate>()
+                .Select(u => u.Event.Payload).OfType<SignDisplayChanged>().Single();
+            Check(sent.Before == sign && sent.After.Version == 1 && sent.After.Display?.DefinitionId == "wood",
+                "missing sign update");
+            await engine.SetPlayerPermissionAsync(new(2, PlayerPermissions.Emote, 0));
+            Check((await engine.ExecuteAsync(other with { ExpectedObjectVersion = 1 })).Error == ErrorCode.AccessDenied,
+                "sign permission");
+        }
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var session = await Join(restored);
+        var active = await restored.InspectAsync();
+        var obj = active.World.Entities!.Objects.Single();
+        Check(obj.Display?.DefinitionId == "wood", "sign persistence");
+        foreach (var bad in new[] { new SignDisplay("absent", ItemQuality.Normal, 0),
+            new SignDisplay("wood", (ItemQuality)9, 0), new SignDisplay("stone", ItemQuality.Normal, 3) })
+        {
+            var corrupt = active.World.Entities with { Objects = [obj with { Display = bad }] };
+            try { InitialWorld.Validate(active.World with { Entities = corrupt }); throw new Exception("bad sign accepted"); }
+            catch (InvalidDataException) { }
+        }
+        var clear = new SetSignDisplay(session, obj.Id, obj.Version, active.OnlinePlayers.Single().MovementEpoch,
+            Bag(active.World).Version, null);
+        Check((await restored.ExecuteAsync(clear)).Kind == ResultKind.Applied &&
+            (await restored.InspectAsync()).World.Entities!.Objects.Single().Display == null, "clear display");
+    }
+
     public static async Task Persistence()
     {
         var dir = Path.Combine(Path.GetTempPath(), "objects-" + Guid.NewGuid().ToString("N"));

@@ -1,12 +1,27 @@
+using System.Collections.Immutable;
+
 namespace ValleyServer.Standalone;
 
 public sealed partial class ServerEngine
 {
+    private sealed record SoilPlan(ImmutableArray<SoilTile> Tiles, ServerEvent Fact, ItemFlowPlan? Flow = null,
+        ActivityChange? Collection = null, int RegrowDays = 0);
+
     private CommandResult ChangeSoil(SoilAction command)
     {
-        var (sessionId, target, epoch, version) = command;
-        if (!TryPlayer(sessionId, out var actor)) return Reject(ErrorCode.InvalidSession);
-        if (_phase != WorldPhase.Running || actor.Power is not null || _revision == long.MaxValue)
+        if (!TryPlayer(command.SessionId, out var actor)) return Reject(ErrorCode.InvalidSession);
+        var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
+        var result = PlanSoil(command, actor, _players[actor.PlayerId], bag, _revision, out var plan);
+        if (plan != null) CommitSoil(plan);
+        return result;
+    }
+
+    private CommandResult PlanSoil(SoilAction command, OnlinePlayer actor, PlayerRecord player, InventoryState bag,
+        long revision, out SoilPlan? plan)
+    {
+        plan = null;
+        var (_, target, epoch, version) = command;
+        if (_phase != WorldPhase.Running || actor.Power is not null || revision == long.MaxValue)
             return Reject(ErrorCode.InvalidPhase);
         if (actor.MovementEpoch != epoch) return Reject(ErrorCode.StaleUpdate);
         var error = CheckTargetTile(actor, target);
@@ -19,26 +34,21 @@ public sealed partial class ServerEngine
         {
             if (tile.Crop is null) return Reject(ErrorCode.InvalidCrop);
             var empty = tile with { Version = version + 1, Crop = null };
-            _soil[key] = empty;
-            _revision++;
-            Broadcast(Emit(new CropRemoved(actor.PlayerId, tile, empty)));
+            plan = new([empty], new CropRemoved(actor.PlayerId, tile, empty));
             return Applied();
         }
-        if (command is HarvestCrop harvest) return Harvest(harvest, actor.PlayerId, tile);
+        if (command is HarvestCrop harvest) return PlanHarvest(harvest, player, bag, tile, revision, out plan);
         if (command is RemoveFertilizer)
         {
             if (tile.Fertilizer is null) return NoChange();
             var cleared = tile with { Version = version + 1, Fertilizer = null };
-            _soil[key] = cleared;
-            _revision++;
-            Broadcast(Emit(new FertilizerRemoved(actor.PlayerId, FertilizerRemovalReason.Manual, [new(tile, cleared)])));
+            plan = new([cleared], new FertilizerRemoved(actor.PlayerId, FertilizerRemovalReason.Manual, [new(tile, cleared)]));
             return Applied();
         }
 
         if (command is not SoilItemAction apply) return Reject(ErrorCode.InvalidPayload);
         if (apply is PlantCrop && tile.Crop is not null) return Reject(ErrorCode.CropPresent);
         if (apply is ApplyFertilizer && tile.Fertilizer is not null) return Reject(ErrorCode.AlreadyFertilized);
-        var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         if (bag.Version != apply.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
         int slot = apply.SourceSlot;
         if (slot < 0 || slot >= bag.Slots.Length) return Reject(ErrorCode.InvalidSlot);
@@ -64,12 +74,41 @@ public sealed partial class ServerEngine
         }
         else return Reject(ErrorCode.InvalidPayload);
 
-        // Consumption owns the revision, inventory update and selection change.
-        var result = ApplyItemFlow(ItemFlowKind.Consume, id, bag.Id, slot, stack with { Quantity = 1 }, bag.Version, destination);
-        if (result.Kind != ResultKind.Applied) return result;
-        _soil[key] = next;
-        Broadcast(Emit(apply is PlantCrop ? new CropPlanted(actor.PlayerId, tile, next)
-            : new FertilizerApplied(actor.PlayerId, tile, next)));
+        var result = PlanItemFlow(ItemFlowKind.Consume, id, bag.Id, slot, stack with { Quantity = 1 }, bag.Version,
+            destination, bag, revision, out var cost);
+        if (cost != null)
+            plan = new([next], apply is PlantCrop ? new CropPlanted(actor.PlayerId, tile, next)
+                : new FertilizerApplied(actor.PlayerId, tile, next), cost);
         return result;
+    }
+
+    private void CommitSoil(SoilPlan plan)
+    {
+        if (plan.Flow != null) CommitItemFlow(plan.Flow);
+        else _revision++;
+        foreach (var tile in plan.Tiles) _soil[(tile.LocationId, tile.Position)] = tile;
+        if (plan.Collection is not { } collection)
+        {
+            Broadcast(Emit(plan.Fact));
+            return;
+        }
+
+        // A previous harvest may have completed a quest or awarded a level.
+        // Merge only the harvested counter and collection entry into live state.
+        var stat = collection.Stat;
+        var player = _players[stat.PlayerId];
+        var entry = collection.Entry!;
+        var harvested = player.Activity.Collections.GetValueOrDefault(entry.Category,
+            ImmutableDictionary<string, CollectionEntry>.Empty);
+        var activity = player.Activity with
+        {
+            Stats = player.Activity.Stats.SetItem(stat.Stat, stat.After),
+            Collections = player.Activity.Collections.SetItem(entry.Category, harvested.SetItem(entry.ItemId, entry.After))
+        };
+        _players[player.Id] = player with { Activity = activity };
+        Broadcast(Emit(plan.Fact));
+        if (plan.RegrowDays > 0) Broadcast(Emit(new CropRegrowthStarted(player.Id, plan.Tiles[0], plan.RegrowDays)));
+        PublishActivity(collection);
+        AwardSkill(player.Id, SkillKind.Farming, plan.RegrowDays > 0 ? 9 : 8, stat.Source);
     }
 }

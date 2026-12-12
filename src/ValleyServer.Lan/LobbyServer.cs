@@ -205,16 +205,28 @@ internal sealed partial class LobbyServer
                     if (prediction is { } version)
                         return await ApplyShippingAsync(connection, session, actor, version, shipment);
                 }
-                if (actor.LocationId is not ("Farm" or "Cabin")) return true;
+                if (actor.LocationId is not ("Farm" or "Cabin"))
+                {
+                    if (session.Outdoors.TryGetValue(actor.LocationId, out var outside) &&
+                        FarmObjectDelta.ReadOutdoor(packetData, actor.PlayerId, actor.LocationId) is { } pickup &&
+                        outside.Forage.TryGet(pickup.Tile, out var found))
+                        return await ApplyForageAsync(connection, session, actor, outside, pickup, found);
+                    return true;
+                }
                 var scene = session.Farm.Scene(actor.LocationId);
                 if (DropDelta.Read(packetData, actor.PlayerId, scene) is { } drop)
                     return await ApplyDropAsync(connection, session, actor, drop);
-                if (FarmObjectDelta.Read(packetData, actor.PlayerId, scene) is { } obj &&
-                    (obj.Action != ObjectAction.Remove || session.Farm.Objects.TryGet((actor.LocationId, obj.Tile), out _)))
-                    return await ApplyObjectAsync(connection, session, actor, obj);
+                if (FarmObjectDelta.Read(packetData, actor.PlayerId, scene) is { } obj)
+                {
+                    if (actor.LocationId == "Farm" && obj.Action == ObjectAction.Remove &&
+                        session.Farm.Forage.TryGet(obj.Tile, out var pile))
+                        return await ApplyForageAsync(connection, session, actor, session.Farm, obj, pile);
+                    if (obj.Action != ObjectAction.Remove || session.Farm.Objects.TryGet((actor.LocationId, obj.Tile), out _))
+                        return await ApplyObjectAsync(connection, session, actor, obj);
+                }
                 if (ChestDelta.Read(packetData, actor.PlayerId, scene) is { } chest)
                     return await ApplyChestAsync(connection, session, actor, chest);
-                var soil = LocationDelta.Read(packetData, actor.PlayerId);
+                var soil = LocationDelta.ReadBatch(packetData, actor.PlayerId);
                 if (soil != null && actor.LocationId == "Farm")
                     return await ApplySoilAsync(connection, session, actor, soil);
                 return true;
@@ -226,62 +238,27 @@ internal sealed partial class LobbyServer
                 await engine.ExecuteAsync(new SendEmote(session.Id, delta.Tick, actor.MovementEpoch, cue));
             if (delta.InBed == false && sleep?.Waiting.Contains(session.Id) == true)
                 await SleepInputAsync(connection, session, new("sleep", ReadyOperation.Cancel));
-            if (delta.Craft != null)
-            {
-                await ApplyCraftAsync(session, actor, delta, delta.Craft);
-            }
-            else if (delta.PersonalBinChanged)
-            {
-                if (session.Private is { PersonalShipping: { } bin } owner && delta.Shipment is { } request &&
-                    delta.Acknowledged >= session.BagSent)
-                    await TryShipAsync(session, actor, owner, bin, request, delta.Items);
-            }
-            else if (delta.Meal != null)
-            {
-                await ApplyMealAsync(session, actor, delta, delta.Meal);
-            }
-            else if (delta.Items != null && session.Private is { } currentBag &&
-                !await ApplyLayoutAsync(connection, session, currentBag, delta.Items, delta.Acknowledged))
-            {
-                session.Drag = null;
-                session.CorrectPlayer = true;
-                return true;
-            }
-            if (delta.CheckState) session.CorrectPlayer = true;
-            if (delta.Slot is int selected && session.Private is { } state)
-            {
-                var bag = state.Backpack;
-                if (selected >= LobbyProtocol.SlotCount(bag) || selected >= bag.Slots.Length)
-                    session.CorrectPlayer = true;
-                else
-                {
-                    int? slot = selected >= 0 && LobbyProtocol.Mapped(bag.Slots[selected]) ? selected : null;
-                    var selectedResult = await engine.ExecuteAsync(new SelectActiveItem(session.Id, slot, bag.Version));
-                    if (selectedResult.Kind == ResultKind.Rejected) session.CorrectPlayer = true;
-                }
-            }
-            if (delta.RefillSlot is int can && delta.Acknowledged >= session.BagSent &&
-                session.Drag == null && session.Discard == null && session.Chest == null &&
-                session.Private?.Backpack is { } pack && pack.ActiveSlot == can &&
-                (delta.Slot == null || delta.Slot == can) && can < pack.Slots.Length &&
-                pack.Slots[can] is { DefinitionId: "watering-can", Instance.UpgradeLevel: 0 } &&
-                actor.LocationId == "Farm" && session.Destinations["Farm"].WaterSource is { } water)
-            {
-                // RefillTool validates the server position, selected tool and bag version.
-                // The original client predicts 40. Our catalog supplies the actual capacity.
-                await engine.ExecuteAsync(new RefillTool(session.Id, water, pack.Version, actor.PowerVersion, actor.MovementEpoch));
-            }
+            // One Farmer root can carry independent movement and inventory edits.
+            // A rejected layout corrects the bag, without dropping a valid step.
+            await ApplyPrivateInputAsync(connection, session, actor, delta);
             if (delta.Tile == null && delta.Facing == null) return true;
             var tile = delta.Tile ?? actor.Position;
             var facing = delta.Facing ?? actor.Facing;
             if (!WarpRequest.InBounds(actor.LocationId, tile) ||
-                Math.Abs(tile.X - actor.Position.X) > 4 || Math.Abs(tile.Y - actor.Position.Y) > 4) return true;
+                Math.Abs(tile.X - actor.Position.X) > 4 || Math.Abs(tile.Y - actor.Position.Y) > 4)
+            {
+                session.CorrectPosition = true;
+                return true;
+            }
             var move = new ApplyPlayerMovement(session.Id, tile, facing, delta.Tick, actor.MovementEpoch);
             var outcome = await engine.ExecuteAsync(move);
-            if (outcome.Error == ErrorCode.PositionBlocked)
-                return session.Farmer.Send(tick => Send(connection, LobbyProtocol.PositionCorrection(actor,
-                    new(session.Farmer.Received ?? 0, tick))));
-            if (outcome.Kind == ResultKind.Rejected) return true;
+            if (outcome.Kind == ResultKind.Rejected)
+            {
+                if (outcome.Error is ErrorCode.PositionBlocked or ErrorCode.InvalidPayload) session.CorrectPosition = true;
+                return true;
+            }
+            // A valid step or a warp in this drain supersedes a pending correction.
+            if (delta.Tile != null) session.CorrectPosition = false;
             var updated = actor with { Position = tile, Facing = facing, LastMovementSequence = delta.Tick };
             session.Actor = updated;
             if (outcome.Kind == ResultKind.Applied)
@@ -329,6 +306,12 @@ internal sealed partial class LobbyServer
         if (sleep != null) ClearSleep();
         session.Conditions = snapshot.State.Conditions;
         session.Farm.Reset(snapshot);
+        if (viewer.LocationId is not ("Farm" or "Cabin"))
+        {
+            var outside = new OutdoorSync(viewer.LocationId);
+            outside.InstallForage(snapshot);
+            session.Outdoors.Add(viewer.LocationId, outside);
+        }
         if (!SyncPrivate(connection, session, PrivatePlayerState.FromBaseline(baseline), refresh: true)) return false;
         // A role can be released by the engine before the transport notices a ban.
         // Remove the old root before introducing the same ID from a new session.
@@ -374,7 +357,7 @@ internal sealed partial class LobbyServer
     {
         // 1.6.15 aligns the 32px farmer sprite 16 world pixels below the requested tile.
         // The shared base cabin always places arrivals at its door.
-        var landing = warp.Location == "Cabin" ? new Position(3, 11) : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
+        var landing = warp.Location == "Cabin" ? FarmScene.Landing : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
         if (!session.Destinations.TryGetValue(warp.Location, out var destination) || !destination.Contains(landing))
             return false;
         var command = new ChangePlayerLocation(session.Id, warp.Location, landing, warp.Facing, actor.MovementEpoch);
@@ -384,12 +367,21 @@ internal sealed partial class LobbyServer
         var moved = actor with { LocationId = warp.Location, Position = actual, Facing = warp.Facing,
             MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
         session.Actor = moved;
-        if (warp.NeedsMap)
+        session.CorrectPosition = false;
+        if (moved.MovementEpoch != actor.MovementEpoch) session.CancelPendingItems();
+        if (warp.NeedsMap || warp.Location is not ("Farm" or "Cabin"))
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
-            if (maps == null || maps.ResumeLocationId != warp.Location ||
-                !Send(connection, LobbyProtocol.ActivateMap(maps))) return false;
-            if (warp.Location is "Farm" or "Cabin") session.Farm.Reset(maps);
+            if (maps == null || maps.ResumeLocationId != warp.Location) return false;
+            if (warp.Location is "Farm" or "Cabin")
+            {
+                if (!await ReplaceFarmAsync(connection, session, moved, maps, activate: true)) return false;
+            }
+            else if (!warp.NeedsMap && session.Outdoors.TryGetValue(warp.Location, out var cached))
+            {
+                if (!SyncForage(connection, cached, maps)) return false;
+            }
+            else if (!SendOutdoorMap(connection, session, maps, activate: warp.NeedsMap)) return false;
         }
         if (LobbyProtocol.Region(actor.LocationId) != LobbyProtocol.Region(moved.LocationId) &&
             !SendWeather(connection, session, moved.LocationId)) return false;
@@ -411,10 +403,11 @@ internal sealed partial class LobbyServer
 
     private bool SyncActor(NetConnection target, PeerSession viewer, FarmhandPreview profile, OnlinePlayer actor, PublicLoadout? look)
     {
-        if (viewer.Peers.TryGetValue(actor.PlayerId, out var clock))
-            return clock.Send(tick => Send(target, LobbyProtocol.PeerMovement(actor, tick, location: true)));
-        if (!Send(target, LobbyProtocol.IntroducePeer(profile, actor, look))) return false;
-        viewer.Peers[actor.PlayerId] = new();
+        var visible = viewer.Actor?.LocationId == actor.LocationId ? look : null;
+        if (viewer.Peers.TryGetValue(actor.PlayerId, out var view))
+            return view.Send(tick => Send(target, LobbyProtocol.PeerMovement(actor, tick, true, view.Look, visible)), visible);
+        if (!Send(target, LobbyProtocol.IntroducePeer(profile, actor, visible))) return false;
+        viewer.Peers[actor.PlayerId] = new(visible ?? PublicLoadout.Empty);
         return true;
     }
 

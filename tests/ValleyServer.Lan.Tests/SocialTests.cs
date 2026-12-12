@@ -29,7 +29,7 @@ internal static class SocialTests
         var world = LobbySnapshot.NewFarm();
         await using (var seed = await ServerEngine.CreateAsync(new Store(), initialWorld: world))
         {
-            Check((await seed.CreatePlayerAsync(new(3, "Ivy", "Cabin", new(4, 2), 0))).Kind == ResultKind.Applied, "third player");
+            Check((await seed.CreatePlayerAsync(new(3, "Ivy", "Cabin", new(4, 2), world.Revision))).Kind == ResultKind.Applied, "third player");
             world = (await seed.InspectAsync()).World;
         }
         world = world with { Players = world.Players.Select(p => p.Id == 3

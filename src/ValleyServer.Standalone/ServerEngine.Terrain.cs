@@ -45,7 +45,8 @@ public sealed partial class ServerEngine
     private static WorldSnapshot SpreadOvernight(WorldSnapshot world)
     {
         var entities = world.Entities!;
-        if (world.Calendar.Season == 3 || !entities.Resources.Any(n => n.Kind == ResourceNodeKind.Grass)) return world;
+        bool spread = world.Calendar.Season != 3 && entities.Resources.Any(n => n.Kind == ResourceNodeKind.Grass);
+        if (!spread && !world.Locations.Any(l => !l.ForageSites.IsDefaultOrEmpty)) return world;
         var locations = world.Locations.ToDictionary(l => l.Id, StringComparer.Ordinal);
         var occupied = entities.Resources.Select(n => (n.LocationId, n.Position))
             .Concat(world.Locations.SelectMany(l => l.BinTiles().Select(t => (l.Id, t))))
@@ -57,10 +58,19 @@ public sealed partial class ServerEngine
             .Concat(world.Players.Select(p => (p.ResumeLocationId, TileOf(p.ResumePosition))))
             .Concat(world.Players.Select(p => (p.HomeLocationId, p.BedPosition!.Value))).ToHashSet();
         var nodes = entities.Resources.ToBuilder();
+        // A saved morning draft is retried verbatim. An uncollected pile keeps
+        // its original version. Crops, buildings and returning players take precedence.
+        foreach (var land in world.Locations)
+        {
+            if (land.ForageSites.IsDefaultOrEmpty) continue;
+            foreach (var site in land.ForageSites)
+                if (occupied.Add((land.Id, site.Tile)))
+                    nodes.Add(new(land.Id, site.Tile, ResourceNodeKind.Forage, world.Calendar.DayId, world.Revision));
+        }
         // Use the original sorted list only. New grass cannot spread again during this night.
         foreach (var source in entities.Resources)
         {
-            if (source.Kind != ResourceNodeKind.Grass) continue;
+            if (!spread || source.Kind != ResourceNodeKind.Grass) continue;
             var land = locations[source.LocationId];
             var (x, y) = source.Position;
             foreach (var target in new Position[] { new(x, y-1), new(x+1, y), new(x, y+1), new(x-1, y) })
@@ -81,7 +91,8 @@ public sealed partial class ServerEngine
             var key = (node.LocationId, node.Position);
             if (!_resources.TryAdd(key, node)) continue;
             _occupancy.Add(key);
-            added.Add(node);
+            if (node.Kind == ResourceNodeKind.Forage) Broadcast(Emit(new ForageSpawned(node)));
+            else added.Add(node);
         }
         if (added.Count > 0) Broadcast(Emit(new GrassSpread(_calendar.DayId, added.ToImmutable())));
     }

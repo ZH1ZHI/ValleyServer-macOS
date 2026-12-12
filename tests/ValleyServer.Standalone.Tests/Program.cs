@@ -6,6 +6,9 @@ using ValleyServer.Standalone;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("renewable forage, two collectors, blocked site, failed night retry and stale generation", GatheringTests.Sites),
+    ("grouped till, water, removal and stale, hidden, duplicate or unaffordable tools", SoilTests.GroupedTools),
+    ("leased chest batches, slot conservation, lock rotation, version races and atomic rollback", InventoryTests.Bulk),
     ("atomic backpack swaps, splits, merges, instance identity, privacy and rollback", BackpackTests.Reorder),
     ("resync restores a private gift and a host check before anyone enters bed", ResyncTests.Gift),
     ("resync restores lost sleep votes and completes the day once", ResyncTests.Sleep),
@@ -63,6 +66,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("shared endpoint and kitchen restrictions", KitchenTests.InvalidLinks),
     ("renovation, owner decoration, furniture occupancy and rotation", FurnishingTests.Room),
     ("gate access, daily wear, retry and repair", FurnishingTests.Gate),
+    ("intermediate closed barriers, open gates and grazing a corner", FurnishingTests.Crossings),
     ("building site reservation, conflict, project retry and version guards", BuildingTests.Construction),
     ("construction across disk restart and durable upgrade", BuildingTests.Persistence),
     ("room entry, leases, occupancy, cabin and demolition safety", BuildingTests.Interior),
@@ -105,6 +109,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("harvest overflow and repeated bean regrowth", HarvestTests.Regrowth),
     ("crop damage identity, replanting and persistence", CropTests.Damage),
     ("planting guards and seed consumption", CropTests.Plant),
+    ("field batches, split stacks, rollback, harvest race and quest credit", CropTests.Field),
     ("planting race and seasonal gates", CropTests.Race),
     ("closing moisture, fertilizer and crop stages", CropTests.Growth),
     ("retention and failed maturity save", CropTests.Retry),
@@ -218,6 +223,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("runtime locks, reconnect and shutdown", ResourceLockTests.Cleanup),
     ("day transition and slow-session lock cleanup", ResourceLockTests.Boundaries),
     ("ordinary object lifecycle and replication", ObjectTests.Lifecycle),
+    ("sign icon authority, concurrency, clear and recovery", ObjectTests.Signs),
     ("object placement and removal atomic rejection", ObjectTests.Rejections),
     ("shared occupancy and competing refunds", ObjectTests.Races),
     ("v8 migration, object validation and disk recovery", ObjectTests.Persistence),

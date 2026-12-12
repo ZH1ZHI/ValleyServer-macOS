@@ -17,6 +17,8 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
+NETWORK_CASES = ("pair", "separate", "gift", "four", "cabin", "craft", "barriers", "workshop",
+                 "rows", "forage", "storage", "legacy", "sign", "field", "rebase", "outdoors")
 CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat")
 
 
@@ -48,7 +50,8 @@ def stage(game, work, server, windowed, lan_only=False):
     refs = [f"-r:{dll}" for dll in game.glob("System*.dll")]
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
-    source = [HERE / "Client.cs"] if windowed else [HERE / "Contracts.cs", HERE / "Pair.cs"]
+    source = [HERE / "Client.cs"] if windowed else [
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Objects.cs"]
     if not windowed:
         refs.append(f"-r:{game / 'Lidgren.Network.dll'}")
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],
@@ -72,7 +75,7 @@ def client_environment(work):
 
 def lan_four(work, output, address):
     print(f"Four test players joining {address} on UDP 24642", flush=True)
-    run = subprocess.run(["./runner", "./libhostfxr.dylib", "./client.dll", "24642", "four", str(address)],
+    run = subprocess.run(["./runner", "./libhostfxr.dylib", "./client.dll", "24642", "lan-four", str(address)],
                          cwd=work, env=client_environment(work), stdin=subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
     (output / "lan-four.log").write_text(run.stdout)
@@ -81,7 +84,7 @@ def lan_four(work, output, address):
           f"Four-player LAN session failed (exit {run.returncode})")
 
 
-def contracts(work, output, network, server):
+def contracts(work, output, network, server, selected=None, days=1):
     fixtures = ["dotnet", work / "fixtures/ValleyServer.Lan.GameTests.Fixtures.dll"]
     subprocess.run([*fixtures, "contracts", work / "data"], cwd=work, check=True)
     env = client_environment(work)
@@ -91,22 +94,33 @@ def contracts(work, output, network, server):
     print(result.stdout, end="", flush=True)
     check(result.returncode == 0 and "PASS original Netcode" in result.stdout, "Local contracts failed")
     subprocess.run([*fixtures, "validate-contracts", work / "data"], cwd=work, check=True)
-    if network:
-        original = network_pair(work, output, fixtures, server, env)
-        (output / "resume").mkdir()
-        resumed = network_pair(work, output / "resume", fixtures, server, env, "resume", output / "world")
-        check(resumed == original, "Restart created a new world")
-        for case in ("separate", "gift", "four", "cabin", "craft", "barriers", "workshop"):
-            (output / case).mkdir()
-            created = network_pair(work, output / case, fixtures, server, env, case)
-            if case == "craft":
-                (output / "craft-resume").mkdir()
-                saved = network_pair(work, output / "craft-resume", fixtures, server, env,
-                                     "craft-resume", output / case / "world")
-                check(created == saved, "Crafting restart changed world")
+    if not network:
+        return
+    for case in NETWORK_CASES:
+        if selected and case not in selected:
+            continue
+        folder = output if case == "pair" else output / case
+        folder.mkdir(exist_ok=True)
+        created = network_pair(work, folder, fixtures, server, env, case, days=days)
+        if case not in ("pair", "craft", "four", "sign", "outdoors"):
+            continue
+        resume = "resume" if case == "pair" else case + "-resume"
+        saved = folder / "world"
+        before = read_world(saved) if case == "four" else None
+        (output / resume).mkdir()
+        restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days)
+        check(created == restored, f"Restart changed the {case} world")
+        if before is not None:
+            # The four players reconnect in reverse order and leave without
+            # taking any actions. Only the connection revisions should advance.
+            after = read_world(saved)
+            check(after.pop("Revision") > before.pop("Revision"), "Four-player restart did not save")
+            changed = sorted(key for key in before.keys() | after.keys()
+                             if key not in before or key not in after or before[key] != after[key])
+            check(not changed, f"Four-player restart changed saved data: {changed}")
 
 
-def network_pair(work, output, fixtures, executable, env, case="pair", world=None):
+def network_pair(work, output, fixtures, executable, env, case="pair", world=None, days=1):
     if world is None:
         world = output / "world"
         if case != "four":
@@ -126,15 +140,28 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
     try:
         wait_for(server, server_log, "UDP 127.0.0.1:" + port, 15)
         options = [] if case == "pair" else [case]
+        if case in ("four", "four-resume"):
+            options.append(str(days))
+        timeout = 45 + (days * 6 if case == "four" else 0)
         pair = subprocess.run(["./runner", "./libhostfxr.dylib", "./client.dll", port, *options], cwd=work, env=env,
-                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=45)
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
         (output / "pair.log").write_text(pair.stdout)
         print(pair.stdout, end="", flush=True)
-        check(pair.returncode == 0 and "PASS loopback " in pair.stdout, f"{case} failed with code {pair.returncode}")
+        check(pair.returncode == 0, f"{case} exited with code {pair.returncode}")
+        check("PASS loopback " in pair.stdout, f"{case} did not report its loopback result")
     finally:
         stop(server, signal.SIGTERM)
     check(server.returncode == 0 and "Shutdown saved revision" in server_log.read_text(), "Server shutdown failed")
-    return validate_world(case, world, [])
+    if case == "four":
+        expected = list(range(2, days + 2))
+        started = re.findall(r"^Overnight sync day (\d+) for 4 players$", server_log.read_text(), re.M)
+        completed = re.findall(r"^Day (\d+) resumed for 4 players$", server_log.read_text(), re.M)
+        received = re.findall(r"^MORNING (\d+)$", pair.stdout, re.M)
+        check(all(list(map(int, sequence)) == expected for sequence in (started, completed, received)),
+              "Missing or duplicate night in the server or client transcript")
+        retained = len(list(world.glob("snapshot-*.json")))
+        check(min(days, 16) <= retained <= 16, f"Unexpected snapshot retention: {retained}")
+    return validate_world(case, world, [], days)
 
 
 def wait_for(process, log, marker, timeout):
@@ -156,11 +183,26 @@ def stop(process, sig):
         process.wait()
 
 
-def validate_world(case, save, logs):
-    head = json.loads((save / "current.json").read_text())["Current"]
-    data = (save / head["File"]).read_bytes()
-    check(hashlib.sha256(data).hexdigest().upper() == head["Sha256"], "Snapshot digest")
-    world = json.loads(data)
+def read_world(save):
+    manifest = json.loads((save / "current.json").read_text())
+
+    def generation(entry):
+        check(entry and re.fullmatch(r"snapshot-[a-f0-9]{32}\.json", entry["File"]), "Missing or invalid generation")
+        data = (save / entry["File"]).read_bytes()
+        check(hashlib.sha256(data).hexdigest().upper() == entry["Sha256"], "Snapshot digest")
+        return json.loads(data)
+
+    current = generation(manifest["Current"])
+    if manifest.get("Previous") is not None:
+        previous = generation(manifest["Previous"])
+        check(manifest["Previous"]["File"] != manifest["Current"]["File"] and
+              previous["WorldId"] == current["WorldId"] and previous["Revision"] <= current["Revision"],
+              "Invalid previous generation")
+    return current
+
+
+def validate_world(case, save, logs, days=1):
+    world = read_world(save)
     entities = world["Entities"]
     bags = {b["Id"]: b["Slots"] for b in entities["Inventories"]}
     players = {p["Id"]: p for p in world["Players"]}
@@ -209,12 +251,12 @@ def validate_world(case, save, logs):
                       and p["Vitals"]["Stamina"] == 270 for p in players.values()), "Forced overnight recovery")
     elif case == "harvest":
         check(world["Calendar"]["DayId"] == 5 and world["LastSettlement"]["DayId"] == 4, "Four nights")
-        days = {}
+        conditions_by_day = {}
         for file in save.glob("snapshot-*.json"):
             snapshot = json.loads(file.read_bytes())
-            days[snapshot["Calendar"]["DayId"]] = snapshot["Conditions"]
+            conditions_by_day[snapshot["Calendar"]["DayId"]] = snapshot["Conditions"]
         for day in range(2, 6):
-            morning(days[day])
+            morning(conditions_by_day[day])
         soil = {t["Position"]["X"]: t["Crop"] for t in entities["Soil"] if t["LocationId"] == "Farm"}
         check(soil[60] is None and soil[61]["LastHarvestDayId"] == 5 and not soil[61]["IsMature"]
               and soil[61]["GrowthDays"] == 0, "Saved regrowth")
@@ -234,6 +276,66 @@ def validate_world(case, save, logs):
         started, finished = world["ItemFlows"]
         check(started["OperationId"] == finished["ClosedOperationId"] and
               finished["Change"]["InventoryId"] == "player:2", "Paired production flows")
+    elif case in ("sign", "sign-resume"):
+        sign, = entities["Objects"]
+        check(count("sign") == [0, 1] and count("wood") == [10, 10] and count("stone") == [5, 5] and
+              count("chest") == [2, 2] and sign["Version"] == 3 and sign["ReturnItem"]["DefinitionId"] == "sign" and
+              sign["Display"] == {"DefinitionId": "chest", "Quality": 0, "UpgradeLevel": 0} and
+              not world["ItemFlows"], "Public icon changed private items or failed to persist")
+    elif case in ("storage", "legacy"):
+        chest, = entities["Chests"]
+        contents = bags[chest["InventoryId"]]
+        capacity = 8 if case == "legacy" else 36
+        definition, = (item for item in entities["ItemDefinitions"] if item["Id"] == "chest")
+        if case == "legacy":
+            check(not entities["Resources"] and all("ForageSites" not in l for l in world["Locations"]),
+                  "Unexpected supplies in a legacy world")
+        check(len(contents) == definition["ChestCapacity"] == capacity and count("wood") == [8, 10] and count("stone") == [3, 5] and
+              [(s["DefinitionId"], s["Quantity"]) for s in contents if s] ==
+              [("tool", 1), ("stone", 2), ("wood", 7)] and not world["ItemFlows"], "Bulk storage conservation")
+    elif case in ("outdoors", "outdoors-resume"):
+        locations = {"BusStop", "Town", "Beach", "Mountain", "Railroad", "Backwoods", "Forest"}
+        day = 2 if case == "outdoors-resume" else 1
+        nodes = entities["Resources"]
+        check(len(nodes) == (4 if day == 1 else 11) and world["Calendar"]["DayId"] == day and
+              all(n["CreatedDayId"] == (1 if n["LocationId"] == "Farm" else 2) for n in nodes) and
+              {n["LocationId"] for n in nodes if n["LocationId"] != "Farm"} == (locations if day == 2 else set()),
+              "Regional replenishment")
+        check(all(p["ResumeLocationId"] == "Forest" and p["Skills"]["Foraging"]["Experience"] == 7
+                  for p in players.values()) and count("wood") == [16, 15] and
+              count("stone") == [8, 10] and count("turnip") == [0, 1] and count("bean") == [1, 0] and
+              len(world["ItemFlows"]) == 7 and {f["RuleReference"].split(":")[1] for f in world["ItemFlows"]} == locations,
+              "Regional forage conservation")
+    elif case == "forage":
+        check(count("wood") == [15, 10] and count("stone") == [5, 8] and count("turnip-seed") == [13, 10]
+              and count("bean-seed") == [3, 4], "Forage inventory totals")
+        check(len(entities["Resources"]) == 11 and all(node["CreatedDayId"] == (2 if node["LocationId"] == "Farm" else 1)
+              for node in entities["Resources"])
+              and len(world["ItemFlows"]) == 4 and all(f["RuleReference"].startswith("forage:Farm:")
+              for f in world["ItemFlows"]), "Forage ledger and daily resources")
+    elif case == "field":
+        soil = entities["Soil"]
+        check(world["Calendar"]["DayId"] == 4 and len(soil) == 3 and
+              all(t["Crop"] is None and t["IsWet"] and t["Fertilizer"]["ItemId"] == "retaining-soil" for t in soil)
+              and count("retaining-soil") == [0, 3] and count("turnip-seed") == [10, 7] and count("turnip") == [3, 0]
+              and players[1]["Skills"]["Farming"]["Experience"] == 24, "Grouped field and backpack accounting")
+        flows = world["ItemFlows"]
+        check(len(flows) == 9 and len({f["OperationId"] for f in flows}) == 9 and
+              [f["RuleReference"].split(":")[0] for f in flows] == ["fertilize"] * 3 + ["plant"] * 3 + ["harvest"] * 3,
+              "Expected three soil debits, three seed debits and three harvest credits")
+    elif case == "rebase":
+        soil = entities["Soil"]
+        check(not entities["Drops"] and count("wood") == [10, 10] and len(soil) == 2 and
+              {(t["Position"]["X"], t["Position"]["Y"]) for t in soil} == {(60, 18), (59, 18)}
+              and players[1]["Vitals"]["Stamina"] == 266 and bags["player:1"][2]["Instance"]["Durability"] == 100,
+              "Stale edit after replacing the farm")
+    elif case == "rows":
+        check(count("wood") == [10, 10] and len(entities["Soil"]) == 1 and entities["Soil"][0]["IsWet"] and
+              (entities["Soil"][0]["Position"]["X"], entities["Soil"][0]["Position"]["Y"]) == (60, 16) and
+              [players[n]["Vitals"]["Stamina"] for n in (1, 2)] == [260, 264] and
+              bags["player:2"][3]["Instance"]["Charge"] == 3 and
+              bags["player:1"][2]["Instance"]["Durability"] == 100 and
+              bags["player:2"][3]["Instance"]["Durability"] == 100, "Grouped tool accounting")
     elif case == "barriers":
         barriers = entities["Objects"]
         check(world["Calendar"]["DayId"] == 2 and len(barriers) == 2 and count("wood") == [8, 0] and
@@ -265,11 +367,17 @@ def validate_world(case, save, logs):
         check(count("wood") == [7, 13] and chest["LocationId"] == "Cabin" and
               chest["ColorRgb"] == 0x0771C3 and contents[0]["Quantity"] == 5 and
               contents[1]["DefinitionId"] == "tool", "Cabin chest storage")
-    elif case == "four":
+    elif case in ("four", "four-resume"):
         check(len(players) == 4 and len({(p["BedPosition"]["X"], p["BedPosition"]["Y"]) for p in players.values()}) == 4,
               "Four-player bed allocation")
-        check(world["Calendar"]["DayId"] == 2 and world["LastSettlement"]["DayId"] == 1 and
-              all(p["ResumeLocationId"] == "Cabin" for p in players.values()), "Four-player settlement")
+        calendar = world["Calendar"]
+        check(calendar["DayId"] == days + 1 and world["LastSettlement"]["DayId"] == days and
+              (calendar["Year"], calendar["Season"], calendar["Day"], calendar["TimeOfDay"]) ==
+              (1 + days // 112, days // 28 % 4, 1 + days % 28, 600) and
+              all(p["ResumeLocationId"] == "Cabin" and bags[f"player:{n}"][0]["Quantity"] == 10
+                  for n, p in players.items()), "Four-player settlement")
+        check(len(entities["Resources"]) == 11 and all(n["CreatedDayId"] == 1 for n in entities["Resources"]),
+              "Untouched forage was duplicated or replaced")
     elif case == "gift":
         check(count("wood") == [9, 11] and not entities["Drops"], "Gift conservation")
         bond, = world["Bonds"]
@@ -292,7 +400,8 @@ def validate_world(case, save, logs):
         check(entry["PlayerId"] == 1 and entry["Item"]["Quantity"] == 3 and entry["UnitPrice"] == 2
               and entry["Item"]["DefinitionId"] == "wood", "Paired bin")
     elif case == "chat":
-        check(all(text not in data for text in (b"orchard-team", b"orchard-whisper")),
+        serialized = json.dumps(world, ensure_ascii=False)
+        check(all(text not in serialized for text in ("orchard-team", "orchard-whisper")),
               "Chat should never enter saved player data")
     elif case == "travel":
         check(all(p["ResumeLocationId"] == "Farm" and p["ResumePosition"]["X"] == 77
@@ -361,6 +470,9 @@ def main():
                         help="Also test two and four headless loopback sessions on temporary ports")
     parser.add_argument("--lan-four", type=ipaddress.IPv4Address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
+    parser.add_argument("--network-case", action="append", choices=NETWORK_CASES,
+                        help="Only run these headless cases and their restart checks. Implies --network")
+    parser.add_argument("--days", type=int, help="Run 1 to 1120 nights in the four-player case. Implies --network")
     parser.add_argument("--windowed", action="store_true",
                         help="Launch two real game windows with audio. May take keyboard focus and requires UDP 24642.")
     parser.add_argument("--game", type=Path, default=DEFAULT_GAME)
@@ -368,15 +480,18 @@ def main():
     parser.add_argument("--case", action="append", choices=CASES, help="Repeat to select cases")
     args = parser.parse_args()
     if args.lan_four:
-        if args.windowed or args.network or args.server or args.case:
+        if args.windowed or args.network or args.network_case or args.days is not None or args.server or args.case:
             parser.error("--lan-four connects to an existing test host. Only --game can be combined with it.")
         if not any(args.lan_four in ipaddress.ip_network(cidr)
                    for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
             parser.error("--lan-four requires the private IPv4 address of your test server")
     if not args.windowed and args.case:
         parser.error("--case selects the interactive suite. Use --windowed to open game windows.")
-    if args.network and args.windowed:
-        parser.error("Select either --network or --windowed")
+    if args.days is not None and (not 1 <= args.days <= 1120 or args.network_case and "four" not in args.network_case):
+        parser.error("--days requires 1 to 1120 nights and the four-player case")
+    network = args.network or args.network_case or args.days
+    if network and args.windowed:
+        parser.error("Headless network options and --windowed are mutually exclusive")
     if not args.windowed:
         os.nice(10)
     cases = set(args.case or CASES)
@@ -393,7 +508,7 @@ def main():
         if args.lan_four:
             return lan_four(work, output, args.lan_four)
         if not args.windowed:
-            return contracts(work, output, args.network or server, server)
+            return contracts(work, output, network or server, server, args.network_case, args.days or 1)
         for case in CASES:
             if case not in cases:
                 continue

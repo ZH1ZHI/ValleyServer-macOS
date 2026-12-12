@@ -6,7 +6,7 @@ namespace ValleyServer.Lan;
 internal sealed partial class LobbyServer
 {
     private static bool ObjectChanged(ServerEvent e) => e is ObjectPlaced or ObjectRemoved or FenceStateChanged or
-        GateStateChanged or
+        GateStateChanged or SignDisplayChanged or
         MachineStateChanged or MachineProcessingStarted or MachineProgressChanged or MachineOutputReady or
         MachineOutputCollected or MachineProcessingCancelled;
 
@@ -70,6 +70,18 @@ internal sealed partial class LobbyServer
                     farm.Objects.Remember(key, input.Creation, placed.Version, placed);
                     accepted = true;
                     break;
+                case ObjectAction.Display when seen.State.ReturnItem.DefinitionId == "sign" &&
+                    session.Discard == null && input.Clock.Host >= seen.LastSent:
+                    int? held = null;
+                    if (input.Icon != null)
+                    {
+                        if (bag.ActiveSlot is not int index || index >= visible || bag.Slots[index] is not { } item ||
+                            !input.Icon.Matches(item)) break;
+                        held = index;
+                    }
+                    accepted = (await engine.ExecuteAsync(new SetSignDisplay(session.Id, seen.State.Id,
+                        seen.Revision, actor.MovementEpoch, bag.Version, held))).Kind != ResultKind.Rejected;
+                    break;
                 case ObjectAction.OpenGate or ObjectAction.CloseGate when seen.State.Fixture?.Kind == FixtureKind.Gate:
                     accepted = (await engine.ExecuteAsync(new ToggleGate(session.Id, seen.State.Id,
                         seen.Revision, actor.MovementEpoch, input.Action == ObjectAction.OpenGate))).Kind != ResultKind.Rejected;
@@ -80,6 +92,7 @@ internal sealed partial class LobbyServer
                         seen.Revision, actor.MovementEpoch, wood, bag.Version))).Kind == ResultKind.Applied;
                     break;
                 case ObjectAction.Remove:
+                    if (input.Dirt != null && farm.Blocked(actor.LocationId, input.Tile)) break;
                     if (input.Debris != null && (input.Debris.Item != ItemHint.From(seen.State.ReturnItem) ||
                         farm.Drops.TryGet(input.Debris.Key, out _))) break;
                     var recovery = await engine.RecoverFarmObjectAsync(session.Id, actor.MovementEpoch, seen.State.Id,
@@ -108,21 +121,21 @@ internal sealed partial class LobbyServer
                     break;
             }
         }
-        if (input.Action is ObjectAction.OpenGate or ObjectAction.CloseGate or ObjectAction.Repair ||
+        if (input.Action is ObjectAction.OpenGate or ObjectAction.CloseGate or ObjectAction.Repair or ObjectAction.Display ||
             accepted && input.Action == ObjectAction.Place && input.Item is "fence" or "gate")
         {
             if (!accepted && input.Action == ObjectAction.Repair) session.CorrectPlayer = true;
-            // Reconcile the local gate prediction even when another player
-            // occupies it, and replace random placement health with server wear.
+            // Correct predicted gate, wear and sign fields in place. Both the
+            // original dictionary key and any open Cabin must remain valid.
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (maps == null) return false;
-            var barrier = maps.Objects.FirstOrDefault(o => o.Position == input.Tile && o.LocationId == actor.LocationId);
-            if (barrier?.Fixture is { Kind: FixtureKind.Gate or FixtureKind.Fence } &&
-                farm.Objects.TryGet(key, out var previous) && previous.State.Id == barrier.Id)
+            var current = maps.Objects.FirstOrDefault(o => o.Position == input.Tile && o.LocationId == actor.LocationId);
+            if (current?.ReturnItem.DefinitionId is "sign" or "gate" or "fence" &&
+                farm.Objects.TryGet(key, out var previous) && previous.State.Id == current.Id)
             {
-                if (!farm.Clock.Send(tick => Send(source, LobbyProtocol.FarmObjectUpdate(barrier, NetEdit.Update,
+                if (!farm.Clock.Send(tick => Send(source, LobbyProtocol.FarmObjectUpdate(current, NetEdit.Update,
                     new(tick, farm.Clock.Received ?? 0), previous.Creation, previous.State, scene)))) return false;
-                farm.Objects.Remember(key, previous.Creation, barrier.Version, barrier);
+                farm.Objects.Remember(key, previous.Creation, current.Version, current, farm.Clock.Sent);
             }
             return true;
         }

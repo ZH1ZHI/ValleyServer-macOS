@@ -74,8 +74,30 @@ internal static class DropProtocolTests
         Console.WriteLine("PASS cross-map and distant pickup rejected, local debris restored and fresh indoor pickup committed");
     }
 
+    private static async Task ReplacedFarm()
+    {
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: LobbySnapshot.NewFarm());
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        lan.Send(1, Drop(Guid.NewGuid(), 3, 2));
+        var denied = LocationDeltaTests.Till();
+        BitConverter.GetBytes(30f).CopyTo(denied, 43);
+        lan.Send(1, denied);
+        await lan.Expect(1, 6); // remove the speculative debris
+        await lan.Expect(1, 3); // replace Farm after the out-of-reach action
+        var correction = await lan.Expect(1, 0, -2);
+        uint acknowledged = BitConverter.ToUInt32(correction, 26);
+        lan.Send(1, BackpackProtocolTests.Layout(1, new(11, acknowledged), new() { [0] = new("wood", 7) }));
+        await lan.Expect(1, 0, -2);
+        var state = (await engine.InspectAsync()).World;
+        Check(state.Entities!.Drops.IsEmpty && Wood(state, 1) == 10,
+            "an old map prediction matched a new bag loss");
+        Console.WriteLine("PASS a full farm correction cancels a partial discard from the previous root");
+    }
+
     public static async Task Run()
     {
+        await ReplacedFarm();
         await Indoor();
         var predicted = Guid.NewGuid();
         var thrown = Drop(predicted, 3, 20);

@@ -65,5 +65,18 @@ internal static class CompoundTests
         Check(world.Entities is { Soil.Length: 1, Drops.IsEmpty: true } && world.ItemFlows!.Count == 0 &&
             world.Players.Single(p => p.Id == 1).Vitals!.Stamina == 268, "unearned item or duplicate charge");
         Console.WriteLine("PASS one confirmed till and no loot from a repeated combined packet");
+
+        var step = new Position(60.5, 17.25);
+        var mixed = BackpackProtocolTests.Layout(1, new(31, 2), new() { [0] = new("wood", 99) }, step: step);
+        lan.Send(1, mixed);
+        lan.Send(1, mixed);
+        var movement = await lan.Expect(2, 0, 1);
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        var view = await engine.InspectAsync();
+        var player = view.OnlinePlayers.Single(p => p.PlayerId == 1);
+        var state = (await engine.GetPrivatePlayerStateAsync(player.SessionId, 1))!;
+        Check(player.Position == step && movement.SequenceEqual(LobbyProtocol.PeerMovement(player, 1)) &&
+            state.Backpack.Slots[0]?.Quantity == 10 && state.Backpack.ActiveSlot == 2, "mixed update lost step or granted items");
+        Console.WriteLine("PASS valid movement survives rejected inventory and selection in the same farmer update");
     }
 }

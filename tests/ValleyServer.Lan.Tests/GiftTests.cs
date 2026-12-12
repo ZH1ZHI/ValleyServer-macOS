@@ -67,7 +67,8 @@ internal static class GiftTests
             "pending gift missing on resync");
         await lan.Expect(2, 12);
         await lan.Expect(2, 13);
-        await lan.Expect(2, 0);
+        await lan.Expect(2, 0, -2);
+        await lan.Expect(2, 0, 1);
         lan.Send(2, accept); // An old menu confirmed after resync.
         var current = Respond(6, 4, new(3, 0));
         lan.Send(2, current);

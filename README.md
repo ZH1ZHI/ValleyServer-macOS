@@ -17,7 +17,7 @@
 
 ### 独立联机测试版
 
-独立版使用自己的世界规则和存档。可以测试移动切图、耕种采收、箱子、制作、出货、聊天和多人过夜。当前示例世界有 9 个场景、2 种作物和 4 种制作配方。商店、钓鱼、养殖、矿洞、战斗和剧情等玩法尚未完整接入，暂不支持原版存档导入或 SMAPI 模组。
+独立版使用自己的世界规则和存档。可以测试移动切图、多格耕种和采收、批量存取、木牌展示、制作、出货、聊天和多人过夜。新世界有 9 个场景、11 个每日采集点、2 种作物和 4 种制作配方。新建普通箱有 36 格，已有存档保留原容量。商店、钓鱼、养殖、矿洞、战斗和剧情等玩法尚未完整接入，暂不支持原版存档导入或 SMAPI 模组。
 
 **已有独立包**　将 `ValleyServer-Lan-osx-arm64.zip` 完整解压到可写目录，即可选择下方的启动方式。仓库 `packages/` 中的 3.1.1 是游戏依赖版。
 
@@ -87,7 +87,7 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 ### Standalone LAN preview
 
-The standalone host runs its own world simulation. You can try travel, farming, chests, crafting, shipping, chat and synchronized sleep. The sample world has nine locations, two crops and four crafting recipes. Shops, fishing, livestock, mines, combat and story events still need work. Vanilla save imports and SMAPI mods are unsupported.
+The standalone host runs its own world simulation. You can try travel, multi-tile farming, bulk chest transfers, signs, crafting, shipping, chat and synchronized sleep. New farms have nine locations, eleven daily forage sites, two crops and four crafting recipes. New worlds use 36-slot chests. Existing saves keep their original capacity. Shops, fishing, livestock, mines, combat and story events still need work. Vanilla save imports and SMAPI mods are unsupported.
 
 If you **already have the standalone ZIP**, extract `ValleyServer-Lan-osx-arm64.zip` to a writable folder and skip to the launch options below. The 3.1.1 ZIP in `packages/` is the game-dependent edition.
 

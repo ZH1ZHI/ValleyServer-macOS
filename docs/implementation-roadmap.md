@@ -1,10 +1,10 @@
 # 独立服务端分阶段实施路线图
 
-本路线图对 [317 项候选事件目录](game-event-catalog.md)逐项分配一个主责阶段；不是原版协议规格，不要求创建 317 个互相独立的处理器。实现状态随各阶段交付更新。
+本路线图为[目录中的 318 项候选事件](game-event-catalog.md)逐项指定主责阶段。多个事件可以共用处理逻辑。实现状态随各阶段交付更新。
 
 ## 当前基线
 
-独立服务端已覆盖 S0–S11 的合成规则，支持 schema v56 快照与 v1–v55 迁移，317 个事件类型。验收范围为内部请求、状态、事件、按会话分发与存档恢复。地图、物品、配方、数值和剧情使用合成样例。另有单独的[原版客户端联机验收](lan-acceptance.md)，按玩法记录已有的协议和双客户端覆盖。
+独立服务端已覆盖 S0–S11 的合成规则，支持 schema v56 快照与 v1–v55 迁移，318 个事件类型。验收范围为内部请求、状态、事件、按会话分发与存档恢复。地图、物品、配方、数值和剧情使用合成样例。另有单独的[原版客户端联机验收](lan-acceptance.md)，按玩法记录已有的协议和双客户端覆盖。
 
 优先级：P0 = 扩展任何玩法前的基础；P1 = 最小农场经营闭环；P2 = 常规多人游玩系统；P3 = 长期内容与复杂协同。编号是推荐交付顺序，明确依赖才是必须满足的前置条件。
 
@@ -42,7 +42,7 @@ S4 与 S5、S6 与 S7/S8 等存在可独立设计的分支，但当前没有要�
 | 阶段 | 优先级 | 直接依赖 | 候选事件数 | 已有事件数 |
 | --- | --- | --- | ---: | ---: |
 | [S0 运行基础与可观察性](#s0) | P0 | 无 | 31 | 31 |
-| [S1 实体、库存与物品流转](#s1) | P0 | S0 | 26 | 26 |
+| [S1 实体、库存与物品流转](#s1) | P0 | S0 | 27 | 27 |
 | [S2 玩家属性、工具与规则基础](#s2) | P0 | S1 | 28 | 28 |
 | [S3 跨天、日历与基础天气](#s3) | P0 | S2 | 18 | 18 |
 | [S4 耕种、采集与自然资源](#s4) | P1 | S2, S3 | 32 | 32 |
@@ -99,7 +99,7 @@ S4 与 S5、S6 与 S7/S8 等存在可独立设计的分支，但当前没有要�
 
 **前置依赖：** S0。
 
-**当前情况** 26 个候选事件均已实现，覆盖场景生命周期、共享资源锁、背包与箱子、普通物件、掉落物和服务端物品流水。场景的持久定义与运行态激活规则见 [独立服务端说明](../src/ValleyServer.Standalone/README.md#场景生命周期)。
+**当前情况** 27 个候选事件均已实现，覆盖场景生命周期、共享资源锁、背包与箱子、普通物件、掉落物和服务端物品流水。场景的持久定义与运行态激活规则见 [独立服务端说明](../src/ValleyServer.Standalone/README.md#场景生命周期)。
 
 **需要完成的状态模型**
 
@@ -109,12 +109,12 @@ S4 与 S5、S6 与 S7/S8 等存在可独立设计的分支，但当前没有要�
 
 **请求/内部输入**
 
-- 已有：OpenChest、CloseChest、TransferItems。
-- 玩家：PlaceChest、MoveChest、RemoveChest、ChangeChestAppearance、DropItems、PickUpDrop、DiscardItems、SortInventory、PlaceObject、RemoveObject。
+- 容器请求包括 OpenChest、CloseChest、TransferItems、DepositChestStacks、WithdrawChestStacks、ReorderChest。
+- 玩家：PlaceChest、MoveChest、RemoveChest、ChangeChestAppearance、DropItems、PickUpDrop、DiscardItems、SortInventory、PlaceObject、SetSignDisplay、RemoveObject。
 - 管理/规则专用：GrantItems、ConsumeItems、ResizeInventory、ResizeContainer、SpawnDrop、MoveWorldDrop、ExpireDrop；不能把发放/扩容作为任意玩家可用的权限。
 - 系统：ActivateLocation、DeactivateLocation、CreateLocation、RetireLocation、AcquireResourceLock、ReleaseResourceLock。
 
-**事件交付：** `ResourceLockGranted`、`ResourceLockReleased`、`LocationCreated`、`LocationActivated`、`LocationDeactivated`、`LocationRemoved`、`ItemsTransferred`、`ItemsGranted` 等 26 项；完整名称与含义见附录 S1。
+**事件交付：** `ResourceLockGranted`、`ResourceLockReleased`、`LocationCreated`、`LocationActivated`、`LocationDeactivated`、`LocationRemoved`、`ItemsTransferred`、`ItemsGranted` 等 27 项，完整名称与含义见附录 S1。
 
 **验收门槛：** 放箱扣物品与创建实体原子完成；拆箱返还失败原状保留；两人抢同一掉落只一方成功；存档/重启不复制物品；数量按来源/去向守恒；旧实体/库存版本拒绝。
 
@@ -181,7 +181,7 @@ S4 与 S5、S6 与 S7/S8 等存在可独立设计的分支，但当前没有要�
 
 **前置依赖：** S2, S3。
 
-**当前情况** 已实现 32 个事件，覆盖耕地与作物、巨大作物、树木与果实、草地与资源节点、采集、挖掘、垃圾桶搜寻与淘金。宿主指定初始草地、杂物和采集点，树木生长、结果与草地扩展通过夜间钩子结算。种子扣除与播种、产物入包与收获分别原子提交。跨天按结束日湿度和肥料结算生长，再按次日天气更新湿度。
+**当前情况** 已实现 32 个事件，覆盖耕地与作物、巨大作物、树木与果实、草地与资源节点、采集、挖掘、垃圾桶搜寻与淘金。宿主指定初始草地、杂物和采集点，树木生长、结果与草地扩展通过夜间钩子结算。农场成组操作先校验整批地块、工具与背包，再按格提交。可选采集点在夜间补充到空闲格子。跨天按结束日湿度和肥料结算生长，再按次日天气更新湿度。
 
 **需要完成的状态模型**
 
@@ -190,7 +190,7 @@ S4 与 S5、S6 与 S7/S8 等存在可独立设计的分支，但当前没有要�
 
 **请求/内部输入**
 
-- 玩家：TillSoil、WaterSoil、RemoveSoil、ApplyFertilizer、RemoveFertilizer、PlantCrop、HarvestCrop、RemoveCrop、PlantTree、ShakeTree、ChopTree、CutGrass、BreakResourceNode、CollectForage、DigArtifactSpot、SearchGarbageCan、PanForResources。
+- 玩家请求包括 TillSoil、WaterSoil、RemoveSoil、CultivateFarm、ApplyFertilizer、RemoveFertilizer、PlantCrop、HarvestCrop、RemoveCrop、PlantTree、ShakeTree、ChopTree、CutGrass、BreakResourceNode、CollectForage、DigArtifactSpot、SearchGarbageCan、PanForResources。
 - 系统：UpdateSoilOvernight、AdvanceCropGrowth、ResolveCropDamage、UpdateTrees、SpreadGrass、GenerateForage、GenerateDebris、FormGiantCrop。
 
 **事件交付：** `ForageSpawned`、`ForageCollected`、`ArtifactSpotDug`、`GarbageCanSearched`、`PanningCompleted`、`SoilTilled`、`SoilRemoved`、`SoilWatered` 等 32 项；完整名称与含义见附录 S4。
@@ -405,7 +405,7 @@ S0 管理和诊断现已接入这些链路。运行方式、合成参数及控�
 
 [联机验收记录](lan-acceptance.md)列出各优先级的进展、自动测试、双客户端实际交互和未覆盖范围。下表继续记录独立引擎事件，不用它估算联机完成比例。
 
-## 附录：317 项事件的唯一主责阶段
+## 附录：318 项事件的唯一主责阶段
 
 “已有”指独立原型中存在对应的具体事件类型。事件目录、此处的阶段归属和程序集中的类型名由回归测试交叉核对。玩法边界见各阶段说明。
 
@@ -475,6 +475,7 @@ S0 管理和诊断现已接入这些链路。运行方式、合成参数及控�
 | `WorldDropPickedUp` | 掉落物转入玩家库存 | 已实现 |
 | `WorldDropRemoved` | 掉落物到期或被清理 | 已实现 |
 | `ObjectPlaced` | 放置普通世界物件 | 已实现 |
+| `SignDisplayChanged` | 变更或清除木牌的物品图标 | 已实现 |
 | `ObjectRemoved` | 移除普通世界物件 | 已实现 |
 
 ### S2 玩家属性、工具与规则基础

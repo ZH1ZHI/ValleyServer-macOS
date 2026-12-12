@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using ValleyServer.Lan;
 using ValleyServer.Standalone;
 using static TestClients;
@@ -30,6 +31,7 @@ internal static class FarmToolTests
         var pair = bag with { Slots = bag.Slots.SetItem(3, empty).SetItem(9, full) };
         CheckDeposits(pair, full);
         await CheckSelection(ReplaceBag(world, pair));
+        await CheckGroupedUse(world, pair);
         await CheckRepeatedUse(world);
         await CheckLegacySave(world, bag);
     }
@@ -53,7 +55,7 @@ internal static class FarmToolTests
         }
         var session = Guid.NewGuid();
         Check(ChestTransfer.Plan(Put(full), clock, access, bag, session, out var transfer) &&
-            transfer is { SourceSlot: 9, Quantity: 1 }, "full can deposit chose the empty can");
+            transfer is DepositChestStacks { Moves: [{ From: 9, To: 0, Quantity: 1 }] }, "full can deposit chose the empty can");
         var invented = full with { Instance = full.Instance! with { Charge = 4 } };
         Check(!ChestTransfer.Plan(Put(invented), clock, access, bag, session, out _), "accepted forged water");
         var twin = full with { Instance = full.Instance! with { Id = Guid.NewGuid() } };
@@ -80,6 +82,37 @@ internal static class FarmToolTests
                     action != null && after.Slots[9]!.Instance!.Charge == 5), "ignored selected watering can");
         }
         Console.WriteLine("PASS watering respects both dry and full selected cans without switching slots");
+    }
+
+    private static async Task CheckGroupedUse(WorldSnapshot world, InventoryState bag)
+    {
+        var first = bag.Slots[3]!;
+        var low = first with { Instance = first.Instance! with { Charge = 1, Durability = 0 } };
+        bag = bag with { Slots = bag.Slots.SetItem(3, low) };
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), ReplaceBag(world, bag));
+        await engine.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Sunny, 1, 0));
+        var session = await Join(engine);
+        var row = await engine.ApplyFarmToolsAsync(session, 0, [new(Tile, null), new(new(61, 18), null)], 12);
+        Check(row is [{ IsWet: false }, { IsWet: false }], "dry row");
+        var targets = row.Select(t => new FarmToolEdit(t.Position, t.Version)).ToImmutableArray();
+        var state = (await engine.InspectAsync()).World;
+        await engine.ExecuteAsync(new SelectActiveItem(session, 3, Bag(state).Version));
+        var before = (await engine.InspectAsync()).World;
+        int eventCount = (await engine.EventsAsync()).Length;
+        Check((await engine.ApplyFarmToolsAsync(session, 0, targets, 12)).IsEmpty, "switched to spare can");
+        var denied = (await engine.InspectAsync()).World;
+        Check(denied.Revision == before.Revision && (await engine.EventsAsync()).Length == eventCount &&
+            Bag(denied) == Bag(before) && denied.Players[0].Vitals == before.Players[0].Vitals &&
+            denied.Entities!.Soil.All(t => !t.IsWet), "partial water, wear or stamina cost");
+        await engine.ExecuteAsync(new SelectActiveItem(session, 9, Bag(denied).Version));
+        Check((await engine.ApplyFarmToolsAsync(session, 0, targets, 12)) is [{ IsWet: true }, { IsWet: true }],
+            "full spare can could not water the same row");
+        var saved = (await engine.InspectAsync()).World;
+        var uses = (await engine.EventsAsync()).Select(e => e.Payload).OfType<ToolUseResolved>().ToArray();
+        Check(Bag(saved).Slots[3] == low && Bag(saved).Slots[9]!.Instance is { Charge: 4, Durability: 100 } &&
+            saved.Players[0].Vitals!.Stamina == 262 && uses.Length == 4 && uses.All(e => e.RemainingDurability == 100),
+            "grouped water cost or reusable durability event");
+        Console.WriteLine("PASS grouped LAN watering respects the selected can, rolls back costs and reports actual wear");
     }
 
     private static async Task CheckRepeatedUse(WorldSnapshot world)

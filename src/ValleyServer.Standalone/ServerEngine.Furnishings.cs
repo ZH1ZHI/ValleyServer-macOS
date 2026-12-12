@@ -4,6 +4,37 @@ public sealed partial class ServerEngine
 {
     private readonly HashSet<Position> _fences = [];
 
+    // Most moves stay on one tile or enter its direct neighbor. For a longer
+    // step, clip the segment against occupied cells. A corner touch alone
+    // doesn't cross the tile, and the destination still uses TileOf.
+    private bool CrossesBarrier(Position from, Position to)
+    {
+        if (_walls.Count == 0 && _fences.Count == 0) return false;
+        var end = TileOf(to);
+        if (_walls.Contains(end) || _fences.Contains(end)) return true;
+        var start = TileOf(from);
+        if (Math.Abs(start.X - end.X) + Math.Abs(start.Y - end.Y) <= 1) return false;
+        return _walls.Any(Crosses) || _fences.Any(Crosses);
+
+        bool Crosses(Position tile)
+        {
+            if (tile == start || tile.X < Math.Min(start.X, end.X) || tile.X > Math.Max(start.X, end.X) ||
+                tile.Y < Math.Min(start.Y, end.Y) || tile.Y > Math.Max(start.Y, end.Y)) return false;
+            double enter = 0, exit = 1;
+            Clip(from.X, to.X - from.X, tile.X);
+            Clip(from.Y, to.Y - from.Y, tile.Y);
+            return enter < exit;
+
+            void Clip(double origin, double delta, double min)
+            {
+                if (delta == 0) return;
+                double a = (min - origin) / delta, b = (min + 1 - origin) / delta;
+                enter = Math.Max(enter, Math.Min(a, b));
+                exit = Math.Min(exit, Math.Max(a, b));
+            }
+        }
+    }
+
     private CommandResult EditRoom(AwakePlayerCommand command, long version, long epoch)
     {
         var error = CheckActor(command.SessionId, epoch, out var actor);

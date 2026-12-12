@@ -11,52 +11,84 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
     public DropDelta? DigPrediction { get; init; }
     public bool Add => Action == FarmAction.Till;
 
-    public static LocationDelta? Read(ReadOnlySpan<byte> data, long player)
+    public static LocationDelta? Read(ReadOnlySpan<byte> data, long player) =>
+        ReadBatch(data, player) is [var only] ? only : null;
+
+    public static LocationDelta[]? ReadBatch(ReadOnlySpan<byte> data, long player)
     {
         var r = NetReader.Frame(data, 6, player, out _);
         if (r.Boolean() || !r.Match("Farm"u8)) return null;
         var fields = r.Root(NetSchema.Farm, out var clock);
         if (!fields.Has(19) || !fields.Only(19, 21, 22)) return null;
-        var change = ReadTerrain(ref r, clock);
+        var changes = ReadEntries(ref r, clock);
+        if (changes == null) return null;
         if (fields.Has(21))
         {
-            if (change is not { Action: FarmAction.Till } ||
+            if (changes is not [{ Action: FarmAction.Till } change] ||
                 DropDelta.ReadDebris(ref r, player, clock, change.Tile) is not { } prediction) return null;
-            change = change with { DigPrediction = prediction };
+            changes[0] = change with { DigPrediction = prediction };
         }
         if (fields.Has(22) && !SkipAudio(ref r)) return null;
-        return r.End ? change : null;
+        return r.End ? changes : null;
     }
 
-    internal static LocationDelta? ReadTerrain(ref NetReader r, NetVersion clock)
+    internal static LocationDelta? ReadTerrain(ref NetReader r, NetVersion clock) =>
+        ReadEntries(ref r, clock) is [var only] ? only : null;
+
+    // Structural edits and keyed updates have separate counts. Validate the full
+    // dictionary, including rain cache fields, before accepting its root clock.
+    private static LocationDelta[]? ReadEntries(ref NetReader r, NetVersion clock)
     {
-        if (!NetDictionary.Single(ref r, out var operation)) return null;
+        int structural = r.Count(FarmToolEdit.MaxTargets);
+        int count = structural > 0 ? structural : r.Count(FarmToolEdit.MaxTargets);
+        if (!r.Valid || count == 0) return null;
+        var edits = new LocationDelta[count];
+        for (int i = 0; i < count; i++)
+        {
+            var operation = structural == 0 ? NetEdit.Update : r.Boolean() ? NetEdit.Remove : NetEdit.Add;
+            var edit = ReadEntry(ref r, clock, operation);
+            if (edit == null || i > 0 && (edits[0].Action != edit.Action || edits[0].Input != edit.Input)) return null;
+            for (int j = 0; j < i; j++)
+                if (edits[j].Tile == edit.Tile) return null;
+            edits[i] = edit;
+        }
+        if (structural == 0) return edits;
+        int caches = r.Count(edits[0].Add ? count : 0);
+        var seen = 0;
+        for (int i = 0; i < caches; i++)
+        {
+            var tile = new Position(r.Single(), r.Single());
+            var version = r.Version();
+            int index = Array.FindIndex(edits, e => e.Tile == tile && e.Version == version);
+            if (index < 0 || (seen & (1 << index)) != 0) return null;
+            seen |= 1 << index;
+            var update = r.Block();
+            if (update.Boolean()) return null;
+            var attributes = update.Block();
+            var mask = attributes.Fields(NetSchema.HoeDirt);
+            if (!update.End || !mask.Has(5) || !mask.Only(5) ||
+                attributes.Int32() != 0 || !attributes.End) return null;
+        }
+        return r.Valid ? edits : null;
+    }
+
+    private static LocationDelta? ReadEntry(ref NetReader r, NetVersion clock, NetEdit operation)
+    {
         var tile = new Position(r.Single(), r.Single());
         if (!WarpRequest.InBounds("Farm", tile) || tile.X != Math.Truncate(tile.X) || tile.Y != Math.Truncate(tile.Y))
             return null;
         var version = r.Version();
+        if (!r.Valid || version.Host > clock.Host || version.Client > clock.Client) return null;
         bool wet = false;
         string? input = null;
         FarmAction action;
         switch (operation)
         {
             case NetEdit.Add:
-                if (version.Client == 0 || version.Client > clock.Client || version.Host > clock.Host ||
-                    r.Byte() != 0 || !r.Match("StardewValley.TerrainFeatures.HoeDirt"u8) ||
+                if (version.Client == 0 || r.Byte() != 0 || !r.Match("StardewValley.TerrainFeatures.HoeDirt"u8) ||
                     r.Int32() != 0 || r.Int16() != 0) return null; // no mod data or crop
                 int state = r.Int32();
                 if (state is not (0 or 1) || r.Boolean() || r.Int32() != -1 || r.Int32() is not (-1 or 0)) return null;
-                // Rain can update the new dirt's paddy proximity cache in the same frame.
-                if (r.Count(1) != 0)
-                {
-                    if (r.Single() != tile.X || r.Single() != tile.Y || r.Version() != version) return null;
-                    var edit = r.Block();
-                    if (edit.Boolean()) return null;
-                    var attributes = edit.Block();
-                    var mask = attributes.Fields(NetSchema.HoeDirt);
-                    if (!edit.End || !mask.Has(5) || !mask.Only(5) ||
-                        attributes.Int32() != 0 || !attributes.End) return null;
-                }
                 wet = state == 1;
                 action = FarmAction.Till;
                 break;
@@ -111,7 +143,6 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
                 if (!dirt.End) return null;
                 break;
             case NetEdit.Remove:
-                if (r.Count(0) != 0) return null;
                 action = FarmAction.RemoveSoil;
                 break;
             default: return null;

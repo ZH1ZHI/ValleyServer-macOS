@@ -32,6 +32,14 @@ public sealed record LocationDefinition(string Id, int Width, int Height, bool A
     // An explicit two-tile bin is optional. Worlds without one retain their original shipping counter.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Position? ShippingBin { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ImmutableArray<ForageSite> ForageSites { get; init; }
+
+    internal ForageSite ForageAt(Position tile) =>
+        (!ForageSites.IsDefaultOrEmpty ? ForageSites.FirstOrDefault(site => site.Tile == tile) : null)
+        ?? new(tile, new(ResourceNode.Output(ResourceNodeKind.Forage), 1));
+
     internal IEnumerable<Position> BinTiles()
     {
         if (ShippingBin is not { } bin) yield break;

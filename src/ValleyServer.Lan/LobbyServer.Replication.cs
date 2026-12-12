@@ -13,6 +13,7 @@ internal sealed partial class LobbyServer
         public OnlinePlayer? Actor { get; set; }
         public Dictionary<string, LocationDefinition> Destinations { get; } = new(StringComparer.Ordinal);
         public FarmSync Farm { get; } = new();
+        public Dictionary<string, OutdoorSync> Outdoors { get; } = new(StringComparer.Ordinal);
         public long ChatSequence { get; set; }
         public uint ChestSent { get; set; }
         public ChestInventoryBaseline? Chest { get; set; }
@@ -23,6 +24,7 @@ internal sealed partial class LobbyServer
         public BackpackDraft? Drag { get; set; }
         public uint BagSent { get; set; }
         public bool CorrectPlayer { get; set; }
+        public bool CorrectPosition { get; set; }
         public NetVersion PersonalWallet { get; set; }
         public Position? WakeDefault { get; set; }
         public FarmerDelta? WakeLocation { get; set; }
@@ -30,7 +32,32 @@ internal sealed partial class LobbyServer
         public ReplicaClock Team { get; } = new();
         public ReplicaClock World { get; } = new();
         public ReplicaClock Farmer { get; } = new();
-        public Dictionary<long, ReplicaClock> Peers { get; } = new();
+        public Dictionary<long, PeerView> Peers { get; } = new();
+
+        // Both halves of a discard, and the held cursor, belong to the map
+        // and inventory on which they started. Never finish across a reset.
+        public void CancelPendingItems()
+        {
+            if (Discard == null && Drag == null) return;
+            Discard = null;
+            Drag = null;
+            CorrectPlayer = true;
+        }
+    }
+
+    // A named root remains available for team chat and night barriers. Keep the
+    // last loadout actually sent to this viewer so a reunion can also clear items.
+    private sealed class PeerView(PublicLoadout look)
+    {
+        private readonly ReplicaClock clock = new();
+        public PublicLoadout Look { get; private set; } = look;
+
+        public bool Send(Func<uint, bool> enqueue, PublicLoadout? visible = null)
+        {
+            if (!clock.Send(enqueue)) return false;
+            if (visible != null) Look = visible;
+            return true;
+        }
     }
 
     private async Task ReplicateAsync(NetConnection connection, PeerSession session, OnlinePlayer actor)
@@ -51,9 +78,11 @@ internal sealed partial class LobbyServer
             session.Discard = null;
             session.CorrectPlayer = true;
         }
+        bool restorePeers = false;
         bool refresh = session.CorrectPlayer;
         bool checkChests = false;
         bool checkObjects = false;
+        bool checkForage = false;
         bool checkShipping = false;
         bool checkPlayer = false;
         bool weather = false;
@@ -75,8 +104,9 @@ internal sealed partial class LobbyServer
         {
             if (item.Payload is JoinBaseline baseline)
             {
-                refresh = true;
-                checkChests = true;
+                refresh = restorePeers = true;
+                session.CorrectPosition = true;
+                session.CancelPendingItems();
                 if (baseline.World.ViewerId != actor.PlayerId ||
                     !await RefreshFarmAsync(connection, session, actor)) return;
                 RestoreIncomingGifts(connection, session, baseline);
@@ -141,6 +171,12 @@ internal sealed partial class LobbyServer
                 case ShippingItemDeposited or ShippingItemWithdrawn or ShippingSettled or WalletModeChanged:
                     checkShipping = true;
                     break;
+                case ForageSpawned spawned:
+                    checkForage |= spawned.Node.LocationId == "Farm" || spawned.Node.LocationId == actor.LocationId;
+                    break;
+                case ForageCollected pickup:
+                    checkForage |= pickup.Node.LocationId == "Farm" || pickup.Node.LocationId == actor.LocationId;
+                    break;
                 case WorldDropSpawned spawn:
                     SyncDrop(connection, session.Farm, spawn.Drop.Id, spawn.Drop);
                     break;
@@ -175,18 +211,22 @@ internal sealed partial class LobbyServer
         }
         if (weather && !SendWeather(connection, session, actor.LocationId, date)) return;
         if (luck && !SendLuck(connection, session)) return;
-        if (checkObjects || checkChests || checkShipping)
+        if (checkObjects || checkChests || checkShipping || checkForage)
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (maps == null || checkShipping && !SyncSharedBin(connection, session.Farm, maps) ||
+                checkForage && (!SyncForage(connection, session.Farm, maps) ||
+                    session.Outdoors.TryGetValue(actor.LocationId, out var outside) && !SyncForage(connection, outside, maps)) ||
                 checkObjects && !SyncObjects(connection, session.Farm, maps) ||
                 checkChests && !await SyncChestsAsync(connection, session, actor, maps: maps)) return;
         }
-        if (refresh || checkPlayer)
+        if (refresh || checkPlayer || session.CorrectPosition)
         {
             var state = await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId);
             if (state != null && SyncPrivate(connection, session, state, refresh)) session.CorrectPlayer = false;
         }
+
+        if (restorePeers) RestorePeers(connection, session, force: true);
 
         void UpdateWeather(WeatherRegion region, WeatherReading reading, bool forecast)
         {
@@ -198,6 +238,17 @@ internal sealed partial class LobbyServer
         }
     }
 
+    private void RestorePeers(NetConnection connection, PeerSession viewer, bool force)
+    {
+        foreach (var other in sessions.Values)
+        {
+            if (other.Actor is not { } actor || actor.LocationId != viewer.Actor?.LocationId ||
+                !viewer.Peers.TryGetValue(actor.PlayerId, out var view)) continue;
+            view.Send(tick => Send(connection, LobbyProtocol.PeerMovement(actor, tick, true,
+                force ? null : view.Look, other.Look)), other.Look);
+        }
+    }
+
     private bool SendWeather(NetConnection connection, PeerSession session, string scene, Calendar? date = null) =>
         session.World.Send(tick => Send(connection,
             LobbyProtocol.WorldConditions(tick, session.Conditions!.Regions[LobbyProtocol.Region(scene)], date)));
@@ -206,16 +257,15 @@ internal sealed partial class LobbyServer
         session.Team.Send(tick => Send(connection,
             LobbyProtocol.TeamLuck(new(tick, session.Team.Received ?? 0), session.Conditions!.Luck.Value)));
 
-    private sealed class FarmSync
+    private sealed class FarmSync() : OutdoorSync("Farm")
     {
-        public ReplicaClock Clock { get; } = new();
         public ShippingState Shipping { get; set; } = ShippingState.Empty;
         public uint ShippingSent { get; set; }
         public long DayId { get; set; }
         public ReplicaMap<Guid, WorldDropState> Drops { get; } = new();
         public ReplicaMap<(string Location, Position Tile), MapChest> Chests { get; } = new();
         private FarmScene cabin;
-        private readonly HashSet<Position> furniture = [];
+        private readonly HashSet<(string, Position)> reserved = [];
         public FarmScene Scene(string location) => location switch
         {
             "Farm" => default,
@@ -224,33 +274,29 @@ internal sealed partial class LobbyServer
         };
 
         public bool Blocked(string location, Position tile) =>
-            !WarpRequest.InBounds(location, tile) ||
-            location == "Farm" && Travel.IsFarmArrival(tile) ||
-            location == "Cabin" && (furniture.Contains(tile) || tile is { X: 3, Y: 11 });
+            !WarpRequest.InBounds(location, tile) || reserved.Contains((location, tile)) ||
+            location == "Farm" && Travel.IsFarmArrival(tile);
         public ReplicaMap<(string Location, Position Tile), WorldObjectState> Objects { get; } = new();
         public ReplicaMap<Position, SoilTile> Tiles { get; } = new();
 
         public void Reset(EntryMapSnapshot snapshot)
         {
-            Clock.Reset();
             Shipping = snapshot.State.WalletMode == WalletMode.Shared ? snapshot.Shipping : ShippingState.Empty;
-            ShippingSent = 0;
+            ShippingSent = Clock.Sent;
             DayId = snapshot.State.Calendar.DayId;
             Drops.Reset();
             foreach (var drop in snapshot.Drops.Where(LobbyProtocol.VisibleDrop))
                 Drops.Remember(Guid.ParseExact(drop.Id, "N"), default, drop.Version, drop);
             cabin = new(FarmScene.BuildingId(snapshot.WorldId, true));
-            furniture.Clear();
-            foreach (var bed in snapshot.CabinBeds)
-                for (int dx = -1; dx <= 0; dx++)
-                    for (int dy = -1; dy <= 1; dy++)
-                        furniture.Add(new(bed.X + dx, bed.Y + dy));
+            reserved.Clear();
+            reserved.UnionWith(FarmScene.Reserved(snapshot));
             Chests.Reset();
             foreach (var chest in snapshot.Chests.Where(VisibleChest))
                 Chests.Remember((chest.LocationId, chest.Position), default, chest.Version, chest);
             Objects.Reset();
             foreach (var obj in snapshot.Objects.Where(LobbyProtocol.VisibleObject))
                 Objects.Remember((obj.LocationId, obj.Position), default, obj.Version, obj);
+            InstallForage(snapshot);
             Tiles.Reset();
             foreach (var tile in snapshot.Soil.Where(t => t.LocationId == "Farm"))
                 Tiles.Remember(tile.Position, default, tile.Version, tile);
@@ -262,7 +308,17 @@ internal sealed partial class LobbyServer
         if (actor.LocationId == "Cabin") return await ReconcileFarmAsync(connection, session, actor);
         var snapshot = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (snapshot == null || !snapshot.Locations.Any(l => l.Id == "Farm" && l.InstanceId == null) ||
-            !Send(connection, LobbyProtocol.RefreshFarm(snapshot))) return false;
+            !await ReplaceFarmAsync(connection, session, actor, snapshot, activate: false)) return false;
+        return actor.LocationId == "Farm" ||
+            SendOutdoorMap(connection, session, snapshot, activate: false);
+    }
+
+    private async Task<bool> ReplaceFarmAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
+        EntryMapSnapshot snapshot, bool activate)
+    {
+        if (!session.Farm.Clock.Replace(tick => Send(connection, activate ?
+                LobbyProtocol.ActivateMap(snapshot, tick) : LobbyProtocol.RefreshFarm(snapshot, tick)))) return false;
+        session.CancelPendingItems();
         session.Farm.Reset(snapshot);
         session.Chest = null;
         return !snapshot.Chests.Any(c => c.LockedBy == actor.PlayerId) ||
@@ -285,7 +341,8 @@ internal sealed partial class LobbyServer
         foreach (var old in farm.Drops.Entries.Select(e => e.Value.State).ToArray())
             if (!drops.ContainsKey(old.Id)) SyncDrop(connection, farm, old.Id, null);
         foreach (var drop in drops.Values) SyncDrop(connection, farm, drop.Id, drop);
-        return SyncSharedBin(connection, farm, maps) &&
-            SyncObjects(connection, farm, maps) && await SyncChestsAsync(connection, session, actor, maps: maps);
+        return SyncSharedBin(connection, farm, maps) && SyncForage(connection, farm, maps) &&
+            SyncObjects(connection, farm, maps) &&
+            await SyncChestsAsync(connection, session, actor, session.Chest?.Chest.Id, maps);
     }
 }

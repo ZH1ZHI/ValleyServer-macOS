@@ -69,13 +69,18 @@ public sealed partial class ServerEngine
         if (_phase != WorldPhase.Running) return Reject(ErrorCode.InvalidPhase);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         if (bag.Version != command.ExpectedVersion) return Reject(ErrorCode.StaleInventory);
-        if (command.Moves.IsDefaultOrEmpty || command.Moves.Length > 2 * bag.Slots.Length)
+        return ReorderSlots(actor, bag, command.Moves);
+    }
+
+    private CommandResult ReorderSlots(OnlinePlayer actor, InventoryState bag, ImmutableArray<StackMove> moves)
+    {
+        if (moves.IsDefaultOrEmpty || moves.Length > 2 * bag.Slots.Length)
             return Reject(ErrorCode.InvalidPayload);
 
         // Account for every withdrawal before applying any deposit. A swap cannot spend an
         // incoming item, and a split cannot spend the same source stack twice.
         var slots = bag.Slots.ToBuilder();
-        foreach (var move in command.Moves)
+        foreach (var move in moves)
         {
             if (move.From < 0 || move.To < 0 || move.From >= slots.Count || move.To >= slots.Count)
                 return Reject(ErrorCode.InvalidSlot);
@@ -85,7 +90,7 @@ public sealed partial class ServerEngine
             slots[move.From] = move.Quantity == original.Quantity ? null :
                 original with { Quantity = original.Quantity - move.Quantity };
         }
-        foreach (var move in command.Moves)
+        foreach (var move in moves)
         {
             var original = bag.Slots[move.From]!;
             var other = slots[move.To];
@@ -102,6 +107,11 @@ public sealed partial class ServerEngine
         _inventories[bag.Id] = updated;
         _revision++;
         Broadcast(Emit(new InventorySorted(actor.PlayerId, updated, bag.Version)));
+        if (bag.Id != InventoryModel.BackpackId(actor.PlayerId))
+        {
+            PublishFridge(bag, updated, "sort");
+            return Applied();
+        }
         if (selected is int held && bag.Slots[held] != updated.Slots[held])
         {
             InterruptCharge(actor.PlayerId, ToolPowerReason.SelectionChanged);

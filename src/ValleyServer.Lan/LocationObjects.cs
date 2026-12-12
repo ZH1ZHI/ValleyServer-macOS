@@ -18,11 +18,11 @@ internal static partial class LobbyProtocol
         else w.Write((short)0);
         w.Write(false); // no separate interior
         w.Write((int)tile.X); w.Write((int)tile.Y);
-        w.Write(cabin ? 5 : 2); w.Write(cabin ? 3 : 1); // footprint
+        w.Write(cabin ? FarmScene.CabinWidth : 2); w.Write(cabin ? FarmScene.CabinHeight : 1); // footprint
         w.Write(20); w.Write(0); // capacity, occupants
         w.Write(0); w.Write(0); // construction and upgrade
         Text(w, cabin ? "Cabin" : "Shipping Bin");
-        w.Write(cabin ? 2 : -1); w.Write(cabin ? 2 : -1); w.Write(-1); w.Write(-1); // doors
+        w.Write(cabin ? FarmScene.DoorX : -1); w.Write(cabin ? FarmScene.DoorY : -1); w.Write(-1); w.Write(-1); // doors
         w.Write(false); w.Write(true); w.Write(false);
         w.Write(0L); w.Write(0); // owner, construction timer
         Reference(w, "StardewValley.BuildingPaintColor");
