@@ -19,6 +19,18 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+if (args[0] == "npc-day")
+{
+    // Keep both mornings dry so the change of day is the sole source of the new tile.
+    var town = world.Conditions.Regions[WeatherRegion.Town];
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 850 },
+        Conditions = world.Conditions with { Regions = world.Conditions.Regions.SetItem(WeatherRegion.Town,
+            town with { Today = town.Today with { Kind = WeatherKind.Sunny },
+                Forecast = town.Forecast with { Kind = WeatherKind.Sunny } }) }
+    };
+}
 if (args[0] is "intro-probe" or "intro-complete")
 {
     // This stable ID generates sunshine for both the farm region and town on day 5.

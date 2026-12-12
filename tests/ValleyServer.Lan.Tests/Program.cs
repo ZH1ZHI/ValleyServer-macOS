@@ -51,7 +51,7 @@ await TravelAccessTests.Run();
 await CenterIntroTests.Run();
 await WorldProtocolTests.Conditions();
 await TravelTests.Run();
-NpcProtocolTests.Run();
+await NpcProtocolTests.Run();
 await ShopProtocolTests.Run();
 await EncounterTests.Run();
 await FarmObjectTests.Run();

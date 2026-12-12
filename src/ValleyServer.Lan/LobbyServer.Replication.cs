@@ -9,6 +9,8 @@ internal sealed partial class LobbyServer
     {
         public Guid Id { get; } = id;
         public LobbySnapshot Offer { get; } = offer;
+        public ResidentSync Residents { get; } = new();
+        public Calendar Date { get; set; } = offer.Calendar;
         public DailyConditions? Conditions { get; set; }
         public OnlinePlayer? Actor { get; set; }
         public Dictionary<string, LocationDefinition> Destinations { get; } = new(StringComparer.Ordinal);
@@ -57,6 +59,7 @@ internal sealed partial class LobbyServer
         bool checkObjects = false;
         bool checkShipping = false;
         bool checkPlayer = false;
+        bool timeChanged = false;
         bool weather = false;
         bool luck = false;
         Calendar? date = null;
@@ -81,7 +84,7 @@ internal sealed partial class LobbyServer
                 if (baseline.World.ViewerId != actor.PlayerId ||
                     !await RefreshFarmAsync(connection, session, actor)) return;
                 RestoreIncomingGifts(connection, session, baseline);
-                date = baseline.World.Calendar;
+                date = session.Date = baseline.World.Calendar;
                 session.Conditions = baseline.World.Conditions;
                 weather = luck = true;
                 if (sleep is { } vote && vote.Check.Id == baseline.ReadyCheck?.Id)
@@ -131,6 +134,8 @@ internal sealed partial class LobbyServer
                     luck = true;
                     break;
                 case GameTimeAdvanced time:
+                    timeChanged = true;
+                    session.Date = time.Current;
                     if (date != null) { date = time.Current; break; }
                     session.World.Send(tick => Send(connection, LobbyProtocol.WorldTime(tick, time.Current.TimeOfDay)));
                     break;
@@ -175,6 +180,7 @@ internal sealed partial class LobbyServer
             }
         }
         if (weather && !SendWeather(connection, session, actor.LocationId, date)) return;
+        if ((weather || timeChanged) && !SyncResident(connection, session, actor.LocationId)) return;
         if (luck && !SendLuck(connection, session)) return;
         if (checkObjects || checkChests || checkShipping)
         {

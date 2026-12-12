@@ -86,7 +86,7 @@ internal sealed class Pair : IDisposable
         throw new TimeoutException($"Peer {id} waiting for {type}");
     }
 
-    private void Join(int port, long actor)
+    private void Join(int port, long actor, NetRoot<GameLocation> resumedShop = null)
     {
         id = actor;
         client.Start();
@@ -120,6 +120,7 @@ internal sealed class Pair : IDisposable
             scene.MarkClean();
             scene.TickTree();
         });
+        if (resumedShop != null) ReceiveShop(resumedShop, false);
         Expect(1, -2, r =>
         {
             host.ReadConnectionPacket(r);
@@ -676,6 +677,92 @@ internal sealed class Pair : IDisposable
         b.ReceiveBag();
         Require(b.Actor.Items.Single(i => i?.QualifiedItemId == "(O)342").Stack == 1, "collected output");
         Console.WriteLine("PASS loopback cabin sign, timed jar, shared progress and collection by second player");
+    }
+
+    private void ReceiveShop(NetRoot<GameLocation> shop, bool activate)
+    {
+        Expect(3, 0, r =>
+        {
+            Require(r.ReadBoolean() == activate, "wrong activation state on shop load");
+            shop.ReadConnectionPacket(r);
+        });
+        for (int i = 0; i < 20; i++) shop.TickTree();
+        Require(shop.Value.Name == "SeedShop", "expected shop");
+    }
+
+    private void EnterShop(NetRoot<GameLocation> shop)
+    {
+        Send(5, w => { w.Write((short)4); w.Write((short)19); w.Write("SeedShop"); w.Write((byte)36); });
+        ReceiveShop(shop, true);
+    }
+
+    private void ReceiveResident(NetRoot<GameLocation> shop)
+    {
+        Expect(6, -2, r =>
+        {
+            Require(!r.ReadBoolean() && r.ReadString() == "SeedShop", "wrong room for NPC move");
+            shop.Read(r);
+        }, 14000);
+        for (int i = 0; i < 30; i++) shop.TickTree();
+    }
+
+    public static void Residents(int port, bool resume)
+    {
+        Game1.characterData = DataLoader.Characters(Game1.content);
+        using var a = new Pair();
+        using var b = new Pair();
+        var first = new NetRoot<GameLocation>();
+        var second = new NetRoot<GameLocation>();
+        void Compare(int x)
+        {
+            var p = first.Value.characters.Single();
+            var q = second.Value.characters.Single();
+            Require(p != q && p.Name == "Pierre" && p.Name == q.Name && p.Tile == new Vector2(x, 17) &&
+                p.Position == q.Position, $"different shopkeeper positions {p.Tile}, {q.Tile} expected {x},17");
+        }
+        if (resume)
+        {
+            b.Join(port, 2, second);
+            a.Join(port, 1, first);
+            a.Peer(2);
+            b.Peer(1);
+            Require(a.host.Value.stats.DaysPlayed == 2 && b.host.Value.stats.DaysPlayed == 2, "saved day");
+            Compare(5);
+            Console.WriteLine("PASS loopback scheduled residents after restart and reverse login");
+            return;
+        }
+
+        a.Join(port, 1);
+        b.Join(port, 2);
+        a.Peer(2);
+        b.Peer(1);
+        void Visit()
+        {
+            a.EnterShop(first);
+            b.PeerEdit(1);
+            b.EnterShop(second);
+            b.PeerEdit(1);
+            a.PeerEdit(2);
+        }
+        Visit();
+        Compare(3);
+        var residentA = first.Value.characters.Single();
+        var residentB = second.Value.characters.Single();
+        a.ReceiveResident(first);
+        b.ReceiveResident(second);
+        Compare(4);
+        Require(first.Value.characters.Single() == residentA && second.Value.characters.Single() == residentB,
+            "NPC replaced at opening");
+        MeetIndoors(a, b);
+        a.Walk(5, 7.25f, b);
+        b.Walk(6, 8, a);
+        b.Walk(9, 7.25f, a);
+        Settle(new[] { a, b }, null, false);
+        first = new NetRoot<GameLocation>();
+        second = new NetRoot<GameLocation>();
+        Visit();
+        Compare(5);
+        Console.WriteLine("PASS loopback two independent residents at dawn, opening and next morning");
     }
 
     private void EnterCabin()

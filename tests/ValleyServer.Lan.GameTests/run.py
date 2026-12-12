@@ -188,7 +188,11 @@ def validate_world(case, save, logs, initial=None):
             check(len(matches) == 1 and float(matches[0].split()[-1]) == conditions["Luck"]["Value"],
                   f"Client morning differs from settlement, expected {expected}{conditions['Luck']['Value']}")
 
-    if case in ("cultivate", "rejoin"):
+    if case in ("npc-day", "npc-resume"):
+        check(world["Calendar"]["DayId"] == 2 and world["Conditions"]["Regions"]["Town"]["Today"]["Kind"] == "Sunny"
+              and len(players) == 2 and all(p["ResumeLocationId"] == "SeedShop" for p in players.values()),
+              "Both viewers should resume inside the shop on the second morning")
+    elif case in ("cultivate", "rejoin"):
         soil = {(t["Position"]["X"], t["Position"]["Y"]): t for t in entities["Soil"] if t["LocationId"] == "Farm"}
         check(len(soil) == 2, "Expected two tilled tiles")
         for n, seed, fertilizer in ((1, "turnip-seed", "fertilizer"), (2, "bean-seed", "retaining-soil")):
@@ -417,6 +421,8 @@ def run(case, work, output, executable):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--npc-network", action="store_true",
+                        help="Run a two-peer resident schedule test and restart on temporary loopback ports")
     parser.add_argument("--network", action="store_true",
                         help="Also test two and four headless loopback sessions on temporary ports")
     parser.add_argument("--lan-four", type=ipaddress.IPv4Address, metavar="PRIVATE_IP",
@@ -428,6 +434,8 @@ def main():
     parser.add_argument("--case", action="append", choices=(*CASES, "locked-travel"),
                         help="Repeat to select cases. locked-travel checks all three exits. intro-probe observes day 5 town entry only")
     args = parser.parse_args()
+    if args.npc_network and (args.lan_four or args.windowed or args.network or args.case):
+        parser.error("--npc-network accepts only --game and --server")
     if args.lan_four:
         if args.windowed or args.network or args.server or args.case:
             parser.error("--lan-four connects to an existing test host. Only --game can be combined with it.")
@@ -462,6 +470,14 @@ def main():
         stage(args.game.expanduser().resolve(), work, server, args.windowed, lan_only=bool(args.lan_four))
         if args.lan_four:
             return lan_four(work, output, args.lan_four)
+        if args.npc_network:
+            fixtures = ["dotnet", work / "fixtures/ValleyServer.Lan.GameTests.Fixtures.dll"]
+            env = client_environment(work)
+            original = network_pair(work, output, fixtures, server, env, "npc-day")
+            (output / "resume").mkdir()
+            resumed = network_pair(work, output / "resume", fixtures, server, env, "npc-resume", output / "world")
+            check(resumed == original, "Scheduled resident test restarted on a different world")
+            return
         if not args.windowed:
             return contracts(work, output, args.network or server, server)
         for case in CASES:

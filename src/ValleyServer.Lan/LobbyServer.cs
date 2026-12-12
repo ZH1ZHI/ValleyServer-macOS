@@ -345,6 +345,8 @@ internal sealed partial class LobbyServer
         session.Actor = viewer;
         if (sleep != null) ClearSleep();
         session.Conditions = snapshot.State.Conditions;
+        session.Date = snapshot.State.Calendar;
+        session.Residents.Reset(snapshot);
         session.Farm.Reset(snapshot);
         if (!SyncPrivate(connection, session, PrivatePlayerState.FromBaseline(baseline), refresh: true)) return false;
         // A role can be released by the engine before the transport notices a ban.
@@ -431,8 +433,10 @@ internal sealed partial class LobbyServer
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (maps == null || maps.ResumeLocationId != warp.Location ||
                 !Send(connection, LobbyProtocol.ActivateMap(maps, encounter.Health))) return false;
+            session.Residents.Reset(maps);
             if (warp.Location is "Farm" or "Cabin") session.Farm.Reset(maps);
         }
+        else if (!SyncResident(connection, session, moved.LocationId)) return false;
         if (LobbyProtocol.Region(actor.LocationId) != LobbyProtocol.Region(moved.LocationId) &&
             !SendWeather(connection, session, moved.LocationId)) return false;
         if (actual != landing && !session.Farmer.Send(tick => Send(connection,
@@ -449,6 +453,7 @@ internal sealed partial class LobbyServer
         var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (maps == null || maps.ResumeLocationId != actor.LocationId ||
             !Send(connection, LobbyProtocol.ActivateMap(maps, encounter.Health))) return false;
+        session.Residents.Reset(maps);
         if (actor.LocationId is "Farm" or "Cabin") session.Farm.Reset(maps);
         if (!session.Farmer.Send(tick => Send(connection, LobbyProtocol.PositionCorrection(actor,
                 new(session.Farmer.Received ?? 0, tick))))) return false;

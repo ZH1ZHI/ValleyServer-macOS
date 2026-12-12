@@ -7,7 +7,7 @@
 双击 **启动场景测试.command**，等终端显示 UDP 监听地址。在本机原版游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。新测试农场从春 2 日 12:30 开始，四个角色各有 100g，出生在镇上的杂货店门口。存档放在 `scene-test-data/`，后续启动会续玩。两个启动器默认使用同一端口，使用另一个前请先停服。
 
 - 和店主交谈后，在柜台前打开购买菜单。支持防风草种子 20g、青豆种子 60g。把商品放进背包的单个格子后结算。也可站在柜台前在聊天框输入 `!buy 472 1` 或 `!buy 473 1`。服务端接受购买的时间为 09:00 至 17:00 前。
-- 有 9 名固定站位的 NPC。仅杂货店上述两种商品能结算，其他商品、卖出、日程和友好度存档均未接入。
+- 有 9 名会按日期、时段和天气在室内换位的 NPC。仅杂货店上述两种商品能结算，其他商品、卖出和友好度存档均未接入。
 - 在矿洞入口 (18,13) 附近，聊天框发送 `!attack` 可命中练习目标。两次攻击需间隔至少 0.8 秒。目标没有反击或掉落，重启服务后恢复。测试角色已跳过矿洞初次剧情。
 - 特殊区域有步行测试入口。从巴士站 (29,16) 向北到沙漠，返回向北走。从海滩 (12,37) 向南到姜岛南部，返回向南走。从镇上 (53,22) 向北到社区中心，返回向南走。正式交通、解锁任务、矿井下层和完整战斗仍待开发。
 
@@ -49,6 +49,6 @@
 
 ## Scene test in English
 
-Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. Only parsnip and bean seeds are supported at the counter. Place purchases in one inventory slot. Nine stationary villagers support dialogue. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Use `--extend-maps` on a backed-up copy of an older standalone world to add missing locations.
+Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. Only parsnip and bean seeds are supported at the counter. Place purchases in one inventory slot. Nine villagers support dialogue and change indoor positions with the date, time and weather. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Use `--extend-maps` on a backed-up copy of an older standalone world to add missing locations.
 
 New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world. The sample community projects do not open these shortcuts on regular farms. Ticketing is still in development.

@@ -218,7 +218,20 @@ internal static class Contracts
                 "Saloon" => "Emily", "Blacksmith" => "Clint", "SeedShop" => "Pierre",
                 _ => null
             };
-            if (villager != null) CheckConversation(scene, villager);
+            if (villager != null)
+            {
+                var npc = scene.characters.Single();
+                var before = npc.Tile;
+                CheckConversation(scene, villager);
+                Read("resident-" + id, 6, r =>
+                {
+                    Check(!r.ReadBoolean() && r.ReadString() == id, "scheduled location " + id);
+                    root.Read(r);
+                });
+                for (int tick = 0; tick < 30; tick++) root.TickTree();
+                Check(scene.characters.Single() == npc && npc.Tile != before, "resident identity and tile " + id);
+                CheckConversation(scene, villager);
+            }
         }
         Console.WriteLine("PASS 14 destination frames with client types, scene flags and exits");
     }
@@ -285,6 +298,8 @@ internal static class Contracts
                 int port = int.Parse(args[0]);
                 switch (args.Length == 1 ? "pair" : args[1])
                 {
+                    case "npc-day": Pair.Residents(port, false); break;
+                    case "npc-resume": Pair.Residents(port, true); break;
                     case "pair": Pair.Test(port); break;
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;

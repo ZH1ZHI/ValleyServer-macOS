@@ -71,7 +71,7 @@ internal static partial class LobbyProtocol
         var tiles = snapshot.Soil.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
         w.Write(tiles.Length);
         foreach (var tile in tiles) WriteSoil(w, tile);
-        WriteSceneNpcs(w, location.Id, mineHealth);
+        WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions, mineHealth);
         WriteDrops(w, snapshot, location.Id);
         Zeros(w, 8); // audio and lights
         Zeros(w, 8 + 1 + 8); // splash point, frenzy species, ore pan point

@@ -34,6 +34,7 @@ internal sealed partial class LobbyServer
             session.Drag = null;
             session.Discard = null;
             session.Conditions = view.World.Conditions;
+            session.Date = view.World.Calendar;
             active.Add(session.Id);
         }
         if (active.Count == 0) return;

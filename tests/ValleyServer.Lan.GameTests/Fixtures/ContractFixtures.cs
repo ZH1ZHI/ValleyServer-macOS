@@ -27,6 +27,12 @@ internal static class ContractFixtures
                 ResumeLocationId = location.Id,
                 Locations = [location]
             }, MineEncounter.MaxHealth));
+        foreach (var location in maps.StaticLocations)
+        {
+            var date = maps.State.Calendar with { TimeOfDay = 900 };
+            if (ResidentSchedule.ResidentAt(location.Id, date, maps.State.Conditions) is { } resident)
+                Write("resident-" + location.Id, LobbyProtocol.ResidentMove(location.Id, resident, 1));
+        }
         Write("mine-hit", LobbyProtocol.EncounterUpdate(1));
         Write("mine-defeat", LobbyProtocol.EncounterUpdate(0));
         Write("clock", LobbyProtocol.WorldTime(1, 610));

@@ -1,3 +1,5 @@
+using ValleyServer.Standalone;
+
 namespace ValleyServer.Lan;
 
 internal static partial class LobbyProtocol
