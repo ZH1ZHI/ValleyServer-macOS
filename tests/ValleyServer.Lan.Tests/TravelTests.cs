@@ -68,7 +68,8 @@ internal static class TravelTests
     {
         await ReserveArrival();
         await BlockedArrival();
-        var world = LobbySnapshot.NewFarm();
+        var trial = LobbySnapshot.PracticeWorld(WalletMode.Shared, 2);
+        var world = LobbySnapshot.NewFarm() with { Revision = 1, TeamFlags = trial.TeamFlags };
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
         await using var lan = new LanFixture(engine);
         await lan.Join(1);

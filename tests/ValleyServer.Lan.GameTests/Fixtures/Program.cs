@@ -36,6 +36,28 @@ if (args[0] is "store" or "unavailable" or "town-tour" or "coast" or "inland")
     if (args[0] == "unavailable")
         world = world with { Locations = world.Locations.RemoveAll(l => l.Id == "SeedShop") };
 }
+if (args[0] is "locked-center" or "locked-desert" or "locked-island")
+{
+    var (map, x, y) = args[0] switch
+    {
+        "locked-center" => ("Town", 53, 22),
+        "locked-desert" => ("BusStop", 29, 16),
+        _ => ("Beach", 12, 37)
+    };
+    // Exercise progression gates while the player has enough money for either ticket.
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 1230 },
+        Revision = world.Revision + 1,
+        Wallet = world.Wallet with { Version = world.Wallet.Version + 1, Gold = world.Wallet.Gold.Add(0, 5000) },
+        Players = world.Players.SetItem(0, world.Players[0] with
+            { ResumeLocationId = map, ResumePosition = new(x, y + 0.25) })
+    };
+}
+// Positive route tests use the explicit practice unlocks, never the normal farm defaults.
+if (args[0] is "town-tour" or "coast" or "inland" or "center-resume")
+    world = world with { Revision = Math.Max(1, world.Revision),
+        TeamFlags = LobbySnapshot.PracticeWorld(WalletMode.Shared, 2).TeamFlags };
 if (args[0] == "center-resume")
     world = world with { Players = world.Players.SetItem(0, world.Players[0] with
         { ResumeLocationId = "CommunityCenter", ResumePosition = new(32, 23.25) }) };

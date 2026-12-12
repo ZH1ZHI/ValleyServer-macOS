@@ -17,7 +17,8 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
-SOLO = ("unavailable", "store", "store-resume", "town-tour", "coast", "inland", "center-resume", "demo")
+LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
+SOLO = (*LOCKED, "unavailable", "store", "store-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
 
 
@@ -295,6 +296,17 @@ def validate_world(case, save, logs):
     elif case == "chat":
         check(all(text not in data for text in (b"orchard-team", b"orchard-whisper")),
               "Chat should never enter saved player data")
+    elif case in LOCKED:
+        check(players[1]["ResumeLocationId"] == LOCKED[case] and world["Wallet"]["Gold"] == {"0": 5000}
+              and count("turnip-seed") == [10, 10] and count("bean-seed") == [3, 3]
+              and not world["Shop"]["Purchases"], "Locked trip preserves scene, wallet and inventory")
+        match = re.search(r"^POSITION ([0-9.]+) ([0-9.]+)$", logs[0], re.MULTILINE)
+        check(match, "Missing final player coordinates")
+        x, y = map(float, match.groups())
+        pos = players[1]["ResumePosition"]
+        # The client prints floats and the save stores the same positions as doubles.
+        check(abs(pos["X"] - x) < 0.00001 and abs(pos["Y"] - y) < 0.00001,
+              "Movement after refusal must reach the server")
     elif case in ("town-tour", "coast", "inland", "center-resume"):
         check(players[1]["ResumeLocationId"] == "Town", "Return to Town")
     elif case == "demo":
@@ -389,7 +401,8 @@ def main():
                         help="Launch one or two game windows with audio. May take keyboard focus and requires UDP 24642.")
     parser.add_argument("--game", type=Path, default=DEFAULT_GAME)
     parser.add_argument("--server", type=Path, help="Run the network suite against a published server, or use it with --windowed")
-    parser.add_argument("--case", action="append", choices=CASES, help="Repeat to select cases")
+    parser.add_argument("--case", action="append", choices=(*CASES, "locked-travel"),
+                        help="Repeat to select cases. locked-travel runs all three locked exits")
     args = parser.parse_args()
     if args.lan_four:
         if args.windowed or args.network or args.server or args.case:
@@ -404,6 +417,8 @@ def main():
     if not args.windowed:
         os.nice(10)
     cases = set(args.case or CASES)
+    if "locked-travel" in cases:
+        cases.update(LOCKED)
     if "store-resume" in cases:
         cases.add("store")
     if "rejoin" in cases:

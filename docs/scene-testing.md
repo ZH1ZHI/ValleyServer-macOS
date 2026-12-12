@@ -6,6 +6,8 @@
 
 后续已在 Mac mini 开服、MacBook Pro 运行图形客户端。双人购物、突然断线重连和资源数据见[跨机复测报告](mac-mini-scenes.md)。下文保留第一轮本机结果。
 
+**后续变更**　下表中的社区中心、沙漠和姜岛路线需要新建场景测试档。普通农场默认锁定这三处，旧档不会因补图自动解锁。[出行限制与复测](travel-access.md)
+
 ## 本轮结论
 
 这里的 P0–P3 指本轮场景任务。仓库原有的联机验收清单按项目模块编号，两者范围不同。
@@ -85,6 +87,8 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case coast --case i
 `store-resume` 自动先跑 `store`。下一步建议验证正常解锁和交通流程。若要平替现有版本，还需要完善人物进度、战斗、存档兼容和长时间联机。
 
 ## English
+
+**Follow-up** · The three shortcuts to the Community Center, Desert and Island South are now available in new practice worlds. Regular farms begin with those destinations locked. [Access checks](travel-access.md#english)
 
 **Keep both editions.** This standalone preview on Apple Silicon provides 23 locations. Fourteen new destinations passed entrance and return checks. An unavailable door kept the player connected at the original position. The community center, desert and south island use test entrances. The server marks the first mine event as seen. Transport, unlock quests, deeper mine floors and the rest of the island remain outside the tested scope.
 

@@ -11,6 +11,12 @@
 - 在矿洞入口 (18,13) 附近，聊天框发送 `!attack` 可命中练习目标。两次攻击需间隔至少 0.8 秒。目标没有反击或掉落，重启服务后恢复。测试角色已跳过矿洞初次剧情。
 - 特殊区域有步行测试入口。从巴士站 (29,16) 向北到沙漠，返回向北走。从海滩 (12,37) 向南到姜岛南部，返回向南走。从镇上 (53,22) 向北到社区中心，返回向南走。正式交通、解锁任务、矿井下层和完整战斗仍待开发。
 
+## 普通农场的出行权限
+
+普通新档默认锁定社区中心、沙漠和姜岛南部。尝试进入时，服务端私聊提示缺少的条件，并让玩家留在上一个有效位置。解锁进度由世界保存。已在目的地内的旧角色仍可以离开。补地图不会授予访问权限。
+
+新建场景测试档自带独立的通行标记。之前创建的无标记存档不会被自动改成测试档。需要保留旧档并体验全部入口时，在解压目录下用新的空目录启动，例如 `./启动场景测试.command --data ./another-trial`。正式公交和乘船流程仍在开发。
+
 ## 普通农场与旧档
 
 1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./启动独立服.command`。本地构建未经 Apple 公证。
@@ -44,3 +50,5 @@
 ## Scene test in English
 
 Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. Only parsnip and bean seeds are supported at the counter. Place purchases in one inventory slot. Nine stationary villagers support dialogue. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Use `--extend-maps` on a backed-up copy of an older standalone world to add missing locations.
+
+New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world.

@@ -110,6 +110,12 @@ sealed partial class Client
         Me.Position = new Vector2(x, y + .25f) * 64;
         Me.FacingDirection = facing;
         yield return 14;
+        foreach (var delay in WalkToExit(start, facing)) yield return delay;
+        foreach (var delay in WaitScene(to)) yield return delay;
+    }
+
+    private static IEnumerable<int> WalkToExit(GameLocation start, int facing)
+    {
         for (int i = 0; i < 90 && Map == start && Me.CanMove && !Game1.fadeToBlack; ++i)
         {
             Me.SetMovingUp(facing == 0);
@@ -120,7 +126,44 @@ sealed partial class Client
             yield return 0;
         }
         Me.Halt();
-        foreach (var delay in WaitScene(to)) yield return delay;
+    }
+
+    private static IEnumerable<int> LockedExit(string from, int x, int y, int facing, string destination, string hint)
+    {
+        foreach (var delay in WaitScene(from)) yield return delay;
+        Check(Me.Tile == new Vector2(x, y) && Me.Money == 5000 && Map.warps.Any(w => w.TargetName == destination),
+            "start at locked exit " + destination);
+        var inventory = Me.Items.Select(item => (item?.QualifiedItemId, item?.Stack, item?.Quality)).ToArray();
+        var initialMessages = ChatMessages().ToArray();
+        Me.FacingDirection = facing;
+        yield return 14;
+        foreach (var delay in WalkToExit(Map, facing)) yield return delay;
+        yield return 120;
+        Check(Map?.NameOrUniqueName == from, "refuse " + destination);
+        foreach (var delay in WaitScene(from)) yield return delay;
+        Console.WriteLine($"RESTORED {from} {Me.Position} tile={Me.Tile}");
+        foreach (var line in ChatMessages().Except(initialMessages))
+            Console.WriteLine("NOTICE " + string.Concat(line.message.Select(part => part.message)));
+        Check(ChatMessages().Except(initialMessages).Any(line =>
+            string.Concat(line.message.Select(part => part.message)).Contains(hint, StringComparison.OrdinalIgnoreCase)),
+            "private notice for " + destination);
+        Check(Me.Tile.X == x && Math.Abs(Me.Tile.Y - y) <= 1, "restored beside " + destination);
+        Check(Me.Money == 5000 && inventory.SequenceEqual(Me.Items.Select(item =>
+            (item?.QualifiedItemId, item?.Stack, item?.Quality))), "money and bag unchanged");
+        // Move back from the trigger. A successful reload alone does not prove that control was released.
+        var before = Me.Position;
+        for (int i = 0; i < 10; ++i)
+        {
+            Me.SetMovingUp(facing == 2);
+            Me.SetMovingDown(facing == 0);
+            Me.MovePosition(Game1.currentGameTime, Game1.viewport, Map);
+            yield return 0;
+        }
+        Me.Halt();
+        yield return 40;
+        Check(Me.CanMove && Game1.multiplayerMode == 1 && Map.NameOrUniqueName == from &&
+            (facing == 0 ? Me.Position.Y > before.Y : Me.Position.Y < before.Y), "move after denial");
+        Console.WriteLine($"POSITION {Me.Position.X / 64} {Me.Position.Y / 64}");
     }
 
     private static IEnumerable<int> FinishConversation()

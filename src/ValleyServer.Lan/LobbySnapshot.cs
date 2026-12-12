@@ -79,6 +79,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
         return world with
         {
             Revision = world.Revision + 1,
+            TeamFlags = world.TeamFlags.Add(TravelProgress.Practice, new(TravelProgress.Enabled, 1, "new-scenes")),
             Calendar = new(1, 0, 2, 1230),
             Shop = ShopState.Fresh(2),
             Conditions = DailyConditions.Create(world.WorldId, 2),

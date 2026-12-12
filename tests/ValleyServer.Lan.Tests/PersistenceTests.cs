@@ -127,7 +127,8 @@ internal static class PersistenceTests
         {
             await Ready(server);
             var world = (await store.LoadAsync())!;
-            Check(world.Calendar.DayId == 2 && world.Calendar.TimeOfDay == 1230 && world.Shop.DayId == 2 &&
+            Check(world.TeamFlags.GetValueOrDefault(TravelProgress.Practice)?.Value == TravelProgress.Enabled &&
+                world.Calendar.DayId == 2 && world.Calendar.TimeOfDay == 1230 && world.Shop.DayId == 2 &&
                 world.Players.Length == 4 && world.Players.All(p => p.ResumeLocationId == "Town" &&
                     world.Wallet.Balance(p.Id) == 100) && world.Players.Select(p => p.ResumePosition).Distinct().Count() == 4,
                 "scene practice world needs separate purses and four distinct starts outside the store");
@@ -145,12 +146,13 @@ internal static class PersistenceTests
         await store.WriteAsync(Guid.NewGuid(), world);
         foreach (var pass in new[] { 0, 1, 2 })
         {
-            using var server = Launch(directory, 0, pass == 0 ? [] : ["--extend-maps"]);
+            using var server = Launch(directory, 0, pass == 0 ? [] : ["--extend-maps", "--new-scenes"]);
             try
             {
                 await Ready(server);
                 var loaded = (await store.LoadAsync())!;
                 Check(loaded.WorldId == world.WorldId && loaded.Players.Length == 4 && loaded.Wallet.Mode == WalletMode.Separate &&
+                    !loaded.TeamFlags.ContainsKey(TravelProgress.Practice) &&
                     world.Locations.All(l => loaded.Locations.Contains(l)) &&
                     loaded.Locations.Length == (pass == 0 ? 9 : ClientMap.Supported.Count) &&
                     loaded.Revision == world.Revision + Math.Min(pass, 1),

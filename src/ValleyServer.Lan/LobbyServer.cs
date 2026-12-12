@@ -393,7 +393,17 @@ internal sealed partial class LobbyServer
         var command = new ChangePlayerLocation(session.Id, warp.Location, landing, warp.Facing, actor.MovementEpoch);
         var farm = ClientMap.Supported["Farm"];
         var (result, actual) = await engine.WarpWithFarmFallbackAsync(command, farm.Width, farm.Height);
-        if (result.Kind == ResultKind.Rejected) return await RestoreSceneAsync(connection, session, actor);
+        if (result.Kind == ResultKind.Rejected)
+        {
+            string? message = result.Error != ErrorCode.MissingPrerequisite ? null : warp.Location switch
+            {
+                "CommunityCenter" => "Community Center is locked / 社区中心尚未开放",
+                "Desert" => "Desert bus needs repairs / 前往沙漠的巴士尚未修复",
+                "IslandSouth" => "Island ferry unavailable / 姜岛航线尚未开通或已停航",
+                _ => null
+            };
+            return await RestoreSceneAsync(connection, session, actor, message);
+        }
         var moved = actor with { LocationId = warp.Location, Position = actual, Facing = warp.Facing,
             MovementEpoch = actor.MovementEpoch + (result.Kind == ResultKind.Applied ? 1 : 0) };
         session.RestoringUntil = 0;
@@ -415,7 +425,8 @@ internal sealed partial class LobbyServer
 
     // An ignored map request leaves vanilla clients waiting behind a black screen.
     // Finish the pending load on the last known scene, then repair predicted movement.
-    private async Task<bool> RestoreSceneAsync(NetConnection connection, PeerSession session, OnlinePlayer actor)
+    private async Task<bool> RestoreSceneAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
+        string? message = null)
     {
         var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (maps == null || maps.ResumeLocationId != actor.LocationId ||
@@ -425,7 +436,7 @@ internal sealed partial class LobbyServer
                 new(session.Farmer.Received ?? 0, tick))))) return false;
         session.RestoringUntil = Environment.TickCount64 + 2500;
         Console.WriteLine($"Player {actor.PlayerId}: unavailable destination, restored {actor.LocationId}");
-        return Send(connection, LobbyProtocol.Notice(actor.PlayerId, "Location unavailable / 此地点暂未开放"));
+        return Send(connection, LobbyProtocol.Notice(actor.PlayerId, message ?? "Location unavailable / 此地点暂未开放"));
     }
 
     private bool Send(NetConnection target, byte[] frame)

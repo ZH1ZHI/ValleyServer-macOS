@@ -112,6 +112,9 @@ sealed partial class Client : GameComponent
             "store" or "unavailable" or "demo" => EnterStore(Scenario == "unavailable"),
             "store-resume" => ShopAfterRestart(),
             "center-resume" => LeaveCenter(),
+            "locked-center" => LockedExit("Town", 53, 22, 0, "CommunityCenter", "Community Center"),
+            "locked-desert" => LockedExit("BusStop", 29, 16, 0, "Desert", "Desert"),
+            "locked-island" => LockedExit("Beach", 12, 37, 2, "IslandSouth", "Island"),
             "town-tour" or "coast" or "inland" => Tour(),
             _ => null
         };
@@ -144,11 +147,14 @@ sealed partial class Client : GameComponent
         Console.WriteLine("PASS " + Scenario);
     }
 
-    private static IEnumerable<int> Chat()
-    {
-        var messages = (List<ChatMessage>)typeof(ChatBox).GetField("messages",
+    private static List<ChatMessage> ChatMessages() =>
+        (List<ChatMessage>)typeof(ChatBox).GetField("messages",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic |
             System.Reflection.BindingFlags.Public).GetValue(Game1.chatBox);
+
+    private static IEnumerable<int> Chat()
+    {
+        var messages = ChatMessages();
         int Lines(string marker) => messages.Count(m => string.Concat(m.message.Select(part => part.message)).Contains(marker));
         var other = Map.farmers.Single(f => f != Me);
         if (First) Game1.chatBox.textBoxEnter("一起种田 orchard-team");
