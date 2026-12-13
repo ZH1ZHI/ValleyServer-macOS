@@ -17,6 +17,8 @@
 
 ### 独立联机测试版
 
+**可选图形界面**　[Valley Manager 本机预览版](macOS/README.md)支持在原生窗口新建或打开一个独立服农场、复制地址、查看在线人数和安全停服。可在仓库根目录执行 `./macOS/build-app.sh` 构建。命令行与 SSH 部署保持独立。
+
 独立版使用自己的世界规则和存档。可以测试移动切图、多格耕种采收、批量存取、木牌展示、制作、出货、聊天和多人过夜。新世界有 11 个每日采集点和 36 格普通箱。已有存档保留原来的采集点与箱子容量。共有 25 个地面和室内场景，另有[矿井前两层](docs/mine-combat.md)、9 名[按日期、时段和天气在室内换位的 NPC](docs/resident-schedule.md)、2 种作物和 4 种制作配方。可与 NPC [对话、送礼并按玩家保存好感](docs/resident-interactions.md)、在[杂货店、铁匠铺和鱼店买卖部分商品](docs/retail.md)，或下矿用锄头攻击并查看同层受击提示。完整商店、钓鱼、养殖、更深矿层、完整战斗和剧情仍在开发。暂不支持原版存档导入或 SMAPI 模组。
 
 **快速试场景**　解压后双击 `启动场景测试.command`，在游戏里连接 `127.0.0.1`。首次创建的独立测试档位于 `scene-test-data/`，春季第 2 天 12:30 从杂货店门外开始。四名玩家各有 100g。普通启动器仍使用 `lan-data/`。两个启动器默认共用一个端口，请先停服再切换。[测试路线与已知限制](docs/scene-testing.md)
@@ -95,6 +97,8 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 **The two editions use incompatible save formats.** Both default to UDP 24642. Stop one before starting the other on the same port. Direct IP connections do not verify Steam identities. Use a trusted network.
 
 ### Standalone LAN preview
+
+**Optional desktop manager**　[Valley Manager](macOS/README.md#english) is a local SwiftUI preview for starting, monitoring and safely stopping a single standalone farm. Run `./macOS/build-app.sh` from the repository root to build it. Existing CLI and SSH deployments work independently.
 
 The standalone host runs its own world simulation. You can try travel, multi-tile farming, bulk chest transfers, signs, crafting, shipping, chat and synchronized sleep. New worlds include 11 daily forage sites and 36-slot chests. Existing saves keep their forage sites and chest sizes. The standalone world has 25 locations plus the [first two mine floors](docs/mine-combat.md#english), nine villagers with [indoor schedules](docs/resident-schedule.md#english), two crops and four crafting recipes. Players can [talk to villagers, give gifts and keep individual friendship records](docs/resident-interactions.md#english), [buy and sell selected items at the general store, blacksmith and fish shop](docs/retail.md) and use a hoe in a shared mine encounter. Full shops, fishing, livestock, deeper levels, full combat and story events are still in development. Vanilla save imports and SMAPI mods are unsupported.
 

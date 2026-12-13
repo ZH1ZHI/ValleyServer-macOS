@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.zh1zhi.valleyserver.manager</string>
+    <key>CFBundleName</key>
+    <string>ValleyManager</string>
+    <key>CFBundleDisplayName</key>
+    <string>Valley Manager</string>
+    <key>CFBundleExecutable</key>
+    <string>ValleyManager</string>
+    <key>CFBundleIconFile</key>
+    <string>ValleyManager.icns</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>选择局域网模式后，允许同一网络的玩家加入这台 Mac 上的农场。</string>
+</dict>
+</plist>
