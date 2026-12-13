@@ -1,0 +1,172 @@
+"""Recheck the stopped ordinary island journey offline and emit only structured evidence."""
+import argparse
+import json
+from pathlib import Path
+import re
+import uuid
+
+import center_journey as center
+from forage_journey import check, check_history, verify_nights
+from run import read_snapshot
+
+
+MILESTONES = (
+    "spring", "spring-resume", "spring-intro", "spring-scroll", "spring-wizard", "spring-donate", "spring-confirm",
+    "winter-confirm", "vault-first", "vault-confirm", "vault-last", "bus-repair", "bus-trip", "bus-confirm",
+    "crops-confirm", "desert-harvest", "crafts-confirm", "mine-offer", "capital-confirm", "hay-shop",
+    "center-confirm", "parts-confirm", "dock-repair", "ferry-open", "embark", "ferry-confirm",
+)
+SHOPS = ("SeedShop", "AnimalShop", "Forest")
+ITEM_IDS = {"turnip": 24, "bean": 188, "wood": 388, "stone": 390, "quality-fertilizer": 369, "retaining-soil": 370}
+RIDES = {
+    "bus-trip": ("BusStop", "Desert", "18, 28.25", "22, 10.25", 500),
+    "embark": ("BoatTunnel", "IslandSouth", "21, 43.25", "6, 9.25", 1000),
+}
+RIDES["desert-harvest"] = RIDES["bus-trip"]
+
+
+def object_id(flow):
+    key = flow["Item"]["DefinitionId"]
+    return ITEM_IDS[key] if key in ITEM_IDS else int(key.removeprefix("cc-").removeprefix("seed-"))
+
+
+def checkpoint(saved, server, revision, prior, *, first=False):
+    starts = re.findall(r"^Introduced player (\d+) with \d+ scenes from revision (\d+)$", server, re.M)
+    actors = ("1", "2") if first else ("2", "1")
+    check(starts == [(actors[0], str(prior)), (actors[1], str(prior + 1))], "Login order or saved revision changed")
+    stops = re.findall(r"^Shutdown saved revision (\d+) \(([a-f0-9]{32})\)$", server, re.M)
+    check(len(stops) == 1 and int(stops[0][0]) == revision, "Not a single clean stop at the reported revision")
+    world = json.loads((saved / f"snapshot-{stops[0][1]}.json").read_bytes())
+    check(world["Revision"] == revision and "travel.practice" not in world["TeamFlags"],
+          "Wrong generation or scene test")
+    return world
+
+
+def account(case, client, server, before, after, flows):
+    """Match each step to both client receipts and authoritative inventory and wallet changes."""
+    revenue = sum(center.PRICES[object_id(f)] * f["Item"]["Quantity"]
+                  for f in flows if f["RuleReference"].startswith("shipping:"))
+    sales = re.findall(r"^SHIPPED \d+ (\d+) \d+$", client, re.M)
+    check(sum(map(int, sales)) == revenue, f"Shipment mismatch in {case}")
+    purchases = [(t["PlayerId"], object_id(f), t["Quantity"], t["UnitPrice"] * t["Quantity"])
+                 for f in flows if (t := f.get("Retail"))]
+    receipts = re.findall(r"^PURCHASE (\d+) item (?:\(O\))?(\d+) x(\d+) paid (\d+) balance \d+$", client, re.M)
+    check([tuple(map(int, r)) for r in receipts] == purchases, f"Purchase mismatch in {case}")
+    donations = []
+    for f in flows:
+        if not f["RuleReference"].startswith("offering:"):
+            continue
+        _, bundle, slot = f["RuleReference"].split(":")
+        item = f["Item"]
+        donations.append((int(f["Change"]["InventoryId"].split(":")[1]), object_id(f), item["Quantity"],
+                          item["Quality"], int(bundle), int(slot)))
+    given = re.findall(r"^CHECK player (\d+) donated \(O\)(\d+) x(\d+) grade (\d+) to (\d+)/(\d+)$", client, re.M)
+    check([tuple(map(int, d)) for d in given] == donations, f"Client and server donations differ in {case}")
+    payments = {"vault-first": (23, 24), "vault-last": (25, 26)}.get(case, ())
+    vault = re.findall(r"^VAULT (\d+) player (\d+) charge (\d+) balance \d+$", client, re.M)
+    check([tuple(map(int, v)) for v in vault] == [(n, 1 if n < 25 else 2, center.VAULT[n]) for n in payments],
+          f"Vault mismatch in {case}")
+    fare = 0
+    if case in RIDES:
+        origin, destination, out, back, fare = RIDES[case]
+        for player in (1, 2):
+            for source, target, position in ((origin, destination, out), (destination, origin, back)):
+                check(server.splitlines().count(f"Player {player}: {source} -> {target} ({position})") == 1,
+                      f"Missing or repeated ride for {player} to {target}")
+        paid = before["Gold"].get("0", 0) - 2 * fare
+        arrivals = re.findall(r"^(?:BUS|FERRY) (\w+) .* gold (\d+)$", client, re.M)
+        check(arrivals == [(destination, str(paid)), (origin, str(paid))], f"Incorrect fare or paid return in {case}")
+    debit = sum(paid for _, _, _, paid in purchases) + sum(center.VAULT[n] for n in payments) + 2 * fare
+    edits = len(purchases) + len(sales) + len(payments) + (2 if fare else 0)
+    check(after["Gold"].get("0", 0) == before["Gold"].get("0", 0) + revenue - debit and
+          after["Version"] == before["Version"] + edits, f"Unexplained wallet change in {case}")
+
+
+def audit_stops(folder, rows):
+    saved = folder / "spring/world"
+    previous = None
+    interrupted = []
+    builds = []
+    notes, prompts = 0, 0
+    milestones = {}
+    repairs = {}
+    for i, row in enumerate(rows):
+        case = row["case"]
+        name = row.get("directory", case)
+        check(re.fullmatch(r"[a-z0-9-]+", case) and re.fullmatch(case + r"(?:-retry-\d+)?", name),
+              "Invalid checkpoint name")
+        path = folder / name
+        server = (path / "server.log").read_text()
+        client = (path / "pair.log").read_text()
+        prior = previous["Revision"] if previous else 1
+        if "unchanged_after_interruption" in row:
+            revision = row["unchanged_after_interruption"]
+            logs = [p for p in folder.glob("*/server.log") if f"Shutdown saved revision {revision} (" in p.read_text()]
+            check(len(logs) == 1 and revision > prior, "Missing interrupted login")
+            login = checkpoint(saved, logs[0].read_text(), revision, prior)
+            check(login == dict(previous, Revision=revision), "Interrupted session changed gameplay")
+            interrupted.append(revision)
+            prior = revision
+        world = checkpoint(saved, server, row["revision"], prior, first=i == 0)
+        check_history(rows[:i + 1], world)
+        day = world["Calendar"]["DayId"]
+        check(re.findall(r"^ASSEMBLY (\S+)$", client, re.M) == [row["client"]] and
+              len(re.findall(r"^PASS loopback ", client, re.M)) == 1, f"Missing pair run for {case}")
+        verify_nights(case, previous["Calendar"]["DayId"] if previous else 1, day, server, client)
+        old = previous["ItemFlows"] if previous else []
+        check(world["ItemFlows"][:len(old)] == old, f"Rewritten item history at {case}")
+        account(case, client, server, previous["Wallet"] if previous else dict(Gold={}, Version=0),
+                world["Wallet"], world["ItemFlows"][len(old):])
+        if case == "spring-resume" or case.endswith("-confirm"):
+            check(world == dict(previous, Revision=world["Revision"]), f"Restart changed {case}")
+        if case == "center-confirm":
+            center.verify_center(world)
+        if case in ("parts-confirm", "dock-repair", "ferry-open", "embark", "ferry-confirm"):
+            center.verify_dock(world, donated=case != "parts-confirm",
+                               open_for_travel=case in ("ferry-open", "embark", "ferry-confirm"),
+                               sailed=case in ("embark", "ferry-confirm"))
+        if case == "dock-repair":
+            repairs = {object_id(f): f["Item"]["Quantity"] for f in world["ItemFlows"][len(old):]}
+            check(repairs == center.BOAT and len(world["ItemFlows"]) == len(old) + 3, "Unexpected dock deliveries")
+        if case in MILESTONES:
+            check(case not in milestones, f"Repeated milestone {case}")
+            milestones[case] = dict(day=day, time=world["Calendar"]["TimeOfDay"], revision=world["Revision"],
+                                    gold=row["gold"], flows=row["flows"], slots=sum(map(len, row["slots"].values())),
+                                    rooms=row["rooms"])
+        build = row.get("build") or {}
+        check(set(build) <= {"ValleyServer.Lan.dll", "ValleyServer.Standalone.dll"} and
+              all(re.fullmatch("[a-f0-9]{64}", value) for value in build.values()), "Invalid build fingerprints")
+        if not builds or builds[-1]["sha256"] != build:
+            builds.append(dict(from_stage=i + 1, sha256=build))
+        notes += len(re.findall(r"^NOTE [12] [0-5] \d+,\d+$", client, re.M))
+        prompts += len(re.findall(r"^PROMPT [12] \w+ \d+,\d+ \w+$", client, re.M))
+        previous = world
+    return previous, dict(milestones=milestones, builds=builds, interrupted_logins=interrupted,
+                          native_note_actions=notes, native_travel_prompts=prompts, dock_withdrawals=repairs)
+
+
+def report(folder):
+    rows = [json.loads(line) for line in (folder / "journey.jsonl").read_text().splitlines()]
+    check(rows and rows[-1]["case"] == "ferry-confirm", "The ordinary island journey is unfinished")
+    world, evidence = audit_stops(folder, rows)
+    check(tuple(evidence["milestones"]) == MILESTONES and world == read_snapshot(folder / "spring/world"),
+          "Missing milestone, changed farm or stale evidence")
+    check(str(uuid.UUID(world["WorldId"])) == world["WorldId"] and
+          re.fullmatch(r"\d+\.\d+\.\d+\.\d+", rows[0]["client"]), "Invalid farm or client version")
+    sales, goods = center.verify_ledger(world, ferry=True)
+    costs = dict.fromkeys(SHOPS, 0)
+    for f in world["ItemFlows"]:
+        if trade := f.get("Retail"):
+            costs[trade["Shop"]] += trade["UnitPrice"] * trade["Quantity"]
+    check(sum(costs.values()) == goods, "Unexpected shop")
+    return dict(format=1, mode="headless-loopback", world=world["WorldId"], client=rows[0]["client"],
+                readers=world["Restoration"]["Readers"], passengers=world["Restoration"]["BoatPassengers"],
+                stages=len(rows), nights=sum(row["nights"] for row in rows), final_digest=rows[-1]["digest"],
+                income=sales, spending=costs, vault=sum(center.VAULT.values()), bus=4 * 500, ferry=2 * 1000,
+                balance=world["Wallet"]["Gold"]["0"], **evidence)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("evidence", type=Path, help="Completed --forage-journey island evidence directory")
+    print(json.dumps(report(parser.parse_args().evidence), indent=2))

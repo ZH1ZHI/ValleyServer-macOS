@@ -99,6 +99,16 @@ def resume_checkpoint(rows, current, previous):
     return None
 
 
+def verify_nights(case, previous_day, day, server, client):
+    mornings = list(range(previous_day + 1, day + 1))
+    started = re.findall(r"^Overnight sync day (\d+) for 2 players$", server, re.M)
+    resumed = re.findall(r"^Day (\d+) resumed for 2 players$", server, re.M)
+    received = re.findall(r"^MORNING (\d+)$", client, re.M)
+    check(day >= previous_day and all(list(map(int, ids)) == mornings for ids in (started, resumed, received)),
+          f"{case} skipped, duplicated or rolled back a two-player night")
+    return len(mornings)
+
+
 def exercise(output, scope, run_pair, resume=None, build=None):
     """Use the same ordinary directory for every stage, including read-only rejoins."""
     saved = output / "spring/world"
@@ -133,12 +143,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         server = (folder / "server.log").read_text(errors="replace")
         version, = re.findall(r"^ASSEMBLY (\S+)$", client, re.M)
         day = world["Calendar"]["DayId"]
-        mornings = list(range(previous_day + 1, day + 1))
-        started = re.findall(r"^Overnight sync day (\d+) for 2 players$", server, re.M)
-        resumed = re.findall(r"^Day (\d+) resumed for 2 players$", server, re.M)
-        received = re.findall(r"^MORNING (\d+)$", client, re.M)
-        check(day >= previous_day and all(list(map(int, ids)) == mornings for ids in (started, resumed, received)),
-              f"{case} skipped, duplicated or rolled back a two-player night")
+        nights = verify_nights(case, previous_day, day, server, client)
         previous_day = day
         row = dict(case=name, client=version, world=world_id, revision=world["Revision"], date=world["Calendar"],
                    build=build, digest=digest(world),
@@ -146,7 +151,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
                    town=world["Conditions"]["Regions"]["Town"]["Today"]["Kind"],
                    scrolls=state["ScrollDays"], readers=state["Readers"], slots=state["Slots"],
                    gold=world["Wallet"]["Gold"].get("0", 0), wallet_version=world["Wallet"]["Version"],
-                   rooms=state["RestoredRooms"], nights=len(mornings), repairs=state["Repairs"],
+                   rooms=state["RestoredRooms"], nights=nights, repairs=state["Repairs"],
                    ferry=state["FerryReady"], passengers=state["BoatPassengers"],
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
