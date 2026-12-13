@@ -34,6 +34,7 @@ if (args is ["--transport"])
 }
 
 await AnglingTests.Run();
+await CartTests.Run();
 const string name = "小雨 & <A>";
 var preview = new FarmhandPreview(42, name, "Cabin", 2);
 var encoded = LobbyProtocol.Encode(new(new(2, 3, 21, 600), [preview]));

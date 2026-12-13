@@ -372,6 +372,8 @@ internal sealed partial class LobbyServer
         if (sleep != null) ClearSleep();
         session.Conditions = snapshot.State.Conditions;
         session.Date = snapshot.State.Calendar;
+        session.WorldId = snapshot.WorldId;
+        session.Cart.Install(snapshot.State.Cart);
         session.Farm.Reset(snapshot);
         if (viewer.LocationId is not ("Farm" or "Cabin"))
         {

@@ -59,6 +59,25 @@ internal static class FreshFarmSupply
                         fish.Available(fish.Location, season, fish.Start, WeatherKind.Sunny)))
                     sources[fish.ItemId] = ItemQuality.Normal;
             }
+        Check(Enumerable.Range(6, 4).All(id => StandardBundles.Find(id)!.Items.All(Available)) &&
+            StandardBundles.Find(10)!.Items.Where(i => !Available(i)).Select(i => i.ObjectId).SequenceEqual([156]),
+            "rod catches or missing mine fishing source");
+        // Count only observed, dated offers. In particular, a possible
+        // single bar is not evidence for a five-bar repair.
+        var cartStock = CartTests.CheckAssortments();
+        foreach (var (id, total) in cartStock)
+        {
+            int needed = Math.Max(StandardBundles.BoatCost(TravelingCart.ByItem[id].Number),
+                StandardBundles.All.SelectMany(b => b.Items).Where(i => StandardBundles.ItemId(i.ObjectId) == id)
+                    .Sum(i => i.Count));
+            if (total >= needed && ShopOffer.Find(id)?.Available(definitions) == true &&
+                LobbyProtocol.Mapped(new(id, 1)) && farm.Locations.Any(l => l.Id == "Forest"))
+                sources.TryAdd(id, ItemQuality.Normal);
+        }
+        if (ShopOffer.Find("cc-178") is { PerPlayer: >= 10 } hay && hay.Available(definitions) &&
+            LobbyProtocol.Mapped(new("cc-178", 10)) && farm.Locations.Any(l => l.Id == "AnimalShop") &&
+            RetailCatalog.UnitPrice("AnimalShop", "cc-178", false, ItemQuality.Normal, 3) == 50)
+            sources["cc-178"] = ItemQuality.Normal;
         bool Available(StandardIngredient need)
         {
             string id = StandardBundles.ItemId(need.ObjectId);
@@ -83,10 +102,10 @@ internal static class FreshFarmSupply
                 products.Sum(ShippingState.Quote) == new[] { 195, 230, 250, 417 }[season],
                 "seasonal availability, amounts or shipping prices");
         }
-        Check(ShippingState.Quote(new("cc-337", 1)) == 0 && ShippingState.Quote(new("cc-999", 1)) == 0,
+        Check(ShippingState.Quote(new("cc-337", 1)) == 1000 && ShippingState.Quote(new("cc-999", 1)) == 0,
             "registry-only items must not become saleable");
         Check(materials.Where(b => b.Room == 1).All(b => b.Items.Count(Available) >= b.Needed) &&
-            parts.Where(Available).Select(p => p.ObjectId).SequenceEqual([709]), "crafts room or hull supply");
+            parts.All(Available), "crafts room or hull supply");
         foreach (var (number, price, amount, place) in new[] { (709, 15, 2, "Woods"), (257, 150, 1, "Woods"),
                      (420, 75, 1, "Woods"), (78, 25, 1, "Mine"), (88, 100, 1, "Desert"), (90, 75, 1, "Desert") })
         {
@@ -96,9 +115,8 @@ internal static class FreshFarmSupply
         }
         Check(Enumerable.Range(0, 4).All(id => StandardBundles.Find(id)!.Items.All(Available)),
             "seasonal pantry crops lack a source");
-        Check(Enumerable.Range(6, 4).All(id => StandardBundles.Find(id)!.Items.All(Available)) &&
-            StandardBundles.Find(10)!.Items.Where(i => !Available(i)).Select(i => i.ObjectId).SequenceEqual([156]),
-            "rod catches or missing mine fishing source");
+        Check(materials.Where(b => b.Items.Count(Available) < b.Needed).Select(b => b.Id).SequenceEqual([21, 32, 34]),
+            "remaining mineral and geode supply");
         if (!print)
         {
             Console.WriteLine("PASS fresh farm supply audit, seasonal bundle quantities, quality and sale prices");

@@ -135,11 +135,15 @@ internal sealed partial class LobbyServer
             session.BagSent = clock.Sent;
             session.Drag = null;
         }
-        if (old != null && (old.Gold != state.Gold || old.WalletMode != state.WalletMode))
+        var shared = new NetChanges(NetSchema.Team);
+        var commitCart = session.Sale?.Cart != null ? null : session.Cart.Plan(shared, state.Cart,
+            new(session.Team.Sent + 1, session.Team.Received ?? 0));
+        if (old != null && (!shared.Empty || old.Gold != state.Gold || old.WalletMode != state.WalletMode))
         {
             if (!session.Team.Send(tick =>
-                Send(target, LobbyProtocol.MoneyUpdate(old, state, new(tick, session.Team.Received ?? 0), session.PersonalWallet))))
+                Send(target, LobbyProtocol.MoneyUpdate(old, state, new(tick, session.Team.Received ?? 0), session.PersonalWallet, shared))))
                 return false;
+            commitCart?.Invoke();
             if (old.WalletMode != state.WalletMode && state.WalletMode == WalletMode.Separate)
                 session.PersonalWallet = new(session.Team.Sent, session.Team.Received ?? 0);
         }

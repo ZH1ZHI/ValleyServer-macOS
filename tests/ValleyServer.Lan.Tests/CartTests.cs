@@ -1,0 +1,146 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+using static TestClients;
+using static RetailTests;
+
+internal static class CartTests
+{
+    private static Guid World(long game)
+    {
+        byte[] bytes = new byte[16];
+        BinaryPrimitives.WriteInt64LittleEndian(bytes, game);
+        return new(bytes);
+    }
+
+    public static Dictionary<string, int> CheckAssortments()
+    {
+        // Digest of the installed 1.6.15.24356 ShopBuilder, filtered to
+        // supported ingredients. The headless game test checks the same dates.
+        const string expected = "F87BB6CA4E32C3CAB72F5C723A28B02AB739095A37144EEB452F471CFB475743";
+        var trace = new StringBuilder();
+        int visits = 0, deals = 0;
+        var covered = new HashSet<string>();
+        foreach (long game in new long[] { 1, 123456789, 3093651782668433501, long.MaxValue,
+                     5736296036823493, 922337203685488538, 43965006731342, 97162964382 })
+        {
+            for (int day = 1; day <= 448; day++)
+            {
+                var offers = TravelingCart.Offers(World(game), day);
+                if (day % 7 is not (0 or 5))
+                {
+                    Check(offers.IsEmpty, "cart on non-market day");
+                    continue;
+                }
+                string entries = string.Join(",", offers.Select(o =>
+                    FormattableString.Invariant($"{o.Shelf}:{o.ItemId[3..]}:{o.UnitPrice}:{o.Stock}")));
+                trace.Append(FormattableString.Invariant($"VISIT {game} {day} {entries}\n"));
+                visits++;
+                deals += offers.Length;
+                foreach (var offer in offers) covered.Add(offer.ItemId);
+            }
+        }
+        Check(visits == 1024 && deals == 2246 && covered.SetEquals(TravelingCart.ByItem.Keys) &&
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(trace.ToString()))) == expected,
+            "cart shelves, price or quantity differ from the stock client");
+        // Separate cumulative audit on one calendar. Never add quantities
+        // obtained in different worlds when testing a multi-unit repair.
+        return Enumerable.Range(1, 112 * 32).SelectMany(day => TravelingCart.Offers(World(123456789), day))
+            .GroupBy(o => o.ItemId).ToDictionary(g => g.Key, g => g.Sum(o => o.Stock));
+    }
+
+    private static WorldSnapshot Market(int day, int hour)
+    {
+        var start = Farm(5000);
+        var date = new Calendar(1, 0, day, hour);
+        var world = World(123456789);
+        return start with
+        {
+            WorldId = world, Revision = 200, Calendar = date, Shop = ShopState.Fresh(day),
+            Entities = start.Entities! with { Resources = LobbySnapshot.InitialForage(start.Locations, date, 200) },
+            Conditions = DailyConditions.Create(world, day)
+        };
+    }
+
+    private static async Task<Guid> EnterShop(ServerEngine engine, int player, string scene, Position at)
+    {
+        var session = Guid.NewGuid();
+        await engine.ExecuteAsync(new OpenSession(session));
+        Check((await engine.ExecuteAsync(new JoinPlayer(session, player))).Kind == ResultKind.Applied &&
+            (await engine.ExecuteAsync(new ChangePlayerLocation(session, scene, at, 2, 0))).Kind == ResultKind.Applied,
+            "reach shop " + scene);
+        return session;
+    }
+
+    private static RetailOrder Order(WorldSnapshot world, Guid session, string product, int count,
+        int player, CartSelection? cart) => new(session, product, false, count, ItemQuality.Normal,
+            [new(9, count)], Bag(world, player).Version, 1) { Cart = cart };
+
+    public static async Task Run()
+    {
+        // Two different farmhands submit the same one-unit shelf at once.
+        var market = Market(5, 600);
+        await using (var server = await LobbySnapshot.OpenAsync(new Store(), market))
+        {
+            var a = await EnterShop(server, 1, "Forest", new(27, 12));
+            var b = await EnterShop(server, 2, "Forest", new(26, 12));
+            var request = Order(market, a, "cc-174", 1, 1, new(9, 0));
+            foreach (var wrong in new[]
+            {
+                request with { Cart = new(1, 0) }, request with { Cart = new(9, 4) },
+                request with { ItemId = "cc-182" }, request with { Quality = ItemQuality.Gold },
+                request with { ItemId = "cc-337" }, request with { Selling = true }
+            })
+                Check((await server.ExecuteAsync(wrong)).Kind == ResultKind.Rejected, "accepted invalid shelf");
+            var results = await Task.WhenAll(server.ExecuteAsync(request),
+                server.ExecuteAsync(Order(market, b, "cc-174", 1, 2, new(9, 0))));
+            var world = (await server.InspectAsync()).World;
+            Check(results.Count(r => r.Kind == ResultKind.Applied) == 1 &&
+                results.Count(r => r.Error == ErrorCode.OutOfStock) == 1 && world.Wallet.Balance(1) == 4525 &&
+                world.ItemFlows!.Single().Retail is { Shop: "Forest", UnitPrice: 475, Quantity: 1 } &&
+                new[] { Bag(world, 1), Bag(world, 2) }.Count(p => p.Slots[9] == new ItemStack("cc-174", 1)) == 1,
+                "last shelf did not go to just one buyer");
+            foreach (var (session, id) in new[] { (a, 1), (b, 2) })
+                Check((await server.GetPrivatePlayerStateAsync(session, id))!.Cart is [{ Shelf: 9, Remaining: 0 }],
+                    "buyer and peer remaining stock");
+            InitialWorld.Validate(world);
+            Console.WriteLine("PASS simultaneous last cart item, wrong shelf, amount, day stock and shared balance");
+        }
+        var bulk = Market(7, 1950);
+        await using (var server = await LobbySnapshot.OpenAsync(new Store(), bulk))
+        {
+            var a = await EnterShop(server, 1, "Forest", new(27, 12));
+            var b = await EnterShop(server, 2, "Forest", new(26, 12));
+            var second = Order(bulk, b, "cc-421", 3, 2, new(6, 0));
+            Check((await server.ExecuteAsync(Order(bulk, a, "cc-421", 2, 1, new(6, 3)))).Kind == ResultKind.Applied &&
+                (await server.ExecuteAsync(second with { Cart = new(6, 2) })).Error == ErrorCode.StaleInventory &&
+                (await server.ExecuteAsync(second)).Kind == ResultKind.Applied, "partial shelf");
+            var saved = (await server.InspectAsync()).World;
+            InitialWorld.Validate(saved);
+            Check(saved.Wallet.Balance(1) == 3400 && saved.Shop.Purchases.Length == 2 &&
+                saved.Shop.Purchases.Sum(p => p.Quantity) == 5 &&
+                TravelingCart.Sold(saved.WorldId, saved.Shop) is [{ Shelf: 6, Remaining: 0 }], "shelf ledger");
+            Console.WriteLine("PASS two buyers share five units with stale quantity rejection and durable prices");
+        }
+        foreach (var (day, time, map, product, x, y, ok) in new[]
+        {
+            (5, 900, "Forest", "cc-174", 23, 11, false),
+            (5, 2000, "Forest", "cc-174", 27, 12, false), (5, 900, "Forest", "cc-174", 69, 2, false),
+            (6, 1200, "Forest", "cc-174", 27, 12, false), (3, 900, "AnimalShop", "cc-178", 12, 16, true),
+            (2, 900, "AnimalShop", "cc-178", 12, 16, false), (3, 1600, "AnimalShop", "cc-178", 12, 16, false)
+        })
+        {
+            var shop = Market(day, time);
+            await using var server = await LobbySnapshot.OpenAsync(new Store(), shop);
+            var user = await EnterShop(server, 1, map, new(x, y));
+            var result = await server.ExecuteAsync(Order(shop, user, product, map == "Forest" ? 1 : 10, 1, null));
+            var world = (await server.InspectAsync()).World;
+            Check((result.Kind == ResultKind.Applied) == ok && world.Wallet.Balance(1) == (ok ? 4500 : 5000) &&
+                (ok ? Bag(world).Slots[9] == new ItemStack("cc-178", 10) : world.Shop.Purchases.IsEmpty), "counter or hours");
+            InitialWorld.Validate(world);
+        }
+        Console.WriteLine("PASS cart dates, distance, closing time and hay counter schedule");
+    }
+}

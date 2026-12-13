@@ -35,6 +35,41 @@ internal static partial class LobbyProtocol
     {
         foreach (var fish in FishSpecies.All)
             Objects.Add(fish.ItemId, new(fish.Number, fish.Name, -4, fish.Price, "Fish"));
+        Objects.Add("cc-178", new(178, "Hay", 0, 0));
+        foreach (var item in TravelingCart.Products)
+        {
+            if (Objects.ContainsKey(item.ItemId) || MarketCrop.All.Any(c => c.ProductId == item.ItemId)) continue;
+            ObjectInfo Product(string name, int category, int food = -300, string type = "Basic") =>
+                new(item.Number, name, category, item.BasePrice, type, food);
+            Objects.Add(item.ItemId, item.Number switch
+            {
+                186 => Product("Large Milk", -6, 20), 182 or 174 => Product("Large Egg", -5, 15),
+                438 => Product("L. Goat Milk", -6, 35), 440 => Product("Wool", -18),
+                442 => Product("Duck Egg", -5, 15), 432 => Product("Truffle Oil", -26, 15),
+                428 => Product("Cloth", -26), 426 => Product("Goat Cheese", -26, 50),
+                424 => Product("Cheese", -26, 50), 340 => Product("Honey", -26), 344 => Product("Jelly", -26),
+                613 => Product("Apple", -79, 15), 634 => Product("Apricot", -79, 15),
+                635 => Product("Orange", -79, 15), 636 => Product("Peach", -79, 15),
+                637 => Product("Pomegranate", -79, 15), 638 => Product("Cherry", -79, 15),
+                156 => Product("Ghostfish", -4, 15, "Fish"),
+                715 => Product("Lobster", -4, type: "Fish"), 716 => Product("Crayfish", -4, type: "Fish"),
+                717 => Product("Crab", -4, type: "Fish"), 718 => Product("Cockle", -4, type: "Fish"),
+                719 => Product("Mussel", -4, type: "Fish"), 720 => Product("Shrimp", -4, type: "Fish"),
+                721 => Product("Snail", -4, type: "Fish"), 722 => Product("Periwinkle", -4, type: "Fish"),
+                723 => Product("Oyster", -4, type: "Fish"), 372 => Product("Clam", -4, type: "Fish"),
+                334 => Product("Copper Bar", -15), 335 => Product("Iron Bar", -15), 336 => Product("Gold Bar", -15),
+                337 => Product("Iridium Bar", -15), 787 => Product("Battery Pack", -16), 709 => Product("Hardwood", -16),
+                768 => Product("Solar Essence", -28), 769 => Product("Void Essence", -28),
+                724 => Product("Maple Syrup", -27, 20), 259 => Product("Fiddlehead Fern", -75, 10),
+                430 => Product("Truffle", -17, 5), 228 => Product("Maki Roll", -7, 40, "Cooking"),
+                194 => Product("Fried Egg", -7, 20, "Cooking"), 422 => Product("Purple Mushroom", -81, 50),
+                392 => Product("Nautilus Shell", -23), 725 => Product("Oak Resin", -27),
+                348 => Product("Wine", -26, 20), 446 => Product("Rabbit's Foot", -18),
+                397 => Product("Sea Urchin", -23), 421 => Product("Sunflower", -80, 18),
+                444 => Product("Duck Feather", -18), 420 => Product("Red Mushroom", -81, -50),
+                _ => throw new InvalidOperationException($"Missing stock item {item.Number}")
+            });
+        }
         // A cursor purchase creates a new client object. Its protocol name
         // must match the same item on the server before the bag edit is paired.
         foreach (var crop in MarketCrop.All)

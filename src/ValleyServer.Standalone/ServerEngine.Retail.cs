@@ -11,6 +11,8 @@ public sealed partial class ServerEngine
             "SeedShop" => CanReachPosition(actor, new(4, 18)) || CanReachPosition(actor, new(5, 18)),
             "Blacksmith" => CanReachPosition(actor, new(3, 14)),
             "FishShop" => CanReachPosition(actor, new(4, 5)) || CanReachPosition(actor, new(6, 5)),
+            "Forest" => CanReachPosition(actor, TravelingCart.Counter),
+            "AnimalShop" => CanReachPosition(actor, new(12, 15)) || CanReachPosition(actor, new(13, 15)),
             _ => false
         };
         if (!atCounter) return Reject(ErrorCode.OutOfReach);
@@ -29,13 +31,20 @@ public sealed partial class ServerEngine
                     prior.Item.Quality == order.Quality && order.Selling == (prior.Kind == ItemFlowKind.Consume)
                     ? NoChange() : Reject(ErrorCode.InvalidPayload);
         }
-        if (_calendar.TimeOfDay < 900 || _calendar.TimeOfDay >= (actor.LocationId == "Blacksmith" ? 1600 : 1700))
+        var (opens, closes) = actor.LocationId switch
+        {
+            "Forest" => (600, 2000),
+            "Blacksmith" or "AnimalShop" => (900, 1600),
+            _ => (900, 1700)
+        };
+        if (_calendar.TimeOfDay < opens || _calendar.TimeOfDay >= closes)
             return Reject(ErrorCode.InvalidPhase);
+        if (order.Cart != null && actor.LocationId != "Forest") return Reject(ErrorCode.InvalidPayload);
         if (order.Quantity <= 0 || order.Slots.IsDefault || order.Slots.Length > 36 ||
             string.IsNullOrEmpty(order.ItemId) || !_itemDefinitions.TryGetValue(order.ItemId, out var def) ||
             def.IsInstance && order.ItemId != "fishing-rod" || def.ChestCapacity != null || def.PlaceableObject)
             return Reject(ErrorCode.InvalidPayload);
-        var price = RetailCatalog.UnitPrice(actor.LocationId, order.ItemId, order.Selling, order.Quality, _calendar.DayId);
+        var price = RetailCatalog.UnitPrice(actor.LocationId, order.ItemId, order.Selling, order.Quality, _calendar.DayId, _worldId);
         if (price <= 0) return Reject(ErrorCode.InvalidPayload);
         if (actor.LocationId == "FishShop" && order.ItemId == "bait" && !order.Selling &&
             _players[actor.PlayerId].Skills[SkillKind.Fishing].Level < 2)
@@ -44,6 +53,15 @@ public sealed partial class ServerEngine
         if (!order.Selling)
         {
             if (offer == null || !offer.Available(_itemDefinitions)) return Reject(ErrorCode.InvalidPayload);
+            if (actor.LocationId == "Forest")
+            {
+                var selected = TravelingCart.Offers(_worldId, _shop.DayId).Single(o => o.ItemId == order.ItemId);
+                int taken = _shop.Purchases.Where(p => p.ItemId == order.ItemId).Sum(p => p.Quantity);
+                int after = selected.Stock - taken - order.Quantity;
+                if (after < 0) return Reject(ErrorCode.OutOfStock);
+                if (order.Cart != null && order.Cart != new CartSelection(selected.Shelf, after))
+                    return Reject(ErrorCode.StaleInventory);
+            }
             if (order.Quantity > _shop.Remaining(offer)) return Reject(ErrorCode.OutOfStock);
             if (order.Quantity > _shop.Allowance(offer, actor.PlayerId)) return Reject(ErrorCode.PurchaseLimit);
         }

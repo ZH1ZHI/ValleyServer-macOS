@@ -41,6 +41,7 @@ public sealed record ShippingState([property: JsonRequired] long Version, Immuta
             "cc-88" => 100, "cc-90" => 75,
             var id when MarketCrop.Products.TryGetValue(id, out var product) => product.SalePrice,
             var id when FishSpecies.ByItem.TryGetValue(id, out var fish) => fish.Price,
+            var id when TravelingCart.ByItem.TryGetValue(id, out var product) => product.BasePrice,
             _ => 0
         };
         return item.Quality switch

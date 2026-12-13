@@ -13,6 +13,7 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     long Gold, WalletMode WalletMode,
     DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100)
 {
+    public ImmutableArray<CartSelection> Cart { get; init; } = [];
     public RestorationState Restoration { get; init; } = new();
     public bool CenterIntroduced { get; init; }
     public int DeepestMineFloor { get; init; }
@@ -37,6 +38,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
     ImmutableSortedDictionary<SkillKind, SkillProgress> Skills, ImmutableDictionary<EquipmentSlot, ItemStack> Equipment,
     WalletMode WalletMode, long Gold)
 {
+    public ImmutableArray<CartSelection> Cart { get; init; } = [];
     public ImmutableArray<ResidentFriendship> Friendships { get; init; } = [];
     public long DayId { get; init; }
     public int DeepestMineFloor { get; init; }
@@ -53,7 +55,10 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         var world = baseline.World;
         var player = world.Players.Single(p => p.Id == world.ViewerId);
         var bag = world.Entities!.Inventories.Single(b => b.Id == InventoryModel.BackpackId(player.Id));
-        return Project(player, bag, world.Wallet, world.Shipping, world.Bonds, world.Calendar.DayId) with { Restoration = world.Restoration };
+        return Project(player, bag, world.Wallet, world.Shipping, world.Bonds, world.Calendar.DayId) with
+        {
+            Restoration = world.Restoration, Cart = TravelingCart.Sold(world.WorldId, world.Shop)
+        };
     }
 
     internal static PrivatePlayerState Project(PlayerRecord player, InventoryState bag, WalletState wallet,
@@ -75,7 +80,9 @@ public sealed partial class ServerEngine
 {
     public Task<PrivatePlayerState?> GetPrivatePlayerStateAsync(Guid sessionId, long playerId) => InvokeAsync(() =>
         TryPlayer(sessionId, out var actor) && actor.PlayerId == playerId
-            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet, _shipping, _bonds, _calendar.DayId) with { Restoration = _restoration.For(playerId) }
+            ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet,
+                _shipping, _bonds, _calendar.DayId) with
+                { Restoration = _restoration.For(playerId), Cart = TravelingCart.Sold(_worldId, _shop) }
             : null);
 
 
@@ -118,6 +125,7 @@ public sealed partial class ServerEngine
                 player.Vitals!.Health, player.Vitals.MaxHealth)
                 {
                     Restoration = _restoration.For(player.Id),
+                    Cart = TravelingCart.Sold(_worldId, _shop),
                     CenterIntroduced = HasTravelFlag(TravelProgress.Center),
                     DeepestMineFloor = player.Mine.Deepest,
                     MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site

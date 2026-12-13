@@ -28,6 +28,8 @@ internal sealed partial class LobbyServer
         public BackpackDraft? Drag { get; set; }
         public PendingCast? Cast { get; set; }
         public SalePair? Sale { get; set; }
+        public Guid WorldId { get; set; }
+        public CartBook Cart { get; } = new();
         public FareApproval? Fare { get; set; }
         public long ArrivalUntil { get; set; }
         public uint BagSent { get; set; }

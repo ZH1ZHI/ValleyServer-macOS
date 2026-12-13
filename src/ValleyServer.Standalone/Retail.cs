@@ -10,14 +10,17 @@ namespace ValleyServer.Standalone;
 public readonly record struct RetailSlot(int Index, int Quantity);
 public sealed record RetailOrder(Guid SessionId, string ItemId, bool Selling, int Quantity, ItemQuality Quality,
     ImmutableArray<RetailSlot> Slots, long ExpectedBackpackVersion, long ExpectedMovementEpoch, string? RequestId = null)
-    : TownCommand(SessionId, ExpectedBackpackVersion, ExpectedMovementEpoch);
+    : TownCommand(SessionId, ExpectedBackpackVersion, ExpectedMovementEpoch)
+{
+    public CartSelection? Cart { get; init; }
+}
 
 public static class RetailCatalog
 {
-    public static bool IsShop(string location) => location is "SeedShop" or "Blacksmith" or "FishShop";
+    public static bool IsShop(string location) => location is "SeedShop" or "Blacksmith" or "FishShop" or "Forest" or "AnimalShop";
 
     // A zero price means this vendor does not trade in that direction.
-    public static int UnitPrice(string location, string id, bool selling, ItemQuality quality, long day)
+    public static int UnitPrice(string location, string id, bool selling, ItemQuality quality, long day, Guid worldId = default)
     {
         if (!selling)
         {
@@ -32,6 +35,9 @@ public static class RetailCatalog
                 ("Blacksmith", "ore") => day > 112 ? 150 : 75,
                 ("FishShop", "bait") => 5,
                 ("FishShop", "fishing-rod") => 500,
+                ("AnimalShop", "cc-178") when day % 7 is not (1 or 2) => 50,
+                ("Forest", _) when worldId != Guid.Empty && TravelingCart.ByItem.ContainsKey(id) =>
+                    TravelingCart.Offers(worldId, day).FirstOrDefault(p => p.ItemId == id)?.UnitPrice ?? 0,
                 _ => 0
             };
         }
@@ -76,12 +82,22 @@ public sealed record RetailReceipt(Guid Id, long PlayerId, string Shop, long Day
     internal static void Validate(WorldSnapshot world)
     {
         long lastWallet = 0;
+        var bought = new Dictionary<(long Day, int Shelf), long>();
         foreach (var group in world.ItemFlows!.Where(f => f.Retail != null).GroupBy(f => f.WorldRevision))
         {
             var first = group.First();
             var receipt = first.Retail!;
             var item = first.Item;
             bool selling = first.Kind == ItemFlowKind.Consume;
+            if (receipt.Shop == "Forest")
+            {
+                var offer = TravelingCart.Offers(world.WorldId, receipt.Day).FirstOrDefault(p => p.ItemId == item.DefinitionId);
+                if (offer == null || selling) throw new InvalidDataException("Cart not offering item.");
+                var key = (receipt.Day, offer.Shelf);
+                long total = bought.GetValueOrDefault(key) + receipt.Quantity;
+                if (total > offer.Stock) throw new InvalidDataException("Excess traveling cart stock.");
+                bought[key] = total;
+            }
             if (item.DefinitionId == "fishing-rod" && (selling || receipt.Quantity != 1 ||
                 first.Change.Before != null || first.Change.After?.Instance is not { UpgradeLevel: 0, Charge: null } rod ||
                 rod.Id == Guid.Empty || rod != new ItemInstance(rod.Id)))
@@ -90,7 +106,7 @@ public sealed record RetailReceipt(Guid Id, long PlayerId, string Shop, long Day
                 (receipt.RequestId is { } request && (!ValidRequestId(request) ||
                     receipt.Id != Key(world.WorldId, receipt.PlayerId, request))) ||
                 receipt.Day < 1 || receipt.Day > world.Calendar.DayId || receipt.UnitPrice <= 0 ||
-                receipt.UnitPrice != RetailCatalog.UnitPrice(receipt.Shop, item.DefinitionId, selling, item.Quality, receipt.Day) ||
+                receipt.UnitPrice != RetailCatalog.UnitPrice(receipt.Shop, item.DefinitionId, selling, item.Quality, receipt.Day, world.WorldId) ||
                 receipt.Quantity != group.Sum(f => (long)f.Item.Quantity) ||
                 receipt.WalletVersion <= lastWallet || receipt.WalletVersion > world.Wallet.Version ||
                 group.Select(f => f.Change.Slot).Distinct().Count() != group.Count() ||
