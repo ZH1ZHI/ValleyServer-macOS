@@ -22,7 +22,16 @@ internal sealed record CartDelta(CartSelection Selection, NetEdit Edit, NetVersi
         if (edit == NetEdit.Add)
         {
             remaining = r.Int32();
-            if (created == default || r.Count(0) != 0) return null;
+            if (created == default) return null;
+            // Several clicks before the first sync dirty the newly added
+            // counter. Netcode writes the final value twice, once inline and
+            // once as an update. Treat only an identical echo as one edit.
+            if (r.Count(1) == 1)
+            {
+                if (r.String(31) != key || r.Version() != created) return null;
+                var echo = r.Block();
+                if (echo.Int32() != remaining || !echo.End) return null;
+            }
         }
         else
         {

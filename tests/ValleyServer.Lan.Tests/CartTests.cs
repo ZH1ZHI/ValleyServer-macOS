@@ -78,8 +78,105 @@ internal static class CartTests
         int player, CartSelection? cart) => new(session, product, false, count, ItemQuality.Normal,
             [new(9, count)], Bag(world, player).Version, 1) { Cart = cart };
 
+    // The stock client sends the new shelf and the dirty value of that
+    // same shelf in one team update when a cursor holds several units.
+    private static void FirstPurchase(BinaryWriter w, int left, int updates = 1, int shelf = 6,
+        uint tick = 1, int? repeated = null, bool trailing = false)
+    {
+        w.Fields(1, 0);
+        w.Write7BitEncodedInt(1);
+        w.Write(false);
+        w.Write(CartDelta.Key(6));
+        new NetVersion(0, 1).Write(w);
+        w.Write(left);
+        w.Write7BitEncodedInt(updates);
+        for (int i = 0; i < updates; i++)
+        {
+            w.Write(CartDelta.Key(shelf));
+            new NetVersion(0, tick).Write(w);
+            w.Block(value =>
+            {
+                value.Write(repeated ?? left);
+                if (trailing) value.Write(false);
+            });
+        }
+    }
+
+    private static void CheckStockEdits()
+    {
+        static byte[] Edit(int left = 1, int updates = 1, int shelf = 6, uint tick = 1,
+            int? repeated = null, bool trailing = false)
+        {
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            FirstPurchase(writer, left, updates, shelf, tick, repeated, trailing);
+            return stream.ToArray();
+        }
+
+        static CartDelta? Read(ReadOnlySpan<byte> data)
+        {
+            var reader = new NetReader(data);
+            var result = CartDelta.Read(ref reader, new(0, 2));
+            return reader.End ? result : null;
+        }
+
+        for (int left = 0; left <= 4; left++)
+        {
+            var expected = new CartDelta(new(6, left), NetEdit.Add, new(0, 1));
+            Check(Read(Edit(left)) == expected && Read(Edit(left, 0)) == expected, "one shelf edit");
+        }
+        foreach (var bad in new[] { Edit(shelf: 7), Edit(tick: 2), Edit(repeated: 0), Edit(updates: 2),
+                     Edit(trailing: true), Edit(-1), Edit(5) })
+            Check(Read(bad) == null, "ambiguous shelf or counter");
+        byte[] bytes = Edit();
+        for (int i = 0; i < bytes.Length; i++)
+            Check(Read(bytes.AsSpan(0, i)) == null, "short cart prediction");
+        Console.WriteLine("PASS multi-click cart stock accepts only a matching shelf, creation and remaining count");
+    }
+
+    private static async Task MultiClickCart()
+    {
+        var start = Market(7, 1000);
+        var pack = Bag(start);
+        start = WithBag(start, pack with { Slots = pack.Slots.SetItem(9, new("cc-421", 1)) });
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), start);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        await Enter(lan, 1, "Forest", 27, 12);
+        var money = LobbyProtocol.Frame(13, w => w.Root(new(0, 1), fields =>
+        {
+            fields.Fields(NetSchema.Team, 0, 35);
+            fields.Write(-1280);
+            FirstPurchase(fields, 1);
+        }), 1);
+        lan.Send(1, money);
+        await lan.Expect(1, 13, LobbyProtocol.HostId, true);
+        var pending = (await engine.InspectAsync()).World;
+        Check(pending.Wallet == start.Wallet && pending.ItemFlows!.Count == 0, "charged the cursor");
+        var stack = Counts(11, 1, (9, 5));
+        lan.Send(1, stack);
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true);
+        await lan.Expect(2, 13, LobbyProtocol.HostId, true);
+        lan.Send(1, money);
+        lan.Send(1, stack);
+        // A rejected zero-quantity order on the same ordered connection
+        // confirms both replayed messages have reached the host.
+        await RetailTests.Order(lan, 1, "!buy 421 0");
+        var after = (await engine.InspectAsync()).World;
+        Check(after.Wallet.Balance(1) == 3720 && Bag(after).Slots[9] == new ItemStack("cc-421", 5) &&
+            Bag(after, 2).Slots[9] == null && after.ItemFlows!.Single().Retail is
+                { PlayerId: 1, Shop: "Forest", Quantity: 4, UnitPrice: 320 } &&
+            TravelingCart.Sold(after.WorldId, after.Shop) is [{ Shelf: 6, Remaining: 1 }],
+            "cart purchase did not settle exactly once");
+        InitialWorld.Validate(after);
+        Console.WriteLine("PASS one four-unit Traveler cursor, two peers and duplicate packets settle once");
+    }
+
     public static async Task Run()
     {
+        CheckStockEdits();
+        await MultiClickCart();
         // Two different farmhands submit the same one-unit shelf at once.
         var market = Market(5, 600);
         await using (var server = await LobbySnapshot.OpenAsync(new Store(), market))
