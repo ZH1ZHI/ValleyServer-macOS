@@ -4,7 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_journey import account, check_answers, check_menus, checkpoint, checkouts, counter_orders, report
+from audit_journey import (account, check_answers, check_menus, checkpoint, checkouts, counter_orders,
+                           delivery_dates, material_rows, report)
 from forage_journey import verify_nights
 
 
@@ -54,6 +55,41 @@ class AuditTests(unittest.TestCase):
         account("market-5", client, "", before, after, flows)
         with self.assertRaisesRegex(RuntimeError, "Purchase"):
             account("market-5", client.replace("613", "637"), "", before, after, flows)
+
+    def test_day_of_delivery_and_mixed_origins_in_a_single_backpack_slot(self):
+        def flow(revision, source, old, added):
+            return dict(Kind=int(added < 0), RuleReference=source, WorldRevision=revision,
+                        Item=dict(DefinitionId="stone", Quality=0, Quantity=abs(added)),
+                        Change=dict(InventoryId="player:2", Slot=1, Before={"Quantity": old} if old else None))
+
+        flows = [flow(2, "forage:Farm:57:20", 5, 39), flow(3, "forage:Mountain:16:37", 44, 55),
+                 flow(4, "offering:17:2", 99, -99)]
+        client = "MORNING 361\nCHECK player 2 donated (O)390 x99 grade 0 to 17/2\nMORNING 362\n"
+        dates = delivery_dates(client, 360, flows)
+        self.assertEqual(list(material_rows(flows, dates)), [
+            dict(day=361, revision=4, player=2, bundle=17, slot=2, object_id=390, quantity=99,
+                 quality="Normal", sources="forage Farm x39 + forage Mountain x55 + starter x5")])
+        with self.assertRaisesRegex(RuntimeError, "delivery record"):
+            delivery_dates(client + client, 360, flows)
+        flows[-1]["Item"]["Quantity"] = 80
+        with self.assertRaisesRegex(RuntimeError, "Ambiguous"):
+            list(material_rows(flows, dates))
+
+    def test_boat_supplies_do_not_reuse_spent_inventory(self):
+        def entry(revision, source, amount, old):
+            return dict(Kind=int(amount < 0), RuleReference=source, WorldRevision=revision,
+                        Item=dict(DefinitionId="cc-709", Quality=0, Quantity=abs(amount)),
+                        Change=dict(InventoryId="player:1", Slot=0, Before={"Quantity": old} if old else None))
+
+        flows = [entry(1, "forage:Woods:54:14", 10, 0), entry(2, "offering:17:3", -10, 10),
+                 entry(3, "forage:Woods:54:14", 200, 0), entry(4, "boat:709", -200, 200)]
+        client = "DOCK willyBoatHull (O)709 x200 closed until tomorrow\n"
+        days = delivery_dates(client, 1000, flows[2:])
+        first, last = material_rows(flows, {**days, 2: 360})
+        self.assertEqual((first["sources"], last["sources"]), ("forage Woods x10", "forage Woods x200"))
+        self.assertEqual((last["day"], last["bundle"]), (1000, "boat"))
+        with self.assertRaisesRegex(RuntimeError, "Wrong dock part"):
+            delivery_dates(client.replace("Hull", "Anchor"), 1000, flows[2:])
 
     def test_bamboo_pole_uses_a_tool_identifier_on_all_three_receipts(self):
         flows = [dict(Item=dict(DefinitionId="fishing-rod"), RuleReference="shop:4:fishing-rod",

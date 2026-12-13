@@ -1,8 +1,11 @@
 """Recheck the stopped ordinary island journey offline and emit only structured evidence."""
 import argparse
+from collections import Counter
+import csv
 import json
 from pathlib import Path
 import re
+import sys
 import uuid
 
 import center_journey as center
@@ -90,6 +93,62 @@ def checkouts(client, flows):
             expected.append(f"{trade['PlayerId']} {shop} {retail_id(f)} x{trade['Quantity']} slot {f['Change']['Slot']}")
     check(lines == expected, "Checkout does not match the buyer, shop, item, quantity or backpack slot")
     return len(lines)
+
+
+def delivery_dates(client, first_day, flows):
+    """A market visit may cover many days. Use client mornings, not the final save date."""
+    day = first_day
+    contacts = []
+    for line in client.splitlines():
+        if m := re.fullmatch(r"MORNING (\d+)", line):
+            day = int(m[1])
+        elif m := re.fullmatch(r"CHECK player [12] donated \(O\)(\d+) x(\d+) grade \d+ to \d+/\d+", line):
+            contacts.append(("offering", int(m[1]), int(m[2]), day))
+        elif m := re.fullmatch(r"DOCK (\w+) \(O\)(\d+) x(\d+) closed until tomorrow", line):
+            key, number, count = m[1], int(m[2]), int(m[3])
+            check(key == {787: "willyBoatTicketMachine", 709: "willyBoatHull", 337: "willyBoatAnchor"}.get(number),
+                  "Wrong dock part")
+            contacts.append(("boat", number, count, day))
+    deliveries = [f for f in flows if f["RuleReference"].startswith(("offering:", "boat:"))]
+    expected = [(f["RuleReference"].split(":")[0], object_id(f), f["Item"]["Quantity"]) for f in deliveries]
+    check([r[:3] for r in contacts] == expected, "Missing or duplicated delivery record")
+    return {f["WorldRevision"]: r[3] for f, r in zip(deliveries, contacts)}
+
+
+def material_rows(flows, days):
+    """Attribute each verified withdrawal to the sources still in that player's slot."""
+    stacks = {}
+    for flow in flows:
+        change, item = flow["Change"], flow["Item"]
+        key = change["InventoryId"], change["Slot"]
+        qty = item["Quantity"]
+        action, *details = flow["RuleReference"].split(":")
+        before = change["Before"]["Quantity"] if change["Before"] else 0
+        if key not in stacks:
+            # verify_ledger already constrains opening stacks to the starter kit.
+            stacks[key] = Counter({"starter": before}) if before else Counter()
+        stack = stacks[key]
+        check(sum(stack.values()) == before, "Lost material source")
+        if flow["Kind"] == 0:
+            place = flow["Retail"]["Shop"] if action == "shop" else details[0]
+            check(action in ("shop", "harvest", "forage") and re.fullmatch("[A-Za-z0-9]+", place),
+                  "Invalid material origin")
+            stack[f"{action} {place}"] += qty
+            continue
+        # Several locations may have supplied one wood or stone stack.
+        # A partial withdrawal has a definite source only for a single origin.
+        check(before >= qty and (before == qty or len(stack) == 1), "Ambiguous partial withdrawal")
+        if action in ("offering", "boat"):
+            bundle, slot = map(int, details) if action == "offering" else ("boat", "")
+            grade = {0: "Normal", 1: "Silver", 2: "Gold", 3: "Iridium"}[item["Quality"]]
+            origins = " + ".join(f"{name} x{min(count, qty)}" for name, count in sorted(stack.items()))
+            yield dict(day=days[flow["WorldRevision"]], revision=flow["WorldRevision"],
+                       player=int(key[0].split(":")[1]), bundle=bundle, slot=slot, object_id=object_id(flow),
+                       quantity=qty, quality=grade, sources=origins)
+        if before == qty:
+            stack.clear()
+        else:
+            stack[next(iter(stack))] -= qty
 
 
 def check_answers(case, client, required=False):
@@ -182,7 +241,7 @@ def account(case, client, server, before, after, flows):
           after["Version"] == before["Version"] + edits, f"Unexplained wallet change in {case}")
 
 
-def audit_stops(folder, rows, require_menus=False, require_answers=False):
+def audit_stops(folder, rows, require_menus=False, require_answers=False, *, deliveries=None):
     require_menus = require_menus or require_answers
     saved = folder / "spring/world"
     previous = None
@@ -219,6 +278,9 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False):
         changes = world["ItemFlows"][len(old):]
         account(case, client, server, previous["Wallet"] if previous else dict(Gold={}, Version=0),
                 world["Wallet"], changes)
+        if deliveries is not None:
+            first_day = previous["Calendar"]["DayId"] if previous else 1
+            deliveries.update(delivery_dates(client, first_day, changes))
         orders += counter_orders(client, changes)
         clicks += checkouts(client, changes)
         answers += check_answers(case, client, require_answers)
@@ -259,15 +321,19 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False):
                           native_counter_orders=orders, dock_withdrawals=repairs)
 
 
-def report(folder, *, require_menus=False, require_answers=False):
+def report(folder, *, require_menus=False, require_answers=False, materials=False):
     rows = [json.loads(line) for line in (folder / "journey.jsonl").read_text().splitlines()]
     check(rows and rows[-1]["case"] == "ferry-confirm", "The ordinary island journey is unfinished")
-    world, evidence = audit_stops(folder, rows, require_menus, require_answers)
+    deliveries = {} if materials else None
+    world, evidence = audit_stops(folder, rows, require_menus, require_answers, deliveries=deliveries)
     check(tuple(evidence["milestones"]) == MILESTONES and world == read_snapshot(folder / "spring/world"),
           "Missing milestone, changed farm or stale evidence")
     check(str(uuid.UUID(world["WorldId"])) == world["WorldId"] and
           re.fullmatch(r"\d+\.\d+\.\d+\.\d+", rows[0]["client"]), "Invalid farm or client version")
     sales, goods = center.verify_ledger(world, ferry=True)
+    if materials:
+        evidence["materials"] = list(material_rows(world["ItemFlows"], deliveries))
+        check(len(evidence["materials"]) == 106 + len(center.BOAT), "Incomplete material ledger")
     costs = dict.fromkeys(SHOPS, 0)
     for f in world["ItemFlows"]:
         if trade := f.get("Retail"):
@@ -287,6 +353,15 @@ if __name__ == "__main__":
                         help="Also match every wizard check, note menu, shop visit and travel prompt to the ledger")
     parser.add_argument("--require-answers", action="store_true",
                         help="Require all menu checks plus original fare, return and boat repair responses")
+    parser.add_argument("--materials", action="store_true",
+                        help="Write the verified bundle and dock material sources as CSV instead of the JSON summary")
     args = parser.parse_args()
-    print(json.dumps(report(args.evidence, require_menus=args.require_menus,
-                            require_answers=args.require_answers), indent=2))
+    result = report(args.evidence, require_menus=args.require_menus,
+                    require_answers=args.require_answers, materials=args.materials)
+    if args.materials:
+        rows = result["materials"]
+        writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    else:
+        print(json.dumps(result, indent=2))
