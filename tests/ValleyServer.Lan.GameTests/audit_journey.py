@@ -241,7 +241,7 @@ def account(case, client, server, before, after, flows):
           after["Version"] == before["Version"] + edits, f"Unexplained wallet change in {case}")
 
 
-def audit_stops(folder, rows, require_menus=False, require_answers=False, *, deliveries=None):
+def audit_stops(folder, rows, require_menus=False, require_answers=False, *, deliveries=None, on_stop=None):
     require_menus = require_menus or require_answers
     saved = folder / "spring/world"
     previous = None
@@ -267,7 +267,9 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False, *, del
             check(login == dict(previous, Revision=revision), "Interrupted session changed gameplay")
             interrupted.append(revision)
             prior = revision
-        world = checkpoint(saved, server, row["revision"], prior, first=i == 0)
+        # The short race reverses the two players again for each read-only return.
+        first_order = i == 0 or case in ("race-confirm", "race-return")
+        world = checkpoint(saved, server, row["revision"], prior, first=first_order)
         check_history(rows[:i + 1], world)
         day = world["Calendar"]["DayId"]
         check(re.findall(r"^ASSEMBLY (\S+)$", client, re.M) == [row["client"]] and
@@ -292,7 +294,7 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False, *, del
         answers += check_answers(case, client, require_answers)
         if require_menus:
             check_menus(case, day, client, changes)
-        if case == "spring-resume" or case.endswith("-confirm"):
+        if case in ("spring-resume", "race-return") or case.endswith("-confirm"):
             check(world == dict(previous, Revision=world["Revision"]), f"Restart changed {case}")
         if case == "center-confirm":
             center.verify_center(world)
@@ -317,6 +319,8 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False, *, del
         menus += len(re.findall(r"^MENU [12] room [0-5]$", client, re.M))
         visits += len(re.findall(r"^EVENT 112 player [12] day \d+ eligible once$", client, re.M))
         prompts += len(re.findall(r"^PROMPT [12] \w+ \d+,\d+ \w+$", client, re.M))
+        if on_stop is not None:
+            on_stop(path, case, world, client)
         previous = world
     sales = sum(bool(f.get("Retail")) for f in previous["ItemFlows"])
     shipments = sum(f["RuleReference"].startswith("shipping:") for f in previous["ItemFlows"])
