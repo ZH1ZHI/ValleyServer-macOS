@@ -244,7 +244,7 @@ def stop(process, sig):
         process.wait()
 
 
-def read_snapshot(save):
+def read_snapshot(save, *, pair=False):
     manifest = json.loads((save / "current.json").read_text())
 
     def generation(entry):
@@ -253,13 +253,14 @@ def read_snapshot(save):
         check(hashlib.sha256(data).hexdigest().upper() == entry["Sha256"], "Snapshot digest")
         return json.loads(data)
 
+    previous = None
     current = generation(manifest["Current"])
     if manifest.get("Previous") is not None:
         previous = generation(manifest["Previous"])
         check(manifest["Previous"]["File"] != manifest["Current"]["File"] and
               previous["WorldId"] == current["WorldId"] and previous["Revision"] <= current["Revision"],
               "Invalid previous generation")
-    return current
+    return (current, previous) if pair else current
 
 
 def validate_world(case, save, logs, initial=None, *, days=1):
@@ -796,7 +797,7 @@ def main():
         if (output.parent != base.resolve() or saved.resolve() != saved or
                 not (output / "journey.jsonl").is_file() or (output / "journey.jsonl").is_symlink()):
             parser.error("Expected a local journey with its own ordinary farm and evidence log")
-        resume = read_snapshot(saved)
+        resume = read_snapshot(saved, pair=True)
     else:
         output = Path(tempfile.mkdtemp(dir=base))
     print(f"Evidence {output}", flush=True)

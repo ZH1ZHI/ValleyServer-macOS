@@ -86,18 +86,38 @@ def check_history(rows, world):
           "Continuation requires an unchanged ordinary world and complete nightly history")
 
 
+def resume_checkpoint(rows, current, previous):
+    if rows and current["Revision"] != rows[-1]["revision"]:
+        # A failed login-only step may have committed a newer revision. Keep
+        # its log and accept only byte-equivalent game state after decoding.
+        check(previous is not None and current["Revision"] > previous["Revision"] and
+              current == dict(previous, Revision=current["Revision"]),
+              "An incomplete stage changed game state, keep the evidence and stop")
+        check_history(rows, previous)
+        return current["Revision"]
+    check_history(rows, current)
+    return None
+
+
 def exercise(output, scope, run_pair, resume=None, build=None):
     """Use the same ordinary directory for every stage, including read-only rejoins."""
     saved = output / "spring/world"
     report = output / "journey.jsonl"
     previous_day = 1
+    interrupted_revision = None
     target = scope
     if scope in EXTENSIONS:
         scope = "crafts"
 
     def stage_pair(case, repeat=None, days=1):
-        nonlocal previous_day
-        folder = output / (case if repeat is None else f"{case}-{repeat}")
+        nonlocal previous_day, interrupted_revision
+        name = case if repeat is None else f"{case}-{repeat}"
+        folder = output / name
+        retry = 0
+        while folder.exists():
+            check(resume is not None, "Expected a fresh journey directory")
+            retry += 1
+            folder = output / f"{name}-retry-{retry}"
         folder.mkdir()
         # No fixture generator, even when the published executable is under test.
         directory = None if case == "spring" else saved
@@ -120,7 +140,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         check(day >= previous_day and all(list(map(int, ids)) == mornings for ids in (started, resumed, received)),
               f"{case} skipped, duplicated or rolled back a two-player night")
         previous_day = day
-        row = dict(case=folder.name, client=version, world=world_id, revision=world["Revision"], date=world["Calendar"],
+        row = dict(case=name, client=version, world=world_id, revision=world["Revision"], date=world["Calendar"],
                    build=build, digest=digest(world),
                    pending=re.findall(r"^PENDING .*", client, re.M),
                    town=world["Conditions"]["Regions"]["Town"]["Today"]["Kind"],
@@ -133,6 +153,11 @@ def exercise(output, scope, run_pair, resume=None, build=None):
                    receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|DOCK|PROMPT|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
+        if retry:
+            row["directory"] = folder.name
+        if interrupted_revision is not None:
+            row["unchanged_after_interruption"] = interrupted_revision
+            interrupted_revision = None
         with report.open("a") as stream:
             print(json.dumps(row, sort_keys=True), file=stream)
         return world
@@ -144,7 +169,10 @@ def exercise(output, scope, run_pair, resume=None, build=None):
 
     if resume is not None:
         rows = [json.loads(line) for line in report.read_text().splitlines()]
-        check_history(rows, resume)
+        resume, previous = resume
+        interrupted_revision = resume_checkpoint(rows, resume, previous)
+        if interrupted_revision is not None:
+            print(f"Previous interrupted session changed only revision to {interrupted_revision}", flush=True)
         previous_day = resume["Calendar"]["DayId"]
         initial = dict(WorldId=resume["WorldId"], ItemFlows=resume["ItemFlows"][:4])
         return extend(target, rows[-1]["case"], resume, stage_pair, rejoin)

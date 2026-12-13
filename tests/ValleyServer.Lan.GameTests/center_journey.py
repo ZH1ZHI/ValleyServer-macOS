@@ -200,7 +200,27 @@ def verify_markets(before, after, days, *, parts=False):
     verify_ledger(after)
 
 
+def prepare_wheat(world, stage_pair):
+    # Earning enough gold doesn't select a season. Finish the current
+    # season normally until the Fall 1 to Fall 5 field and ranch trip fits.
+    while (world["Calendar"]["Season"], world["Calendar"]["Day"]) != (2, 1):
+        calendar = world["Calendar"]
+        days = 29 - calendar["Day"]
+        current = stage_pair("capital", calendar["DayId"], days=days)
+        check(current["Calendar"]["DayId"] == calendar["DayId"] + days and
+              current["Calendar"]["Season"] == (calendar["Season"] + 1) % 4 and current["Calendar"]["Day"] == 1 and
+              current["Restoration"] == world["Restoration"] and
+              current["Wallet"]["Gold"]["0"] == world["Wallet"]["Gold"]["0"] + current["LastSettlement"]["Economy"]["Revenue"] and
+              all(f["RuleReference"].split(":")[0] in ("forage", "shipping") for f in delta(world, current)),
+              "Expected an ordinary seasonal shipment before wheat")
+        verify_ledger(current)
+        world = current
+    return world
+
+
 def complete(target, checkpoint, world, stage_pair, rejoin):
+    if checkpoint == "capital-confirm":
+        world = prepare_wheat(world, stage_pair)
     if checkpoint in ("capital-confirm", "wheat-shop", "grow-wheat"):
         order = ("capital-confirm", "wheat-shop", "grow-wheat", "hay-shop")
         for phase in order[order.index(checkpoint) + 1:]:

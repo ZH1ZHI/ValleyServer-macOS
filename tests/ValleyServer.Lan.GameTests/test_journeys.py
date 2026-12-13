@@ -3,7 +3,7 @@ from copy import deepcopy
 import unittest
 
 import center_journey as center
-from forage_journey import check_history, digest
+from forage_journey import check_history, digest, resume_checkpoint
 
 
 class EvidenceTests(unittest.TestCase):
@@ -51,6 +51,39 @@ class EvidenceTests(unittest.TestCase):
         self.world["Entities"]["Inventories"][0]["Slots"][0] = {"Quantity": 1}
         with self.assertRaisesRegex(RuntimeError, "unchanged"):
             check_history(rows, self.world)
+
+    def test_interruption_may_only_advance_revision(self):
+        rows = self.history()
+        self.assertIsNone(resume_checkpoint(rows, self.world, None))
+        current = dict(self.world, Revision=self.world["Revision"] + 4)
+        self.assertEqual(resume_checkpoint(rows, current, self.world), current["Revision"])
+        with self.assertRaisesRegex(RuntimeError, "incomplete stage"):
+            resume_checkpoint(rows, current, None)
+        current["Wallet"] = dict(Gold={"0": 0}, Version=10)
+        with self.assertRaisesRegex(RuntimeError, "incomplete stage"):
+            resume_checkpoint(rows, current, self.world)
+
+    def test_shipment_threshold_in_winter_is_not_a_wheat_date(self):
+        self.world["Calendar"] = dict(DayId=757, Season=3, Day=1)
+        stages = []
+
+        def shipment(name, day, days):
+            self.assertEqual((name, day, days), ("capital", self.world["Calendar"]["DayId"], 28))
+            stages.append(day)
+            self.world = deepcopy(self.world)
+            season = (self.world["Calendar"]["Season"] + 1) % 4
+            self.world["Calendar"] = dict(DayId=day + days, Season=season, Day=1)
+            self.world["LastSettlement"] = {"Economy": {"Revenue": 50}}
+            self.world["Wallet"]["Gold"]["0"] += 50
+            self.world["Wallet"]["Version"] += 1
+            self.stack("forage:Forest:68:3", "cc-16", 1)
+            self.stack(f"shipping:{day + days - 1}", "cc-16", -1)
+            return self.world
+
+        result = center.prepare_wheat(self.world, shipment)
+        self.assertEqual(result["Calendar"], dict(DayId=841, Season=2, Day=1))
+        self.assertIs(center.prepare_wheat(result, shipment), result)
+        self.assertEqual(stages, [757, 785, 813])
 
     def test_wallet_versions_and_totals(self):
         self.assertEqual(center.verify_ledger(self.world), (45000, 0))
