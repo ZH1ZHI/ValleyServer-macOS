@@ -49,7 +49,9 @@ public static partial class StandardBundles
     public static Position Note(int room) => room switch
     {
         0 => new(14, 5), 1 => new(14, 23), 2 => new(40, 10),
-        3 => new(63, 14), 4 => new(55, 6), 5 => new(46, 11),
+        // The bulletin icon is on Front at (46,11). Only the tile
+        // directly below it is actionable from the walkable aisle.
+        3 => new(63, 14), 4 => new(55, 6), 5 => new(46, 12),
         _ => throw new ArgumentOutOfRangeException(nameof(room))
     };
     public static string ItemId(int objectId) => objectId switch
