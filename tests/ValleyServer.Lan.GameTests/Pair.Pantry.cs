@@ -1,0 +1,172 @@
+using System;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using StardewValley;
+using StardewValley.TerrainFeatures;
+using StardewValley.Tools;
+
+internal sealed partial class Pair
+{
+    private sealed partial class ForageWalk
+    {
+        // The ordinary bus journey leaves both players at the stop on Spring 12,
+        // year three, with an earned balance of 285g. Reuse that exact world.
+        private static readonly Vector2 Cauliflower = new(60, 18);
+        private static readonly Vector2 Potato = new(61, 18);
+        private static readonly Stop[] SpringProduce =
+        {
+            new("Town", 3, 53, 24, -75, 0, 1, 0), new("Forest", 70, 3, 188, -75, 1, 2, 9),
+            new("Farm", 60, 18, 190, -75, 2, 1, 9), new("Farm", 61, 18, 192, -75, 3, 2, 0)
+        };
+
+        private void Buy(Pair who, int slot, string seed, int cost, int count = 1)
+        {
+            Approach(who, 4, 19, 0);
+            who.Activate();
+            Game1.currentLocation = who.outside.Value;
+            who.Actor.currentLocation = Game1.currentLocation;
+            Require(who.Actor.Items[slot] == null, "no space for " + seed);
+            int before = who.team.Value.money.Value;
+            var item = ItemRegistry.Create("(O)" + seed, count);
+            int total = cost * count;
+            PredictDebit(who, total);
+            who.Actor.Items[slot] = item;
+            who.SendBag();
+            who.ReceiveBag();
+            Require(who.Actor.Items[slot]?.QualifiedItemId == "(O)" + seed && who.Actor.Items[slot].Stack == count,
+                "missing seed " + seed);
+            foreach (var viewer in new[] { a, b })
+            {
+                viewer.ReceiveTeam();
+                Require(viewer.team.Value.money.Value == before - total, "unsettled purchase " + seed);
+            }
+            Console.WriteLine($"PURCHASE {who.id} item {seed} x{count} paid {total} balance {before - total}");
+        }
+
+        private static HoeDirt Plot(Pair p, Vector2 tile) => (HoeDirt)p.Map.terrainFeatures[tile];
+
+        private void Garden()
+        {
+            var row = new[] { Cauliflower, Potato };
+            Approach(a, 60, 17, 0);
+            Approach(b, 61, 17, 0);
+            a.Activate();
+            Game1.currentLocation = a.Map;
+            a.Actor.currentLocation = a.Map;
+            foreach (var tile in row) a.Map.terrainFeatures.Add(tile, new HoeDirt());
+            a.SendFarm();
+            foreach (var tile in row) b.ReceiveFarm();
+            // The server can correct a dry till prediction during rain.
+            if (Plot(b, row[0]).state.Value != 0)
+            {
+                a.scene = a.ReceiveMap(false);
+                here = a.Map;
+            }
+            a.ReceiveBag();
+            Require(row.All(t => Plot(a, t).state.Value == Plot(b, t).state.Value), "till correction");
+            if (Plot(a, row[0]).state.Value == 0)
+            {
+                b.Actor.CurrentToolIndex = 3;
+                b.SendBag();
+                b.ReceiveBag();
+                a.PeerEdit(2);
+                foreach (var tile in row) Plot(b, tile).state.Value = 1;
+                b.SendFarm();
+                b.ReceiveBag();
+                foreach (var tile in row) a.ReceiveFarm();
+                Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 4, "two water charges");
+            }
+            Require(row.All(t => Plot(a, t).state.Value == 1 && Plot(b, t).state.Value == 1), "soil still dry");
+        }
+
+        private void Tend(Pair who, Vector2 tile, Action<HoeDirt> action)
+        {
+            who.Activate();
+            Game1.currentLocation = who.Map;
+            who.Actor.currentLocation = who.Map;
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            action(Plot(who, tile));
+            who.SendFarm();
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            who.ReceiveBag();
+        }
+
+        private void Sow(Pair who, Vector2 tile, int slot, string seed, string product)
+        {
+            Tend(who, tile, soil => soil.fertilizer.Value = "(O)370");
+            Tend(who, tile, soil => soil.crop = new Crop(seed, (int)tile.X, (int)tile.Y, who.Map));
+            Require(who.Actor.Items[slot] == null && who.Actor.Items[8]?.Stack == 2, "seed or soil debit");
+            foreach (var p in new[] { a, b })
+                Require(Plot(p, tile).fertilizer.Value == "(O)370" && Plot(p, tile).crop.indexOfHarvest.Value == product,
+                    "wrong plot " + tile);
+            Console.WriteLine($"PLANT {who.id} {seed} at {tile}");
+        }
+
+        internal void SowSpring()
+        {
+            ConfirmBalance(285);
+            Go("Town");
+            Gather(a, SpringProduce[0]);
+            Go("SeedShop");
+            Buy(a, 9, "474", 80);
+            Buy(b, 0, "475", 50);
+            Go("Town");
+            Go("BusStop");
+            Go("Farm");
+            Go("Forest");
+            Gather(b, SpringProduce[1]);
+            Go("Farm");
+            Garden();
+            Sow(a, Cauliflower, 9, "474", "190");
+            Sow(b, Potato, 0, "475", "192");
+            Go("Cabin");
+        }
+
+        internal void HarvestSpring()
+        {
+            ConfirmBalance(155);
+            // Hold both plants until after the spring 24 festival. Check both
+            // serialized phase counters every morning, including mature days.
+            for (int day = 1; day <= 13; day++)
+            {
+                Rest(changes: (day <= 12 ? 1 : 0) + (day <= 6 ? 1 : 0));
+                foreach (var p in new[] { a, b })
+                {
+                    void CheckStage(Vector2 tile, int[] days)
+                    {
+                        var crop = Plot(p, tile).crop;
+                        int progress = day, phase = 0;
+                        while (phase < days.Length && progress >= days[phase]) progress -= days[phase++];
+                        Require(crop.currentPhase.Value == phase &&
+                            crop.dayOfCurrentPhase.Value == (phase == days.Length ? 0 : progress) &&
+                            Plot(p, tile).state.Value == 1, $"day {day} crop {tile} on peer {p.id}");
+                    }
+                    CheckStage(Cauliflower, new[] { 1, 2, 4, 4, 1 });
+                    CheckStage(Potato, new[] { 1, 1, 1, 2, 1 });
+                }
+            }
+            Go("Farm");
+            Approach(a, 60, 17, 0);
+            Approach(b, 61, 17, 0);
+            Tend(a, Cauliflower, soil => soil.crop = null);
+            Tend(b, Potato, soil => soil.crop = null);
+            foreach (var p in new[] { a, b })
+                Require(Plot(p, Cauliflower).crop == null && Plot(p, Potato).crop == null &&
+                    p.Actor.experiencePoints[0] == 8, "harvest or farming XP");
+            Go("BusStop");
+            Go("Town");
+            Donate(0, 0, SpringProduce);
+            VerifyPantry();
+        }
+
+        internal void VerifyPantry()
+        {
+            ConfirmBalance(155);
+            foreach (var p in new[] { a, b })
+                Require(p.world.Value.Bundles[0].All(bit => bit) && p.Actor.Items[0] == null &&
+                    p.Actor.Items[9] == null && p.Actor.experiencePoints[0] == 8, "pantry progress");
+        }
+    }
+}

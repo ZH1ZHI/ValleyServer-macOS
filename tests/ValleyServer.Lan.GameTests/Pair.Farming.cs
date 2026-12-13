@@ -189,7 +189,6 @@ internal sealed partial class Pair
 
     public static void Field(int port)
     {
-        Game1.cropData = DataLoader.Crops(Game1.content);
         using var a = new Pair();
         using var b = new Pair();
         a.Join(port, 1);

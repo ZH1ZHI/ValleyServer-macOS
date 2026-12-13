@@ -75,6 +75,7 @@ internal static class Contracts
         Game1.locationData = DataLoader.Locations(Game1.content);
         Game1.locationContextData = DataLoader.LocationContexts(Game1.content);
         Game1.objectData = DataLoader.Objects(Game1.content);
+        Game1.cropData = DataLoader.Crops(Game1.content);
         Game1.bigCraftableData = DataLoader.BigCraftables(Game1.content);
         Game1.buildingData = DataLoader.Buildings(Game1.content);
         Game1.toolData = DataLoader.Tools(Game1.content);
@@ -407,6 +408,22 @@ internal static class Contracts
                     case "bus-repair":
                     case "bus-trip":
                     case "bus-confirm":
+                    case "spring-sow":
+                    case "spring-harvest":
+                    case "pantry-confirm":
+                    case "summer-funds":
+                    case "summer-shop":
+                    case "summer-crops":
+                    case "summer-harvest":
+                    case "fall-funds":
+                    case "fall-shop":
+                    case "fall-crops":
+                    case "fall-harvest":
+                    case "gold-funds":
+                    case "gold-shop":
+                    case "gold-crops":
+                    case "gold-harvest":
+                    case "crops-confirm":
                     case "spring-market":
                     case "income-start":
                     case "income":

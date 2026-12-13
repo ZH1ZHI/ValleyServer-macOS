@@ -79,13 +79,16 @@ internal sealed partial class Pair
             bool cabin = destination == "Cabin";
             bool load = !cabin && destination != "Farm";
             var exit = here.warps.FirstOrDefault(w => w.TargetName == destination);
-            bool tower = destination == "WizardHouse";
-            if (tower)
-                Require(here.Name == "Forest" && here.doesTileHaveProperty(5, 26, "Action", "Buildings") ==
-                    "LockedDoorWarp 8 24 WizardHouse 600 2300", "tower door");
-            else Require(cabin ? here == a.Map : exit != null, "missing exit " + here.Name + " -> " + destination);
-            int x = cabin ? 42 : tower ? 5 : exit.X, y = cabin ? 22 : tower ? 26 : exit.Y;
-            int tx = cabin ? 3 : tower ? 8 : exit.TargetX, ty = cabin ? 11 : tower ? 24 : exit.TargetY;
+            var (x, y, tx, ty) = destination switch
+            {
+                "Cabin" when here == a.Map => (42, 22, 3, 11),
+                "WizardHouse" when here.Name == "Forest" && here.doesTileHaveProperty(5, 26, "Action", "Buildings") ==
+                    "LockedDoorWarp 8 24 WizardHouse 600 2300" => (5, 26, 8, 24),
+                "SeedShop" when here.Name == "Town" && here.doesTileHaveProperty(43, 56, "Action", "Buildings") ==
+                    "LockedDoorWarp 6 29 SeedShop 900 2100" => (43, 56, 6, 29),
+                _ when exit != null => (exit.X, exit.Y, exit.TargetX, exit.TargetY),
+                _ => throw new InvalidOperationException("missing exit " + here.Name + " -> " + destination)
+            };
             Console.WriteLine($"CHECK walk {here.Name} -> {destination} through {x},{y} landing {tx},{ty}");
             Approach(a, x, y, 1);
             Approach(b, x, y, 1);
@@ -113,13 +116,14 @@ internal sealed partial class Pair
                 "unexpected landing " + destination);
         }
 
-        internal void Rest(bool shipped = false)
+        internal void Rest(bool shipped = false, int changes = 0)
         {
             int day = (int)a.host.Value.stats.DaysPlayed;
             Require(here == a.Home && day == b.host.Value.stats.DaysPlayed, "synchronized cabin night");
             Approach(a, 5, 7, 0);
             Approach(b, 9, 7, 0);
-            Settle(new[] { a, b }, null, shipped, day: day + 1, sharedBin: shipped);
+            Settle(new[] { a, b }, null, shipped, extraObjects: changes, day: day + 1, sharedBin: shipped,
+                morningSoil: changes == 0 && a.Map.terrainFeatures.Any());
             Console.WriteLine($"MORNING {day + 1}");
         }
 
@@ -161,6 +165,7 @@ internal sealed partial class Pair
         private void Note(Pair who, Action action, int room = 1)
         {
             if (room == 4) Approach(who, 55, 6, 1);
+            else if (room == 0) Approach(who, 14, 5, 1);
             else Approach(who, 14, 23, 1);
             who.Activate();
             Game1.currentLocation = who.outside.Value;
@@ -235,10 +240,11 @@ internal sealed partial class Pair
         }
 
         // Expected client IDs, categories and slots, independent of the host's site table.
-        private sealed record Stop(string Map, int X, int Y, int Item, int Category, int Ingredient, int Player, int Slot)
+        private sealed record Stop(string Map, int X, int Y, int Item, int Category, int Ingredient, int Player,
+            int Slot, int Grade = 0, int Units = 1)
         {
             public string Id => "(O)" + Item;
-            public int Quality => Map == "Mountain" ? 1 : 0;
+            public int Quality => Map == "Mountain" ? 1 : Grade;
         }
 
         private static readonly Stop[][] Routes =
@@ -253,12 +259,23 @@ internal sealed partial class Pair
                 new("Backwoods", 13, 34, 416, -81, 2, 1, 9), new("Mountain", 17, 37, 414, -79, 1, 2, 9) }
         };
 
+        // Consuming the starter retaining soil frees an earlier slot. Prefer
+        // the existing stack, then predict the first free slot of this player.
+        private Stop WithSlot(Stop stop)
+        {
+            var items = (stop.Player == 1 ? a : b).Actor.Items;
+            int slot = Enumerable.Range(0, items.Count).FirstOrDefault(i =>
+                items[i]?.QualifiedItemId == stop.Id && items[i].Quality == stop.Quality, -1);
+            if (slot < 0) slot = Enumerable.Range(0, items.Count).First(i => items[i] == null);
+            return stop with { Slot = slot };
+        }
+
         internal void Collect(int season)
         {
             foreach (var stop in Routes[season])
             {
                 Go(stop.Map);
-                Gather(stop.Player == 1 ? a : b, stop);
+                Gather(stop.Player == 1 ? a : b, WithSlot(stop));
                 if (stop.Map is "Forest" or "BusStop") Go("Farm");
             }
         }
@@ -279,29 +296,32 @@ internal sealed partial class Pair
             Confirm(season);
         }
 
-        internal void Donate(int season)
+        internal void Donate(int season) => Donate(13 + season, 1, Routes[season]);
+
+        private void Donate(int bundle, int room, Stop[] route)
         {
-            int bundle = 13 + season;
-            var route = Routes[season];
             Go("CommunityCenter");
+            var expected = (bool[])a.world.Value.Bundles[bundle].Clone();
             foreach (var p in new[] { a, b })
             {
                 Require(p.Actor.mailReceived.Contains("canReadJunimoText") && p.Actor.eventsSeen.Contains("112") &&
-                    p.world.Value.Bundles[bundle].All(bit => !bit), "available seasonal bundle");
+                    p.world.Value.Bundles[bundle].SequenceEqual(expected) && (bundle == 3 || expected.All(bit => !bit)),
+                    "available seasonal bundle");
                 p.world.MarkClean();
                 p.world.TickTree();
             }
-            var expected = new bool[route.Length * 3];
             void Give(Pair who, Stop stop)
             {
                 var stack = who.Actor.Items[stop.Slot];
-                Require(stack?.QualifiedItemId == stop.Id && stack.Stack == 1 && stack.Quality == stop.Quality,
+                Require(stack?.QualifiedItemId == stop.Id && stack.Stack >= stop.Units && stack.Quality == stop.Quality &&
+                    !expected[stop.Ingredient],
                     $"unexpected stack for bundle {bundle} slot {stop.Ingredient}");
                 expected[stop.Ingredient] = true;
-                if (expected.Take(route.Length).All(bit => bit)) Array.Fill(expected, true);
+                if (expected.Count(bit => bit) == (bundle == 3 ? 3 : route.Length)) Array.Fill(expected, true);
                 void Consume()
                 {
-                    who.Actor.Items[stop.Slot] = null;
+                    if (stack.Stack == stop.Units) who.Actor.Items[stop.Slot] = null;
+                    else stack.Stack -= stop.Units;
                     who.SendBag();
                 }
                 // The inventory root and the World root can arrive in either order.
@@ -323,11 +343,11 @@ internal sealed partial class Pair
                     Require(viewer.world.Value.Bundles[bundle].SequenceEqual(expected),
                         $"bundle {bundle} player {viewer.id} slot {stop.Ingredient}");
                 }
-                Console.WriteLine($"CHECK player {who.id} donated {stop.Id} to {bundle}/{stop.Ingredient}");
+                Console.WriteLine($"CHECK player {who.id} donated {stop.Id} x{stop.Units} grade {stop.Quality} to {bundle}/{stop.Ingredient}");
             }
-            foreach (var p in new[] { a, b })
-                Note(p, () => { foreach (var stop in route.Where(s => s.Player == p.id)) Give(p, stop); });
-            if (season == 3) Note(b, () => Console.WriteLine("CHECK Vault note available"), 4);
+            foreach (var p in new[] { a, b }.Where(p => route.Any(s => s.Player == p.id)))
+                Note(p, () => { foreach (var stop in route.Where(s => s.Player == p.id)) Give(p, stop); }, room);
+            if (bundle == 16) Note(b, () => Console.WriteLine("CHECK Vault note available"), 4);
             Go("Town");
         }
 
@@ -349,11 +369,16 @@ internal sealed partial class Pair
         {
             Go("Backwoods");
             Go("Farm");
+            ShipStacks(Routes[season].Select(WithSlot).ToArray(), units);
+        }
+
+        private void ShipStacks(Stop[] shipments, int units)
+        {
             Approach(a, 64, 18, 1);
             Approach(b, 64, 18, 1);
             int gold = a.team.Value.money.Value;
             int count = 0, revenue = 0;
-            foreach (var stop in Routes[season])
+            foreach (var stop in shipments)
             {
                 Pair who = stop.Player == 1 ? a : b;
                 var other = who == a ? b : a;
@@ -534,7 +559,9 @@ internal sealed partial class Pair
         {
             "spring-rest" or "spring-market" => "Mountain",
             "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
-            "bus-confirm" => "BusStop",
+            "bus-confirm" or "spring-sow" => "BusStop",
+            "spring-harvest" or "summer-shop" or "summer-harvest" or "fall-shop" or "fall-harvest"
+                or "gold-shop" or "gold-harvest" => null,
             _ => "Town"
         };
         b.Join(port, 2, start);
@@ -566,6 +593,22 @@ internal sealed partial class Pair
         else if (phase == "bus-repair") walk.Repair();
         else if (phase == "bus-trip") walk.RoundTrip();
         else if (phase == "bus-confirm") walk.ConfirmBalance(285);
+        else if (phase == "spring-sow") walk.SowSpring();
+        else if (phase == "spring-harvest") walk.HarvestSpring();
+        else if (phase == "pantry-confirm") walk.VerifyPantry();
+        else if (phase == "summer-funds") walk.SummerFunds();
+        else if (phase == "summer-shop") walk.SummerShop();
+        else if (phase == "summer-crops") walk.SowSummer();
+        else if (phase == "summer-harvest") walk.HarvestSummer();
+        else if (phase == "fall-funds") walk.FallFunds();
+        else if (phase == "fall-shop") walk.FallShop();
+        else if (phase == "fall-crops") walk.SowFall();
+        else if (phase == "fall-harvest") walk.HarvestFall();
+        else if (phase == "gold-funds") walk.GoldFunds();
+        else if (phase == "gold-shop") walk.GoldShop();
+        else if (phase == "gold-crops") walk.SowGold();
+        else if (phase == "gold-harvest") walk.HarvestGold();
+        else if (phase == "crops-confirm") walk.VerifyProduce();
         else throw new ArgumentOutOfRangeException(nameof(phase));
         Console.WriteLine($"PASS loopback {phase} day {a.host.Value.stats.DaysPlayed}");
     }

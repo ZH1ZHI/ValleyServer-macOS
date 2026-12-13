@@ -59,7 +59,8 @@ def stage(game, work, server, windowed, lan_only=False):
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs"] if windowed else [
         HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Objects.cs",
-        HERE / "Pair.ForageJourney.cs", HERE / "Pair.BusJourney.cs"]
+        HERE / "Pair.ForageJourney.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
+        HERE / "Pair.SeasonalCrops.cs"]
     if not windowed:
         refs.append(f"-r:{game / 'Lidgren.Network.dll'}")
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],
@@ -182,8 +183,10 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
         timeout = 45 + (days * 6 if case == "four" else 0)
         if case in ("income", "income-start"):
             timeout += 30 * days
-        if case in ("summer", "fall", "winter"):
+        if case in ("summer", "fall", "winter") or case.endswith(("-harvest", "-shop", "-funds")):
             timeout += 28 * 6
+        if case == "gold-shop":
+            timeout += 180  # Winter nights, followed by the ordinary 09:00 opening.
         if case == "bus-trip":
             timeout += 210  # Wait until 10:00 on an ordinary service day.
         if case == "spring-intro":
@@ -690,8 +693,8 @@ def run(case, work, output, executable):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--forage-journey", choices=("spring", "year", "bus"),
-                        help="Two ordinary farmhands, from day 1 through one bundle, a year of foraging or the paid bus")
+    parser.add_argument("--forage-journey", choices=("spring", "year", "bus", "pantry", "crops"),
+                        help="Two ordinary farmhands from day 1 through forage, bus, spring produce or all four crop bundles")
     parser.add_argument("--npc-network", action="store_true",
                         help="Run a two-peer resident schedule test and restart on temporary loopback ports")
     parser.add_argument("--network", action="store_true",
