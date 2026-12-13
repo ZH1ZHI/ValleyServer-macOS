@@ -19,6 +19,15 @@ public static class RetailCatalog
 {
     public static bool IsShop(string location) => location is "SeedShop" or "Blacksmith" or "FishShop" or "Forest" or "AnimalShop";
 
+    internal static bool RanchDay(long day) => day % 7 is not (1 or 2);
+
+    internal static bool WithinHours(string location, int time) => location switch
+    {
+        "Forest" => time is >= 600 and < 2000,
+        "Blacksmith" or "AnimalShop" => time is >= 900 and < 1600,
+        _ => time is >= 900 and < 1700
+    };
+
     // A zero price means this vendor does not trade in that direction.
     public static int UnitPrice(string location, string id, bool selling, ItemQuality quality, long day, Guid worldId = default)
     {
@@ -35,7 +44,7 @@ public static class RetailCatalog
                 ("Blacksmith", "ore") => day > 112 ? 150 : 75,
                 ("FishShop", "bait") => 5,
                 ("FishShop", "fishing-rod") => 500,
-                ("AnimalShop", "cc-178") when day % 7 is not (1 or 2) => 50,
+                ("AnimalShop", "cc-178") when RanchDay(day) => 50,
                 ("Forest", _) when worldId != Guid.Empty && TravelingCart.ByItem.ContainsKey(id) =>
                     TravelingCart.Offers(worldId, day).FirstOrDefault(p => p.ItemId == id)?.UnitPrice ?? 0,
                 _ => 0

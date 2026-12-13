@@ -31,13 +31,7 @@ public sealed partial class ServerEngine
                     prior.Item.Quality == order.Quality && order.Selling == (prior.Kind == ItemFlowKind.Consume)
                     ? NoChange() : Reject(ErrorCode.InvalidPayload);
         }
-        var (opens, closes) = actor.LocationId switch
-        {
-            "Forest" => (600, 2000),
-            "Blacksmith" or "AnimalShop" => (900, 1600),
-            _ => (900, 1700)
-        };
-        if (_calendar.TimeOfDay < opens || _calendar.TimeOfDay >= closes)
+        if (!RetailCatalog.WithinHours(actor.LocationId, _calendar.TimeOfDay))
             return Reject(ErrorCode.InvalidPhase);
         if (order.Cart != null && actor.LocationId != "Forest") return Reject(ErrorCode.InvalidPayload);
         if (order.Quantity <= 0 || order.Slots.IsDefault || order.Slots.Length > 36 ||

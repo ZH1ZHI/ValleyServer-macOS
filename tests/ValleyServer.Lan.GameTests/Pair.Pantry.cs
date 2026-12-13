@@ -19,6 +19,52 @@ internal sealed partial class Pair
             new("Farm", 60, 18, 190, -75, 2, 1, 9), new("Farm", 61, 18, 192, -75, 3, 2, 0)
         };
 
+        private static Item CounterItem(Pair who, string qualified, int price, int count)
+        {
+            int day = ShopClock(who);
+            var map = who.outside.Value;
+            var (x, y) = map.Name switch
+            {
+                "SeedShop" => (4, 18), "FishShop" => (4, 5), "AnimalShop" => (12, 15),
+                _ => throw new InvalidOperationException("no counter in " + map.Name)
+            };
+            Contracts.PrepareCounter(who.Map);
+            who.Actor.FacingDirection = 0;
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            Game1.locations.Add(map);
+            Game1.activeClickableMenu = null;
+            try
+            {
+                string context = $"{map.Name} {x},{y} day {day} item {qualified}";
+                Require(map.checkAction(new xTile.Dimensions.Location(x, y), Game1.viewport, who.Actor),
+                    "no counter action " + context);
+                if (map.Name == "AnimalShop")
+                {
+                    Require(map.lastQuestionKey == "Marnie" && Game1.activeClickableMenu is StardewValley.Menus.DialogueBox,
+                        "no supplies prompt " + context);
+                    var dialogue = (StardewValley.Menus.DialogueBox)Game1.activeClickableMenu;
+                    var supplies = dialogue.responses.Single(r => r.responseKey == "Supplies");
+                    Game1.activeClickableMenu = null;
+                    Require(map.answerDialogue(supplies), "ranch supplies " + context);
+                }
+                Require(Game1.activeClickableMenu is StardewValley.Menus.ShopMenu menu && menu.ShopId == map.Name,
+                    "no merchandise " + context);
+                var store = (StardewValley.Menus.ShopMenu)Game1.activeClickableMenu;
+                var (item, offer) = store.itemPriceAndStock.Single(s => s.Key is Item i && i.QualifiedItemId == qualified);
+                Require(offer.Price == price && offer.Stock >= count, "stock or price " + context);
+                Console.WriteLine($"COUNTER {context} unit {price} buyer {who.id}");
+                return (Item)item;
+            }
+            finally
+            {
+                Game1.locations.Remove(map);
+                Game1.activeClickableMenu = null;
+                Game1.dialogueUp = false;
+                who.Actor.CanMove = true;
+            }
+        }
+
         private void Buy(Pair who, int slot, string product, int cost, int count = 1, Action reserve = null, Item article = null)
         {
             if (here.Name == "Forest") Approach(who, 27, 12, 0);
@@ -32,7 +78,7 @@ internal sealed partial class Pair
             int before = who.team.Value.money.Value;
             string qualified = product.StartsWith("(") ? product : "(O)" + product;
             Require(prior == null || prior.QualifiedItemId == qualified && prior.Quality == 0, "no space for " + product);
-            var item = article?.getOne() ?? ItemRegistry.Create(qualified, count);
+            var item = (article ?? CounterItem(who, qualified, cost, count)).getOne();
             item.Stack = count;
             int total = cost * count;
             PredictDebit(who, total, reserve);

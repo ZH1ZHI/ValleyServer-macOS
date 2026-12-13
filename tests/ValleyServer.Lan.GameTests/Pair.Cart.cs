@@ -69,11 +69,8 @@ internal sealed partial class Pair
             Require(a.team.Value.money.Value == 780 && b.team.Value.money.Value == 780, "cart funds");
         }
 
-        private static Dictionary<ISalable, ItemStockInformation> Stock(Pair who, bool open = false)
+        private static int ShopClock(Pair who)
         {
-            who.Activate();
-            Game1.currentLocation = who.Actor.currentLocation = who.outside.Value;
-            var forest = (StardewValley.Locations.Forest)who.outside.Value;
             // In the headless pair, the renderer does not run the usual
             // world-to-local clock update. Use only the received farm state.
             int day = (int)who.host.Value.stats.DaysPlayed;
@@ -82,11 +79,20 @@ internal sealed partial class Pair
             Game1.dayOfMonth = (day - 1) % 28 + 1;
             Game1.season = (Season)((day - 1) / 28 % 4);
             Game1.year = (day - 1) / 112 + 1;
+            Game1.timeOfDay = who.WorldField<NetInt>("timeOfDay").Value;
+            return day;
+        }
+
+        private static Dictionary<ISalable, ItemStockInformation> Stock(Pair who, bool open = false)
+        {
+            who.Activate();
+            Game1.currentLocation = who.Actor.currentLocation = who.outside.Value;
+            var forest = (StardewValley.Locations.Forest)who.outside.Value;
+            int day = ShopClock(who);
             Require(forest.ShouldTravelingMerchantVisitToday() && forest.travelingMerchantDay,
                 "missing scheduled cart on " + day);
             if (open)
             {
-                Game1.timeOfDay = who.WorldField<NetInt>("timeOfDay").Value;
                 var anchor = forest.GetTravelingMerchantCartTile();
                 var tile = new xTile.Dimensions.Location(anchor.X + 4, anchor.Y + 1);
                 Game1.activeClickableMenu = null;

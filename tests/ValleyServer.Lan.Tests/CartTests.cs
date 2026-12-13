@@ -51,7 +51,7 @@ internal static class CartTests
             .GroupBy(o => o.ItemId).ToDictionary(g => g.Key, g => g.Sum(o => o.Stock));
     }
 
-    private static WorldSnapshot Market(int day, int hour)
+    internal static WorldSnapshot Market(int day, int hour)
     {
         var start = Farm(5000);
         var date = new Calendar(1, 0, day, hour);
@@ -142,5 +142,18 @@ internal static class CartTests
             InitialWorld.Validate(world);
         }
         Console.WriteLine("PASS cart dates, distance, closing time and hay counter schedule");
+
+        await using var ranch = await LobbySnapshot.OpenAsync(new Store(), Market(3, 900));
+        var atDesk = await EnterShop(ranch, 1, "AnimalShop", new(13, 14));
+        var byDoor = await EnterShop(ranch, 2, "AnimalShop", new(13, 17));
+        foreach (var (visitor, id, near, far) in new[] { (atDesk, 1, "Marnie", "Shane"), (byDoor, 2, "Shane", "Marnie") })
+        {
+            Check((await ranch.ExecuteAsync(new InteractWithResident(visitor, far, 1, 3))).Error == ErrorCode.OutOfReach &&
+                (await ranch.ExecuteAsync(new InteractWithResident(visitor, near, 1, 3))).Kind == ResultKind.Applied &&
+                (await ranch.GetPrivatePlayerStateAsync(visitor, id))!.Friendships is [{ Name: var talked, Points: 2 }] &&
+                talked == near, "ranch interaction addressed the wrong villager");
+        }
+        InitialWorld.Validate((await ranch.InspectAsync()).World);
+        Console.WriteLine("PASS distinct ranch friendships and reach for two players in the same room");
     }
 }

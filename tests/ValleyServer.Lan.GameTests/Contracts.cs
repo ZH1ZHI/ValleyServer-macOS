@@ -86,6 +86,20 @@ internal static class Contracts
 
     internal static void UsePlayer(Farmer player) => Set("_player", player);
 
+    // The windowless harness doesn't run the normal local map loader. The
+    // ranch action checks for pets in the host's house before listing supplies.
+    internal static void PrepareCounter(GameLocation farm)
+    {
+        Game1.characterData ??= DataLoader.Characters(Game1.content);
+        Game1.cropData ??= DataLoader.Crops(Game1.content);
+        Game1.fruitTreeData ??= DataLoader.FruitTrees(Game1.content);
+        if (Game1.currentLocation.Name != "AnimalShop") return;
+        if (!Game1.locations.Any(l => l.Name == "Farm")) Game1.locations.Add(farm);
+        if (!Game1.locations.Any(l => l.Name == "FarmHouse"))
+            Game1.locations.Add(new StardewValley.Locations.FarmHouse(
+                Game1.locationData["FarmHouse"].CreateOnLoad.MapPath, "FarmHouse"));
+    }
+
     private static void Check(bool ok, string label)
     {
         if (!ok) throw new InvalidDataException(label);
@@ -228,7 +242,7 @@ internal static class Contracts
         map.debris.Add(new Debris("(O)330", target * 64 + new Vector2(32, 32), target * 64));
         using (var output = new BinaryWriter(File.Create("data/dig"))) farm.Write(output);
         Game1.serverHost = host;
-        CheckLocations(player);
+        CheckLocations(player, map);
         Read("world-depth", 12, world.Read);
         Read("owner-depth", 0, r =>
         {
@@ -246,7 +260,7 @@ internal static class Contracts
         Console.WriteLine("PASS original Netcode read all frames");
     }
 
-    private static void CheckLocations(NetFarmerRoot player)
+    private static void CheckLocations(NetFarmerRoot player, Farm map)
     {
         Game1.characterData = DataLoader.Characters(Game1.content);
         var destinations = new[] { "SamHouse", "HaleyHouse", "Hospital", "ScienceHouse", "AnimalShop",
@@ -278,7 +292,8 @@ internal static class Contracts
             };
             if (villager != null)
             {
-                var npc = scene.characters.Single();
+                Check(scene.characters.Count == (id == "AnimalShop" ? 2 : 1), "resident count " + id);
+                var npc = scene.characters.Single(n => n.Name == villager);
                 var before = npc.Tile;
                 CheckConversation(scene, villager, player);
                 Read("resident-" + id, 6, r =>
@@ -287,8 +302,10 @@ internal static class Contracts
                     root.Read(r);
                 });
                 for (int tick = 0; tick < 30; tick++) root.TickTree();
-                Check(scene.characters.Single() == npc && npc.Tile != before, "resident identity and tile " + id);
+                Check(scene.characters.Single(n => n.Name == villager) == npc && npc.Tile != before,
+                    "resident identity and tile " + id);
                 CheckConversation(scene, villager, player, false);
+                if (id == "AnimalShop") CheckRanch(root, map, player);
             }
         }
         foreach (var (level, x, y) in new[] { (1, 10, 4), (2, 4, 5) })
@@ -347,10 +364,52 @@ internal static class Contracts
         Console.WriteLine("PASS client mine damage and elimination");
     }
 
+    private static void CheckRanch(NetRoot<GameLocation> root, Farm farm, NetFarmerRoot player)
+    {
+        var shop = root.Value;
+        var keeper = shop.characters.Single(c => c.Name == "Marnie");
+        var shane = shop.characters.Single(c => c.Name == "Shane");
+        CheckConversation(shop, keeper.Name, player, false);
+        PrepareCounter(farm);
+        Game1.dayOfMonth = 3;
+        var tile = new xTile.Dimensions.Location(12, 15);
+        Game1.player.Position = new Vector2(12, 16.25f) * 64;
+        Game1.player.FacingDirection = 0;
+        foreach (int hour in new[] { 900, 1600 })
+        {
+            Game1.timeOfDay = hour;
+            Read("ranch-" + hour, 6, r =>
+            {
+                Check(!r.ReadBoolean() && r.ReadString() == "AnimalShop", "ranch root");
+                root.Read(r);
+            });
+            for (int i = 0; i < 30; i++) root.TickTree();
+            Check(shop.characters.Count == 2 && shop.characters.Contains(keeper) && shop.characters.Contains(shane) &&
+                shane.Tile == new Vector2(12, 17), "rancher update disturbed another resident");
+            bool opened = shop.checkAction(tile, Game1.viewport, Game1.player);
+            if (hour == 1600)
+            {
+                Check(!opened && keeper.Tile == new Vector2(16, 17), "ranch open after closing");
+                continue;
+            }
+            Check(opened && keeper.Tile == new Vector2(12, 14) && shop.lastQuestionKey == "Marnie",
+                "ranch counter closed at 09:00");
+            var box = (StardewValley.Menus.DialogueBox)Game1.activeClickableMenu;
+            var supplies = box.responses.Single(r => r.responseKey == "Supplies");
+            Game1.activeClickableMenu = null;
+            Check(shop.answerDialogue(supplies) && Game1.activeClickableMenu is StardewValley.Menus.ShopMenu menu &&
+                menu.ShopId == "AnimalShop" && menu.itemPriceAndStock.Any(s => s.Key is Item item &&
+                    item.QualifiedItemId == "(O)178" && s.Value.Price == 50 && s.Value.Stock >= 10), "native hay offer");
+            Game1.activeClickableMenu = null;
+            Game1.dialogueUp = false;
+            Game1.player.CanMove = true;
+        }
+        Console.WriteLine("PASS two ranch residents, native hay shelf and scheduled closing");
+    }
+
     private static void CheckConversation(GameLocation scene, string name, NetFarmerRoot player, bool first = true)
     {
-        Check(scene.characters.Count == 1 && scene.characters.Single().Name == name, "missing NPC " + name);
-        var villager = scene.characters.Single();
+        var villager = scene.characters.Single(npc => npc.Name == name);
         Check(scene.warps.All(w => w.X != villager.Tile.X || w.Y != villager.Tile.Y), "NPC on exit " + name);
         Check(scene.Map.GetLayer("Buildings").Tiles[(int)villager.Tile.X + 1, (int)villager.Tile.Y] == null,
             "blocked conversation tile " + name);
