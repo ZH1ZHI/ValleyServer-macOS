@@ -55,6 +55,20 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Purchase"):
             account("market-5", client.replace("613", "637"), "", before, after, flows)
 
+    def test_bamboo_pole_uses_a_tool_identifier_on_all_three_receipts(self):
+        flows = [dict(Item=dict(DefinitionId="fishing-rod"), RuleReference="shop:4:fishing-rod",
+                      Retail=dict(Shop="FishShop", Day=4, UnitPrice=500, PlayerId=1, Quantity=1), Change=dict(Slot=0))]
+        client = ("COUNTER FishShop 4,5 day 4 item (T)BambooPole unit 500 buyer 1\n"
+                  "CHECKOUT 1 FishShop (T)BambooPole x1 slot 0\n"
+                  "PURCHASE 1 item (T)BambooPole x1 paid 500 balance 85\n")
+        before = dict(Gold={"0": 585}, Version=1)
+        after = dict(Gold={"0": 85}, Version=2)
+        self.assertEqual(counter_orders(client, flows), 1)
+        self.assertEqual(checkouts(client, flows), 1)
+        account("rod-shop", client, "", before, after, flows)
+        with self.assertRaisesRegex(RuntimeError, "Purchase"):
+            account("rod-shop", client.replace("(T)", "(O)"), "", before, after, flows)
+
     def test_counter_evidence_requires_the_actual_menu(self):
         receipt = dict(Item=dict(DefinitionId="cc-178"),
                        Retail=dict(Shop="AnimalShop", Day=845, UnitPrice=50, PlayerId=2))

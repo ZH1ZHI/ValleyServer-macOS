@@ -41,6 +41,12 @@ def object_id(flow):
     return ITEM_IDS[key] if key in ITEM_IDS else int(key.removeprefix("cc-").removeprefix("seed-"))
 
 
+def retail_id(flow):
+    if flow["Item"]["DefinitionId"] == "fishing-rod":
+        return "(T)BambooPole"
+    return f"(O){object_id(flow)}"
+
+
 def checkpoint(saved, server, revision, prior, *, first=False):
     starts = re.findall(r"^Introduced player (\d+) with \d+ scenes from revision (\d+)$", server, re.M)
     actors = ("1", "2") if first else ("2", "1")
@@ -64,7 +70,7 @@ def counter_orders(client, flows):
         if not t or t["Shop"] == "Forest":
             continue
         shop = t["Shop"]
-        expected.append(f"{shop} {COUNTERS[shop]} day {t['Day']} item (O){object_id(f)} "
+        expected.append(f"{shop} {COUNTERS[shop]} day {t['Day']} item {retail_id(f)} "
                         f"unit {t['UnitPrice']} buyer {t['PlayerId']}")
     check(lines == expected, "Counter, merchandise or buyer differs from the installed menu")
     return len(lines)
@@ -79,7 +85,7 @@ def checkouts(client, flows):
     for f in flows:
         if trade := f.get("Retail"):
             shop = "Traveler" if trade["Shop"] == "Forest" else trade["Shop"]
-            expected.append(f"{trade['PlayerId']} {shop} (O){object_id(f)} x{trade['Quantity']} slot {f['Change']['Slot']}")
+            expected.append(f"{trade['PlayerId']} {shop} {retail_id(f)} x{trade['Quantity']} slot {f['Change']['Slot']}")
     check(lines == expected, "Checkout does not match the buyer, shop, item, quantity or backpack slot")
     return len(lines)
 
@@ -125,10 +131,11 @@ def account(case, client, server, before, after, flows):
                   for f in flows if f["RuleReference"].startswith("shipping:"))
     sales = re.findall(r"^SHIPPED \d+ (\d+) \d+$", client, re.M)
     check(sum(map(int, sales)) == revenue, f"Shipment mismatch in {case}")
-    purchases = [(t["PlayerId"], object_id(f), t["Quantity"], t["UnitPrice"] * t["Quantity"])
+    purchases = [(t["PlayerId"], retail_id(f), t["Quantity"], t["UnitPrice"] * t["Quantity"])
                  for f in flows if (t := f.get("Retail"))]
-    receipts = re.findall(r"^PURCHASE (\d+) item (?:\(O\))?(\d+) x(\d+) paid (\d+) balance \d+$", client, re.M)
-    check([tuple(map(int, r)) for r in receipts] == purchases, f"Purchase mismatch in {case}")
+    receipts = re.findall(r"^PURCHASE (\d+) item (\S+) x(\d+) paid (\d+) balance \d+$", client, re.M)
+    actual = [(int(p), "(O)" + item if item.isdigit() else item, int(n), int(cost)) for p, item, n, cost in receipts]
+    check(actual == purchases, f"Purchase mismatch in {case}")
     donations = []
     for f in flows:
         if not f["RuleReference"].startswith("offering:"):
