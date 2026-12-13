@@ -93,6 +93,15 @@ internal sealed partial class Pair
                     "LockedDoorWarp 6 29 SeedShop 900 2100" => (43, 56, 6, 29),
                 "FishShop" when here.Name == "Beach" && here.doesTileHaveProperty(30, 33, "Action", "Buildings") ==
                     "LockedDoorWarp 5 9 FishShop 900 1700" => (30, 33, 5, 9),
+                "AnimalShop" when here.Name == "Forest" && here.doesTileHaveProperty(90, 15, "Action", "Buildings") ==
+                    "LockedDoorWarp 13 19 AnimalShop 900 1800" => (90, 15, 13, 19),
+                "UndergroundMine1" when here.Name == "Mine" => (23, 9, 10, 4),
+                "UndergroundMine2" when here.Name == "UndergroundMine1" &&
+                    here.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173 => (11, 6, 4, 5),
+                "Mine" when here is StardewValley.Locations.MineShaft shaft &&
+                    here.Map.GetLayer("Buildings").Tiles[(int)shaft.tileBeneathLadder.X,
+                        (int)shaft.tileBeneathLadder.Y - 1]?.TileIndex == 115 =>
+                    ((int)shaft.tileBeneathLadder.X, (int)shaft.tileBeneathLadder.Y - 1, 23, 8),
                 _ when exit != null => (exit.X, exit.Y, exit.TargetX, exit.TargetY),
                 _ => throw new InvalidOperationException("missing exit " + here.Name + " -> " + destination)
             };
@@ -103,13 +112,17 @@ internal sealed partial class Pair
             {
                 who.Send(5, w =>
                 {
-                    w.Write((short)tx); w.Write((short)ty); w.Write(destination);
+                    bool descending = destination is "UndergroundMine1" or "UndergroundMine2";
+                    w.Write((short)(descending ? 6 : tx)); w.Write((short)(descending ? 6 : ty)); w.Write(destination);
                     w.Write((byte)(cabin ? 33 : load ? 36 : 32));
                 });
                 if (destination == "CommunityCenter") who.Activate();
                 if (load) who.outside = who.ReceiveMap(true, destination);
             }
+            int depth = destination switch { "UndergroundMine1" => 1, "UndergroundMine2" => 2, _ => 0 };
+            bool aFirst = a.Actor.deepestMineLevel < depth, bFirst = b.Actor.deepestMineLevel < depth;
             Depart(a);
+            if (aFirst) a.ReceiveBag();
             if (opening)
                 a.Expect(4, -2, r => Require(r.ReadString() == "611439" && r.ReadBoolean() && r.ReadBoolean() &&
                     r.ReadInt32() == 2 && r.ReadInt32() == 54 && !r.ReadBoolean() && r.ReadString() == "Town",
@@ -117,7 +130,10 @@ internal sealed partial class Pair
             b.PeerEdit(1);
             Depart(b);
             b.PeerEdit(1);
+            if (bFirst) b.ReceiveBag();
             a.PeerEdit(2);
+            if (depth > 0)
+                Require(a.Actor.deepestMineLevel >= depth && b.Actor.deepestMineLevel >= depth, "personal mine progress");
             here = load ? a.outside.Value : cabin ? a.Home : a.Map;
             Require(Tile(a) == new Vector2(tx, ty + (cabin ? 0 : 0.25f)) && Tile(b) == Tile(a),
                 "unexpected landing " + destination);
@@ -171,10 +187,12 @@ internal sealed partial class Pair
 
         private void Note(Pair who, Action action, int room = 1)
         {
-            if (room == 4) Approach(who, 55, 6, 1);
-            else if (room == 0) Approach(who, 14, 5, 1);
-            else if (room == 2) Approach(who, 40, 10, 1);
-            else Approach(who, 14, 23, 1);
+            var (x, y) = room switch
+            {
+                0 => (14, 5), 1 => (14, 23), 2 => (40, 10), 3 => (63, 14), 4 => (55, 6), 5 => (46, 12),
+                _ => throw new ArgumentOutOfRangeException(nameof(room))
+            };
+            Approach(who, x, y, 1);
             who.Activate();
             Game1.currentLocation = who.outside.Value;
             who.Actor.currentLocation = who.outside.Value;
@@ -310,7 +328,12 @@ internal sealed partial class Pair
         {
             Go("CommunityCenter");
             var expected = (bool[])a.world.Value.Bundles[bundle].Clone();
-            int required = bundle switch { 3 => 3, 7 => 4, 17 => 4, 19 => 5, _ => route.Length };
+            int required = bundle switch
+            {
+                3 or 9 or 14 or 20 or 35 => 3,
+                4 or 11 or 19 => 5, 5 or 31 or 34 => 6, 22 => 2,
+                _ => 4
+            };
             foreach (var p in new[] { a, b })
             {
                 Require(p.Actor.mailReceived.Contains("canReadJunimoText") && p.Actor.eventsSeen.Contains("112") &&
@@ -585,6 +608,8 @@ internal sealed partial class Pair
             "bus-confirm" or "spring-sow" => "BusStop",
             "rod-funds" or "rod-shop" or "lake-shop" or "cart-funds" or "cart-buy" => null,
             "cart-confirm" or "cart-reset" => "Forest",
+            "mine-start" => null,
+            "mine-confirm" or "mine-refresh" or "mine-return" or "mine-offer" => "Mountain",
             "rod-confirm" or "rod-catch" or "catch-confirm" or "catch-stack" or "stack-confirm" or "lake-spring" => "Beach",
             "spring-harvest" or "summer-shop" or "summer-harvest" or "fall-shop" or "fall-harvest"
                 or "gold-shop" or "gold-harvest" or "desert-harvest" or "crafts-confirm" => null,
@@ -658,6 +683,10 @@ internal sealed partial class Pair
         else if (phase == "cart-buy") walk.CartBuy();
         else if (phase == "cart-confirm") walk.CheckCart();
         else if (phase == "cart-reset") walk.ResetCart();
+        else if (phase == "mine-start") walk.Minerals();
+        else if (phase is "mine-confirm" or "mine-return") walk.VerifyMinerals();
+        else if (phase == "mine-refresh") walk.RefreshMinerals();
+        else if (phase == "mine-offer") walk.OfferMinerals();
         else throw new ArgumentOutOfRangeException(nameof(phase));
         Console.WriteLine($"PASS loopback {phase} day {a.host.Value.stats.DaysPlayed}");
     }

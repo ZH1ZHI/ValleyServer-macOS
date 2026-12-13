@@ -23,7 +23,8 @@ CROPS.add("crops-confirm")
 CRAFTS = {"desert-harvest", "construction", "timber-confirm", "construction-confirm", "finish-crafts", "crafts-confirm"}
 LAKE = {"lake-funds", "lake-shop", "lake-spring", "lake-partial", "lake-summer", "lake-confirm"}
 CART = {"cart-funds", "cart-buy", "cart-confirm", "cart-reset"}
-CASES = CART | LAKE | {"spring", "spring-resume", "rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
+MINERALS = {"mine-start", "mine-confirm", "mine-refresh", "mine-return", "mine-offer"}
+CASES = MINERALS | CART | LAKE | {"spring", "spring-resume", "rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
 
 
 def check(ok, description):
@@ -94,7 +95,7 @@ def exercise(output, scope, run_pair):
                    rooms=state["RestoredRooms"], nights=len(mornings),
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
-                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|REMAINING|CHECK player \d+ donated) .*",
+                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
         with report.open("a") as stream:
@@ -108,6 +109,18 @@ def exercise(output, scope, run_pair):
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
+    if scope == "minerals":
+        market = stage_pair("spring-market")
+        found = stage_pair("mine-start")
+        rejoin("mine-confirm", found)
+        refreshed = stage_pair("mine-refresh")
+        rejoin("mine-return", refreshed)
+        check(market["ItemFlows"] == found["ItemFlows"][:-6] and
+              refreshed["ItemFlows"] == found["ItemFlows"] and
+              market["Wallet"] == found["Wallet"] == refreshed["Wallet"] and
+              refreshed["Calendar"]["DayId"] == 3, "Unexpected payment or mineral award")
+        print(f"PASS six mine collectibles, ladder, reset and reverse-order login. Evidence {report}", flush=True)
+        return
     if scope == "cart":
         stage_pair("spring-market")
         funds = stage_pair("cart-funds")
@@ -334,6 +347,8 @@ def validate(case, world, days):
     entities = world["Entities"]
     if case in CRAFTS:
         return validate_crafts(case, world)
+    if case in MINERALS:
+        return validate_minerals(case, world)
     ordinary = check_unpicked_materials(world)
     bags = {bag["Id"]: bag["Slots"] for bag in entities["Inventories"]}
     players = {p["Id"]: p for p in world["Players"]}
@@ -541,6 +556,34 @@ def validate(case, world, days):
         if travelled:
             check(all(p["ResumePosition"]["X"] == 22 and p["ResumePosition"]["Y"] == 10.25
                       for p in players.values()), "Bus return landing")
+
+
+def validate_minerals(case, world):
+    refreshed = case in ("mine-refresh", "mine-return")
+    offered = case == "mine-offer"
+    day = world["Calendar"]["DayId"]
+    entities = world["Entities"]
+    bags = {bag["Id"]: bag["Slots"] for bag in entities["Inventories"]}
+    active = {(r["LocationId"], r["Position"]["X"], r["Position"]["Y"]): r["CreatedDayId"]
+              for r in entities["Resources"] if r["LocationId"].startswith("UndergroundMine")}
+    check(active == ({key: day for key in MINE_SITES} if refreshed else {}) and
+          all(p["Mine"]["Deepest"] == 2 and p["ResumeLocationId"] == ("Town" if offered else "Mountain")
+              for p in world["Players"]), "Mine resource reset, depth or rejoin point")
+    if not refreshed:
+        check(world["TeamFlags"]["mine.target.UndergroundMine1"]["Value"] == f"{day}/0" and
+              len(entities["Drops"]) == 1 and entities["Drops"][0]["Item"]["DefinitionId"] == "ore",
+              "Missing shared ladder or unexpected debris award")
+    for (scene, x, y), (number, _, _) in MINE_SITES.items():
+        item = dict(DefinitionId=f"cc-{number}", Quantity=1, Quality=0, Instance=None)
+        who = "player:1" if number in (80, 84, 62) else "player:2"
+        gain, = [f for f in world["ItemFlows"] if f["RuleReference"] == f"forage:{scene}:{x}:{y}"]
+        check(gain["Item"] == item and gain["Change"]["InventoryId"] == who and
+              all(bags[player].count(item) == int(player == who and not offered)
+                  for player in ("player:1", "player:2")), "Missing or duplicated mineral " + str(number))
+    if offered:
+        slots = world["Restoration"]["Slots"]
+        check(sorted(slots["21"]) == [0, 1, 2, 3] and 4 in slots["34"] and 3 in slots["32"],
+              "Missing mineral credit")
 
 
 def validate_crafts(case, world):

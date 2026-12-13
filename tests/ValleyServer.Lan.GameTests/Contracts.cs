@@ -450,6 +450,11 @@ internal static class Contracts
                     case "cart-buy":
                     case "cart-confirm":
                     case "cart-reset":
+                    case "mine-start":
+                    case "mine-confirm":
+                    case "mine-refresh":
+                    case "mine-return":
+                    case "mine-offer":
                     case "spring-market":
                     case "income-start":
                     case "income":
