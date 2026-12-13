@@ -4,10 +4,53 @@ using static TestClients;
 
 internal static class BundleTests
 {
+    // One coalesced map delta from the last deposit. Use dummy animation
+    // bytes. Only the class, room and subsequent lock fields are relevant.
+    internal static byte[] Completion(long player, uint tick, int room = 1, int? spriteRoom = null,
+        string type = "StardewValley.Characters.Junimo", bool acquire = false, int tail = 58) =>
+        LobbyProtocol.Frame(6, w =>
+        {
+            w.Write(false); w.Write("CommunityCenter");
+            var version = new NetVersion(0, tick);
+            w.Root(version, f =>
+            {
+                if (room == 4) f.Fields(60, 20, 53 + room);
+                else f.Fields(60, 20, 47, 53 + room);
+                f.Write((byte)1); f.Write(false);
+                var key = Guid.NewGuid().ToByteArray();
+                f.Write(key); version.Write(f); f.Write(false); f.Write(type);
+                f.Write(new byte[356]); f.Write(spriteRoom ?? room); f.Write(new byte[tail]);
+                f.Write((byte)1); f.Write(key); version.Write(f);
+                f.Block(field => field.Write(new byte[67]));
+                if (room != 4) f.Write(1u);
+                f.Fields(2, acquire ? 1 : 0);
+                if (acquire) { f.Write((byte)1); f.Write(0u); }
+                f.Write(acquire ? player : -1L);
+            });
+        }, player);
+
+    private static void CompletionRelease()
+    {
+        foreach (int room in Enumerable.Range(0, 6))
+        {
+            var combined = Completion(2, 7, room);
+            Check(CenterLock.Read(combined, 2) is { Acquire: false, Clock.Client: 7 } unlock &&
+                unlock.Room == room && CenterLock.Read(combined, 1) == null, "completion release owner or room");
+            for (int n = 0; n < combined.Length; n++)
+                Check(CenterLock.Read(combined.AsSpan(0, n), 2) == null, "truncated combined release");
+        }
+        foreach (var invalid in new[] { Completion(2, 7, spriteRoom: 3), Completion(2, 7, type: "StardewValley.NPC"),
+            Completion(2, 7, acquire: true), Completion(2, 7, room: 4, acquire: true),
+            Completion(2, 7, tail: 57), Completion(2, 7, tail: 59) })
+            Check(CenterLock.Read(invalid, 2) == null, "invalid animation accepted as a note operation");
+        Console.WriteLine("PASS combined bundle animation and lock release, room binding and malformed frames");
+    }
+
     // Signatures constructed with our own writer. The stock client sends a
     // single field for a donation and sets remaining bits on completion.
     public static void Run()
     {
+        CompletionRelease();
         string[] keys = ["ccPantry", "ccCraftsRoom", "ccFishTank", "ccBoilerRoom", "ccVault", "ccBulletin"];
         var progress = new RestorationState { Readers = [1], BoatPassengers = [1] };
         Check(LobbyProtocol.SharedTravelMail(progress).Count == 0, "personal progress stays private");

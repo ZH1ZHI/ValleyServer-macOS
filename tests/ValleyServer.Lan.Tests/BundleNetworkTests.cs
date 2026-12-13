@@ -184,10 +184,24 @@ internal static class BundleNetworkTests
         var after = (await engine.InspectAsync()).World;
         Check(after.Restoration.Completed(17) && after.ItemFlows!.Select(flow => flow.Item.Quantity)
             .SequenceEqual([99, 99, 99, 10]), "wrong number of donated items");
-        lan.Send(1, Note(1, 2, acquire: false));
+        // A bystander's animation cannot free player one's note. The real
+        // owner's combined release must let the next reader open it in place.
+        lan.Send(2, BundleTests.Completion(2, 2));
+        lan.Send(2, Note(2, 3));
+        await Owner(lan, 2, 1);
+        var completion = BundleTests.Completion(1, 2);
+        lan.Send(1, completion);
         await Owner(lan, 2, -1);
-        lan.Send(2, Note(2, 2));
+        lan.Send(2, Note(2, 4));
         await Owner(lan, 2, 2);
+        await Owner(lan, 1, -1);
+        await Owner(lan, 1, 2);
+        lan.Send(1, completion);
+        lan.Send(1, Note(1, 3));
+        await Owner(lan, 1, 2);
+        var unchanged = (await engine.InspectAsync()).World;
+        Check(unchanged.Restoration.Version == after.Restoration.Version &&
+            unchanged.ItemFlows!.SequenceEqual(after.ItemFlows!), "animation changed progress or inventory");
         Console.WriteLine("PASS concurrent room ownership, refusal, four consecutive deposits, peer progress and release");
     }
 

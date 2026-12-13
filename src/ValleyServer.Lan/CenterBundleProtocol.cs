@@ -14,25 +14,43 @@ internal sealed record CenterLock(NetVersion Clock, int Room, bool Acquire)
         {
             int index = 53 + room;
             if (!mask.Has(index)) continue;
-            if (!mask.Only(20, index)) return null;
-            // A Junimo animation can accompany release of the note lock.
-            // Skip only bounded updates, never accept character mutations.
-            if (mask.Has(20))
-            {
-                if (r.Count(0) != 0) return null;
-                int edits = r.Count(16);
-                for (int i = 0; i < edits; i++) { r.Take(16); r.Version(); r.Block(); }
-            }
+            if (!mask.Only(20, 47, index)) return null;
+            bool added = false;
+            if (mask.Has(20) && !SkipAnimations(ref r, room, out added)) return null;
+            if (mask.Has(47)) r.UInt32(); // newJunimoNoteCheckEvent, absent for Vault payments
             var fields = r.Fields(2);
             if (fields.Has(1) && !fields.Has(0))
             {
-                if (r.Count(1) != 1) return null;
+                if (added || mask.Has(47) || r.Count(1) != 1) return null;
                 r.UInt32();
                 return r.Int64() == id && r.End ? new(version, room, true) : null;
             }
             return fields.Has(0) && !fields.Has(1) && r.Int64() == -1 && r.End ? new(version, room, false) : null;
         }
         return null;
+    }
+
+    // The last menu click can create a Junimo, update it, check for new
+    // notes and release the lock in one location delta. Only the release is
+    // actionable. The server never spawns or relays the client's character.
+    private static bool SkipAnimations(ref NetReader r, int room, out bool added)
+    {
+        added = r.Count(1) == 1;
+        if (added)
+        {
+            if (r.Boolean()) return false; // one addition, no removal
+            r.Take(16);
+            if (r.Version().Client == 0 || r.Boolean() ||
+                !r.Match("StardewValley.Characters.Junimo"u8)) return false;
+            // 1.6.15 writes a full, unframed Junimo state. Its room number
+            // follows 356 bytes of character and animation data.
+            r.Take(356);
+            if (r.Int32() != room) return false;
+            r.Take(58);
+        }
+        int edits = r.Count(16);
+        for (int i = 0; i < edits; i++) { r.Take(16); r.Version(); r.Block(); }
+        return r.Valid;
     }
 }
 
