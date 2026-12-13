@@ -302,7 +302,8 @@ internal static class PersistenceTests
                     { ArgumentList = { "-TERM", resumed.Id.ToString() }, UseShellExecute = false })!;
                 await signal.WaitForExitAsync();
                 await resumed.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
-                Check(resumed.ExitCode == 0 && (await resumed.StandardOutput.ReadToEndAsync()).Contains("Shutdown saved"),
+                var output = await resumed.StandardOutput.ReadToEndAsync();
+                Check(resumed.ExitCode == 0 && output.Contains("Shutdown saved") && !output.Contains("@valley "),
                     "ungraceful termination");
             }
             Check((await store.LoadAsync())!.Players.First(p => p.Id == 1).ResumePosition == new Position(61, 17.25),
