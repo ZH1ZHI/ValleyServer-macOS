@@ -1,8 +1,6 @@
 using System;
 using System.Linq;
 using Microsoft.Xna.Framework;
-using StardewValley;
-using StardewValley.Menus;
 
 internal sealed partial class Pair
 {
@@ -55,34 +53,6 @@ internal sealed partial class Pair
             Go("BoatTunnel");
         }
 
-        // Use the installed game's dialog checks against the current network
-        // roots. No input, movies or game windows are created by this runner.
-        private static void CheckPrompt(Pair player, int x, int y, string question)
-        {
-            player.Activate();
-            var map = player.outside.Value;
-            Game1.currentLocation = player.Actor.currentLocation = map;
-            Game1.timeOfDay = player.WorldField<Netcode.NetInt>("timeOfDay").Value;
-            Game1.activeClickableMenu = null;
-            if (question == "LeaveIsland")
-            {
-                string action = map.doesTileHaveProperty(x, y, "TouchAction", "Back");
-                Require(action == question, "return trigger");
-                map.performTouchAction(action, new Vector2(x, y));
-            }
-            else
-                Require(map.checkAction(new xTile.Dimensions.Location(x, y), Game1.viewport, player.Actor),
-                    "no dock interaction " + question);
-            // The clickable hitboxes are created on a later draw call. The
-            // original response keys are available before any frame is drawn.
-            Require(map.lastQuestionKey == question && Game1.activeClickableMenu is DialogueBox
-                { isQuestion: true, responses: [{ responseKey: "Yes" }, { responseKey: var cancel }] } &&
-                cancel == (question == "LeaveIsland" ? "Not" : "No"),
-                $"missing {question} for player {player.id} in {map.Name} at {x},{y} (got {map.lastQuestionKey} {Game1.activeClickableMenu?.GetType().Name})");
-            Console.WriteLine($"PROMPT {player.id} {map.Name} {x},{y} {question}");
-            Game1.activeClickableMenu = null;
-        }
-
         internal void RepairDock()
         {
             VerifyParts();
@@ -91,7 +61,7 @@ internal sealed partial class Pair
             foreach (var (number, x, y, key, prompt) in Repairs)
             {
                 Approach(a, x, y + 1, 0);
-                CheckPrompt(a, x, y, prompt);
+                CheckTravelPrompt(a, x, y, prompt);
                 string id = "(O)" + number;
                 var stack = a.Actor.Items.Single(i => i?.QualifiedItemId == id);
                 // The normal Yes response is shared mail followed by a predicted bag edit.
@@ -133,7 +103,7 @@ internal sealed partial class Pair
             foreach (var p in new[] { a, b })
             {
                 Approach(p, 4, 10, 0);
-                CheckPrompt(p, 4, 9, "Boat");
+                CheckTravelPrompt(p, 4, 9, "Boat");
                 PredictDebit(p, 1000);
             }
             Sail(false);
@@ -143,7 +113,7 @@ internal sealed partial class Pair
                 Approach(p, 20, 43, 0);
                 p.Actor.FacingDirection = 2;
                 Approach(p, 19, 43, 0);
-                CheckPrompt(p, 19, 43, "LeaveIsland");
+                CheckTravelPrompt(p, 19, 43, "LeaveIsland");
             }
             Sail(true);
             Require(a.team.Value.money.Value == initial - 2000 && b.team.Value.money.Value == initial - 2000,

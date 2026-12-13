@@ -1,11 +1,42 @@
 using System;
 using System.Linq;
 using Microsoft.Xna.Framework;
+using StardewValley;
+using StardewValley.Menus;
 
 internal sealed partial class Pair
 {
     private sealed partial class ForageWalk
     {
+        // Use the installed game's dialog checks against the current network
+        // roots. No input, movies or game windows are created by this runner.
+        private static void CheckTravelPrompt(Pair player, int x, int y, string question)
+        {
+            player.Activate();
+            var map = player.outside.Value;
+            Game1.currentLocation = player.Actor.currentLocation = map;
+            Game1.timeOfDay = player.WorldField<Netcode.NetInt>("timeOfDay").Value;
+            Game1.activeClickableMenu = null;
+            bool returning = question is "LeaveIsland" or "DesertBus";
+            if (returning)
+            {
+                string action = map.doesTileHaveProperty(x, y, "TouchAction", "Back");
+                Require(action == question, "return trigger");
+                map.performTouchAction(action, new Vector2(x, y));
+            }
+            else
+                Require(map.checkAction(new xTile.Dimensions.Location(x, y), Game1.viewport, player.Actor),
+                    "no ticket interaction " + question);
+            // The clickable hitboxes are created on a later draw call. The
+            // original response keys are available before any frame is drawn.
+            Require(map.lastQuestionKey == question && Game1.activeClickableMenu is DialogueBox
+                { isQuestion: true, responses: [{ responseKey: "Yes" }, { responseKey: var cancel }] } &&
+                cancel == (returning ? "Not" : "No"),
+                $"missing {question} for player {player.id} in {map.Name} at {x},{y} (got {map.lastQuestionKey} {Game1.activeClickableMenu?.GetType().Name})");
+            Console.WriteLine($"PROMPT {player.id} {map.Name} {x},{y} {question}");
+            Game1.activeClickableMenu = null;
+        }
+
         // A shared-money prediction is undone immediately. Only the paired
         // bundle or the validated transport request may commit that debit.
         private static void PredictDebit(Pair p, int amount, Action reserve = null)
@@ -107,13 +138,24 @@ internal sealed partial class Pair
             }
             int initial = a.team.Value.money.Value;
             Require(initial == b.team.Value.money.Value && initial >= 1000, "two bus tickets");
-            foreach (var p in new[] { a, b }) Approach(p, 17, 11, 1);
+            foreach (var p in new[] { a, b })
+            {
+                Approach(p, 17, 11, 1);
+                p.Actor.FacingDirection = 0;
+                CheckTravelPrompt(p, 17, 11, "Bus");
+            }
             foreach (var p in new[] { a, b }) PredictDebit(p, 500);
             foreach (var p in new[] { a, b }) Approach(p, 22, 9, 1);
             Ride(false);
             ConfirmBalance(initial - 1000);
             visit?.Invoke();
-            foreach (var p in new[] { a, b }) Approach(p, 18, 27, 1);
+            foreach (var p in new[] { a, b })
+            {
+                Approach(p, 18, 29, 0);
+                p.Actor.FacingDirection = 0;
+                Approach(p, 18, 27, 0);
+                CheckTravelPrompt(p, 18, 27, "DesertBus");
+            }
             Ride(true);
             ConfirmBalance(initial - 1000);
         }
