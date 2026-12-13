@@ -1,7 +1,29 @@
+using System.Collections.Immutable;
+
 namespace ValleyServer.Standalone;
 
 public sealed partial class ServerEngine
 {
+    public Task<Guid?> CastRodAsync(Guid session, long epoch, int slot, long backpackVersion, Position tile) =>
+        InvokeAsync<Guid?>(() =>
+        {
+            if (!TryPlayer(session, out var actor) || _inventories[InventoryModel.BackpackId(actor.PlayerId)].ActiveSlot != slot)
+                return null;
+            var result = Dispatch(new BeginFishing(session, tile, null, backpackVersion, epoch) { UseFishingGround = true });
+            return result.Kind == ResultKind.Applied ? _online[actor.PlayerId].Fishing?.Id : null;
+        });
+
+    public Task<bool> LandFishAsync(Guid session, long epoch, Guid attempt, int species, int visibleSlots, int size = 0) =>
+        InvokeAsync(() =>
+        {
+            if (!TryPlayer(session, out var actor) || actor.Fishing?.Id != attempt ||
+                !FishSpecies.ByNumber.TryGetValue(species, out var fish) || size != 0 && !fish.ValidSize(size)) return false;
+            var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
+            int slot = FindReceiveSlot(bag, new(fish.ItemId, 1), visibleSlots);
+            return slot >= 0 && Dispatch(new ResolveFishingAttempt(session, attempt, slot, epoch) { Species = species, Size = size })
+                .Kind == ResultKind.Applied;
+        });
+
     private CommandResult Cast(BeginFishing c)
     {
         var error = CheckActor(c.SessionId, c.ExpectedMovementEpoch, out var actor);
@@ -12,11 +34,26 @@ public sealed partial class ServerEngine
         if (bag.ActiveSlot is not int slot || bag.Slots[slot] is not { DefinitionId: "fishing-rod", Instance: { } rod })
             return Reject(ErrorCode.InvalidTool);
         if (rod.Durability == 0) return Reject(ErrorCode.ToolBroken);
-        error = CheckTargetTile(actor, c.Target);
-        if (error != ErrorCode.None) return Reject(error);
-        if (Fishing.Spot(_locations[actor.LocationId]) != c.Target) return Reject(ErrorCode.InvalidWaterSource);
-        if (!_itemDefinitions.TryGetValue(Fishing.Catch(actor.LocationId).DefinitionId, out var fish)
-            || !InventoryModel.SupportsResource(fish, 1)) return Reject(ErrorCode.InvalidPayload);
+        var location = _locations[actor.LocationId];
+        ImmutableArray<int> eligible = default;
+        if (c.UseFishingGround)
+        {
+            if (c.BaitSlot.HasValue || !location.Contains(c.Target) || !FishingGround.WithinCast(actor, c.Target))
+                return Reject(ErrorCode.InvalidWaterSource);
+            var weather = _conditions.ForLocation(location)!.Today.Kind;
+            eligible = FishSpecies.All.Where(f => f.Available(actor.LocationId, _calendar.Season,
+                    _calendar.TimeOfDay, weather) && _itemDefinitions.TryGetValue(f.ItemId, out var product) &&
+                    InventoryModel.SupportsResource(product, 1)).Select(f => f.Number).ToImmutableArray();
+            if (eligible.IsEmpty) return Reject(ErrorCode.InvalidPhase);
+        }
+        else
+        {
+            error = CheckTargetTile(actor, c.Target);
+            if (error != ErrorCode.None) return Reject(error);
+            if (Fishing.Spot(location) != c.Target) return Reject(ErrorCode.InvalidWaterSource);
+            if (!_itemDefinitions.TryGetValue(Fishing.Catch(actor.LocationId).DefinitionId, out var fish)
+                || !InventoryModel.SupportsResource(fish, 1)) return Reject(ErrorCode.InvalidPayload);
+        }
         bool baited = c.BaitSlot.HasValue;
         if (bag.Version >= long.MaxValue - (baited ? 1 : 0)) return Reject(ErrorCode.InvalidPhase);
         var attemptId = Guid.NewGuid();
@@ -26,9 +63,10 @@ public sealed partial class ServerEngine
             if (result.Kind != ResultKind.Applied) return result;
             Broadcast(Emit(new FishingConsumableChanged(actor.PlayerId, attemptId, cost)));
         }
-        long bite = _calendar.Step + (baited ? 1 : 2);
+        long bite = _calendar.Step + (baited || c.UseFishingGround ? 1 : 2);
+        // Leave enough time for the stock client to finish its fishing menu.
         var attempt = new FishingAttempt(attemptId, rod.Id, actor.LocationId, c.Target, _inventories[bag.Id].Version,
-            bite, bite + 2, baited, false);
+            bite, bite + (c.UseFishingGround ? 18 : 2), baited, false) { EligibleSpecies = eligible };
         _online[actor.PlayerId] = actor with { Fishing = attempt };
         Broadcast(Emit(new FishingCastStarted(actor.PlayerId, attempt)));
         return Applied();
@@ -71,19 +109,25 @@ public sealed partial class ServerEngine
         if (error != ErrorCode.None) return Reject(error);
         if (actor.Fishing is not { } cast || c.AttemptId != cast.Id) return Reject(ErrorCode.StaleEntity);
         if (!cast.Biting || _calendar.Step >= cast.EndStep) return Reject(ErrorCode.InvalidPhase);
-        if (cast.LocationId != actor.LocationId || !CanReachPosition(actor, cast.Target)) return Reject(ErrorCode.OutOfReach);
+        bool wild = !cast.EligibleSpecies.IsDefault;
+        if (cast.LocationId != actor.LocationId || !(wild ? FishingGround.WithinCast(actor, cast.Target) :
+            CanReachPosition(actor, cast.Target))) return Reject(ErrorCode.OutOfReach);
+        if (wild != c.Species.HasValue || c.Species is int number && !cast.EligibleSpecies.Contains(number))
+            return Reject(ErrorCode.InvalidPayload);
         long id = actor.PlayerId;
         var bag = _inventories[InventoryModel.BackpackId(id)];
         if (bag.Version != cast.BackpackVersion || bag.ActiveSlot is not int slot
             || bag.Slots[slot] is not { Instance: { } rod } held || rod.Id != cast.RodId) return Reject(ErrorCode.StaleInventory);
-        var fish = Fishing.Catch(cast.LocationId);
-        var change = PlanCollection(_players[id], CollectionKind.Caught, fish.DefinitionId, 1, fish.Quality, "fishing");
+        var fish = c.Species is int species ? new ItemStack(FishSpecies.ByNumber[species].ItemId, 1)
+            : Fishing.Catch(cast.LocationId);
+        var change = PlanCollection(_players[id], CollectionKind.Caught, fish.DefinitionId, 1, fish.Quality, "fishing", c.Size);
         if (change == null) return Reject(ErrorCode.CapacityExceeded);
         var grant = Guid.NewGuid();
         var result = ApplyItemFlow(ItemFlowKind.Grant, grant, bag.Id, c.TargetSlot, fish, bag.Version, $"fish:{cast.Id:N}");
         if (result.Kind != ResultKind.Applied) return result;
         var updated = _inventories[bag.Id];
-        var worn = held with { Instance = rod with { Durability = rod.Durability - 1 } };
+        var worn = wild && _options.ReusableFarmTools ? held :
+            held with { Instance = rod with { Durability = rod.Durability - 1 } };
         updated = updated with { Slots = updated.Slots.SetItem(slot, worn) };
         _inventories[bag.Id] = updated;
         _players[id] = _players[id] with { Activity = change.State };

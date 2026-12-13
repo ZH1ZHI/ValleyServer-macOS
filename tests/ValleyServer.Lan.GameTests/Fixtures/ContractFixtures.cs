@@ -6,6 +6,14 @@ internal static class ContractFixtures
     public static async Task Create(string path, WorldSnapshot world)
     {
         Directory.CreateDirectory(path);
+        // Only the independent host's own numeric contract goes into this
+        // temporary file. The game compares it against its installed menu.
+        File.WriteAllLines(Path.Combine(path, "standard-bundles"), StandardBundles.All.Select(b =>
+        {
+            string slots = b.Price > 0 ? $"-1 {b.Price} {b.Price}" :
+                string.Join(" ", b.Items.Select(i => $"{i.ObjectId} {i.Count} {(int)i.Minimum}"));
+            return $"{b.Id}/{b.Room}/{b.Needed}/{slots}";
+        }));
         void Write(string name, byte[] data) => File.WriteAllBytes(Path.Combine(path, name), data);
         await using var server = await ServerEngine.CreateAsync(new FileSnapshotStore(Path.Combine(path, "store")), initialWorld: world);
         var session = Guid.NewGuid();
@@ -36,6 +44,12 @@ internal static class ContractFixtures
             var date = maps.State.Calendar with { TimeOfDay = 900 };
             if (ResidentSchedule.ResidentAt(location.Id, date, maps.State.Conditions) is { } resident)
                 Write("resident-" + location.Id, LobbyProtocol.ResidentMove(location.Id, resident, 1));
+        }
+        foreach (int hour in new[] { 900, 1600 })
+        {
+            var ranch = ResidentSchedule.ResidentsAt("AnimalShop", new Calendar(1, 0, 3, hour), maps.State.Conditions);
+            Write("ranch-" + hour, LobbyProtocol.ResidentMove("AnimalShop", ranch.Single(r => r.Name == "Marnie"),
+                hour == 900 ? 2u : 3u));
         }
         var shaft = maps.StaticLocations.Single(l => l.Id == "UndergroundMine1");
         Write("open-shaft", LobbyProtocol.ActivateMap(maps with

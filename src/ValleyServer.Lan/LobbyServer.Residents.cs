@@ -9,9 +9,9 @@ internal sealed partial class LobbyServer
     // Retain a separate revision per room and reset it only with a new baseline.
     private sealed class ResidentSync
     {
-        private sealed class Room(StationaryCharacter resident, ReplicaClock clock)
+        private sealed class Room(IEnumerable<StationaryCharacter> residents, ReplicaClock clock)
         {
-            public StationaryCharacter Last { get; set; } = resident;
+            public Dictionary<Guid, StationaryCharacter> Last { get; } = residents.ToDictionary(r => r.Key);
             public ReplicaClock Clock { get; } = clock;
         }
 
@@ -28,8 +28,8 @@ internal sealed partial class LobbyServer
                 driver = snapshot.State.Restoration.BusReady && PassengerRoute.PamOnDuty(snapshot.State.Calendar)
                     ? new NetVersion() : null;
             }
-            if (ResidentSchedule.ResidentAt(id, snapshot.State.Calendar, snapshot.State.Conditions) is { } resident)
-                rooms[id] = new(resident, clock);
+            var residents = ResidentSchedule.ResidentsAt(id, snapshot.State.Calendar, snapshot.State.Conditions);
+            if (!residents.IsEmpty) rooms[id] = new(residents, clock);
         }
 
         public bool Publish(string id, Calendar date, DailyConditions conditions, bool busReady, Func<byte[], bool> send)
@@ -43,10 +43,12 @@ internal sealed partial class LobbyServer
                 return true;
             }
             if (!rooms.TryGetValue(id, out var room)) return true;
-            var current = ResidentSchedule.ResidentAt(id, date, conditions);
-            if (current == null || current == room.Last) return true;
-            if (!room.Clock.Send(tick => send(LobbyProtocol.ResidentMove(id, current, tick)))) return false;
-            room.Last = current;
+            foreach (var current in ResidentSchedule.ResidentsAt(id, date, conditions))
+            {
+                if (room.Last[current.Key] == current) continue;
+                if (!room.Clock.Send(tick => send(LobbyProtocol.ResidentMove(id, current, tick)))) return false;
+                room.Last[current.Key] = current;
+            }
             return true;
         }
     }

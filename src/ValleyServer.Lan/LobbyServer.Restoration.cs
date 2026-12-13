@@ -34,24 +34,30 @@ internal static partial class LobbyProtocol
 {
     private static void TravelMail(NetChanges fields, PrivatePlayerState? prior, PrivatePlayerState next)
     {
+        if (prior != null && prior.DayId == next.DayId && prior.Restoration.Version == next.Restoration.Version) return;
+        if (next.Restoration.CanRead(next.PlayerId) && prior?.Restoration.CanRead(next.PlayerId) != true)
+            fields.Add(62, w => AddSetEntries(w, ["112"]));
+
+        // The team revision also advances when somebody else reads a scroll
+        // or donates. Keep unrelated mail edits out of an open note menu.
+        var mail = TravelMailFor(next);
+        if (mail.Count != 0 && prior != null && prior.DayId == next.DayId)
+            mail.RemoveAll(TravelMailFor(prior).Contains);
+        if (mail.Count != 0) fields.Add(58, w => AddSetEntries(w, mail));
+    }
+
+    private static List<string> TravelMailFor(PrivatePlayerState next)
+    {
         var state = next.Restoration;
-        var mail = new List<string>();
+        var mail = SharedTravelMail(state);
         if (state.HasWizardInvitation(next.PlayerId, next.DayId))
         {
             mail.Add("seenJunimoNote");
             mail.Add("wizardJunimoNote");
         }
-        if (state.CanRead(next.PlayerId))
-        {
-            mail.Add("canReadJunimoText");
-            if (prior?.Restoration.CanRead(next.PlayerId) != true)
-                fields.Add(62, w => AddSetEntries(w, ["112"]));
-        }
-        BoatRepair.AppendMail(mail, state);
+        if (state.CanRead(next.PlayerId)) mail.Add("canReadJunimoText");
         if (state.BoatPassengers.Contains(next.PlayerId)) mail.Add("seenBoatJourney");
-        if (mail.Count != 0 && (prior == null || prior.DayId != next.DayId ||
-                                prior.Restoration.Version != state.Version))
-            fields.Add(58, w => AddSetEntries(w, mail));
+        return mail;
     }
 
     private static void AddSetEntries(BinaryWriter w, IReadOnlyList<string> entries)

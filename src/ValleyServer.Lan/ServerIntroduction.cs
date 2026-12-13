@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
@@ -57,7 +56,15 @@ internal static partial class LobbyProtocol
         w.Write(true); // dedicated host
         ObjectList(w, "StardewValley.Minigames.NetLeaderboardsEntry");
         w.Write(10); // leaderboard capacity
-        Zeros(w, 6 * 4 + 2); // cellars, shop, four status lists and building permission
+        w.Write(0); // cellars
+        w.Write(state.Cart.Length);
+        foreach (var item in state.Cart)
+        {
+            w.Write(CartDelta.Key(item.Shelf));
+            w.Write((byte)0);
+            w.Write(item.Remaining);
+        }
+        Zeros(w, 4 * 4 + 2); // four status lists and building permission
         const string order = "StardewValley.SpecialOrders.SpecialOrder";
         ObjectList(w, order);
         w.Write(0); w.Write(-1L); w.Write(-1L); // donations and locks
@@ -74,8 +81,7 @@ internal static partial class LobbyProtocol
     private static void WriteWorld(BinaryWriter w, Guid worldId, EntryWorldState state, WeatherRegion region,
         IReadOnlyList<FarmMember> members, int worldMineDepth)
     {
-        long seed = BinaryPrimitives.ReadInt64LittleEndian(worldId.ToByteArray()) & long.MaxValue;
-        w.Write(seed == 0 ? 1L : seed);
+        w.Write(TravelingCart.GameId(worldId));
         w.Write((short)0); // privacy
         w.Write(0); w.Write(false); w.Write((short)0); // standard farm, no mod, default chests
         int difficulty = state.Difficulty == DungeonDifficulty.Challenge ? 1 : 0;

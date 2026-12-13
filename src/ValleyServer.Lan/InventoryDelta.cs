@@ -15,6 +15,7 @@ internal sealed record ItemHint(string Id, ItemQuality Quality, int Quantity, in
 
 internal sealed class InventoryDelta
 {
+    public RodDelta? Rod { get; private set; }
     public int? RefillSlot { get; private set; }
     public int? Size { get; private set; }
     public Dictionary<int, ItemHint?> Replaced { get; } = [];
@@ -74,6 +75,11 @@ internal sealed class InventoryDelta
             }
             else return false;
         }
+        else if (type == 30 && backpack && Rod == null)
+        {
+            Rod = RodDelta.Read(ref body, slot);
+            if (Rod == null) return false;
+        }
         else if (type == 42)
         {
             var flags = body.Take(6);
@@ -127,6 +133,8 @@ internal static partial class LobbyProtocol
         {
             ("StardewValley.Tools.Hoe", "Hoe") when length == 287 => "tool",
             ("StardewValley.Tools.WateringCan", "WateringCan") when length == 309 => "watering-can",
+            ("StardewValley.Tools.FishingRod", "BambooPole") when length == 343 && category == -99 &&
+                name == "Bamboo Pole" && quantity == 1 && quality == 0 => "fishing-rod",
             ("StardewValley.Objects.Hat", "0") when length == 47 => "hat",
             ("StardewValley.Objects.Boots", "504") when length == 62 => "boots",
             ("StardewValley.Objects.Ring", "516") when length == 52 => "ring",
@@ -137,11 +145,12 @@ internal static partial class LobbyProtocol
         };
         if (definition == null) return false;
         int upgrade = 0;
-        if (definition is "tool" or "watering-can")
+        if (definition is "tool" or "watering-can" or "fishing-rod")
         {
             item.Take(13);
             upgrade = item.Int32();
             if (upgrade is < 0 or > 4) return false;
+            if (definition == "fishing-rod" && upgrade != 0) return false;
         }
         // The last field identifies the requested can. Only a server-owned instance
         // with that water level can be transferred, and this never sets its charge.

@@ -1,0 +1,416 @@
+{
+  "source": "server-session",
+  "declared_build": "8381ed9394ef",
+  "declared_client": "1.6.15.24356",
+  "state_sha256": "f079a9ecf2ebb2eb12f09cc8bb41aef2d59dba23ffc01467aa2b99205f4c6829",
+  "farm": {
+    "Format": 1,
+    "Reader": {
+      "Protocol": "1.6.15",
+      "LanSha256": "86BF86860A9210FD119EC96B8FE5B1531D5CC1316CADA01C81C6669E2110AD5D",
+      "EngineSha256": "D3ED8224B4B0A7A64C3344FB9E52CC529A32E6602D29318A311DD16ABA2EDD77"
+    },
+    "WorldId": "ee20329e-6140-46ca-a7b9-d8ef318ca481",
+    "Revision": 256382,
+    "Calendar": {
+      "Year": 17,
+      "Season": 3,
+      "Day": 10,
+      "TimeOfDay": 900,
+      "DayId": 1886
+    },
+    "SceneTest": false,
+    "Wallet": {
+      "Mode": "Shared",
+      "Version": 126,
+      "Gold": {
+        "0": 45148
+      }
+    },
+    "Players": [
+      {
+        "Id": 1,
+        "Location": "BoatTunnel",
+        "X": 6,
+        "Y": 9.25,
+        "ScrollDay": 5,
+        "CanRead": true,
+        "Sailed": true,
+        "Materials": [
+          {
+            "Slot": 1,
+            "Object": 390,
+            "Quantity": 5,
+            "Quality": "Normal"
+          }
+        ]
+      },
+      {
+        "Id": 2,
+        "Location": "BoatTunnel",
+        "X": 6,
+        "Y": 9.25,
+        "ScrollDay": 5,
+        "CanRead": true,
+        "Sailed": true,
+        "Materials": []
+      }
+    ],
+    "Center": {
+      "Introduced": true,
+      "RestoredRooms": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "Required": 106,
+      "Contributed": 106,
+      "Withdrawals": 106,
+      "Bundles": [
+        {
+          "Id": 0,
+          "Room": 0,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 1,
+          "Room": 0,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 2,
+          "Room": 0,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 3,
+          "Room": 0,
+          "Needed": 3,
+          "Slots": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "Id": 4,
+          "Room": 0,
+          "Needed": 5,
+          "Slots": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "Id": 5,
+          "Room": 0,
+          "Needed": 6,
+          "Slots": [
+            0,
+            1,
+            3,
+            4,
+            5,
+            8
+          ]
+        },
+        {
+          "Id": 6,
+          "Room": 2,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 7,
+          "Room": 2,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 8,
+          "Room": 2,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 9,
+          "Room": 2,
+          "Needed": 3,
+          "Slots": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "Id": 10,
+          "Room": 2,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 11,
+          "Room": 2,
+          "Needed": 5,
+          "Slots": [
+            3,
+            4,
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "Id": 13,
+          "Room": 1,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 14,
+          "Room": 1,
+          "Needed": 3,
+          "Slots": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "Id": 15,
+          "Room": 1,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 16,
+          "Room": 1,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 17,
+          "Room": 1,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 19,
+          "Room": 1,
+          "Needed": 5,
+          "Slots": [
+            0,
+            1,
+            2,
+            3,
+            8
+          ]
+        },
+        {
+          "Id": 20,
+          "Room": 3,
+          "Needed": 3,
+          "Slots": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "Id": 21,
+          "Room": 3,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 22,
+          "Room": 3,
+          "Needed": 2,
+          "Slots": [
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 31,
+          "Room": 5,
+          "Needed": 6,
+          "Slots": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "Id": 32,
+          "Room": 5,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 33,
+          "Room": 5,
+          "Needed": 4,
+          "Slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "Id": 34,
+          "Room": 5,
+          "Needed": 6,
+          "Slots": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "Id": 35,
+          "Room": 5,
+          "Needed": 3,
+          "Slots": [
+            0,
+            1,
+            2
+          ]
+        }
+      ],
+      "PaidBundles": [
+        23,
+        24,
+        25,
+        26
+      ],
+      "PaidGold": 42500,
+      "BusOpen": true
+    },
+    "Boat": {
+      "BoatInvitation": true,
+      "Repairs": [
+        337,
+        709,
+        787
+      ],
+      "FerryReady": true,
+      "FerryOpen": true,
+      "BoatPassengers": [
+        1,
+        2
+      ],
+      "Withdrawals": [
+        {
+          "Object": 337,
+          "Required": 5,
+          "Quantity": 5
+        },
+        {
+          "Object": 709,
+          "Required": 200,
+          "Quantity": 200
+        },
+        {
+          "Object": 787,
+          "Required": 5,
+          "Quantity": 5
+        }
+      ]
+    },
+    "ItemFlows": 2995
+  },
+  "joins": [
+    {
+      "player": 2,
+      "revision": 256378
+    },
+    {
+      "player": 1,
+      "revision": 256379
+    }
+  ],
+  "moves": [],
+  "mornings": []
+}

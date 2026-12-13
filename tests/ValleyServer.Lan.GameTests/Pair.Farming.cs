@@ -117,7 +117,8 @@ internal sealed partial class Pair
             b.PeerEdit(1);
             a.PeerEdit(2);
             foreach (var p in new[] { a, b })
-                Require(p.Map.objects.Count() == 4 && p.outside.Value.objects.Count() == 1 &&
+                Require(p.Map.objects.Count() == 4 && p.outside.Value.objects.Count() == 2 &&
+                    p.outside.Value.objects[new Vector2(68, 3)].QualifiedItemId == "(O)16" &&
                     p.outside.Value.objects[key].QualifiedItemId == "(O)188", "replenishment on return");
             Console.WriteLine("PASS loopback preloaded forest after restart, cached and full return after sleep");
             return;
@@ -133,8 +134,9 @@ internal sealed partial class Pair
             var tile = new Vector2(tx, ty);
             var partner = who == a ? b : a;
             var area = who.outside.Value;
+            int expected = name is "Forest" or "BusStop" or "Backwoods" or "Mountain" ? 2 : 1;
             foreach (var p in new[] { who, partner })
-                Require(p.outside.Value.objects.Count() == 1 && p.outside.Value.objects[tile].IsSpawnedObject &&
+                Require(p.outside.Value.objects.Count() == expected && p.outside.Value.objects[tile].IsSpawnedObject &&
                     p.outside.Value.objects[tile].Stack == amount && p.outside.Value.objects[tile].QualifiedItemId == item,
                     "visible pile in " + name);
             if (name == "BusStop")
@@ -187,7 +189,6 @@ internal sealed partial class Pair
 
     public static void Field(int port)
     {
-        Game1.cropData = DataLoader.Crops(Game1.content);
         using var a = new Pair();
         using var b = new Pair();
         a.Join(port, 1);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
@@ -6,16 +7,23 @@ internal static partial class LobbyProtocol
 {
     // The phase list is used by the client's sprite and harvest checks. The engine
     // advances the sample crops using its own definitions, seasons and soil state.
-    private sealed record CropProfile(string Seed, string Harvest, int Row, int[] Phases);
-    private static readonly Dictionary<string, CropProfile> Crops = new(StringComparer.Ordinal)
-    {
-        ["turnip-seed"] = new("472", "24", 0, [1, 1, 1, 1, 99999]),
-        ["bean-seed"] = new("473", "188", 1, [1, 1, 1, 3, 4, 99999])
-    };
+    private sealed record CropProfile(string Id, string Seed, string Harvest, int Row, int[] Phases,
+        int RegrowDays = 0, bool Trellis = false);
+    private static readonly CropProfile[] Profiles =
+    [
+        new("turnip-seed", "472", "24", 0, [1, 1, 1, 1, 99999]),
+        new("bean-seed", "473", "188", 1, [1, 1, 1, 3, 4, 99999], 2, true),
+        .. MarketCrop.All.Select(c => new CropProfile(c.SeedId, c.SeedNumber.ToString(CultureInfo.InvariantCulture),
+            c.ProductNumber.ToString(CultureInfo.InvariantCulture), c.SeedNumber == 453 ? 28 : c.SeedNumber - 472,
+            [.. c.StageDays, 99999], c.RegrowDays))
+    ];
+    private static readonly Dictionary<string, CropProfile> Crops = Profiles.ToDictionary(p => p.Id);
+    private static readonly Dictionary<int, CropProfile> CropRows = Profiles.ToDictionary(p => p.Row);
 
     internal static void WriteFertilizer(BinaryWriter w, FertilizerState? fertilizer)
     {
         if (fertilizer?.ItemId == "fertilizer") Text(w, "(O)368");
+        else if (fertilizer?.ItemId == "quality-fertilizer") Text(w, "(O)369");
         else if (fertilizer?.ItemId == "retaining-soil") Text(w, "(O)370");
         else w.Write(false);
     }
@@ -37,12 +45,17 @@ internal static partial class LobbyProtocol
         Zeros(w, (10 - profile.Phases.Length) * 4);
         int last = profile.Phases.Length - 1;
         bool regrowing = crop.LastHarvestDayId.HasValue;
-        int phase = crop.IsMature || regrowing ? last : Math.Min(last - 1, crop.GrowthDays);
+        // The two older sample crops have shortened server seasons. New
+        // produce uses the full stage lengths, including multi-day phases.
+        bool market = MarketCrop.Seeds.ContainsKey(crop.SeedId);
+        int phase = crop.IsMature || regrowing ? last : Math.Min(last - 1, market ? crop.Stage : crop.GrowthDays);
+        int progress = regrowing && !crop.IsMature ? Math.Max(1, profile.RegrowDays - crop.GrowthDays)
+            : market && phase < last ? crop.GrowthDays - profile.Phases.Take(phase).Sum() : 0;
         w.Write(profile.Row); w.Write(-1); w.Write(phase);
         Text(w, profile.Harvest);
-        w.Write(regrowing && !crop.IsMature ? Math.Max(1, 2 - crop.GrowthDays) : 0);
+        w.Write(progress);
         Zeros(w, 2 + 4); // forage type, replacement object and tint
-        w.Write(false); w.Write(regrowing); w.Write(profile.Row == 1);
+        w.Write(false); w.Write(regrowing); w.Write(profile.Trellis);
         w.Write(false); w.Write(crop.IsWithered); w.Write(false);
         Text(w, profile.Seed);
         w.Write(false); w.Write(0); // texture override, mod data
@@ -61,16 +74,19 @@ internal static partial class LobbyProtocol
         int count = crop.Int32();
         if (count is not (5 or 6) || crop.Version() != default || !crop.Match("Netcode.NetArray`2"u8) ||
             !crop.Match("System.Int32"u8) || !crop.Match("Netcode.NetInt"u8) || crop.Int32() != 10) return false;
-        definition = count == 5 ? "turnip-seed" : "bean-seed";
-        var profile = Crops[definition];
-        for (int i = 0; i < 10; i++)
-            if (crop.Int32() != (i < count ? profile.Phases[i] : 0)) return false;
-        if (crop.Int32() != profile.Row || crop.Int32() != -1 || crop.Int32() != 0 ||
+        // Different crops can have the same number and lengths of phases.
+        // Require the row, every duration, the harvest and the seed to agree.
+        Span<int> phases = stackalloc int[10];
+        for (int i = 0; i < phases.Length; i++) phases[i] = crop.Int32();
+        if (!CropRows.TryGetValue(crop.Int32(), out var profile) || !phases[..count].SequenceEqual(profile.Phases) ||
+            phases[count..].ContainsAnyExcept(0) || crop.Int32() != -1 || crop.Int32() != 0 ||
             !crop.Boolean() || crop.String(5) != profile.Harvest || crop.Int32() != 0 || crop.Int16() != 0)
             return false;
         crop.Int32(); crop.Boolean(); // tint and flip are display-only
-        return !crop.Boolean() && crop.Boolean() == (profile.Row == 1) && !crop.Boolean() &&
-            !crop.Boolean() && !crop.Boolean() && crop.Boolean() && crop.String(4) == profile.Seed &&
-            !crop.Boolean() && crop.Int32() == 0 && crop.End;
+        if (crop.Boolean() || crop.Boolean() != profile.Trellis || crop.Boolean() || crop.Boolean() ||
+            crop.Boolean() || !crop.Boolean() || crop.String(4) != profile.Seed || crop.Boolean() ||
+            crop.Int32() != 0 || !crop.End) return false;
+        definition = profile.Id;
+        return true;
     }
 }

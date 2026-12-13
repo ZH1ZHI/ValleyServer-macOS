@@ -1,10 +1,10 @@
 # 独立服务端分阶段实施路线图
 
-本路线图为[目录中的 318 项候选事件](game-event-catalog.md)逐项指定主责阶段。多个事件可以共用处理逻辑。实现状态随各阶段交付更新。
+本路线图为[目录中的 319 项候选事件](game-event-catalog.md)逐项指定主责阶段。多个事件可以共用处理逻辑。实现状态随各阶段交付更新。
 
 ## 当前基线
 
-独立服务端已覆盖 S0–S11 的合成规则，支持 schema v56 快照与 v1–v55 迁移，318 个事件类型。验收范围为内部请求、状态、事件、按会话分发与存档恢复。地图、物品、配方、数值和剧情使用合成样例。另有单独的[原版客户端联机验收](lan-acceptance.md)，按玩法记录已有的协议和双客户端覆盖。
+独立服务端已覆盖 S0–S11 的合成规则，支持 schema v56 快照与 v1–v55 迁移，319 个事件类型。验收范围为内部请求、状态、事件、按会话分发与存档恢复。地图、物品、配方、数值和剧情使用合成样例。另有单独的[原版客户端联机验收](lan-acceptance.md)，按玩法记录已有的协议和双客户端覆盖。
 
 优先级：P0 = 扩展任何玩法前的基础；P1 = 最小农场经营闭环；P2 = 常规多人游玩系统；P3 = 长期内容与复杂协同。编号是推荐交付顺序，明确依赖才是必须满足的前置条件。
 
@@ -45,7 +45,7 @@ S4 与 S5、S6 与 S7/S8 等存在可独立设计的分支，但当前没有要�
 | [S1 实体、库存与物品流转](#s1) | P0 | S0 | 27 | 27 |
 | [S2 玩家属性、工具与规则基础](#s2) | P0 | S1 | 28 | 28 |
 | [S3 跨天、日历与基础天气](#s3) | P0 | S2 | 18 | 18 |
-| [S4 耕种、采集与自然资源](#s4) | P1 | S2, S3 | 32 | 32 |
+| [S4 耕种、采集与自然资源](#s4) | P1 | S2, S3 | 33 | 33 |
 | [S5 加工、经济与出货结算](#s5) | P1 | S2, S3 | 23 | 23 |
 | [S6 建筑、居住与养殖](#s6) | P2 | S4, S5 | 44 | 44 |
 | [S7 钓鱼、战斗与动态地牢](#s7) | P2 | S2, S3, S5 | 34 | 34 |
@@ -181,7 +181,7 @@ S4 与 S5、S6 与 S7/S8 等存在可独立设计的分支，但当前没有要�
 
 **前置依赖：** S2, S3。
 
-**当前情况** 已实现 32 个事件，覆盖耕地与作物、巨大作物、树木与果实、草地与资源节点、采集、挖掘、垃圾桶搜寻与淘金。宿主指定初始草地、杂物和采集点，树木生长、结果与草地扩展通过夜间钩子结算。农场成组操作先校验整批地块、工具与背包，再按格提交。可选采集点在夜间补充到空闲格子。跨天按结束日湿度和肥料结算生长，再按次日天气更新湿度。
+**当前情况** 已实现 33 个事件，覆盖耕地与作物、巨大作物、树木与果实、草地与资源节点、采集、挖掘、垃圾桶搜寻与淘金。宿主指定初始草地、杂物和采集点，树木生长、结果与草地扩展通过夜间钩子结算。农场成组操作先校验整批地块、工具与背包，再按格提交。采集点在夜间向空闲格子补货。换季时，已过季的采集物随新一天存档提交后移除。跨天按结束日湿度和肥料结算生长，再按次日天气更新湿度。
 
 **需要完成的状态模型**
 
@@ -193,7 +193,7 @@ S4 与 S5、S6 与 S7/S8 等存在可独立设计的分支，但当前没有要�
 - 玩家请求包括 TillSoil、WaterSoil、RemoveSoil、CultivateFarm、ApplyFertilizer、RemoveFertilizer、PlantCrop、HarvestCrop、RemoveCrop、PlantTree、ShakeTree、ChopTree、CutGrass、BreakResourceNode、CollectForage、DigArtifactSpot、SearchGarbageCan、PanForResources。
 - 系统：UpdateSoilOvernight、AdvanceCropGrowth、ResolveCropDamage、UpdateTrees、SpreadGrass、GenerateForage、GenerateDebris、FormGiantCrop。
 
-**事件交付：** `ForageSpawned`、`ForageCollected`、`ArtifactSpotDug`、`GarbageCanSearched`、`PanningCompleted`、`SoilTilled`、`SoilRemoved`、`SoilWatered` 等 32 项；完整名称与含义见附录 S4。
+**事件交付：** `ForageSpawned`、`ForageExpired`、`ForageCollected`、`ArtifactSpotDug`、`GarbageCanSearched`、`PanningCompleted`、`SoilTilled`、`SoilRemoved`、`SoilWatered` 等 33 项；完整名称与含义见附录 S4。
 
 **验收门槛：** 重复播种/收获拒绝；种子扣除与作物生成原子；背包满时收获策略明确且不丢物；跨天重试不重复生长；天气/季节规则可测试；所有实体可保存恢复。
 
@@ -405,7 +405,7 @@ S0 管理和诊断现已接入这些链路。运行方式、合成参数及控�
 
 [联机验收记录](lan-acceptance.md)列出各优先级的进展、自动测试、双客户端实际交互和未覆盖范围。下表继续记录独立引擎事件，不用它估算联机完成比例。
 
-## 附录：318 项事件的唯一主责阶段
+## 附录：319 项事件的唯一主责阶段
 
 “已有”指独立原型中存在对应的具体事件类型。事件目录、此处的阶段归属和程序集中的类型名由回归测试交叉核对。玩法边界见各阶段说明。
 
@@ -539,6 +539,7 @@ S0 管理和诊断现已接入这些链路。运行方式、合成参数及控�
 | 事件 | 状态变化/事实 | 当前状态 |
 | --- | --- | --- |
 | `ForageSpawned` | 生成采集物 | 已实现 |
+| `ForageExpired` | 移除过季的未拾取采集物 | 已实现 |
 | `ForageCollected` | 采集物被收集 | 已实现 |
 | `ArtifactSpotDug` | 挖掘文物点并结算产物 | 已实现 |
 | `GarbageCanSearched` | 垃圾桶搜寻状态与结果确定 | 已实现 |

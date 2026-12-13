@@ -61,12 +61,12 @@ internal static class BundleNetworkTests
         Console.WriteLine("PASS passout releases an open bundle note before another player visits the next day");
     }
 
-    private static async Task<NetVersion> Owner(LanFixture lan, long viewer, long owner)
+    private static async Task<NetVersion> Owner(LanFixture lan, long viewer, long owner, int room = 1)
     {
         var packet = await lan.Expect(viewer, 6, LobbyProtocol.HostId, true);
         var r = NetReader.Frame(packet, 6, LobbyProtocol.HostId, out _);
         Check(!r.Boolean() && r.String(32) == "CommunityCenter", "note in wrong scene");
-        Check(r.Root(60, out var version).Has(54) && r.Fields(2).Has(0) && r.Int64() == owner && r.End,
+        Check(r.Root(60, out var version).Has(53 + room) && r.Fields(2).Has(0) && r.Int64() == owner && r.End,
             $"expected room owner {owner} for viewer {viewer}");
         return version;
     }
@@ -184,11 +184,40 @@ internal static class BundleNetworkTests
         var after = (await engine.InspectAsync()).World;
         Check(after.Restoration.Completed(17) && after.ItemFlows!.Select(flow => flow.Item.Quantity)
             .SequenceEqual([99, 99, 99, 10]), "wrong number of donated items");
-        lan.Send(1, Note(1, 2, acquire: false));
+        // A bystander's animation cannot free player one's note. The real
+        // owner's combined release must let the next reader open it in place.
+        lan.Send(2, BundleTests.Completion(2, 2));
+        lan.Send(2, Note(2, 3));
+        await Owner(lan, 2, 1);
+        var completion = BundleTests.Completion(1, 2);
+        lan.Send(1, completion);
         await Owner(lan, 2, -1);
-        lan.Send(2, Note(2, 2));
+        lan.Send(2, Note(2, 4));
         await Owner(lan, 2, 2);
+        await Owner(lan, 1, -1);
+        await Owner(lan, 1, 2);
+        lan.Send(1, completion);
+        lan.Send(1, Note(1, 3));
+        await Owner(lan, 1, 2);
+        var unchanged = (await engine.InspectAsync()).World;
+        Check(unchanged.Restoration.Version == after.Restoration.Version &&
+            unchanged.ItemFlows!.SequenceEqual(after.ItemFlows!), "animation changed progress or inventory");
         Console.WriteLine("PASS concurrent room ownership, refusal, four consecutive deposits, peer progress and release");
+    }
+
+    private static async Task Bulletin(WorldSnapshot world)
+    {
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await RetailTests.Enter(lan, 1, "Town", 53, 22);
+        await RetailTests.Enter(lan, 1, "CommunityCenter", 46, 14);
+        lan.Send(1, Note(1, 1, room: 5));
+        var denied = await Owner(lan, 1, LobbyProtocol.HostId, 5);
+        lan.Send(1, CabinTests.Move(1, 46, 13.25f, 1));
+        lan.Send(1, Note(1, 2, room: 5, host: denied.Host));
+        await Owner(lan, 1, 1, 5);
+        Console.WriteLine("PASS bulletin board unlocked from the aisle, denied one tile farther away");
     }
 
     public static async Task Vault()
@@ -209,6 +238,7 @@ internal static class BundleNetworkTests
                     ScrollDays = farm.Restoration.ScrollDays.Add(1, 1), Readers = [1]
                 }
             };
+            if (mode == WalletMode.Shared) await Bulletin(world);
             await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
             await using var lan = new LanFixture(engine);
             await lan.Join(1);

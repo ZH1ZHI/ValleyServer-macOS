@@ -111,7 +111,7 @@ internal static partial class LobbyProtocol
         w.Write(-1); w.Write(false);
         // Route access is queried on the host by the original ticket machines.
         // Only the public, committed rewards belong on the synthetic farmer.
-        List<string> mail = p.Id == HostId && hostProgress != null ? TravelHostMail(hostProgress) : [];
+        List<string> mail = p.Id == HostId && hostProgress != null ? SharedTravelMail(hostProgress) : [];
         w.Write(mail.Count);
         foreach (string key in mail) Text(w, key);
         w.Write(0); // unreceived mail

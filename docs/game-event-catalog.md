@@ -15,7 +15,7 @@
 - `...Changed` 不代表每帧都广播或存盘；只在有业务意义的变化或规定的同步节拍产生。
 
 
-共 28 类、318 个候选事件，318 个均有独立原型实现。客户端本地行为另列。
+共 28 类、319 个候选事件，319 个均有独立原型实现。客户端本地行为另列。
 
 
 ## 1. 服务端与世界生命周期
@@ -162,6 +162,7 @@
 | `WorldDropPickedUp` | 掉落物转入玩家库存 | 已实现 | [S1](implementation-roadmap.md#s1) |
 | `WorldDropRemoved` | 掉落物到期或被清理 | 已实现 | [S1](implementation-roadmap.md#s1) |
 | `ForageSpawned` | 生成采集物 | 已实现 | [S4](implementation-roadmap.md#s4) |
+| `ForageExpired` | 移除过季的未拾取采集物 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `ForageCollected` | 采集物被收集 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `ArtifactSpotDug` | 挖掘文物点并结算产物 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `GarbageCanSearched` | 垃圾桶搜寻状态与结果确定 | 已实现 | [S4](implementation-roadmap.md#s4) |

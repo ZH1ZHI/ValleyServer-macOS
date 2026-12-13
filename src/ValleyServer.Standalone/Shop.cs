@@ -15,18 +15,26 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
     ];
 
     internal static readonly ImmutableArray<ShopOffer> RetailOnly =
-        [new("ore", 20, 12, 75), new("bait", 20, 12, 5)];
+        [new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("fishing-rod", 4, 1, 500),
+            new("quality-fertilizer", 10, 6, 150), new("cc-178", 40, 20, 50),
+            .. TravelingCart.Products.Select(p => new ShopOffer(p.ItemId, 5, 5, p.BasePrice)),
+            .. MarketCrop.All.Select(c => new ShopOffer(c.SeedId, 20, 12, c.Cost))];
     public static ShopOffer? Find(string id) => Catalog.FirstOrDefault(o => o.ItemId == id)
         ?? RetailOnly.FirstOrDefault(o => o.ItemId == id);
     public bool Available(IReadOnlyDictionary<string, ItemDefinition> definitions)
     {
-        if (!definitions.TryGetValue(ItemId, out var product) || product.IsInstance || product.ChestCapacity.HasValue
+        if (!definitions.TryGetValue(ItemId, out var product)) return false;
+        if (ItemId == "fishing-rod") return product.IsInstance && product.WaterCapacity == null && product.Equipment == null;
+        if (product.IsInstance || product.ChestCapacity.HasValue
             || product.MaxStack < PerPlayer) return false;
+        if (ItemId == "cc-178" || TravelingCart.ByItem.ContainsKey(ItemId))
+            return InventoryModel.SupportsResource(product, PerPlayer);
         return ItemId switch
         {
             "ore" or "bait" => InventoryModel.SupportsResource(product, PerPlayer),
             "preserver" => product.Machine == MachineKind.Preserver,
             "fertilizer" => product.Fertilizer == FertilizerKind.Basic,
+            "quality-fertilizer" => product.Fertilizer == FertilizerKind.Quality,
             "retaining-soil" => product.Fertilizer == FertilizerKind.Retaining,
             "apple-sapling" => product.Tree == TreeKind.Apple,
             "acorn" => product.Tree == TreeKind.Oak && definitions.TryGetValue("wood", out var wood)
@@ -81,6 +89,9 @@ public sealed record ShopState(long DayId, [property: JsonRequired] long Version
         {
             if (!pending.Remove(flow.OperationId, out var p)) continue;
             var offer = ShopOffer.Find(p.ItemId)!;
+            if (TravelingCart.ByItem.ContainsKey(p.ItemId) && flow.Retail?.Shop != "Forest" ||
+                p.ItemId == "cc-178" && flow.Retail?.Shop != "AnimalShop")
+                throw new InvalidDataException("Missing limited shop receipt.");
             if (flow.Kind != ItemFlowKind.Grant || flow.Retail != null && flow.Retail.Id != p.GrantId
                 || (flow.Item with { Quantity = flow.Retail?.Quantity ?? flow.Item.Quantity }) != new ItemStack(p.ItemId, p.Quantity)
                 || flow.RuleReference != Source(offer, shop.DayId) || flow.Change.InventoryId != InventoryModel.BackpackId(p.PlayerId)

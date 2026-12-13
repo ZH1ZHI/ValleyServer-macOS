@@ -1,0 +1,353 @@
+{
+  "format": 1,
+  "mode": "headless-loopback",
+  "world": "ee20329e-6140-46ca-a7b9-d8ef318ca481",
+  "client": "1.6.15.24356",
+  "readers": [
+    1,
+    2
+  ],
+  "passengers": [
+    1,
+    2
+  ],
+  "stages": 105,
+  "nights": 1885,
+  "final_digest": "c621b48a1b61d8235efd02af6c2086564ccb9dad528b0e3f5e0fa9c6181d66b2",
+  "income": 177428,
+  "spending": {
+    "SeedShop": 4360,
+    "AnimalShop": 500,
+    "Forest": 80920
+  },
+  "vault": 42500,
+  "bus": 2000,
+  "ferry": 2000,
+  "balance": 45148,
+  "milestones": {
+    "spring": {
+      "day": 1,
+      "time": 600,
+      "revision": 220,
+      "gold": 0,
+      "flows": 4,
+      "slots": 0,
+      "rooms": []
+    },
+    "spring-resume": {
+      "day": 1,
+      "time": 600,
+      "revision": 224,
+      "gold": 0,
+      "flows": 4,
+      "slots": 0,
+      "rooms": []
+    },
+    "spring-intro": {
+      "day": 5,
+      "time": 800,
+      "revision": 402,
+      "gold": 0,
+      "flows": 4,
+      "slots": 0,
+      "rooms": []
+    },
+    "spring-scroll": {
+      "day": 6,
+      "time": 600,
+      "revision": 629,
+      "gold": 0,
+      "flows": 4,
+      "slots": 0,
+      "rooms": []
+    },
+    "spring-wizard": {
+      "day": 6,
+      "time": 600,
+      "revision": 856,
+      "gold": 0,
+      "flows": 4,
+      "slots": 0,
+      "rooms": []
+    },
+    "spring-donate": {
+      "day": 6,
+      "time": 600,
+      "revision": 986,
+      "gold": 0,
+      "flows": 8,
+      "slots": 4,
+      "rooms": []
+    },
+    "spring-confirm": {
+      "day": 6,
+      "time": 600,
+      "revision": 990,
+      "gold": 0,
+      "flows": 8,
+      "slots": 4,
+      "rooms": []
+    },
+    "winter-confirm": {
+      "day": 85,
+      "time": 600,
+      "revision": 2672,
+      "gold": 0,
+      "flows": 30,
+      "slots": 15,
+      "rooms": []
+    },
+    "vault-first": {
+      "day": 235,
+      "time": 600,
+      "revision": 42950,
+      "gold": 36285,
+      "flows": 621,
+      "slots": 17,
+      "rooms": []
+    },
+    "vault-confirm": {
+      "day": 235,
+      "time": 600,
+      "revision": 42954,
+      "gold": 36285,
+      "flows": 621,
+      "slots": 17,
+      "rooms": []
+    },
+    "vault-last": {
+      "day": 235,
+      "time": 600,
+      "revision": 42998,
+      "gold": 1285,
+      "flows": 621,
+      "slots": 19,
+      "rooms": []
+    },
+    "bus-repair": {
+      "day": 236,
+      "time": 600,
+      "revision": 43117,
+      "gold": 1285,
+      "flows": 621,
+      "slots": 19,
+      "rooms": [
+        4
+      ]
+    },
+    "bus-trip": {
+      "day": 236,
+      "time": 1000,
+      "revision": 43214,
+      "gold": 285,
+      "flows": 621,
+      "slots": 19,
+      "rooms": [
+        4
+      ]
+    },
+    "bus-confirm": {
+      "day": 236,
+      "time": 1000,
+      "revision": 43218,
+      "gold": 285,
+      "flows": 621,
+      "slots": 19,
+      "rooms": [
+        4
+      ]
+    },
+    "crops-confirm": {
+      "day": 340,
+      "time": 600,
+      "revision": 50414,
+      "gold": 179,
+      "flows": 789,
+      "slots": 34,
+      "rooms": [
+        4
+      ]
+    },
+    "desert-harvest": {
+      "day": 346,
+      "time": 1000,
+      "revision": 52192,
+      "gold": 154,
+      "flows": 817,
+      "slots": 36,
+      "rooms": [
+        4
+      ]
+    },
+    "crafts-confirm": {
+      "day": 366,
+      "time": 600,
+      "revision": 57111,
+      "gold": 154,
+      "flows": 902,
+      "slots": 43,
+      "rooms": [
+        1,
+        4
+      ]
+    },
+    "mine-offer": {
+      "day": 366,
+      "time": 600,
+      "revision": 57561,
+      "gold": 154,
+      "flows": 914,
+      "slots": 49,
+      "rooms": [
+        1,
+        4
+      ]
+    },
+    "capital-confirm": {
+      "day": 757,
+      "time": 600,
+      "revision": 160009,
+      "gold": 105092,
+      "flows": 2419,
+      "slots": 49,
+      "rooms": [
+        1,
+        4
+      ]
+    },
+    "hay-shop": {
+      "day": 845,
+      "time": 900,
+      "revision": 182749,
+      "gold": 128068,
+      "flows": 2762,
+      "slots": 51,
+      "rooms": [
+        1,
+        4
+      ]
+    },
+    "center-confirm": {
+      "day": 1359,
+      "time": 600,
+      "revision": 213138,
+      "gold": 79148,
+      "flows": 2882,
+      "slots": 110,
+      "rooms": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "parts-confirm": {
+      "day": 1884,
+      "time": 600,
+      "revision": 255792,
+      "gold": 47148,
+      "flows": 2992,
+      "slots": 110,
+      "rooms": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "dock-repair": {
+      "day": 1885,
+      "time": 900,
+      "revision": 255996,
+      "gold": 47148,
+      "flows": 2995,
+      "slots": 110,
+      "rooms": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "ferry-open": {
+      "day": 1886,
+      "time": 600,
+      "revision": 256177,
+      "gold": 47148,
+      "flows": 2995,
+      "slots": 110,
+      "rooms": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "embark": {
+      "day": 1886,
+      "time": 900,
+      "revision": 256378,
+      "gold": 45148,
+      "flows": 2995,
+      "slots": 110,
+      "rooms": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "ferry-confirm": {
+      "day": 1886,
+      "time": 900,
+      "revision": 256382,
+      "gold": 45148,
+      "flows": 2995,
+      "slots": 110,
+      "rooms": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  },
+  "builds": [
+    {
+      "from_stage": 1,
+      "sha256": {
+        "ValleyServer.Lan.dll": "86bf86860a9210fd119ec96b8fe5b1531d5cc1316cada01c81c6669e2110ad5d",
+        "ValleyServer.Standalone.dll": "d3ed8224b4b0a7a64c3344fb9e52cc529a32e6602d29318a311dd16aba2edd77"
+      }
+    }
+  ],
+  "interrupted_logins": [],
+  "native_note_actions": 96,
+  "native_note_menus": 96,
+  "native_wizard_checks": 2,
+  "native_checkouts": 88,
+  "purchases": 88,
+  "native_bin_clicks": 101,
+  "shipments": 101,
+  "native_travel_prompts": 15,
+  "native_travel_answers": 15,
+  "menus_verified": true,
+  "native_counter_orders": 17,
+  "dock_withdrawals": {
+    "787": 5,
+    "709": 200,
+    "337": 5
+  }
+}

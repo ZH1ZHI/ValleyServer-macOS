@@ -12,19 +12,54 @@ server rules, refreshed daily. A sale does not replenish stock.
 | SeedShop | Parsnip Seeds / 防风草种子 | 472 | 20 | 10 | 20, 12 |
 | SeedShop | Bean Starter / 青豆种子 | 473 | 60 | 30 | 12, 8 |
 | SeedShop | Basic Fertilizer / 初级肥料 | 368 | 100 (day 15+ / 第 15 天起) | 2 | 10, 6 |
+| SeedShop | Quality Fertilizer / 高级肥料 | 369 | 150 (year 2+ / 第 2 年起) | 10 | 10, 6 |
+| SeedShop | Basic Retaining Soil / 初级保湿土 | 370 | 100 (day 15+ / 第 15 天起) | 4 | 6, 3 |
 | SeedShop | Parsnip / 防风草 | 24 | — | 35 | — |
 | SeedShop | Green Bean / 青豆 | 188 | — | 40 | — |
 | Blacksmith | Copper Ore / 铜矿石 | 378 | 75 (150 from year 2 / 第 2 年起 150) | 5 | 20, 12 |
 | FishShop | Bait / 鱼饵 | 685 | 5 (Fishing 2+ / 钓鱼 2 级起) | 1 | 20, 12 |
+| FishShop | Bamboo Pole / 竹鱼竿 | `(T)BambooPole` | 500 | — | 4, 1 |
+| AnimalShop | Hay / 干草 | 178 | 50 | — | 40, 20 |
 
-The server checks proximity and time from 09:00 until 16:00 at the smith,
-17:00 elsewhere. The closing minute is excluded. Entering a building, the
+### 季节种子 / Seasonal seeds
+
+下列种子在杂货店按季出售，每种每天全服 20 包，每人 12 包。种子回收价为买入价的一半。产物可在店内卖出或投入出货箱。下表按普通品质列价，银星乘 1.25，金星乘 1.5，每件向下取整。独立服按湿润的生长日计算成熟和再生，蓝莓每株每次产出 3 件，表内其他作物产出 1 件。售价、产量和生长规则由服务端决定。旧世界先在备份上运行 `--extend-maps` 补定义。
+
+The SeedShop sells up to 20 packs of each seasonal seed per day, with a limit of 12 per player. Selling a seed returns half its purchase price. The produce column lists normal quality prices for the counter and shipping bin. Blueberries yield three items per harvest. Other entries here yield one. Growth and regrowth count watered days.
+
+| 作物 / Crop | 季节 / Season | 种子 ID | 价格 / Buy | 产物 ID | 单价 / Sell | 成熟 / Days | 再生 / Regrow |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 花椰菜 / Cauliflower | 春 Spring | 474 | 80 | 190 | 175 | 12 | — |
+| 土豆 / Potato | 春 Spring | 475 | 50 | 192 | 80 | 6 | — |
+| 甜瓜 / Melon | 夏 Summer | 479 | 80 | 254 | 250 | 12 | — |
+| 西红柿 / Tomato | 夏 Summer | 480 | 50 | 256 | 60 | 11 | 4 |
+| 蓝莓 / Blueberry | 夏 Summer | 481 | 80 | 258 | 50 | 13 | 4 |
+| 辣椒 / Hot Pepper | 夏 Summer | 482 | 40 | 260 | 40 | 5 | 3 |
+| 虞美人花 / Poppy | 夏 Summer | 453 | 100 | 376 | 140 | 7 | — |
+| 红叶卷心菜 / Red Cabbage | 第 2 年起，夏 Summer from year 2 | 485 | 100 | 266 | 260 | 9 | — |
+| 玉米 / Corn | 夏秋 Summer, Fall | 487 | 150 | 270 | 50 | 14 | 4 |
+| 小麦 / Wheat | 夏秋 Summer, Fall | 483 | 10 | 262 | 25 | 4 | — |
+| 茄子 / Eggplant | 秋 Fall | 488 | 20 | 272 | 60 | 5 | 5 |
+| 南瓜 / Pumpkin | 秋 Fall | 490 | 100 | 276 | 320 | 13 | — |
+| 山药 / Yam | 秋 Fall | 492 | 60 | 280 | 160 | 10 | — |
+
+独立服每个生长日都施初级或高级肥时得到银星，全部使用高级肥时得到金星。保湿土本身不提高品质。实际长过的天数会保存在作物上，收获后再生周期从零开始。详情见[普通新档材料表](fresh-farm.md#材料核对)。
+
+### 旅行货车与柜台时间 / Traveling cart and opening hours
+
+周五和周日 06:00 至 20:00 前，玩家可在森林 (27, 11) 打开旅行货车菜单。支持 73 种候选商品，包含动物产品、鱼、苹果、铱锭和电池组。货品、价格和数量按世界与日期确定。每次仅出售当天菜单中受支持的项目。一个货架有 1 或 5 件，全队共用。部分购买、售罄和同日重连都会保留余量，过夜清空旧记录。未支持的商品仍可能出现在客户端菜单中。
+
+连续选购同一货架的商品可以叠在光标上。背包接收成功后才正式扣款。独立服已用原版菜单复测[一次购买 4 个电池组](fresh-farm.md#失败记录和复测边界)，核对了两人所见余量、钱包和背包。
+
+On Friday and Sunday the cart opens at Forest (27, 11) from 06:00 until 20:00. The host supports 73 possible items. Prices and stock depend on the world and day. Shelf limits of one or five units are shared across players and survive reconnects until the next day.
+
+The ranch sells hay Wednesday through Sunday. The ranch and smith take orders from 09:00 until 16:00.
+The general store and fish shop accept orders from 09:00 until 17:00. The closing minute is excluded. Entering a building, the
 shopkeeper's schedule, events, season-specific menus, professions and
 special prices can differ in the original client. Only the listed trades
 are supported. The client may display additional products.
 
-服务端检查玩家与柜台的距离。铁匠铺 09:00 开门，16:00 起拒单，其他两家
-从 09:00 到 17:00 前可交易。店铺入口、店主日程、事件、季节菜单、职业
+服务端检查玩家与柜台的距离。牧场周三至周日售卖干草。站在 (12, 16) 面向柜台，选择玛妮的物资选项。布告栏一次需要 10 份，共 500g。牧场和铁匠铺 09:00 开始交易，16:00 起拒单。杂货店和鱼店从 09:00 到 17:00 前可交易。店铺入口、店主日程、事件、季节菜单、职业
 加成和特殊售价尚未全量对齐。客户端可能显示表格以外的商品。
 
 At the counter, try `!buy 472 4` or `!sell 24 2` in public chat.

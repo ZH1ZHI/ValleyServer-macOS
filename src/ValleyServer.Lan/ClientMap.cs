@@ -58,8 +58,16 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         }).ToImmutableArray();
     }
 
+    private static ImmutableArray<ForageSite> Sites(string location)
+    {
+        var sites = PermanentSites(location);
+        var extra = BundleForage.All.Where(s => s.Location == location).Select(s => s.Site).ToImmutableArray();
+        if (extra.IsEmpty) return sites;
+        return sites.IsDefault ? extra : sites.AddRange(extra);
+    }
+
     // The piles are near, but clear of, the sample arrival and exit tiles.
-    private static ImmutableArray<ForageSite> Sites(string location) => location switch
+    private static ImmutableArray<ForageSite> PermanentSites(string location) => location switch
     {
         "Farm" =>
         [
@@ -75,6 +83,54 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         "Railroad" => [new(new(30, 60), new("wood", 3))],
         _ => default
     };
+}
+
+// Fixed server-side locations for Community Center materials.
+// The client supplies only the tile and its network version on collection.
+internal sealed record BundleForage(string Location, int X, int Y, int? Season, int ObjectId, int Category,
+    ItemQuality Quality = ItemQuality.Normal, int Quantity = 1)
+{
+    public string ItemId => StandardBundles.ItemId(ObjectId);
+    public ForageSite Site => new(new(X, Y), new(ItemId, Quantity, Quality))
+        { Season = Season, ForagingExperience = 7 };
+
+    public static ImmutableArray<BundleForage> All { get; } =
+    [
+        new("Forest",    68,  3, 0,  16, -81),
+        new("BusStop",   11, 23, 0,  18, -81),
+        new("Mountain",  14, 37, 0,  20, -81, ItemQuality.Silver),
+        new("Backwoods", 13, 36, 0,  22, -81),
+        new("Mountain",  14, 36, 1, 396, -79, ItemQuality.Silver),
+        new("Backwoods", 13, 35, 1, 398, -79),
+        new("BusStop",   11, 22, 1, 402, -80),
+        new("Forest",    68,  4, 2, 404, -81),
+        new("Mountain",  17, 36, 2, 406, -79, ItemQuality.Silver),
+        new("Backwoods", 15, 35, 2, 408, -81),
+        new("BusStop",   14, 23, 2, 410, -79),
+        new("Forest",    71,  3, 3, 412, -81),
+        new("Mountain",  17, 37, 3, 414, -79, ItemQuality.Silver),
+        new("Backwoods", 13, 34, 3, 416, -81),
+        new("BusStop",   15, 23, 3, 418, -80),
+        // Loose hardwood uses the same daily ground pickup as ordinary wood.
+        // No stump, axe upgrade or resource clump is implied by the pile.
+        new("Woods",     54, 14, null, 709, -16, Quantity: 2),
+        new("Woods",     52, 16, 0, 257, -81),
+        new("Woods",     53, 13, 1, 420, -81),
+        new("Mine",      17, 10, null, 78, -81),
+        new("Desert",    16, 31, null, 88, -79),
+        new("Desert",    20, 31, null, 90, -79),
+        // Loose minerals on the two existing mine floors. The lower
+        // level remains reachable only through the shared ladder.
+        new("UndergroundMine1",  9, 5, null, 80, -2),
+        new("UndergroundMine1",  8, 7, null, 86, -2),
+        new("UndergroundMine2",  7, 6, null, 84, -2),
+        new("UndergroundMine2",  8, 7, null, 82, -2),
+        new("UndergroundMine2",  9, 6, null, 62, -2),
+        new("UndergroundMine2", 10, 7, null, 536, 0)
+    ];
+
+    public static readonly FrozenDictionary<string, BundleForage> ByItem =
+        All.ToFrozenDictionary(x => x.ItemId, StringComparer.Ordinal);
 }
 
 internal readonly record struct TravelLink(int X, int Y, string Destination, int ToX, int ToY);

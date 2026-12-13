@@ -14,6 +14,7 @@ internal static class FerryPassengerTests
         return world with
         {
             Revision = 200, Calendar = date, Shop = ShopState.Fresh(date.DayId),
+            Entities = world.Entities! with { Resources = LobbySnapshot.InitialForage(world.Locations, date, 200) },
             Conditions = DailyConditions.Create(world.WorldId, date.DayId),
             TeamFlags = world.TeamFlags.Add(TravelProgress.Center, new(TravelProgress.Enabled, 1, "fixture"))
                 .Add(TravelProgress.Bus, new(TravelProgress.Enabled, 1, "vault"))

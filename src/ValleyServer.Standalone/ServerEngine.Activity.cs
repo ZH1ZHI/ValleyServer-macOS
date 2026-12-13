@@ -17,11 +17,11 @@ public sealed partial class ServerEngine
 
     // Plan both updates before committing any inventory, vitals or world changes.
     private ActivityChange? PlanCollection(PlayerRecord player, CollectionKind category, string itemId,
-        long quantity, ItemQuality quality, string source) =>
-        PlanCollectionAt(player, category, itemId, quantity, quality, source, _revision + 1);
+        long quantity, ItemQuality quality, string source, int fishSize = 0) =>
+        PlanCollectionAt(player, category, itemId, quantity, quality, source, _revision + 1, fishSize);
 
     private static ActivityChange? PlanCollectionAt(PlayerRecord player, CollectionKind category, string itemId,
-        long quantity, ItemQuality quality, string source, long revision)
+        long quantity, ItemQuality quality, string source, long revision, int fishSize = 0)
     {
         var change = PlanStat(player, PlayerActivity.TotalFor(category), quantity, source);
         if (change is null) return null;
@@ -31,7 +31,10 @@ public sealed partial class ServerEngine
         // The validated category total bounds each individual count and version.
         var after = new CollectionEntry((before?.Count ?? 0) + quantity,
             before is not null && before.BestQuality > quality ? before.BestQuality : quality,
-            before?.FirstRevision ?? revision, revision, (before?.Version ?? 0) + 1);
+            before?.FirstRevision ?? revision, revision, (before?.Version ?? 0) + 1)
+        {
+            BestFishSize = Math.Max(before?.BestFishSize ?? 0, fishSize)
+        };
         return change with
         {
             State = change.State with { Collections = collections.SetItem(category, entries.SetItem(itemId, after)) },

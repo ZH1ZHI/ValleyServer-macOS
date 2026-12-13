@@ -48,8 +48,7 @@ public sealed partial class ServerEngine
             {
                 if (tile.Crop is not { } crop) return Reject(ErrorCode.InvalidCrop);
                 var definition = _itemDefinitions[crop.SeedId].Crop!;
-                var quality = crop.FertilizedDays == crop.GrowthDays ? ItemQuality.Silver : ItemQuality.Normal;
-                int slot = FindReceiveSlot(bag, new(definition.Id, definition.Yield, quality), count);
+                int slot = FindReceiveSlot(bag, new(definition.Id, definition.Yield, crop.HarvestQuality), count);
                 if (slot < 0) return Reject(ErrorCode.InventoryFull);
                 request = new HarvestCrop(session, target, slot, bag.Version, epoch, version);
             }

@@ -14,7 +14,8 @@ internal sealed partial class LobbyServer
 
     // Store debits can precede inventory updates by the time the item spends
     // on the cursor. Other predictions should arrive together in either order.
-    private sealed record SalePair(long Epoch, long BagVersion, long Started, int? Prediction, RetailOrder? Order)
+    private sealed record SalePair(long Epoch, long BagVersion, long Started, int? Prediction, RetailOrder? Order,
+        CartSelection? Cart = null)
     {
         public bool Expired(OnlinePlayer player, PrivatePlayerState? state, long now) => player.MovementEpoch != Epoch ||
             state?.Backpack.Version != BagVersion || now - Started > (Prediction < 0 ? 30_000 : 500);
@@ -37,16 +38,18 @@ internal sealed partial class LobbyServer
         // Vanilla 1.6.15 can report both a cash delta and matching earnings.
         // Field 1 follows the shared wallet (0) and precedes a personal one (17).
         int amount;
+        bool stockOnly = fields.Has(35) && fields.Only(35);
         int? earnings = null;
-        if (state.WalletMode == WalletMode.Shared)
+        if (stockOnly) amount = 0;
+        else if (state.WalletMode == WalletMode.Shared)
         {
-            if (!fields.Has(0) || !fields.Only(0, 1)) return false;
+            if (!fields.Has(0) || !fields.Only(0, 1, 35)) return false;
             amount = r.Int32();
             if (fields.Has(1)) earnings = r.Int32();
         }
         else
         {
-            if (!fields.Has(17) || !fields.Only(1, 17)) return false;
+            if (!fields.Has(17) || !fields.Only(1, 17, 35)) return false;
             if (fields.Has(1)) earnings = r.Int32();
             if (!NetDictionary.Single(ref r, out var op) ||
                 op != NetEdit.Update || r.Int64() != actor.PlayerId || r.Version() != session.PersonalWallet) return false;
@@ -56,13 +59,25 @@ internal sealed partial class LobbyServer
             amount = value.Int32();
             if (!entry.End || !value.End) return false;
         }
-        if (!r.End || amount == 0 || amount == int.MinValue ||
+        CartDelta? stock = null;
+        if (fields.Has(35) && (actor.LocationId != "Forest" || amount > 0 ||
+            (stock = CartDelta.Read(ref r, clock)) == null)) return false;
+        if (!r.End || !stockOnly && amount == 0 || amount == int.MinValue ||
             earnings.HasValue && (amount <= 0 || earnings != amount)) return false;
         if (!session.Team.Accept(clock.Client, clock.Host)) return true;
-        var local = state with { Gold = Math.Max(0, amount) };
-        var undo = state with { Gold = Math.Max(0, -amount) };
-        session.Team.Send(tick => Send(connection,
-            LobbyProtocol.MoneyUpdate(local, undo, new(tick, clock.Client), session.PersonalWallet)));
+        if (!stockOnly)
+        {
+            var local = state with { Gold = Math.Max(0, amount) };
+            var undo = state with { Gold = Math.Max(0, -amount) };
+            session.Team.Send(tick => Send(connection,
+                LobbyProtocol.MoneyUpdate(local, undo, new(tick, clock.Client), session.PersonalWallet)));
+        }
+        if (stock != null && !session.Cart.Observe(stock))
+        {
+            CancelSale(session);
+            session.CorrectPlayer = true;
+            return true;
+        }
         if (route != null)
         {
             session.Fare = null;
@@ -77,19 +92,19 @@ internal sealed partial class LobbyServer
                 session.Note.VaultDebit = (-amount, tradeClock.ElapsedMilliseconds);
             return true;
         }
-        if (CanExchange(session)) sale = MatchSale(session, actor, state, amount, null);
+        if (CanExchange(session)) sale = MatchSale(session, actor, state, stockOnly ? null : amount, null, stock?.Selection);
         else CancelSale(session);
         return true;
     }
 
     private static void CancelSale(PeerSession session)
     {
-        if (session.Sale?.Order != null) session.CorrectPlayer = true;
+        if (session.Sale?.Order != null || session.Sale?.Cart != null) session.CorrectPlayer = true;
         session.Sale = null;
     }
 
     private RetailOrder? MatchSale(PeerSession session, OnlinePlayer actor, PrivatePlayerState state,
-        int? prediction, RetailOrder? order)
+        int? prediction, RetailOrder? order, CartSelection? cart = null)
     {
         long now = tradeClock.ElapsedMilliseconds;
         var pair = session.Sale ?? new(actor.MovementEpoch, state.Backpack.Version, now, null, null);
@@ -98,7 +113,7 @@ internal sealed partial class LobbyServer
         bool accumulate = pair.Prediction is < 0 && prediction is < 0 &&
             (long)pair.Prediction + prediction > int.MinValue;
         if (pair.Expired(actor, state, now) || pair.Prediction.HasValue && prediction.HasValue && !accumulate ||
-            pair.Order != null && order != null)
+            pair.Order != null && order != null || cart != null && pair.Cart?.Shelf != null && pair.Cart.Shelf != cart.Shelf)
         {
             CancelSale(session);
             if (order != null) session.CorrectPlayer = true;
@@ -107,17 +122,21 @@ internal sealed partial class LobbyServer
         pair = pair with
         {
             Prediction = accumulate ? pair.Prediction + prediction : pair.Prediction ?? prediction,
-            Order = pair.Order ?? order
+            Order = pair.Order ?? order,
+            Cart = cart ?? pair.Cart
         };
-        if (pair.Prediction is not int amount || pair.Order is not { } request)
+        if (pair.Prediction is not int amount || pair.Order is not { } request ||
+            actor.LocationId == "Forest" && pair.Cart == null)
         {
             session.Sale = pair;
             return null;
         }
         session.Sale = null;
         // The engine also checks the actual inventory, day, hours, stock and funds.
-        int price = RetailCatalog.UnitPrice(actor.LocationId, request.ItemId, request.Selling, request.Quality, session.Farm.DayId);
-        if (price > 0 && (long)price * request.Quantity == (request.Selling ? amount : -amount)) return request;
+        int price = RetailCatalog.UnitPrice(actor.LocationId, request.ItemId, request.Selling, request.Quality,
+            session.Farm.DayId, session.WorldId);
+        if (price > 0 && (long)price * request.Quantity == (request.Selling ? amount : -amount))
+            return request with { Cart = pair.Cart };
         session.CorrectPlayer = true;
         return null;
     }
@@ -159,6 +178,9 @@ internal sealed partial class LobbyServer
             slots.Add(new(slot, units));
         }
         if (product == null) return false;
+        if (actor.LocationId == "Forest" && (selling || !TravelingCart.ByItem.ContainsKey(product.Id) ||
+            Math.Abs(actor.Position.X - TravelingCart.Counter.X) > 1.5 ||
+            Math.Abs(actor.Position.Y - TravelingCart.Counter.Y) > 1.5)) return false;
         var request = new RetailOrder(session.Id, product.Id, selling, quantity, product.Quality, slots.ToImmutable(),
             bag.Version, actor.MovementEpoch);
         if (MatchSale(session, actor, state, null, request) is { } trade)
@@ -175,7 +197,12 @@ internal sealed partial class LobbyServer
         string? id = parts.Length is 3 or 4 ? parts[1] switch
         {
             "472" => "turnip-seed", "473" => "bean-seed", "368" => "fertilizer",
-            "24" => "turnip", "188" => "bean", "378" => "ore", "685" => "bait", _ => null
+            "369" => "quality-fertilizer", "370" => "retaining-soil",
+            "24" => "turnip", "188" => "bean", "378" => "ore", "685" => "bait",
+            var code when code.Length == 3 && int.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+                => MarketCrop.All.FirstOrDefault(c => c.SeedNumber == number)?.SeedId
+                    ?? MarketCrop.All.FirstOrDefault(c => c.ProductNumber == number)?.ProductId,
+            _ => null
         } : null;
         if (id == null || !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int qty) || qty < 1)
             return Reply("Use !buy 472 1 or !sell 24 1 at a counter. Optional final word is an order ID.");

@@ -2,9 +2,9 @@
 
 2026-12-13 · [Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) · 1.6.15.24356
 
-**测试中**。从已备好资金和材料的存档，双人测试走通了两条路线。普通新档仍然缺少部分材料来源。使用旧独立服存档前先备份，在副本上执行 `./start.sh --data ./farm-copy --extend-maps` 补齐法师塔、船坞和材料定义。该操作保留进度，不会解锁交通。
+**测试中**。从已备好资金和材料的存档，双人测试走通了两条路线。[普通新档](fresh-farm.md)已核对标准材料来源，并在双人无窗口回环走通公交和渡船，双机图形实测仍待完成。使用旧独立服存档前先备份，在副本上执行 `./start.sh --data ./farm-copy --extend-maps` 补齐法师塔、船坞和材料定义。该操作保留进度，不会解锁交通。
 
-**Testing in progress.** Both routes work from a supplied farm. Some ingredients remain unobtainable on a fresh farm. Back up older standalone worlds and run `./start.sh --data ./farm-copy --extend-maps` on a copy to add the tower, dock and item definitions without unlocking either route.
+**Testing in progress.** Both routes work from a supplied farm. The [fresh farm report](fresh-farm.md#english) covers supply checks and two headless sessions through both round trips. The two-Mac graphical journey is pending. Back up older standalone worlds and run `./start.sh --data ./farm-copy --extend-maps` on a copy to add the tower, dock and item definitions without unlocking either route.
 
 ## 社区中心 / Community Center
 
@@ -15,6 +15,8 @@ Each player inspects the Crafts Room scroll and visits the Wizard the following 
 - 用本机原版校对了 30 个[标准收集包](https://stardewvalleywiki.com/Bundles)，涵盖 125 个候选材料槽、数量、品质、必选数和四笔金库价格。菜单和本地化由玩家自己的客户端加载。
 - 服务端核对读者、距离、房间锁、背包版本和已有槽位，再扣物品。房间进度随世界存盘。当前没有混搭包、废弃超市包及收集包奖励领取。独立服尚缺部分材料的正常产出途径。
 - The server validates position, reader, room access, inventory revision and slot eligibility. The client supplies its own menus and localization. Remixed bundles, the Missing Bundle, reward collection and some ingredient sources remain outside this build.
+
+普通新档的[材料清单与双人试跑记录](fresh-farm.md)单独列出。下文保留备料档的历史验收结果。
 
 ### 复测 / Reproduce
 
@@ -122,7 +124,7 @@ The original client donated all three parts, with sailing locked until the next 
 
 这里验证了备料后的解锁、付款、往返、同伴状态和持久化。独立服尚未覆盖全部作物、钓鱼、养殖和采集来源。[Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) 的交通验收覆盖备料后的全流程。材料来源和不预置物资的实机验收移至 [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5)，尚未通过。测试不使用免费步行通道来完成任何一次付费旅程。Joja 路线、原版存档导入和模组兼容未覆盖。
 
-The routes work with supplied materials. The standalone world still lacks sources for some crops, fish and animal products. [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) tracks acquiring all supplies in play on a fresh farm. That run is still pending. No paid trip relied on the practice shortcuts. The Joja route, base-game save import and mods are outside this verification.
+The routes work with supplied materials. Some products rely on the traveling cart. Full fishing, farming and animal husbandry parity is outside these tests. [Issue #5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) tracks acquiring all supplies in play on a fresh farm. The two-machine graphical test is still pending. No paid trip relied on the practice shortcuts. The Joja route, base-game save import and mods are outside this verification.
 
 - `ValleyServer-Lan-osx-arm64.zip` · 30,307,011 bytes · SHA-256 `f0de3c19d2d5dbb62c0de2b1955d019fbf8afc1ad19875df67e3433d0080f1ea`
 

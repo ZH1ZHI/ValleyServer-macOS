@@ -7,11 +7,18 @@ namespace ValleyServer.Standalone;
 // collected. An empty site is buildable and does not by itself reserve space.
 public sealed record ForageSite(Position Tile, ItemStack Reward)
 {
+    // A missing season is a permanent site, including sites in older saves.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Season { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int ForagingExperience { get; init; }
 
-    internal static bool ValidReward(ItemDefinition definition, ItemStack reward) =>
-        reward.Instance == null && reward.Quality == ItemQuality.Normal &&
+    public bool ActiveIn(int season) => Season == null || Season == season;
+
+    internal static bool ValidReward(ItemDefinition definition, ItemStack reward, bool seasonal = false) =>
+        reward.Instance == null && (reward.Quality == ItemQuality.Normal ||
+            seasonal && definition.Crop == null && Enum.IsDefined(reward.Quality)) &&
         reward.Quantity > 0 && reward.Quantity <= definition.MaxStack &&
         (InventoryModel.SupportsResource(definition, reward.Quantity) || definition.Crop != null);
 
@@ -24,11 +31,13 @@ public sealed record ForageSite(Position Tile, ItemStack Reward)
                 location.ForageSites.Length > 256) throw new InvalidDataException("Invalid forage sites.");
             var seen = new HashSet<Position>();
             foreach (var site in location.ForageSites)
-                if (site?.Reward == null || site.ForagingExperience < 0 || site.ForagingExperience > SkillProgress.Thresholds[^1] ||
+                if (site?.Reward == null || site.Season is < 0 or > 3 ||
+                    site.ForagingExperience < 0 || site.ForagingExperience > SkillProgress.Thresholds[^1] ||
                     !seen.Add(site.Tile) || location.BinTiles().Contains(site.Tile) ||
                     !ResourceNode.CanPlace(location, site.Tile, ResourceNodeKind.Forage) ||
                     string.IsNullOrWhiteSpace(site.Reward.DefinitionId) ||
-                    !definitions.TryGetValue(site.Reward.DefinitionId, out var item) || !ValidReward(item, site.Reward))
+                    !definitions.TryGetValue(site.Reward.DefinitionId, out var item) ||
+                    !ValidReward(item, site.Reward, site.Season.HasValue))
                     throw new InvalidDataException("Invalid forage site or reward.");
         }
     }
@@ -85,6 +94,7 @@ public sealed record DigArtifactSpot(Guid SessionId, Position Target, long Expec
     : TargetedToolCommand(SessionId, Target, ExpectedBackpackVersion, ExpectedVitalsVersion, ExpectedPowerVersion, ExpectedMovementEpoch);
 
 public sealed record ForageSpawned(ResourceNode Node) : ServerEvent;
+public sealed record ForageExpired(ResourceNode Node) : ServerEvent;
 public sealed record ForageCollected(long PlayerId, ResourceNode Node, ItemStack Item, Guid GrantId) : ServerEvent;
 public sealed record ArtifactSpotDug(long PlayerId, Guid ToolId, ResourceNode Node, string DropId) : ServerEvent;
 public sealed record GarbageCanSearched(long PlayerId, string LocationId, Position Target, DailySearches Searches, ItemStack Item) : ServerEvent;

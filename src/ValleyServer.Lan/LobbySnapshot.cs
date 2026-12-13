@@ -42,7 +42,6 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
         if (mode == WalletMode.Separate)
             world = world with { Revision = world.Revision + 1, Wallet = world.Wallet with { Mode = mode, Version = 1 } };
         var locations = ClientMap.NewLocations(world.Locations);
-        var outdoors = locations.Where(l => !l.ForageSites.IsDefaultOrEmpty);
         var starter = world.Entities!.Chests.Single(c => c.Id == "starter").InventoryId;
         var backpacks = world.Players.Select(p => InventoryModel.BackpackId(p.Id)).ToHashSet();
         long revision = Math.Max(1, world.Revision);
@@ -52,8 +51,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
             Locations = locations,
             Entities = world.Entities! with
             {
-                Resources = world.Entities.Resources.AddRange(outdoors.SelectMany(l => l.ForageSites.Select(site =>
-                    new ResourceNode(l.Id, site.Tile, ResourceNodeKind.Forage, world.Calendar.DayId, revision)))),
+                Resources = world.Entities.Resources.AddRange(InitialForage(locations, world.Calendar, revision)),
                 ItemDefinitions = world.Entities.ItemDefinitions.Select(item => item.Id switch
                 {
                     "turnip" or "bean" => item with { Food = new(11, 25) },
@@ -86,6 +84,13 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
             }).ToImmutableArray()
         };
     }
+
+    internal static ImmutableArray<ResourceNode> InitialForage(ImmutableArray<LocationDefinition> locations,
+        Calendar date, long revision) =>
+        locations.Where(l => !l.ForageSites.IsDefaultOrEmpty)
+            .SelectMany(l => l.ForageSites.Where(site => site.ActiveIn(date.Season))
+                .Select(site => new ResourceNode(l.Id, site.Tile, ResourceNodeKind.Forage, date.DayId, revision)))
+            .ToImmutableArray();
 
     // Skip the first-day fish shop notice and start during store hours. Only
     // used as the initial snapshot for an explicitly requested practice world.

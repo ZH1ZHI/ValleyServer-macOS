@@ -111,6 +111,20 @@ internal static class PlayerProtocolTests
         CheckBag(LobbyProtocol.PrivateUpdate(player.Id, initial, fields), player.Id, 6);
         Check(LobbyProtocol.PlayerChanges(state, state, initial).Empty && !LobbyProtocol.Mapped(new("unknown", 2)),
             "identical farmer or unmapped stack");
+        var scroll = state with { DayId = 5, Restoration = new() { Version = 1,
+            ScrollDays = state.Restoration.ScrollDays.Add(player.Id, 5) } };
+        var invited = scroll with { DayId = 6 };
+        var otherReader = invited with { Restoration = invited.Restoration with { Version = 2 } };
+        var reader = invited with { Restoration = invited.Restoration with { Version = 3, Readers = [player.Id] } };
+        var offer = reader with { Restoration = reader.Restoration with
+            { Version = 4, Slots = reader.Restoration.Slots.Add(13, [0]) } };
+        Check(!LobbyProtocol.PlayerChanges(scroll, invited, initial).Empty &&
+            LobbyProtocol.PlayerChanges(invited, otherReader, initial).Empty &&
+            !LobbyProtocol.PlayerChanges(otherReader, reader, initial).Empty &&
+            LobbyProtocol.PlayerChanges(reader, offer, initial).Empty &&
+            !LobbyProtocol.PlayerChanges(offer, offer, initial, refresh: true).Empty,
+            "invite on the next morning, translation once per player and no mail on a teammate's progress");
+        Console.WriteLine("PASS personal wizard invitation and translation deltas are independent of team donations");
         var paid = state with { Backpack = bag with { Slots = bag.Slots.SetItem(0, null), Version = bag.Version + 1 } };
         Check(LobbyProtocol.PlayerChanges(state, paid, initial, predictedBackpack: true).Empty &&
             !LobbyProtocol.PlayerChanges(state, paid, initial).Empty &&

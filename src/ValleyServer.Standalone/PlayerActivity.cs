@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
@@ -7,7 +8,11 @@ public enum PlayerStat { StepsTaken, QuestsCompleted, MonstersDefeated, ToolsUse
 public enum CollectionKind { Crafted, Eaten, Harvested, Caught, Shipped, Found }
 
 public sealed record StatCounter(long Value, long Version);
-public sealed record CollectionEntry(long Count, ItemQuality BestQuality, long FirstRevision, long LastRevision, long Version);
+public sealed record CollectionEntry(long Count, ItemQuality BestQuality, long FirstRevision, long LastRevision, long Version)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BestFishSize { get; init; }
+}
 
 public sealed record PlayerActivity(ImmutableSortedDictionary<PlayerStat, StatCounter> Stats,
     ImmutableSortedDictionary<CollectionKind, ImmutableDictionary<string, CollectionEntry>> Collections)
@@ -57,6 +62,8 @@ public sealed record PlayerActivity(ImmutableSortedDictionary<PlayerStat, StatCo
                 {
                     if (!definitions.TryGetValue(id, out var definition) || entry is null || !Enum.IsDefined(entry.BestQuality)
                         || (category == CollectionKind.Eaten && definition.Food is null)
+                        || entry.BestFishSize != 0 && (category != CollectionKind.Caught ||
+                            !FishSpecies.ByItem.TryGetValue(id, out var fish) || !fish.ValidSize(entry.BestFishSize))
                         || entry.Version < 1 || entry.Count < entry.Version || entry.Count > long.MaxValue - total
                         || entry.FirstRevision < 1 || entry.LastRevision > world.Revision
                         || entry.LastRevision < entry.FirstRevision || entry.LastRevision - entry.FirstRevision < entry.Version - 1

@@ -6,15 +6,20 @@ string data = "lan-data";
 int port = 24642;
 bool extendMaps = false;
 bool newScenes = false;
+bool report = false;
+bool serving = false;
 int autosaveSeconds = 60;
 var newWallet = WalletMode.Shared;
 int newPlayers = 2;
 string bindAddress = "127.0.0.1";
 const string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
-    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes]";
+    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes]\n" +
+    "       ValleyServer.Lan --farm-report [--data DIRECTORY]";
 for (int i = 0; i < args.Length; i++)
 {
     if (args[i] is "--help" or "-h") { Console.WriteLine(usage); return 0; }
+    if (args[i] == "--farm-report") { report = true; continue; }
+    if (args[i] != "--data") serving = true;
     if (args[i] == "--new-scenes") { newScenes = true; continue; }
     if (args[i] == "--extend-maps") { extendMaps = true; continue; }
     string option = args[i];
@@ -42,6 +47,21 @@ for (int i = 0; i < args.Length; i++)
         default:
             Console.Error.WriteLine(usage);
             return 2;
+    }
+}
+
+if (report)
+{
+    if (serving) { Console.Error.WriteLine(usage); return 2; }
+    try
+    {
+        Console.WriteLine(await FarmReport.ReadAsync(data));
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Farm report failed: {ex.Message}");
+        return 1;
     }
 }
 
