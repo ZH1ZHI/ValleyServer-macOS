@@ -433,6 +433,19 @@ internal static class Contracts
                     case "construction-confirm":
                     case "finish-crafts":
                     case "crafts-confirm":
+                    case "rod-funds":
+                    case "rod-shop":
+                    case "rod-confirm":
+                    case "rod-catch":
+                    case "catch-confirm":
+                    case "catch-stack":
+                    case "stack-confirm":
+                    case "lake-funds":
+                    case "lake-shop":
+                    case "lake-spring":
+                    case "lake-partial":
+                    case "lake-summer":
+                    case "lake-confirm":
                     case "spring-market":
                     case "income-start":
                     case "income":

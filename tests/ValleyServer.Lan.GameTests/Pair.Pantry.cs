@@ -19,28 +19,29 @@ internal sealed partial class Pair
             new("Farm", 60, 18, 190, -75, 2, 1, 9), new("Farm", 61, 18, 192, -75, 3, 2, 0)
         };
 
-        private void Buy(Pair who, int slot, string seed, int cost, int count = 1)
+        private void Buy(Pair who, int slot, string product, int cost, int count = 1)
         {
-            Approach(who, 4, 19, 0);
+            Approach(who, 4, here.Name == "FishShop" ? 6 : 19, 0);
             who.Activate();
             Game1.currentLocation = who.outside.Value;
             who.Actor.currentLocation = Game1.currentLocation;
-            Require(who.Actor.Items[slot] == null, "no space for " + seed);
+            Require(who.Actor.Items[slot] == null, "no space for " + product);
             int before = who.team.Value.money.Value;
-            var item = ItemRegistry.Create("(O)" + seed, count);
+            string qualified = product.StartsWith("(") ? product : "(O)" + product;
+            var item = ItemRegistry.Create(qualified, count);
             int total = cost * count;
             PredictDebit(who, total);
             who.Actor.Items[slot] = item;
             who.SendBag();
             who.ReceiveBag();
-            Require(who.Actor.Items[slot]?.QualifiedItemId == "(O)" + seed && who.Actor.Items[slot].Stack == count,
-                "missing seed " + seed);
+            Require(who.Actor.Items[slot]?.QualifiedItemId == qualified && who.Actor.Items[slot].Stack == count,
+                "missing purchase " + product);
             foreach (var viewer in new[] { a, b })
             {
                 viewer.ReceiveTeam();
-                Require(viewer.team.Value.money.Value == before - total, "unsettled purchase " + seed);
+                Require(viewer.team.Value.money.Value == before - total, "unsettled purchase " + product);
             }
-            Console.WriteLine($"PURCHASE {who.id} item {seed} x{count} paid {total} balance {before - total}");
+            Console.WriteLine($"PURCHASE {who.id} item {product} x{count} paid {total} balance {before - total}");
         }
 
         private static HoeDirt Plot(Pair p, Vector2 tile) => (HoeDirt)p.Map.terrainFeatures[tile];

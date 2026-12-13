@@ -10,13 +10,14 @@ CRAFT_SITES = {
 STORY = {"spring-rest", "spring-rain", "spring-intro", "spring-scroll", "spring-wizard",
          "spring-donate", "spring-confirm"}
 SEASONS = {"summer", "fall", "winter", "winter-confirm"}
-SALES = {"spring-market", "income-start", "income", "summer-funds", "fall-funds", "gold-funds", "desert-funds"}
+SALES = {"spring-market", "income-start", "income", "summer-funds", "fall-funds", "gold-funds", "desert-funds", "rod-funds"}
 TRAVEL = {"vault-first", "vault-confirm", "vault-last", "bus-repair", "bus-trip", "bus-confirm"}
 PANTRY = {"spring-sow", "spring-harvest", "pantry-confirm"}
 CROPS = {f"{season}-{task}" for season in ("summer", "fall", "gold") for task in ("shop", "crops", "harvest")}
 CROPS.add("crops-confirm")
 CRAFTS = {"desert-harvest", "construction", "timber-confirm", "construction-confirm", "finish-crafts", "crafts-confirm"}
-CASES = {"spring", "spring-resume"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
+LAKE = {"lake-funds", "lake-shop", "lake-spring", "lake-partial", "lake-summer", "lake-confirm"}
+CASES = LAKE | {"spring", "spring-resume", "rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
 
 
 def check(ok, description):
@@ -86,7 +87,7 @@ def exercise(output, scope, run_pair):
                    rooms=state["RestoredRooms"], nights=len(mornings),
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
-                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CHECK player \d+ donated) .*",
+                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CHECK player \d+ donated) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
         with report.open("a") as stream:
@@ -100,6 +101,20 @@ def exercise(output, scope, run_pair):
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
+    if scope == "fishing":
+        stage_pair("spring-market")
+        funds = stage_pair("rod-funds")
+        bought = stage_pair("rod-shop")
+        check(bought["ItemFlows"][:-1] == funds["ItemFlows"], "Earlier sales changed during fishing trip")
+        rejoin("rod-confirm", bought)
+        caught = stage_pair("rod-catch")
+        check(caught["ItemFlows"][:-1] == bought["ItemFlows"], "Unexpected extra fishing award")
+        rejoin("catch-confirm", caught)
+        stacked = stage_pair("catch-stack")
+        check(stacked["ItemFlows"][:-1] == caught["ItemFlows"], "Unexpected extra award on stacking")
+        rejoin("stack-confirm", stacked)
+        print(f"PASS fishing trip, bamboo pole, sardine stack and record. Evidence {report}", flush=True)
+        return
     morning = stage_pair("spring-rest")
     check(morning["Calendar"]["DayId"] == 5, "Four votes and settlements required before town entry")
     while morning["Conditions"]["Regions"]["Town"]["Today"]["Kind"] in ("Rain", "Storm"):
@@ -117,6 +132,20 @@ def exercise(output, scope, run_pair):
     stage_pair("spring-wizard")
     donated = stage_pair("spring-donate")
     rejoin("spring-confirm", donated)
+    if scope == "lake":
+        funds = stage_pair("lake-funds")
+        bought = stage_pair("lake-shop")
+        first = stage_pair("lake-spring")
+        rejoin("lake-partial", first)
+        last = stage_pair("lake-summer")
+        rejoin("lake-confirm", last)
+        check(all(w["Calendar"]["DayId"] == donated["Calendar"]["DayId"] + 4 for w in (funds, bought, first)),
+              "Road to Fish Shop or first two catches skipped a day")
+        for before, after, count in ((donated, funds, 16), (funds, bought, 1), (bought, first, 4), (first, last, 4)):
+            check(after["ItemFlows"][:-count] == before["ItemFlows"] and
+                  after["Restoration"]["ScrollDays"] == before["Restoration"]["ScrollDays"] and
+                  after["Restoration"]["Slots"]["13"] == donated["Restoration"]["Slots"]["13"],
+                  "Lake journey lost prior history or granted unexpected items")
     if scope in ("year", "bus", "pantry", "crops", "crafts"):
         for season in ("summer", "fall", "winter"):
             next_day = stage_pair(season)
@@ -352,7 +381,7 @@ def validate(case, world, days):
                      and bags[change["InventoryId"]][change["Slot"]] is None, f"Donation or quality of {number}")
     elif case in SALES:
         sold = world["LastSettlement"]["DayId"]
-        units = {"spring-market": 1, "summer-funds": 7, "fall-funds": 7, "gold-funds": 2, "desert-funds": 5}.get(case, days)
+        units = {"spring-market": 1, "summer-funds": 7, "fall-funds": 7, "gold-funds": 2, "desert-funds": 5, "rod-funds": 2}.get(case, days)
         season = (sold - 1) % 112 // 28
         prices = ((50, 30, 75, 40), (100, 80, 50), (40, 100, 90, 20), (70, 187, 100, 60))[season]
         products = {f"cc-{number}": price for number, price in zip(FORAGE_IDS[season], prices)}
@@ -384,9 +413,54 @@ def validate(case, world, days):
                   "Ordinary first shipment and next-day replenishment")
         if case.endswith("-funds"):
             day, gold, version = {"summer-funds": (260, 1765, 15), "fall-funds": (281, 2075, 22),
-                                  "gold-funds": (311, 929, 30), "desert-funds": (346, 1154, 32)}[case]
+                                  "gold-funds": (311, 929, 30), "desert-funds": (346, 1154, 32),
+                                  "rod-funds": (4, 585, 2)}[case]
             check(sold + 1 == day and world["Wallet"]["Gold"] == {"0": gold} and
                   world["Wallet"]["Version"] == version, f"{case} proceeds or sale date")
+    elif case in LAKE:
+        check((world["Calendar"]["DayId"] == 29 if case in ("lake-summer", "lake-confirm") else
+               10 <= world["Calendar"]["DayId"] <= 28) and world["Wallet"]["Gold"] ==
+              {"0": 585 if case == "lake-funds" else 85}, f"{case} time or balance")
+        if case == "lake-funds":
+            check(world["LastSettlement"]["Economy"]["Revenue"] == 585, "Spring sale")
+            return
+        check(bags["player:1"][0]["DefinitionId"] == "fishing-rod" and
+              sum(1 for f in world["ItemFlows"] if f.get("Retail")) == 1, "Bamboo pole or price")
+        if case == "lake-shop":
+            return
+        species = [136, 142, 700, 698] if case in ("lake-summer", "lake-confirm") else [136, 142]
+        catches = [f for f in world["ItemFlows"] if f["RuleReference"].startswith("fish:")]
+        records = players[1]["Activity"]["Collections"]["Caught"]
+        check([f["Item"]["DefinitionId"] for f in catches] == [f"cc-{i}" for i in species] and
+              set(records) == {f"cc-{i}" for i in species} and
+              all(record["Count"] == 1 and record["BestFishSize"] == 18 for record in records.values()) and
+              "Caught" not in players[2]["Activity"]["Collections"] and
+              all(p["ResumeLocationId"] == "Town" for p in players.values()) and
+              players[1]["Skills"]["Fishing"]["Experience"] == len(species) * 5 and
+              sorted(world["Restoration"]["Slots"]["7"]) == list(range(len(species))), f"{case} lake bundle")
+        for slot, catch in enumerate(catches):
+            paid, = (f for f in world["ItemFlows"] if f["RuleReference"] == f"offering:7:{slot}")
+            check(paid["Item"] == catch["Item"] and paid["Change"] == dict(catch["Change"],
+                  Before=paid["Item"], After=None), "Fish not debited from the catch slot")
+    elif case in ("rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"):
+        pole = bags["player:1"][0]
+        caught = 2 if case in ("catch-stack", "stack-confirm") else int(case in ("rod-catch", "catch-confirm"))
+        purchase = world["ItemFlows"][-1 - caught]
+        if caught:
+            flow = world["ItemFlows"][-1]
+            fish = bags["player:1"][9]
+            record = players[1]["Activity"]["Collections"]["Caught"]["cc-131"]
+            check(fish and fish["DefinitionId"] == "cc-131" and fish["Quantity"] == caught and fish["Quality"] == 0
+                  and flow["RuleReference"].startswith("fish:") and flow["Change"]["After"] == fish
+                  and flow["Item"]["Quantity"] == 1 and flow["Change"]["InventoryId"] == "player:1"
+                  and record["BestFishSize"] == (6 if caught == 1 else 8) and record["Count"] == caught
+                  and "Caught" not in players[2]["Activity"]["Collections"]
+                  and players[1]["Skills"]["Fishing"]["Experience"] == 5 * caught, "Sardine or fishing award")
+        check(world["Wallet"]["Gold"] == {"0": 85} and world["Wallet"]["Version"] == 3 and
+              world["Calendar"]["DayId"] == 4 and all(p["ResumeLocationId"] == "Beach" for p in players.values())
+              and pole["DefinitionId"] == "fishing-rod" and pole["Instance"]["Durability"] == 100 and
+              purchase["Change"]["After"] == pole and purchase["Retail"]["UnitPrice"] == 500 and
+              purchase["Retail"]["Shop"] == "FishShop", "Bamboo pole, owner or price")
     elif case in CROPS:
         validate_garden(case, world)
     elif case in PANTRY:

@@ -67,7 +67,11 @@ internal sealed partial class Pair
             for (int i = 0; i < route.Count; i++)
             {
                 var delta = new Point(route[i].X - at.X, route[i].Y - at.Y);
-                for (int run = 1; run < 4 && i + 1 < route.Count &&
+                // Keep the first step after a bus ride distinct from the
+                // moving vehicle's off-screen position and temporary warp.
+                int limit = i == 0 && (here.Name == "Desert" && first == new Point(18, 28) ||
+                    here.Name == "BusStop" && first == new Point(22, 10)) ? 1 : 4;
+                for (int run = 1; run < limit && i + 1 < route.Count &&
                      route[i + 1].X - route[i].X == delta.X && route[i + 1].Y - route[i].Y == delta.Y; run++) i++;
                 at = route[i];
                 float landingOffset = start.Y - first.Y;
@@ -87,6 +91,8 @@ internal sealed partial class Pair
                     "LockedDoorWarp 8 24 WizardHouse 600 2300" => (5, 26, 8, 24),
                 "SeedShop" when here.Name == "Town" && here.doesTileHaveProperty(43, 56, "Action", "Buildings") ==
                     "LockedDoorWarp 6 29 SeedShop 900 2100" => (43, 56, 6, 29),
+                "FishShop" when here.Name == "Beach" && here.doesTileHaveProperty(30, 33, "Action", "Buildings") ==
+                    "LockedDoorWarp 5 9 FishShop 900 1700" => (30, 33, 5, 9),
                 _ when exit != null => (exit.X, exit.Y, exit.TargetX, exit.TargetY),
                 _ => throw new InvalidOperationException("missing exit " + here.Name + " -> " + destination)
             };
@@ -167,6 +173,7 @@ internal sealed partial class Pair
         {
             if (room == 4) Approach(who, 55, 6, 1);
             else if (room == 0) Approach(who, 14, 5, 1);
+            else if (room == 2) Approach(who, 40, 10, 1);
             else Approach(who, 14, 23, 1);
             who.Activate();
             Game1.currentLocation = who.outside.Value;
@@ -303,7 +310,7 @@ internal sealed partial class Pair
         {
             Go("CommunityCenter");
             var expected = (bool[])a.world.Value.Bundles[bundle].Clone();
-            int required = bundle switch { 3 => 3, 17 => 4, 19 => 5, _ => route.Length };
+            int required = bundle switch { 3 => 3, 7 => 4, 17 => 4, 19 => 5, _ => route.Length };
             foreach (var p in new[] { a, b })
             {
                 Require(p.Actor.mailReceived.Contains("canReadJunimoText") && p.Actor.eventsSeen.Contains("112") &&
@@ -575,6 +582,8 @@ internal sealed partial class Pair
             "spring-rest" or "spring-market" => "Mountain",
             "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
             "bus-confirm" or "spring-sow" => "BusStop",
+            "rod-funds" or "rod-shop" or "lake-shop" => null,
+            "rod-confirm" or "rod-catch" or "catch-confirm" or "catch-stack" or "stack-confirm" or "lake-spring" => "Beach",
             "spring-harvest" or "summer-shop" or "summer-harvest" or "fall-shop" or "fall-harvest"
                 or "gold-shop" or "gold-harvest" or "desert-harvest" or "crafts-confirm" => null,
             _ => "Town"
@@ -630,6 +639,19 @@ internal sealed partial class Pair
         else if (phase is "timber-confirm" or "construction-confirm") walk.CheckMaterials(phase == "construction-confirm");
         else if (phase == "finish-crafts") walk.FinishCrafts();
         else if (phase == "crafts-confirm") walk.CheckCrafts();
+        else if (phase == "rod-funds") walk.RodFunds();
+        else if (phase == "rod-shop") walk.RodShop();
+        else if (phase == "rod-confirm") walk.CheckRod();
+        else if (phase == "rod-catch") walk.RodCatch();
+        else if (phase == "catch-confirm") walk.CheckCatch();
+        else if (phase == "catch-stack") walk.RepeatCatch();
+        else if (phase == "stack-confirm") walk.CheckCatch(2);
+        else if (phase == "lake-funds") walk.Earn(3);
+        else if (phase == "lake-shop") walk.RodShop();
+        else if (phase == "lake-spring") walk.Lake(false);
+        else if (phase == "lake-partial") walk.CheckLake(false);
+        else if (phase == "lake-summer") walk.Lake(true);
+        else if (phase == "lake-confirm") walk.CheckLake(true);
         else throw new ArgumentOutOfRangeException(nameof(phase));
         Console.WriteLine($"PASS loopback {phase} day {a.host.Value.stats.DaysPlayed}");
     }
