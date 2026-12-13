@@ -95,7 +95,7 @@ private struct FarmMenu: View {
                 }
                 Spacer()
                 Button {
-                    session.select(.fresh())
+                    session.newFarm()
                     reveal()
                 } label: { Label("新建", systemImage: "plus") }
                 .disabled(server.isActive)

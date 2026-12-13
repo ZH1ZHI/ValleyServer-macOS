@@ -29,16 +29,26 @@ struct Farm: Codable, Hashable {
         init(_ reason: String) { errorDescription = reason }
     }
 
+    var udpPort: Int {
+        get throws {
+            guard let number = Int(port), (1...65535).contains(number) else {
+                throw Problem("UDP 端口应在 1 至 65535 之间。")
+            }
+            return number
+        }
+    }
+
     func arguments(interfaces: [String]) throws -> [String] {
+        guard directory.isFileURL, directory.path.hasPrefix("/") else {
+            throw Problem("存档目录必须是本机的绝对路径。")
+        }
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Problem("请填写农场显示名称。")
         }
         guard bind == "127.0.0.1" || (interfaces.contains(bind) && Self.isPrivate(bind)) else {
             throw Problem("所选局域网地址不可用，请刷新网卡或切换到仅本机。")
         }
-        guard let number = Int(port), (1...65535).contains(number) else {
-            throw Problem("UDP 端口应在 1 至 65535 之间。")
-        }
+        let number = try udpPort
         guard let seconds = Int(autosave), (0...86400).contains(seconds) else {
             throw Problem("自动保存检查间隔应在 0 至 86400 秒之间。")
         }
@@ -49,7 +59,7 @@ struct Farm: Codable, Hashable {
         } else {
             if FileManager.default.fileExists(atPath: directory.path) {
                 let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-                guard files.allSatisfy({ $0 == ".DS_Store" }) else {
+                guard files.allSatisfy({ $0 == ".DS_Store" || $0 == ".lan.lock" }) else {
                     throw Problem("新农场需要空目录。已有存档请用「打开农场」。")
                 }
             }

@@ -1,17 +1,23 @@
-# Valley Manager · 0.2.0 单农场预览版
+# Valley Manager · 0.2.1 单农场预览版
 
 [Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。每次管理一个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
 
 ## 本机试用
 
-1. 打开 `dist/ValleyManager.app`。首次使用选「新建农场」，设置本机显示名称、1–4 个角色位和钱包。默认仅本机，使用 UDP 24642。需要同一子网联机时再选择实际网卡。独立服没有 Steam 身份校验，仅在可信网络中启用。
+1. 打开 `dist/ValleyManager.app`。首次使用选「新建农场」，设置本机显示名称、1–4 个角色位和钱包。默认仅本机，从 UDP 24642 起建议空闲端口。需要同一子网联机时再选择实际网卡。独立服没有 Steam 身份校验，仅在可信网络中启用。
 2. 点击「创建并启动」。显示「运行中」后才可复制地址。原版客户端选择「合作 → 加入局域网游戏」。无人在线时世界时间暂停，服务器仍在监听。非默认端口的原版菜单连接方式待实测。
 3. 关窗后农场继续运行，从菜单栏、程序坞或 ⌘1 重新打开主窗口。使用「安全停服」保留管理器，按 ⌘Q 则可选择保存停服后退出或取消。应用收到最终保存回执并确认进程正常退出后才显示「已安全停服」。失联或保存失败时请检查日志，避免强制退出。
 4. 续玩时从最近列表选择，或用「打开农场」选择包含 `current.json` 的独立服目录。角色位、钱包和场景预设仅新建时生效。应用内名称不改变客户端看到的农场名。
 
-默认存档在 `~/Library/Application Support/ValleyServer/Farms/`，可以在新建时另选空文件夹。场景测试预设在「高级设置」里。端口冲突时可能已经创建好存档，调整端口后使用原目录重试。不要删除 `.lan.lock` 或让两个进程写同一个目录。备份时先停服，保留整个目录。不能导入游戏本体或游戏依赖版的存档。
+默认存档在 `~/Library/Application Support/ValleyServer/Farms/`，可以在新建时另选空文件夹。场景测试预设在「高级设置」里。不要删除 `.lan.lock` 或让两个进程写同一个目录。备份时先停服，保留整个目录。不能导入游戏本体或游戏依赖版的存档。
 
 「复制启动命令」生成指向当前应用内服务端的绝对路径。停服后可直接在这台 Mac 的终端运行。移动应用后需重新复制。管理器不接管终端进程。可选的本机状态流见 [LAN 接口说明](../src/ValleyServer.Lan/README.md)。
+
+## 端口和存档目录
+
+新农场会从 UDP 24642 起检查至多 256 个候选端口。换网卡后可点「查找空闲端口」重新选择，也可以手动填写。打开已有农场会保留原配置。检查只在所选本机地址短暂绑定端口，不发送网络数据，也不预留端口。
+
+启动时会检查存档绝对路径、目录锁和端口。若已有服务占用，管理器会提示并阻止重复启动。最终以服务端实际获取目录锁和监听成功为准。若其他程序在检查后抢占端口，初始存档可能已经写入。此时保留原目录，点「查找空闲端口」再启动即可。管理器会按旧档读取，避免重新创建世界。
 
 ## 菜单栏和实时概览
 
@@ -44,3 +50,5 @@ Use **新建农场** to create a farm or **打开农场** to select a standalone
 The menu bar counts listening farms, including a paused, empty farm. Click it to start or stop a recent farm, copy the live address, or open the new farm form. If status updates time out, a question mark replaces the count and the address is hidden. Stop the current farm before switching.
 
 The dashboard shows the active UDP port, last confirmed save, in-game date and time, farm weather, forecast and luck. Each slot lists the player and their current location while online. Shared gold appears once. Separate balances appear next to each character. The app follows the system light or dark appearance.
+
+New farms suggest an available UDP port starting at 24642, checking up to 256 candidates. Existing farms keep their configured port. Use **查找空闲端口** to pick another port on the selected interface. Launch checks the absolute save path, directory lock and port without reserving them. The host makes the final decision. If another process takes the port after this check, the host may already have written the first snapshot. Keep that directory and retry with a different port to resume the same world.

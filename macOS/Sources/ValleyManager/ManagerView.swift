@@ -102,7 +102,7 @@ private struct FarmView: View {
                 }
             }.padding(.bottom, 5)
             Group {
-                Button { session.select(.fresh()) } label: { Label("新建农场", systemImage: "plus.circle") }
+                Button { session.newFarm() } label: { Label("新建农场", systemImage: "plus.circle") }
                     .keyboardShortcut("n")
                 Button { session.chooseFolder(existing: true) } label: { Label("打开农场…", systemImage: "folder") }
                     .keyboardShortcut("o")
@@ -315,9 +315,18 @@ private struct FarmView: View {
                     .help("刷新网卡")
             }
             Divider()
-            DisclosureGroup("高级设置 · UDP \(farm.port)", isExpanded: $advanced) {
+            row("UDP 端口") {
+                number("UDP 端口", $session.farm.port)
+                Button("查找空闲端口") { session.suggestPort() }
+                    .help("从 24642 起检查所选地址。启动时会再次检查，不会提前占用端口。")
+            }
+            if let port = Int(farm.port), port != 24642, (1...65535).contains(port) {
+                Text("自定义端口的原版客户端手动连接方式待验证。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Divider()
+            DisclosureGroup("高级设置", isExpanded: $advanced) {
                 VStack(alignment: .leading, spacing: 10) {
-                    row("UDP 端口") { number("UDP 端口", $session.farm.port) }
                     row("自动保存检查间隔") { number("秒", $session.farm.autosave); Text("秒") }
                     if !farm.existing {
                         Toggle("场景测试预设", isOn: $session.farm.practice)

@@ -135,6 +135,7 @@ final class FarmSession: ObservableObject {
         self.history = history
         farm = history.items.first ?? .fresh()
         observeHost()
+        if history.items.isEmpty { suggestPort() }
     }
 
     private func observeHost() {
@@ -163,6 +164,20 @@ final class FarmSession: ObservableObject {
         interfaces = Farm.interfaces()
     }
 
+    func newFarm() {
+        guard !server.isActive else { return }
+        select(.fresh())
+        suggestPort()
+    }
+
+    func suggestPort() {
+        guard !server.isActive else { return }
+        do {
+            farm.port = String(try FarmPort.suggest(bind: farm.bind))
+            problem = nil
+        } catch { problem = error.localizedDescription }
+    }
+
     func chooseFolder(existing: Bool) {
         guard !server.isActive else { return }
         let panel = NSOpenPanel()
@@ -189,12 +204,20 @@ final class FarmSession: ObservableObject {
         interfaces = Farm.interfaces()
         guard let executable else { problem = "未找到独立服务端。请使用完整的 ValleyManager.app。"; return }
         do {
-            let args = try farm.arguments(interfaces: interfaces)
+            // A command copied while running is for later use. Only probe when launching.
             if copyOnly {
+                let args = try farm.arguments(interfaces: interfaces)
                 copy(Farm.command(executable: executable, arguments: args), message: "已复制启动命令")
-            } else if !server.isActive {
-                server.start(executable: executable, arguments: args)
+                return
             }
+            guard !server.isActive else { return }
+            var candidate = farm
+            candidate.directory = try FarmDirectory.validate(farm.directory, active: [])
+            let args = try candidate.arguments(interfaces: interfaces)
+            try FarmPort.validate(candidate.udpPort, bind: candidate.bind)
+            // Another process can still win the race. Wait for ready before reporting success.
+            farm = candidate
+            server.start(executable: executable, arguments: args)
         } catch { problem = error.localizedDescription }
     }
 
