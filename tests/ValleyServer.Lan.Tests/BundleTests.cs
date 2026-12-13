@@ -8,6 +8,20 @@ internal static class BundleTests
     // single field for a donation and sets remaining bits on completion.
     public static void Run()
     {
+        string[] keys = ["ccPantry", "ccCraftsRoom", "ccFishTank", "ccBoilerRoom", "ccVault", "ccBulletin"];
+        var progress = new RestorationState { Readers = [1], BoatPassengers = [1] };
+        Check(LobbyProtocol.SharedTravelMail(progress).Count == 0, "personal progress stays private");
+        for (int room = 0; room < keys.Length; room++)
+        {
+            Check(LobbyProtocol.SharedTravelMail(progress with { RestoredRooms = [room] }).SequenceEqual([keys[room]]),
+                $"restored room {room} has its own mail key");
+            progress = progress with { RestoredRooms = progress.RestoredRooms.Add(room) };
+            Check(LobbyProtocol.SharedTravelMail(progress).Contains("willyBackRoomInvitation") == (room == 5),
+                "only the sixth room earns a back room invitation");
+        }
+        Check(LobbyProtocol.SharedTravelMail(progress).SequenceEqual([..keys, "willyBackRoomInvitation"]),
+            "all six rewards survive the invitation");
+
         var space = StandardBundles.Find(17)!;
         byte[] delta = LobbyProtocol.BundleProgress(new(1, 8), space, new RestorationState
             { Slots = System.Collections.Immutable.ImmutableDictionary<int, System.Collections.Immutable.ImmutableArray<int>>.Empty.Add(17, [0]) });

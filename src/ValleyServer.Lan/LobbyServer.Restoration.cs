@@ -49,14 +49,13 @@ internal static partial class LobbyProtocol
     private static List<string> TravelMailFor(PrivatePlayerState next)
     {
         var state = next.Restoration;
-        var mail = new List<string>();
+        var mail = SharedTravelMail(state);
         if (state.HasWizardInvitation(next.PlayerId, next.DayId))
         {
             mail.Add("seenJunimoNote");
             mail.Add("wizardJunimoNote");
         }
         if (state.CanRead(next.PlayerId)) mail.Add("canReadJunimoText");
-        BoatRepair.AppendMail(mail, state);
         if (state.BoatPassengers.Contains(next.PlayerId)) mail.Add("seenBoatJourney");
         return mail;
     }
