@@ -19,9 +19,11 @@ internal sealed partial class Pair
             new("Farm", 60, 18, 190, -75, 2, 1, 9), new("Farm", 61, 18, 192, -75, 3, 2, 0)
         };
 
-        private void Buy(Pair who, int slot, string product, int cost, int count = 1)
+        private void Buy(Pair who, int slot, string product, int cost, int count = 1, Action reserve = null)
         {
-            Approach(who, 4, here.Name == "FishShop" ? 6 : 19, 0);
+            if (here.Name == "Forest") Approach(who, 27, 12, 0);
+            else if (here.Name == "AnimalShop") Approach(who, 12, 16, 0);
+            else Approach(who, 4, here.Name == "FishShop" ? 6 : 19, 0);
             who.Activate();
             Game1.currentLocation = who.outside.Value;
             who.Actor.currentLocation = Game1.currentLocation;
@@ -30,7 +32,7 @@ internal sealed partial class Pair
             string qualified = product.StartsWith("(") ? product : "(O)" + product;
             var item = ItemRegistry.Create(qualified, count);
             int total = cost * count;
-            PredictDebit(who, total);
+            PredictDebit(who, total, reserve);
             who.Actor.Items[slot] = item;
             who.SendBag();
             who.ReceiveBag();

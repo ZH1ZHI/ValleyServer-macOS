@@ -17,7 +17,8 @@ CROPS = {f"{season}-{task}" for season in ("summer", "fall", "gold") for task in
 CROPS.add("crops-confirm")
 CRAFTS = {"desert-harvest", "construction", "timber-confirm", "construction-confirm", "finish-crafts", "crafts-confirm"}
 LAKE = {"lake-funds", "lake-shop", "lake-spring", "lake-partial", "lake-summer", "lake-confirm"}
-CASES = LAKE | {"spring", "spring-resume", "rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
+CART = {"cart-funds", "cart-buy", "cart-confirm", "cart-reset"}
+CASES = CART | LAKE | {"spring", "spring-resume", "rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
 
 
 def check(ok, description):
@@ -87,7 +88,7 @@ def exercise(output, scope, run_pair):
                    rooms=state["RestoredRooms"], nights=len(mornings),
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
-                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CHECK player \d+ donated) .*",
+                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|REMAINING|CHECK player \d+ donated) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
         with report.open("a") as stream:
@@ -101,6 +102,24 @@ def exercise(output, scope, run_pair):
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
+    if scope == "cart":
+        stage_pair("spring-market")
+        funds = stage_pair("cart-funds")
+        bought = stage_pair("cart-buy")
+        check(bought["ItemFlows"][:-1] == funds["ItemFlows"] and
+              bought["Wallet"]["Version"] == funds["Wallet"]["Version"] + 1, "Extra cart debit or reward")
+        rejoin("cart-confirm", bought)
+        sold, = re.findall(r"^CART (\S+) stock (\d+) price (\d+) left (\d+)$",
+                           (output / "cart-buy/pair.log").read_text(), re.M)
+        item, stock, price, left = sold
+        check(int(stock) == int(left) + 1 and
+              f"REMAINING {item} price {price} left {left}" in (output / "cart-confirm/pair.log").read_text() and
+              bought["ItemFlows"][-1]["Retail"]["UnitPrice"] == int(price), "Stock or price changed on rejoin")
+        reset = stage_pair("cart-reset")
+        check(reset["ItemFlows"] == bought["ItemFlows"] and reset["Wallet"] == bought["Wallet"],
+              "Overnight cart duplicate or rollback")
+        print(f"PASS traveling cart purchase, shared quantity and overnight refresh. Evidence {report}", flush=True)
+        return
     if scope == "fishing":
         stage_pair("spring-market")
         funds = stage_pair("rod-funds")
@@ -417,6 +436,27 @@ def validate(case, world, days):
                                   "rod-funds": (4, 585, 2)}[case]
             check(sold + 1 == day and world["Wallet"]["Gold"] == {"0": gold} and
                   world["Wallet"]["Version"] == version, f"{case} proceeds or sale date")
+    elif case in CART:
+        if case == "cart-funds":
+            check(world["Calendar"]["DayId"] == 5 and world["Wallet"]["Gold"] == {"0": 780} and
+                  world["LastSettlement"]["Economy"]["Revenue"] == 585 and len(world["ItemFlows"]) == 24,
+                  "First market and three more spring shipments")
+            return
+        flow = world["ItemFlows"][-1]
+        trade = flow["Retail"]
+        if case == "cart-reset":
+            check(world["Calendar"]["DayId"] == trade["Day"] + 1 and not world["Shop"]["Purchases"] and
+                  flow["Item"] == bags["player:1"][0] and bags["player:2"][0] is None and
+                  all(player["ResumeLocationId"] == "Cabin" for player in players.values()),
+                  "Stale cart ledger or missing item")
+            return
+        check(trade["Shop"] == "Forest" and trade["Quantity"] == 1 and trade["PlayerId"] == 1 and
+              trade["Day"] == world["Calendar"]["DayId"] and trade["Day"] % 7 in (0, 5) and
+              world["Wallet"]["Gold"] == {"0": 780 - trade["UnitPrice"]} and
+              flow["Item"] == bags["player:1"][0] and bags["player:2"][0] is None and
+              all(player["ResumeLocationId"] == "Forest" for player in players.values()) and
+              len(world["Shop"]["Purchases"]) == 1 and
+              world["Shop"]["Purchases"][0]["GrantId"] == flow["OperationId"], "Stock, owner, cost or cart date")
     elif case in LAKE:
         check((world["Calendar"]["DayId"] == 29 if case in ("lake-summer", "lake-confirm") else
                10 <= world["Calendar"]["DayId"] <= 28) and world["Wallet"]["Gold"] ==

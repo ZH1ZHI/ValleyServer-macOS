@@ -575,6 +575,7 @@ internal sealed partial class Pair
 
     public static void ForageJourney(int port, string phase, int days)
     {
+        if (phase == "cart-funds") ForageWalk.CheckCartCatalog();
         using var a = new Pair();
         using var b = new Pair();
         string start = phase switch
@@ -582,7 +583,8 @@ internal sealed partial class Pair
             "spring-rest" or "spring-market" => "Mountain",
             "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
             "bus-confirm" or "spring-sow" => "BusStop",
-            "rod-funds" or "rod-shop" or "lake-shop" => null,
+            "rod-funds" or "rod-shop" or "lake-shop" or "cart-funds" or "cart-buy" => null,
+            "cart-confirm" or "cart-reset" => "Forest",
             "rod-confirm" or "rod-catch" or "catch-confirm" or "catch-stack" or "stack-confirm" or "lake-spring" => "Beach",
             "spring-harvest" or "summer-shop" or "summer-harvest" or "fall-shop" or "fall-harvest"
                 or "gold-shop" or "gold-harvest" or "desert-harvest" or "crafts-confirm" => null,
@@ -652,6 +654,10 @@ internal sealed partial class Pair
         else if (phase == "lake-partial") walk.CheckLake(false);
         else if (phase == "lake-summer") walk.Lake(true);
         else if (phase == "lake-confirm") walk.CheckLake(true);
+        else if (phase == "cart-funds") walk.CartFunds();
+        else if (phase == "cart-buy") walk.CartBuy();
+        else if (phase == "cart-confirm") walk.CheckCart();
+        else if (phase == "cart-reset") walk.ResetCart();
         else throw new ArgumentOutOfRangeException(nameof(phase));
         Console.WriteLine($"PASS loopback {phase} day {a.host.Value.stats.DaysPlayed}");
     }

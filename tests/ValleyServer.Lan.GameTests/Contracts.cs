@@ -446,6 +446,10 @@ internal static class Contracts
                     case "lake-partial":
                     case "lake-summer":
                     case "lake-confirm":
+                    case "cart-funds":
+                    case "cart-buy":
+                    case "cart-confirm":
+                    case "cart-reset":
                     case "spring-market":
                     case "income-start":
                     case "income":

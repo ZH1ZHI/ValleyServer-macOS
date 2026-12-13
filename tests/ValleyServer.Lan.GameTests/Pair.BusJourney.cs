@@ -8,12 +8,13 @@ internal sealed partial class Pair
     {
         // A shared-money prediction is undone immediately. Only the paired
         // bundle or the validated transport request may commit that debit.
-        private static void PredictDebit(Pair p, int amount)
+        private static void PredictDebit(Pair p, int amount, Action reserve = null)
         {
             int before = p.team.Value.money.Value;
             Require(before >= amount, "insufficient earnings");
             p.team.MarkClean();
             p.team.TickTree();
+            reserve?.Invoke();
             p.team.Value.money.Value -= amount;
             p.SendTeam();
             p.ReceiveTeam();

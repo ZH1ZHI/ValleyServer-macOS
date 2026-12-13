@@ -60,7 +60,7 @@ def stage(game, work, server, windowed, lan_only=False):
     source = [HERE / "Client.cs", HERE / "Scenes.cs"] if windowed else [
         HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
-        HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs"]
+        HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs"]
     if not windowed:
         refs.append(f"-r:{game / 'Lidgren.Network.dll'}")
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],
@@ -187,6 +187,8 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
             timeout += 28 * 6
         if case == "gold-shop":
             timeout += 180  # Winter nights, followed by the ordinary 09:00 opening.
+        if case == "cart-buy":
+            timeout += 540
         if case in ("woods", "finish-crafts"):
             timeout += 120
         if case == "construction":
@@ -703,7 +705,7 @@ def run(case, work, output, executable):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--forage-journey", choices=("spring", "timber", "year", "bus", "pantry", "crops", "crafts", "fishing", "lake"),
+    parser.add_argument("--forage-journey", choices=("spring", "timber", "year", "bus", "pantry", "crops", "crafts", "fishing", "lake", "cart"),
                         help="Two ordinary farmhands from day 1 through gathering, the Vault, crops or the Crafts Room")
     parser.add_argument("--npc-network", action="store_true",
                         help="Run a two-peer resident schedule test and restart on temporary loopback ports")
