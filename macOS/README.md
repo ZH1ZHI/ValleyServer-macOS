@@ -1,6 +1,6 @@
-# Valley Manager · 0.2.1 单农场预览版
+# Valley Manager · 0.3.0 多农场预览版
 
-[Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。每次管理一个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
+[Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。同一窗口可并行管理多个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
 
 ## 本机试用
 
@@ -13,6 +13,12 @@
 
 「复制启动命令」生成指向当前应用内服务端的绝对路径。停服后可直接在这台 Mac 的终端运行。移动应用后需重新复制。管理器不接管终端进程。可选的本机状态流见 [LAN 接口说明](../src/ValleyServer.Lan/README.md)。
 
+## 同时运行多个农场
+
+启动第一座农场后，点「新建农场」或「打开农场…」，为第二座选择不同的目录和端口。新建时会跳过其他农场已经选用的端口，包括仍在启动的农场。按左侧列表切换，右侧概览只显示选中的农场。菜单栏可逐行复制地址、启动和停服，关闭窗口不影响后台运行。
+
+按 ⌘Q 会列出本次退出涉及的所有农场、端口和在线人数。取消后保持运行。确认后分别等待最终存档和退出结果，如有失败则保留管理器并选中异常农场。命令行或其他管理器启动的进程不受影响。
+
 ## 端口和存档目录
 
 新农场会从 UDP 24642 起检查至多 256 个候选端口。换网卡后可点「查找空闲端口」重新选择，也可以手动填写。打开已有农场会保留原配置。检查只在所选本机地址短暂绑定端口，不发送网络数据，也不预留端口。
@@ -21,8 +27,8 @@
 
 ## 菜单栏和实时概览
 
-- 点菜单栏的叶子查看农场列表。数字表示正在监听的农场数，空服暂停仍计为 1。沙漏表示启动或停服中。失联时显示问号并隐藏实时人数和地址，避免误用旧状态。
-- 点「启动」或「停服」操作对应农场，点复制图标获取当前地址。有人在线或状态失联时会要求确认停服。点「新建」进入主窗口设置新档。切换农场前先安全停服。
+- 点菜单栏的叶子查看农场列表。数字表示正在监听的农场数，空服暂停仍计入总数。沙漏表示启动或停服中。部分失联时显示已确认的数量和问号，并隐藏失联农场的实时人数和地址，避免误用旧状态。
+- 点「启动」或「停服」操作对应农场，点复制图标获取当前地址。有人在线或状态失联时会要求确认停服。点「新建」进入主窗口设置新档。切换农场不会中断其他联机。
 - 主窗口显示活跃端口和最近成功保存的版本。每秒更新在线人数和实际角色位，离线时不显示上次位置。共享钱包只显示一次总额，分账显示每个角色的余额。今天和明天的天气均指农场所在区域。
 - 关闭窗口会释放概览视图，菜单栏仍可操作。管理器只控制自己启动的进程，退出应用前需要先停服。
 
@@ -39,15 +45,15 @@ VALLEY_SERVER_EXECUTABLE="$PWD/dist/ValleyManager.app/Contents/Resources/Server/
 
 仅修改 Swift 时可用 `./macOS/build-app.sh --reuse-lan` 复用已验证摘要且支持 `--status-json` 的 LAN 包。可用 Xcode 打开 `macOS/Package.swift`，未打包调试时在运行配置中指定同一环境变量。未提供变量时，Swift 测试会跳过真实服务端联测。
 
-应用使用本地 ad hoc 签名，尚未公证。请在停服、退出后重新构建。安装包不包含游戏资源、SDK、用户配置或存档。同时运行多个农场、备份恢复与远程管理仍待开发。
+应用使用本地 ad hoc 签名，尚未公证。请在停服、退出后重新构建。安装包不包含游戏资源、SDK、用户配置或存档。备份恢复与远程管理仍待开发。
 
 ## English
 
-The optional SwiftUI manager runs one standalone LAN farm at a time on Apple Silicon with macOS 13 or later. The preview UI is in Chinese. Build from the repository root using the commands above. The local ad hoc build is not notarized. The bundled host needs no separately installed .NET runtime or game.
+The optional SwiftUI manager can run multiple standalone LAN farms concurrently on Apple Silicon with macOS 13 or later. The preview UI is in Chinese. Build from the repository root using the commands above. The local ad hoc build is not notarized. The bundled host needs no separately installed .NET runtime or game.
 
 Use **新建农场** to create a farm or **打开农场** to select a standalone save directory containing `current.json`. The default listener is loopback. Select a private network interface only on a trusted subnet. Use **安全停服** and wait for the confirmed save before switching to a copied CLI command. Closing the window keeps an active farm running. Reopen it from the menu bar or Dock, or press ⌘1 while the app is active. Quit with ⌘Q to save and stop or cancel. The manager only controls its own child process. Existing CLI and SSH deployments remain independent.
 
-The menu bar counts listening farms, including a paused, empty farm. Click it to start or stop a recent farm, copy the live address, or open the new farm form. If status updates time out, a question mark replaces the count and the address is hidden. Stop the current farm before switching.
+The menu bar counts listening farms, including a paused, empty farm. Click it to start or stop a recent farm, copy the live address, or open the new farm form. If status updates time out, a question mark replaces the count and the address is hidden. Switching the selected farm leaves other processes running. Each farm has its own save directory, UDP port and shutdown receipt. Quit prompts for all active farms, even while editing a new one.
 
 The dashboard shows the active UDP port, last confirmed save, in-game date and time, farm weather, forecast and luck. Each slot lists the player and their current location while online. Shared gold appears once. Separate balances appear next to each character. The app follows the system light or dark appearance.
 

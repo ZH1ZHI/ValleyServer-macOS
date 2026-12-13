@@ -31,16 +31,14 @@ final class MenuTests: XCTestCase {
         XCTAssertEqual(MenuSummary(state: .stopped, status: snapshot).count, "0")
     }
 
-    func testUnsavedDraftDoesNotHideRecentFarmsOrDuplicateSelection() {
-        let dir = URL(fileURLWithPath: "/tmp/demo")
-        let previous = Farm(name: "旧名", directory: dir, existing: true)
-        let other = Farm(name: "另一座", directory: dir.appendingPathComponent("b"), existing: true)
-        let selected = Farm(name: "新名", directory: dir, existing: true)
-        let history = [other, previous]
-        XCTAssertEqual(MenuSummary.rows(selected, history), [selected, other])
-        let draft = Farm.fresh()
-        XCTAssertEqual(MenuSummary.rows(draft, history), history)
-        XCTAssertEqual(MenuSummary.rows(draft, history, isActive: true), [draft] + history)
+    func testTrayCountsOnlyReadyWorldsAndFlagsLostHosts() {
+        XCTAssertEqual(TraySummary([.running, .running, .starting], fallback: .idle).count, "2")
+        XCTAssertEqual(TraySummary([.stopping, .running], fallback: .failed).count, "1")
+        let partial = TraySummary([.running, .unresponsive], fallback: .idle)
+        XCTAssertEqual(partial.count, "1+?")
+        XCTAssertEqual(partial.state, .unresponsive)
+        XCTAssertEqual(TraySummary([.unresponsive], fallback: .idle).count, "?")
+        XCTAssertEqual(TraySummary([], fallback: .stopped).count, "0")
     }
 }
 

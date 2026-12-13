@@ -18,7 +18,7 @@ private struct FarmView: View {
     @State private var showLogs = false
     @State private var confirmStop = false
     private var farm: Farm { session.farm }
-    private var farms: [Farm] { MenuSummary.rows(farm, session.history.items, isActive: server.isActive) }
+    private var farms: [FarmInstance] { session.rows }
     private var snapshot: ServerStatus? { server.status }
     private var accent: Color { Color(hex: scheme == .dark ? 0x96D6B6 : 0x216F56) }
     private var dashboard: FarmDashboard? { FarmDashboard(snapshot, state: server.state) }
@@ -106,7 +106,7 @@ private struct FarmView: View {
                     .keyboardShortcut("n")
                 Button { session.chooseFolder(existing: true) } label: { Label("打开农场…", systemImage: "folder") }
                     .keyboardShortcut("o")
-            }.buttonStyle(.plain).disabled(server.isActive).font(.body.weight(.medium)).padding(.leading, 5)
+            }.buttonStyle(.plain).font(.body.weight(.medium)).padding(.leading, 5)
             Divider()
             HStack {
                 Text("农场列表")
@@ -118,10 +118,10 @@ private struct FarmView: View {
                     Text("启动后，农场会出现在这里。")
                         .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ForEach(farms, id: \.directory) { farmRow($0) }
+                ForEach(farms) { farmRow($0) }
             }
             Spacer(minLength: 0)
-            if server.isActive {
+            if !session.active.isEmpty {
                 Text("关窗后继续运行。可从菜单栏查看农场和安全停服。").font(.caption)
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -129,11 +129,10 @@ private struct FarmView: View {
             HStack {
                 Label("活跃端口", systemImage: "network")
                 Spacer()
-                if let status = dashboard?.status {
-                    Text("UDP \(String(status.port))").monospacedDigit().foregroundStyle(accent)
-                } else {
-                    Text(server.isActive ? "待确认" : "无")
-                }
+                let ports = session.livePorts.map(String.init).joined(separator: "、")
+                Text(ports.isEmpty ? (session.active.isEmpty ? "无" : "待确认") : ports)
+                    .monospacedDigit().foregroundStyle(accent).lineLimit(2)
+                    .multilineTextAlignment(.trailing).help("UDP " + ports)
             }.foregroundStyle(.secondary).font(.callout)
         }
         .padding(.top, 48).padding(.horizontal, 18).padding(.bottom, 20)
@@ -141,12 +140,13 @@ private struct FarmView: View {
         .background(Color(hex: scheme == .dark ? 0x1E2927 : 0xE8EFEB))
     }
 
-    private func farmRow(_ item: Farm) -> some View {
-        let selected = item.directory == farm.directory
-        let live = selected ? dashboard?.status : nil
+    private func farmRow(_ instance: FarmInstance) -> some View {
+        let item = instance.farm
+        let selected = instance === session.selected
+        let live = instance.live
         let season = MenuSummary.seasonName(item.lastSeason).map { "上次\($0)季 · " } ?? ""
         return Button {
-            session.select(item)
+            session.select(instance)
         } label: {
             HStack {
                 Image(systemName: "house.fill").foregroundStyle(accent)
@@ -156,7 +156,8 @@ private struct FarmView: View {
                         if let live {
                             Text("UDP \(String(live.port)) · \(live.online)/\(live.maxPlayers) 人")
                         } else {
-                            Text("\(season)UDP \(item.port)")
+                            let state = instance.server.state
+                            Text(state == .idle ? "\(season)UDP \(item.port)" : state.menuTitle + " · \(item.port)")
                         }
                     }.font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -165,7 +166,7 @@ private struct FarmView: View {
             }
             .padding(10).background(selected ? accent.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(server.isActive && !selected).allowsHitTesting(!server.isActive)
+        }.buttonStyle(.plain)
             .help(item.directory.path)
     }
 
