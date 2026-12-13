@@ -70,6 +70,20 @@ def counter_orders(client, flows):
     return len(lines)
 
 
+def checkouts(client, flows):
+    """Match completed native cursor-to-inventory clicks to retail receipts."""
+    lines = re.findall(r"^CHECKOUT (.*)$", client, re.M)
+    if not lines:
+        return 0
+    expected = []
+    for f in flows:
+        if trade := f.get("Retail"):
+            shop = "Traveler" if trade["Shop"] == "Forest" else trade["Shop"]
+            expected.append(f"{trade['PlayerId']} {shop} (O){object_id(f)} x{trade['Quantity']} slot {f['Change']['Slot']}")
+    check(lines == expected, "Checkout does not match the buyer, shop, item, quantity or backpack slot")
+    return len(lines)
+
+
 def check_menus(case, day, client, flows):
     """Require the installed menus for every action in the current driver."""
     events = re.findall(r"^EVENT (.*)$", client, re.M)
@@ -150,7 +164,7 @@ def audit_stops(folder, rows, require_menus=False):
     previous = None
     interrupted = []
     builds = []
-    notes, menus, prompts, orders, visits = 0, 0, 0, 0, 0
+    notes = menus = prompts = orders = visits = clicks = 0
     milestones = {}
     repairs = {}
     for i, row in enumerate(rows):
@@ -182,6 +196,7 @@ def audit_stops(folder, rows, require_menus=False):
         account(case, client, server, previous["Wallet"] if previous else dict(Gold={}, Version=0),
                 world["Wallet"], changes)
         orders += counter_orders(client, changes)
+        clicks += checkouts(client, changes)
         if require_menus:
             check_menus(case, day, client, changes)
         if case == "spring-resume" or case.endswith("-confirm"):
@@ -210,8 +225,11 @@ def audit_stops(folder, rows, require_menus=False):
         visits += len(re.findall(r"^EVENT 112 player [12] day \d+ eligible once$", client, re.M))
         prompts += len(re.findall(r"^PROMPT [12] \w+ \d+,\d+ \w+$", client, re.M))
         previous = world
+    sales = sum(bool(f.get("Retail")) for f in previous["ItemFlows"])
+    check(not require_menus or clicks == sales, "Missing shop menu checkouts")
     return previous, dict(milestones=milestones, builds=builds, interrupted_logins=interrupted,
                           native_note_actions=notes, native_note_menus=menus, native_wizard_checks=visits,
+                          native_checkouts=clicks, purchases=sales,
                           native_travel_prompts=prompts, menus_verified=require_menus,
                           native_counter_orders=orders, dock_withdrawals=repairs)
 

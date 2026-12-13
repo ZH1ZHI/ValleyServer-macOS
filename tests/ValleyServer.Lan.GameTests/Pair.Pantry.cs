@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Menus;
 using StardewValley.TerrainFeatures;
 using StardewValley.Tools;
 
@@ -28,13 +29,13 @@ internal sealed partial class Pair
             Require(a.team.Value.money.Value == 585 && b.team.Value.money.Value == 585, "three days of sales");
         }
 
-        private static Item CounterItem(Pair who, string qualified, int price, int count)
+        private static void Purchase(Pair who, string qualified, int price, int count, int slot)
         {
             int day = ApplyCalendar(who);
             var map = who.outside.Value;
             var (x, y) = map.Name switch
             {
-                "SeedShop" => (4, 18), "FishShop" => (4, 5), "AnimalShop" => (12, 15),
+                "SeedShop" => (4, 18), "FishShop" => (4, 5), "AnimalShop" => (12, 15), "Forest" => (27, 11),
                 _ => throw new InvalidOperationException("no counter in " + map.Name)
             };
             Contracts.PrepareCounter(who.Map);
@@ -50,20 +51,19 @@ internal sealed partial class Pair
                     "no counter action " + context);
                 if (map.Name == "AnimalShop")
                 {
-                    Require(map.lastQuestionKey == "Marnie" && Game1.activeClickableMenu is StardewValley.Menus.DialogueBox,
+                    Require(map.lastQuestionKey == "Marnie" && Game1.activeClickableMenu is DialogueBox,
                         "no supplies prompt " + context);
-                    var dialogue = (StardewValley.Menus.DialogueBox)Game1.activeClickableMenu;
+                    var dialogue = (DialogueBox)Game1.activeClickableMenu;
                     var supplies = dialogue.responses.Single(r => r.responseKey == "Supplies");
                     Game1.activeClickableMenu = null;
                     Require(map.answerDialogue(supplies), "ranch supplies " + context);
                 }
-                Require(Game1.activeClickableMenu is StardewValley.Menus.ShopMenu menu && menu.ShopId == map.Name,
-                    "no merchandise " + context);
-                var store = (StardewValley.Menus.ShopMenu)Game1.activeClickableMenu;
+                var store = Game1.activeClickableMenu as ShopMenu;
+                Require(store?.ShopId == (map.Name == "Forest" ? "Traveler" : map.Name), "no merchandise " + context);
                 var (item, offer) = store.itemPriceAndStock.Single(s => s.Key is Item i && i.QualifiedItemId == qualified);
                 Require(offer.Price == price && offer.Stock >= count, "stock or price " + context);
-                Console.WriteLine($"COUNTER {context} unit {price} buyer {who.id}");
-                return (Item)item;
+                if (map.Name != "Forest") Console.WriteLine($"COUNTER {context} unit {price} buyer {who.id}");
+                ClickShelf(who, store, item, price, count, slot);
             }
             finally
             {
@@ -74,7 +74,39 @@ internal sealed partial class Pair
             }
         }
 
-        private void Buy(Pair who, int slot, string product, int cost, int count = 1, Action reserve = null, Item article = null)
+        private static void ClickShelf(Pair who, ShopMenu store, ISalable item, int price, int count, int slot)
+        {
+            // Let the menu finish opening. All clicks and scrolling stay
+            // inside the managed menu, without mouse or keyboard events.
+            Game1.dialogueUp = false;
+            store.update(new GameTime(TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(350)));
+            int index = store.forSale.IndexOf(item);
+            for (int i = 0; i < index && index >= store.currentItemIndex + store.forSaleButtons.Count; i++)
+                store.receiveScrollWheelAction(-1);
+            int visible = index - store.currentItemIndex;
+            Require(visible >= 0 && visible < store.forSaleButtons.Count, "missing shelf " + item.QualifiedItemId);
+            var button = store.forSaleButtons[visible].bounds.Center;
+            int initial = who.Actor.Money;
+            who.team.MarkClean();
+            who.team.TickTree();
+            for (int i = 1; i <= count; i++)
+            {
+                store.receiveLeftClick(button.X, button.Y);
+                Require(store.heldItem?.QualifiedItemId == item.QualifiedItemId && store.heldItem.Stack == i &&
+                    who.Actor.Money == initial - i * price, "wrong cursor stack or price " + item.QualifiedItemId);
+            }
+            // The menu itself predicted the money and any shared stock edits.
+            who.SendTeam();
+            who.ReceiveTeam();
+            Require(who.Actor.Money == initial, "unpaired shop debit");
+            var dest = store.inventory.inventory[slot].bounds.Center;
+            store.receiveLeftClick(dest.X, dest.Y);
+            Require(store.heldItem == null && who.Actor.Items[slot]?.QualifiedItemId == item.QualifiedItemId,
+                "purchase did not reach slot " + slot);
+            Console.WriteLine($"CHECKOUT {who.id} {store.ShopId} {item.QualifiedItemId} x{count} slot {slot}");
+        }
+
+        private void Buy(Pair who, int slot, string product, int cost, int count = 1)
         {
             if (here.Name == "Forest") Approach(who, 27, 12, 0);
             else if (here.Name == "AnimalShop") Approach(who, 12, 16, 0);
@@ -87,12 +119,8 @@ internal sealed partial class Pair
             int before = who.team.Value.money.Value;
             string qualified = product.StartsWith("(") ? product : "(O)" + product;
             Require(prior == null || prior.QualifiedItemId == qualified && prior.Quality == 0, "no space for " + product);
-            var item = (article ?? CounterItem(who, qualified, cost, count)).getOne();
-            item.Stack = count;
             int total = cost * count;
-            PredictDebit(who, total, reserve);
-            if (prior == null) who.Actor.Items[slot] = item;
-            else prior.Stack += count;
+            Purchase(who, qualified, cost, count, slot);
             who.SendBag();
             who.ReceiveBag();
             Require(who.Actor.Items[slot]?.QualifiedItemId == qualified && who.Actor.Items[slot].Stack == owned + count,

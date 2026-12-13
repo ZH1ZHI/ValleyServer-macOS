@@ -37,15 +37,14 @@ internal sealed partial class Pair
             Game1.activeClickableMenu = null;
         }
 
-        // A shared-money prediction is undone immediately. Only the paired
-        // bundle or the validated transport request may commit that debit.
-        private static void PredictDebit(Pair p, int amount, Action reserve = null)
+        // A shared-money prediction is undone immediately. Only a validated
+        // transport request may commit the fare.
+        private static void PredictDebit(Pair p, int amount)
         {
             int before = p.team.Value.money.Value;
             Require(before >= amount, "insufficient earnings");
             p.team.MarkClean();
             p.team.TickTree();
-            reserve?.Invoke();
             p.team.Value.money.Value -= amount;
             p.SendTeam();
             p.ReceiveTeam();

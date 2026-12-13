@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_journey import account, check_menus, checkpoint, counter_orders, report
+from audit_journey import account, check_menus, checkpoint, checkouts, counter_orders, report
 from forage_journey import verify_nights
 
 
@@ -64,6 +64,20 @@ class AuditTests(unittest.TestCase):
         for part in ("12,15", "845", "(O)178", "unit 50", "buyer 2"):
             with self.subTest(field=part), self.assertRaises(RuntimeError):
                 counter_orders(line.replace(part, part + "0"), [receipt])
+
+    def test_native_checkout_requires_the_actual_buyer_stack_and_slot(self):
+        receipts = [
+            dict(Item=dict(DefinitionId="seed-483"), Retail=dict(Shop="SeedShop", PlayerId=1, Quantity=10),
+                 Change=dict(Slot=0)),
+            dict(Item=dict(DefinitionId="cc-613"), Retail=dict(Shop="Forest", PlayerId=2, Quantity=1),
+                 Change=dict(Slot=9)),
+        ]
+        lines = "CHECKOUT 1 SeedShop (O)483 x10 slot 0\nCHECKOUT 2 Traveler (O)613 x1 slot 9\n"
+        self.assertEqual(checkouts("", receipts), 0)
+        self.assertEqual(checkouts(lines, receipts), 2)
+        for part in ("1 SeedShop", "2 Traveler", "(O)613", "x10", "slot 9"):
+            with self.subTest(part=part), self.assertRaisesRegex(RuntimeError, "Checkout"):
+                checkouts(lines.replace(part, part + "0"), receipts)
 
     def test_notes_require_actions_and_the_right_reader_and_room(self):
         spring = "NOTE 1 1 14,23\nMENU 1 room 1\nNOTE 2 1 14,23\nMENU 2 room 1\n"

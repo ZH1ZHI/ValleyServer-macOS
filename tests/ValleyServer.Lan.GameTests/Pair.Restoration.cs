@@ -105,15 +105,13 @@ internal sealed partial class Pair
                     Units: need.Quantity));
                 if (buyer == b) Approach(b, 27, 12, 0);
                 var stock = buyer == a ? today : Stock(b, open: true);
-                var (article, offer) = stock.Single(s => s.Key is Item row && row.QualifiedItemId == id);
+                var offer = stock.Single(s => s.Key is Item row && row.QualifiedItemId == id).Value;
                 int take = Math.Min(need.Quantity - owned, offer.Stock);
                 int left = offer.Stock - take;
                 Require(take > 0 && offer.Price == info.Price && buyer.team.Value.money.Value >= offer.Price * take,
                     $"unaffordable {id} on day {a.host.Value.stats.DaysPlayed} at Forest 27,11");
                 VerifyStock(buyer == a ? b : a, id, offer.Stock);
-                Buy(buyer, stop.Slot, id, offer.Price, take,
-                    () => buyer.Actor.team.synchronizedShopStock.OnItemPurchased("Traveler", article, stock, take),
-                    Identity(article));
+                Buy(buyer, stop.Slot, id, offer.Price, take);
                 foreach (var player in new[] { a, b }) VerifyStock(player, id, left);
                 Require(Held(buyer, id) == owned + take, "stack after shopping " + id);
                 Console.WriteLine($"CART day {a.host.Value.stats.DaysPlayed} buyer {buyer.id} {id} x{take} left {left}");

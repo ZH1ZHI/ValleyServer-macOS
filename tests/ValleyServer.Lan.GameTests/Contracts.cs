@@ -60,6 +60,11 @@ internal static class Contracts
         if (Game1.temporaryContent is Data) return;
         Set("multiplayer", new NoteMultiplayer());
         Set("_temporaryContent", new Data());
+        PrepareMenu();
+    }
+
+    private static void PrepareMenu()
+    {
         Game1.mouseCursors ??= Game1.content.Load<Texture2D>("LooseSprites/Cursors");
         Game1.uiViewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
     }
@@ -109,6 +114,7 @@ internal static class Contracts
     // ranch action checks for pets in the host's house before listing supplies.
     internal static void PrepareCounter(GameLocation farm)
     {
+        PrepareMenu();
         Game1.characterData ??= DataLoader.Characters(Game1.content);
         Game1.cropData ??= DataLoader.Crops(Game1.content);
         Game1.fruitTreeData ??= DataLoader.FruitTrees(Game1.content);
