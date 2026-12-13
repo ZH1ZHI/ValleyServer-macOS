@@ -2,6 +2,12 @@
 
 [Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。同一窗口可并行管理多个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
 
+## 在另一台 Mac 上部署
+
+在开服机上完整解压经过校验的预览包，打开 `ValleyManager.app`。内置服务端自带运行时，开服机无需安装 Steam、游戏本体或 .NET SDK。要升级，先安全停服、退出并备份整个存档目录，再换用新应用。也可使用[独立 CLI 包](../README.md#独立联机测试版)，在解压目录运行 `./start.sh`。CLI 默认使用自己的 `lan-data/`。使用同一存档前，先停掉管理器中的农场，再用「复制启动命令」或给 CLI 指定 `--data` 绝对路径。
+
+[Mac mini 双机实测](../docs/manager-deployment.md)已验证局域网原版重连和旧存档升级。当前预览包只有临时签名，Gatekeeper 分发评估未通过。通过 SSH 传输的本地测试包能运行，浏览器下载后首次启动仍待签名、公证和复验。
+
 ## 本机试用
 
 1. 打开 `dist/ValleyManager.app`。首次使用选「新建农场」，设置本机显示名称、1–4 个角色位和钱包。默认仅本机，从 UDP 24642 起建议空闲端口。需要同一子网联机时再选择实际网卡。独立服没有 Steam 身份校验，仅在可信网络中启用。
@@ -70,6 +76,8 @@ VALLEY_SERVER_EXECUTABLE="$PWD/dist/ValleyManager.app/Contents/Resources/Server/
 ## English
 
 The optional SwiftUI manager can run multiple standalone LAN farms concurrently on Apple Silicon with macOS 13 or later. The preview UI is in Chinese. Build from the repository root using the commands above. The local ad hoc build is not notarized. The bundled host needs no separately installed .NET runtime or game.
+
+See the [Mac mini deployment and reconnect report](../docs/manager-deployment.md). Stop the farm, quit and back up the entire save directory before upgrading. The separate CLI package uses `./start.sh` and defaults to its own `lan-data/`. To reuse a stopped farm, pass its absolute path with `--data`. Both ad hoc builds failed the Gatekeeper distribution assessment. First launch after a browser download remains unverified.
 
 Use **新建农场** to create a farm or **打开农场** to select a standalone save directory containing `current.json`. The default listener is loopback. Select a private network interface only on a trusted subnet. Use **安全停服** and wait for the confirmed save before switching to a copied CLI command. Closing the window keeps an active farm running. Reopen it from the menu bar or Dock, or press ⌘1 while the app is active. Quit with ⌘Q to save and stop or cancel. The manager only controls its own child processes. Existing CLI and SSH deployments remain independent.
 
