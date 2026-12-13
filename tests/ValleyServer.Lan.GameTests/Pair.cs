@@ -62,7 +62,8 @@ internal sealed partial class Pair : IDisposable
         client.SendMessage(packet, NetDeliveryMethod.ReliableOrdered);
     }
 
-    private void Expect(int type, long from, Action<BinaryReader> parse, int timeout = 6000, bool morningSoil = false)
+    private void Expect(int type, long from, Action<BinaryReader> parse, int timeout = 6000, bool morningSoil = false,
+        (int Type, Action<BinaryReader> Parse)? alternative = null)
     {
         long end = Environment.TickCount64 + timeout;
         while (Environment.TickCount64 < end)
@@ -87,6 +88,7 @@ internal sealed partial class Pair : IDisposable
                 Require(bytes.Position == bytes.Length, "overnight soil trailing data");
                 continue;
             }
+            if (alternative is { } other && kind == other.Type) (type, parse) = other;
             Require(type == kind && from == sender && input.ReadInt32() == bytes.Length - 13,
                 $"peer {id} expected {type}/{from} received {kind}/{sender}");
             parse(input);
@@ -158,9 +160,13 @@ internal sealed partial class Pair : IDisposable
         for (int i = 0; i < 20; i++) peers[other].TickTree();
     }
 
-    private void ReceiveBag(bool morningSoil = false)
+    private void ReceiveBag(bool morningSoil = false) =>
+        Expect(0, -2, ReadBag, morningSoil: morningSoil);
+
+    private void ReadBag(BinaryReader reader)
     {
-        Expect(0, -2, r => { Require(r.ReadInt64() == id, "bag owner"); owner.Read(r); }, morningSoil: morningSoil);
+        Require(reader.ReadInt64() == id, "bag owner");
+        owner.Read(reader);
         for (int i = 0; i < 20; i++) owner.TickTree();
         owner.MarkClean();
         owner.TickTree();

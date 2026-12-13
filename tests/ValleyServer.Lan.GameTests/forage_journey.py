@@ -29,7 +29,8 @@ MINERALS = {"mine-start", "mine-confirm", "mine-refresh", "mine-return", "mine-o
 EXTENSIONS = {"capital", "center", "island"}
 ROD = {"rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"}
 RANCH = {"ranch-shop", "ranch-confirm"}
-CASES = ({"spring", "spring-resume", "capital-confirm"} | MINERALS | CART | LAKE | ROD | RANCH |
+RACE = {"race-start", "race-confirm", "race-refresh", "race-return"}
+CASES = ({"spring", "spring-resume", "capital-confirm"} | MINERALS | CART | LAKE | ROD | RANCH | RACE |
          STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS)
 
 
@@ -160,7 +161,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
                    receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|COUNTER|CHECKOUT|NOTE|MENU|EVENT|"
-                                       r"DOCK|PROMPT|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
+                                       r"RACE|DOCK|PROMPT|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
         if retry:
@@ -189,6 +190,17 @@ def exercise(output, scope, run_pair, resume=None, build=None):
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
+    if scope == "race":
+        market = stage_pair("spring-market")
+        picked = stage_pair("race-start")
+        rejoin("race-confirm", picked)
+        refreshed = stage_pair("race-refresh")
+        rejoin("race-return", refreshed)
+        check(market["ItemFlows"] == picked["ItemFlows"][:-1] and
+              refreshed["ItemFlows"][:-1] == picked["ItemFlows"] and
+              market["Wallet"] == picked["Wallet"] == refreshed["Wallet"], "Race changed an earlier award or payment")
+        print(f"PASS contested silver leek, restart, next-day pickup and rejoin. Evidence {report}", flush=True)
+        return
     if scope == "minerals":
         market = stage_pair("spring-market")
         found = stage_pair("mine-start")
@@ -460,6 +472,8 @@ def validate(case, world, days):
             check(item == flow["Item"] and item["Quality"] == quality and item["Quantity"] == 1 and
                   flow["Change"]["InventoryId"] == f"player:{player}" and
                   flow["RuleReference"].startswith(f"forage:{loc}:"), f"Source and quality of {key}")
+    elif case in RACE:
+        validate_race(world, case in ("race-refresh", "race-return"), ordinary, bags, players)
     elif case in STORY:
         state = world["Restoration"]
         opened = case not in ("spring-rest", "spring-rain")
@@ -660,6 +674,29 @@ def validate(case, world, days):
         if travelled:
             check(all(p["ResumePosition"]["X"] == 22 and p["ResumePosition"]["Y"] == 10.25
                       for p in players.values()), "Bus return landing")
+
+
+def validate_race(world, refreshed, ordinary, bags, players):
+    count = 2 if refreshed else 1
+    awards = world["ItemFlows"][8:]  # Day one has four pickups and four shipments.
+    expected = dict(DefinitionId="cc-20", Quality=1, Quantity=1, Instance=None)
+    winners = {award["Change"]["InventoryId"] for award in awards}
+    check(world["Calendar"]["DayId"] == 1 + count and len(awards) == len(winners) == count and
+          winners <= {"player:1", "player:2"} and
+          len(ordinary) == 14 and not any(resource["LocationId"] == "Mountain" and
+              (resource["Position"]["X"], resource["Position"]["Y"]) == (14, 37) for resource in ordinary),
+          "Unexpected pickup count, repeated owner or leftover leek")
+    for award in awards:
+        change = award["Change"]
+        check(award["RuleReference"] == "forage:Mountain:14:37" and award["Kind"] == 0 and
+              change["Slot"] == 0 and change["Before"] is None and change["After"] == award["Item"] == expected and
+              bags[change["InventoryId"]][change["Slot"]] == expected, "Silver leek source, stack or slot")
+    for i in (1, 2):
+        owner = f"player:{i}"
+        items = [item for item in bags[owner] if item and item["DefinitionId"] == "cc-20"]
+        check(players[i]["ResumeLocationId"] == "Mountain" and
+              players[i]["Skills"]["Foraging"]["Experience"] == 14 + 7 * (owner in winners) and
+              items == ([expected] if owner in winners else []), "Wrong inventory or XP after contested pickup")
 
 
 def validate_minerals(case, world):

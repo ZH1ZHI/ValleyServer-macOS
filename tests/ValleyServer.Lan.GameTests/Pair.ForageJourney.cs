@@ -681,7 +681,8 @@ internal sealed partial class Pair
         using var b = new Pair();
         string start = phase switch
         {
-            "spring-rest" or "spring-market" => "Mountain",
+            "spring-rest" or "spring-market" or "race-confirm" or "race-refresh" or "race-return" => "Mountain",
+            "race-start" => null,
             "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
             "bus-confirm" or "spring-sow" => "BusStop",
             "ranch-funds" or "ranch-shop" => null,
@@ -698,8 +699,16 @@ internal sealed partial class Pair
                 or "gold-shop" or "gold-harvest" or "desert-harvest" or "crafts-confirm" => null,
             _ => "Town"
         };
-        b.Join(port, 2, start);
-        a.Join(port, 1, start);
+        if (phase is "race-confirm" or "race-return")
+        {
+            a.Join(port, 1, start);
+            b.Join(port, 2, start);
+        }
+        else
+        {
+            b.Join(port, 2, start);
+            a.Join(port, 1, start);
+        }
         a.Peer(2);
         b.Peer(1);
         var walk = new ForageWalk(a, b, start == null ? a.Home : a.outside.Value);
@@ -721,6 +730,10 @@ internal sealed partial class Pair
         else if (phase == "winter") walk.NextSeason(3);
         else if (phase == "winter-confirm") walk.Confirm(3);
         else if (phase == "spring-market") walk.Ship(0, 1);
+        else if (phase == "race-start") walk.Race();
+        else if (phase == "race-confirm") walk.VerifyRace(false);
+        else if (phase == "race-refresh") walk.RefreshRace();
+        else if (phase == "race-return") walk.VerifyRace(true);
         else if (phase is "income-start" or "income" or "capital-start" or "capital")
         {
             if (phase == "capital-start")

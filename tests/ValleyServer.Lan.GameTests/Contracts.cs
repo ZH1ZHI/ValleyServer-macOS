@@ -578,6 +578,10 @@ internal static class Contracts
                     case "ferry-confirm":
                     case "parts-confirm":
                     case "parts":
+                    case "race-start":
+                    case "race-confirm":
+                    case "race-refresh":
+                    case "race-return":
                     case "spring-market":
                     case "income-start":
                     case "income":

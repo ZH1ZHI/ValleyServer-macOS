@@ -3,7 +3,7 @@ from copy import deepcopy
 import unittest
 
 import center_journey as center
-from forage_journey import check_history, digest, resume_checkpoint
+from forage_journey import check_history, digest, resume_checkpoint, validate_race
 
 
 class EvidenceTests(unittest.TestCase):
@@ -99,6 +99,30 @@ class EvidenceTests(unittest.TestCase):
         self.world["ItemFlows"].pop(0)
         with self.assertRaisesRegex(RuntimeError, "starting stack"):
             center.verify_inventory(self.world)
+
+    def test_only_one_player_gets_the_contested_leek_and_its_xp(self):
+        self.world["ItemFlows"] = [None] * 8
+        picked = self.stack("forage:Mountain:14:37", "cc-20", 1, grade=1)
+        items = {"player:1": self.world["Entities"]["Inventories"][0]["Slots"], "player:2": [None]}
+        players = {i: dict(ResumeLocationId="Mountain", Skills={"Foraging": {"Experience": xp}})
+                   for i, xp in ((1, 21), (2, 14))}
+        nodes = [dict(LocationId="Farm")] * 14
+
+        def verify():
+            validate_race(self.world, False, nodes, items, players)
+
+        verify()
+        items["player:2"][0] = picked["Item"]
+        with self.assertRaises(RuntimeError):
+            verify()
+        items["player:2"][0] = None
+        players[2]["Skills"]["Foraging"]["Experience"] = 21
+        with self.assertRaises(RuntimeError):
+            verify()
+        players[2]["Skills"]["Foraging"]["Experience"] = 14
+        self.world["ItemFlows"].append(picked)
+        with self.assertRaises(RuntimeError):
+            verify()
 
     def test_preserve_quality_and_slot(self):
         self.stack("forage:Mountain:14:37", "cc-20", 1, 1)
