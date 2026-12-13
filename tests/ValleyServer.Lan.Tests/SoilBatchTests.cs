@@ -5,34 +5,38 @@ using static TestClients;
 
 internal static class SoilBatchTests
 {
-    private static byte[] Row(NetVersion clock, Position[] targets, params int[] caches) => LobbyProtocol.Frame(6, w =>
+    private static byte[] Row(NetVersion clock, Position[] targets, params int[] caches) =>
+        Till(clock, targets, false, caches.Select(i => (targets[i], clock)).ToArray());
+
+    private static byte[] Till(NetVersion clock, Position[] targets, bool wet,
+        params (Position Tile, NetVersion Version)[] caches) => LobbyProtocol.Frame(6, w =>
     {
         new FarmScene().Write(w, clock, (root, size) =>
         {
             root.Fields(size, 19);
-            void Key(int index)
+            void Key(Position tile, NetVersion version)
             {
-                root.Write((float)targets[index].X);
-                root.Write((float)targets[index].Y);
-                clock.Write(root);
+                root.Write((float)tile.X);
+                root.Write((float)tile.Y);
+                version.Write(root);
             }
             root.Write7BitEncodedInt(targets.Length);
             for (int i = 0; i < targets.Length; i++)
             {
                 root.Write(false);
-                Key(i);
+                Key(targets[i], clock);
                 root.Write((byte)0);
                 root.Write("StardewValley.TerrainFeatures.HoeDirt");
                 root.Write(0);
                 root.Write((short)0);
-                root.Write(0);
+                root.Write(wet ? 1 : 0);
                 root.Write(false);
                 root.Write(-1L);
             }
             root.Write7BitEncodedInt(caches.Length);
-            foreach (int i in caches)
+            foreach (var (tile, version) in caches)
             {
-                Key(i);
+                Key(tile, version);
                 root.Block(b =>
                 {
                     b.Write(false);
@@ -44,6 +48,7 @@ internal static class SoilBatchTests
 
     public static async Task Run()
     {
+        await WetNeighbour();
         Position[] targets = [new(60, 18), new(61, 18)];
         var row = Row(new(0, 5), targets, 1, 0);
         Check(LocationDelta.Read(row, 1) == null && LocationDelta.ReadBatch(row, 1) is
@@ -103,5 +108,46 @@ internal static class SoilBatchTests
         await lan.Expect(1, 0, -2);
         Check((await engine.InspectAsync()).World.Entities!.Soil.Length == 4, "adjacent open space blocked");
         Console.WriteLine("PASS invalid groups roll back, cabin entrance stays usable and valid neighboring tiles survive a refresh");
+    }
+
+    private static async Task WetNeighbour()
+    {
+        var left = new Position(60, 18);
+        var right = new Position(61, 18);
+        var tick = new NetVersion(1, 1);
+        var neighbours = Till(tick, [right], true, (left, default), (right, tick));
+        var invalid = new[]
+        {
+            Till(tick, [right], true, (left, default), (left, tick)),
+            Till(tick, [right], true, (right, default)),
+            Till(tick, [right], true, (left, new(2, 1))),
+            Till(tick, [right], true, (left, new(1, 2))),
+            Till(tick, [right], true, (new(59, 18), default)),
+            Till(tick, [right], true, (new(60.5, 18.5), default)),
+            Till(tick, [new(0, 1)], true, (new(-1, 1), default)),
+            Till(tick, [right], true, (left, default))
+        };
+        invalid[^1][^1] = 1; // a keyed update other than a zero neighbour cache
+        Check(invalid.All(frame => LocationDelta.ReadBatch(frame, 1) == null) &&
+            LocationDelta.Read(neighbours, 1) is { Action: FarmAction.Till, Wet: true, Tile.X: 61 },
+            "invalid or lost structural neighbour cache");
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: LobbySnapshot.NewFarm());
+        await engine.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Rain, 1, 0));
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        lan.Send(1, Row(new(0, 1), [left]));
+        await lan.Expect(1, 3);
+        await lan.Expect(1, 0, -2);
+        await lan.Expect(2, 6, -2);
+        foreach (var bad in invalid) lan.Send(1, bad);
+        lan.Send(1, neighbours);
+        lan.Send(1, neighbours);
+        await lan.Expect(1, 0, -2);
+        await lan.Expect(2, 6, -2);
+        var world = (await engine.InspectAsync()).World;
+        Check(world.Entities!.Soil.Length == 2 && world.Entities.Soil.All(t => t.IsWet) &&
+            world.Players[0].Vitals!.Stamina == 266, "neighbour retill or missing wet edit");
+        Console.WriteLine("PASS adjacent wet till after a rain correction, two viewers, one charge per tile");
     }
 }

@@ -60,15 +60,22 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
         if (edits.Length == 0 || edits.Any(e => e.Action != edits[0].Action || e.Input != edits[0].Input))
             return null;
         if (structural == 0) return edits;
-        int caches = r.Count(edits[0].Add ? count : 0);
-        var seen = 0;
+        // After a rain correction the next till can carry field 5 for
+        // the four adjacent, already-present keys as well as its own key.
+        // Consume only those cache writes, never turn them into tool edits.
+        int caches = r.Count(edits[0].Add ? count * 5 : 0);
+        if (!r.Valid || caches == 0) return r.Valid ? edits : null;
+        var seen = new HashSet<Position>();
         for (int i = 0; i < caches; i++)
         {
             var tile = new Position(r.Single(), r.Single());
             var version = r.Version();
-            int index = Array.FindIndex(edits, e => e.Tile == tile && e.Version == version);
-            if (index < 0 || (seen & (1 << index)) != 0) return null;
-            seen |= 1 << index;
+            if (!r.Valid || !WarpRequest.InBounds("Farm", tile) ||
+                tile.X != Math.Truncate(tile.X) || tile.Y != Math.Truncate(tile.Y) ||
+                version.Host > clock.Host || version.Client > clock.Client || !seen.Add(tile)) return null;
+            var added = Array.Find(edits, e => e.Tile == tile);
+            if (added != null ? added.Version != version :
+                !Array.Exists(edits, e => Math.Abs(e.Tile.X - tile.X) + Math.Abs(e.Tile.Y - tile.Y) == 1)) return null;
             var update = r.Block();
             if (update.Boolean()) return null;
             var attributes = update.Block();
