@@ -6,6 +6,14 @@ internal static class ContractFixtures
     public static async Task Create(string path, WorldSnapshot world)
     {
         Directory.CreateDirectory(path);
+        // Only the independent host's own numeric contract goes into this
+        // temporary file. The game compares it against its installed menu.
+        File.WriteAllLines(Path.Combine(path, "standard-bundles"), StandardBundles.All.Select(b =>
+        {
+            string slots = b.Price > 0 ? $"-1 {b.Price} {b.Price}" :
+                string.Join(" ", b.Items.Select(i => $"{i.ObjectId} {i.Count} {(int)i.Minimum}"));
+            return $"{b.Id}/{b.Room}/{b.Needed}/{slots}";
+        }));
         void Write(string name, byte[] data) => File.WriteAllBytes(Path.Combine(path, name), data);
         await using var server = await ServerEngine.CreateAsync(new FileSnapshotStore(Path.Combine(path, "store")), initialWorld: world);
         var session = Guid.NewGuid();

@@ -1,4 +1,5 @@
 """Check the ordinary two-player route against saved server state after every clean stop."""
+import hashlib
 import json
 import re
 
@@ -15,7 +16,7 @@ MINE_SITES = {
 STORY = {"spring-rest", "spring-rain", "spring-intro", "spring-scroll", "spring-wizard",
          "spring-donate", "spring-confirm"}
 SEASONS = {"summer", "fall", "winter", "winter-confirm"}
-SALES = {"spring-market", "income-start", "income", "summer-funds", "fall-funds", "gold-funds", "desert-funds", "rod-funds"}
+SALES = {"capital-start", "capital", "spring-market", "income-start", "income", "summer-funds", "fall-funds", "gold-funds", "desert-funds", "rod-funds"}
 TRAVEL = {"vault-first", "vault-confirm", "vault-last", "bus-repair", "bus-trip", "bus-confirm"}
 PANTRY = {"spring-sow", "spring-harvest", "pantry-confirm"}
 CROPS = {f"{season}-{task}" for season in ("summer", "fall", "gold") for task in ("shop", "crops", "harvest")}
@@ -24,7 +25,8 @@ CRAFTS = {"desert-harvest", "construction", "timber-confirm", "construction-conf
 LAKE = {"lake-funds", "lake-shop", "lake-spring", "lake-partial", "lake-summer", "lake-confirm"}
 CART = {"cart-funds", "cart-buy", "cart-confirm", "cart-reset"}
 MINERALS = {"mine-start", "mine-confirm", "mine-refresh", "mine-return", "mine-offer"}
-CASES = MINERALS | CART | LAKE | {"spring", "spring-resume", "rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
+EXTENSIONS = {"capital", "center", "island"}
+CASES = {"capital-confirm"} | MINERALS | CART | LAKE | {"spring", "spring-resume", "rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
 
 
 def check(ok, description):
@@ -57,11 +59,41 @@ def check_unpicked_materials(world):
     return other
 
 
-def exercise(output, scope, run_pair):
+def digest(world):
+    # Bind the next invocation to all saved state including the player bags.
+    return hashlib.sha256(json.dumps(world, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def check_history(rows, world):
+    check(rows and rows[0]["case"] == "spring" and rows[0]["date"]["DayId"] == 1,
+          "Expected an ordinary spring journey")
+    prior_day, prior_revision = 1, -1
+    for row in rows:
+        day = row["date"]["DayId"]
+        check(row["world"] == world["WorldId"] and row["revision"] > prior_revision and
+              day >= prior_day and row["nights"] == day - prior_day and row["client"] == rows[0]["client"],
+              "Journey changed farms or clients or skipped a checkpoint")
+        prior_day, prior_revision = day, row["revision"]
+    last = rows[-1]
+    check(last["revision"] == world["Revision"] and last["date"] == world["Calendar"] and
+          last["flows"] == len(world["ItemFlows"]) and last["slots"] == world["Restoration"]["Slots"] and
+          last["gold"] == world["Wallet"]["Gold"].get("0", 0) and
+          last["wallet_version"] == world["Wallet"]["Version"] and
+          last["rooms"] == world["Restoration"]["RestoredRooms"] and
+          last["readers"] == world["Restoration"]["Readers"] and
+          last["scrolls"] == world["Restoration"]["ScrollDays"] and
+          ("digest" not in last or last["digest"] == digest(world)),
+          "Continuation requires an unchanged ordinary world and complete nightly history")
+
+
+def exercise(output, scope, run_pair, resume=None, build=None):
     """Use the same ordinary directory for every stage, including read-only rejoins."""
     saved = output / "spring/world"
     report = output / "journey.jsonl"
     previous_day = 1
+    target = scope
+    if scope in EXTENSIONS:
+        scope = "crafts"
 
     def stage_pair(case, repeat=None, days=1):
         nonlocal previous_day
@@ -89,13 +121,16 @@ def exercise(output, scope, run_pair):
               f"{case} skipped, duplicated or rolled back a two-player night")
         previous_day = day
         row = dict(case=folder.name, client=version, world=world_id, revision=world["Revision"], date=world["Calendar"],
+                   build=build, digest=digest(world),
+                   pending=re.findall(r"^PENDING .*", client, re.M),
                    town=world["Conditions"]["Regions"]["Town"]["Today"]["Kind"],
                    scrolls=state["ScrollDays"], readers=state["Readers"], slots=state["Slots"],
                    gold=world["Wallet"]["Gold"].get("0", 0), wallet_version=world["Wallet"]["Version"],
-                   rooms=state["RestoredRooms"], nights=len(mornings),
+                   rooms=state["RestoredRooms"], nights=len(mornings), repairs=state["Repairs"],
+                   ferry=state["FerryReady"], passengers=state["BoatPassengers"],
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
-                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
+                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|DOCK|PROMPT|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
         with report.open("a") as stream:
@@ -106,6 +141,13 @@ def exercise(output, scope, run_pair):
         current = stage_pair(case)
         check(current["Revision"] > prior["Revision"] and
               current == dict(prior, Revision=current["Revision"]), f"{case} modified saved state")
+
+    if resume is not None:
+        rows = [json.loads(line) for line in report.read_text().splitlines()]
+        check_history(rows, resume)
+        previous_day = resume["Calendar"]["DayId"]
+        initial = dict(WorldId=resume["WorldId"], ItemFlows=resume["ItemFlows"][:4])
+        return extend(target, rows[-1]["case"], resume, stage_pair, rejoin)
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
@@ -266,6 +308,8 @@ def exercise(output, scope, run_pair):
                   after["Restoration"]["ScrollDays"] == before["Restoration"]["ScrollDays"] and
                   all(set(v).issubset(after["Restoration"]["Slots"][k]) for k, v in before["Restoration"]["Slots"].items()),
                   "Lost prior progress or unexpected payment during the Crafts Room journey")
+    if target in EXTENSIONS:
+        return extend(target, "crafts-confirm", finished, stage_pair, rejoin)
     print(f"PASS {scope} forage journey, two readers and {len(donated['Restoration']['Slots'])} seasonal bundles. "
           f"Evidence {report}", flush=True)
 
@@ -349,7 +393,9 @@ def validate(case, world, days):
         return validate_crafts(case, world)
     if case in MINERALS:
         return validate_minerals(case, world)
-    ordinary = check_unpicked_materials(world)
+    if case == "capital-confirm":
+        return check_capital(world)
+    ordinary = None if case in ("capital", "capital-start") else check_unpicked_materials(world)
     bags = {bag["Id"]: bag["Slots"] for bag in entities["Inventories"]}
     players = {p["Id"]: p for p in world["Players"]}
     if case in ("spring", "spring-resume"):
@@ -629,3 +675,52 @@ def validate_crafts(case, world):
               spent["RuleReference"] == f"offering:19:{slot}" and spent["Item"] == gained["Item"] and
               spent["Change"] == dict(gained["Change"], Before=gained["Item"], After=None),
               f"Missing or duplicate exotic item {number}")
+
+
+def check_capital(world):
+    state = world["Restoration"]
+    check(state["Readers"] == [1, 2] and state["RestoredRooms"] == [1, 4] and
+          sorted(state["Slots"]["21"]) == [0, 1, 2, 3] and 4 in state["Slots"]["34"] and
+          3 in state["Slots"]["32"] and not state["Repairs"] and not state["BoatPassengers"] and
+          world["Wallet"]["Gold"]["0"] >= 100000 and not world["Shipping"]["Pending"] and
+          all(p["ResumeLocationId"] == "Cabin" and p["Mine"]["Deepest"] == 2 for p in world["Players"]),
+          "Lost rooms, mineral progress, depth or payment during ordinary shipments")
+
+
+def extend(target, checkpoint, world, stage_pair, rejoin):
+    """Repeatable milestones. Only the two managed clients can advance the host."""
+    if checkpoint == "crafts-confirm":
+        validate_crafts(checkpoint, world)
+        mined = stage_pair("mine-start")
+        rejoin("mine-confirm", mined)
+        current = stage_pair("mine-offer")
+        check(world["ItemFlows"] == mined["ItemFlows"][:-6] and mined["ItemFlows"] == current["ItemFlows"][:-6]
+              and world["Wallet"] == mined["Wallet"] == current["Wallet"] and
+              all(f["RuleReference"].startswith("offering:") for f in current["ItemFlows"][-6:]),
+              "Exactly six collections and six offerings")
+        checkpoint, world = "mine-offer", current
+    if checkpoint == "mine-offer" or checkpoint.startswith("capital-") and checkpoint != "capital-confirm":
+        while world["Wallet"]["Gold"]["0"] < 100000:
+            calendar = world["Calendar"]
+            days = 29 - calendar["Day"]
+            case = "capital-start" if checkpoint == "mine-offer" else "capital"
+            next_world = stage_pair(case, calendar["DayId"], days)
+            revenue = next_world["LastSettlement"]["Economy"]["Revenue"]
+            check(next_world["Calendar"]["DayId"] == calendar["DayId"] + days and
+                  next_world["Wallet"]["Gold"]["0"] == world["Wallet"]["Gold"]["0"] + revenue and
+                  next_world["Wallet"]["Version"] == world["Wallet"]["Version"] + 1 and
+                  next_world["Restoration"] == world["Restoration"] and
+                  next_world["ItemFlows"][:len(world["ItemFlows"])] == world["ItemFlows"] and
+                  len(next_world["ItemFlows"]) - len(world["ItemFlows"]) ==
+                  (days + 1) * len(FORAGE_IDS[calendar["Season"]]), "Unexpected income or material loss")
+            world, checkpoint = next_world, case
+        rejoin("capital-confirm", world)
+        checkpoint = "capital-confirm"
+    if checkpoint == "capital-confirm":
+        check_capital(world)
+        print(f"PASS ordinary mine donations and shared earnings {world['Wallet']['Gold']['0']}g", flush=True)
+    if target == "capital":
+        check(checkpoint == "capital-confirm", "Expected a finished Crafts Room or a verified shipment checkpoint")
+        return
+    import center_journey
+    return center_journey.complete(target, checkpoint, world, stage_pair, rejoin)

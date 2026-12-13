@@ -86,7 +86,8 @@ internal sealed partial class Pair
             Go("Cabin");
             Rest();
             foreach (var p in new[] { a, b })
-                Require(p.host.Value.mailReceived.Contains("ccVault"), "bus repair missing on host");
+                Require(p.host.Value.mailReceived.Contains("ccVault") && p.Actor.mailReceived.Contains("ccVault") &&
+                    !p.Actor.hasCompletedCommunityCenter(), "bus repair or premature completion");
         }
 
         internal void RoundTrip(Action visit = null)

@@ -19,7 +19,7 @@ internal sealed partial class Pair
             new("Farm", 60, 18, 190, -75, 2, 1, 9), new("Farm", 61, 18, 192, -75, 3, 2, 0)
         };
 
-        private void Buy(Pair who, int slot, string product, int cost, int count = 1, Action reserve = null)
+        private void Buy(Pair who, int slot, string product, int cost, int count = 1, Action reserve = null, Item article = null)
         {
             if (here.Name == "Forest") Approach(who, 27, 12, 0);
             else if (here.Name == "AnimalShop") Approach(who, 12, 16, 0);
@@ -27,16 +27,20 @@ internal sealed partial class Pair
             who.Activate();
             Game1.currentLocation = who.outside.Value;
             who.Actor.currentLocation = Game1.currentLocation;
-            Require(who.Actor.Items[slot] == null, "no space for " + product);
+            var prior = who.Actor.Items[slot];
+            int owned = prior?.Stack ?? 0;
             int before = who.team.Value.money.Value;
             string qualified = product.StartsWith("(") ? product : "(O)" + product;
-            var item = ItemRegistry.Create(qualified, count);
+            Require(prior == null || prior.QualifiedItemId == qualified && prior.Quality == 0, "no space for " + product);
+            var item = article?.getOne() ?? ItemRegistry.Create(qualified, count);
+            item.Stack = count;
             int total = cost * count;
             PredictDebit(who, total, reserve);
-            who.Actor.Items[slot] = item;
+            if (prior == null) who.Actor.Items[slot] = item;
+            else prior.Stack += count;
             who.SendBag();
             who.ReceiveBag();
-            Require(who.Actor.Items[slot]?.QualifiedItemId == qualified && who.Actor.Items[slot].Stack == count,
+            Require(who.Actor.Items[slot]?.QualifiedItemId == qualified && who.Actor.Items[slot].Stack == owned + count,
                 "missing purchase " + product);
             foreach (var viewer in new[] { a, b })
             {

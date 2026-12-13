@@ -30,6 +30,9 @@ internal sealed partial class Pair
             {
                 if (p.X < 0 || p.Y < 0 || p.X >= ground.LayerWidth || p.Y >= ground.LayerHeight ||
                     ground.Tiles[p.X, p.Y] == null || here.objects.ContainsKey(new Vector2(p.X, p.Y))) return false;
+                // The movable gangway covers water on the static map. Its
+                // southern end is also the ferry's normal return position.
+                if (here.Name == "BoatTunnel" && p.X == 6 && p.Y == 9) return true;
                 // The bridge to the mine has a passable deck over water.
                 if (buildings.Tiles[p.X, p.Y] != null ?
                     here.doesTileHaveProperty(p.X, p.Y, "Passable", "Buildings") == null :
@@ -93,6 +96,8 @@ internal sealed partial class Pair
                     "LockedDoorWarp 6 29 SeedShop 900 2100" => (43, 56, 6, 29),
                 "FishShop" when here.Name == "Beach" && here.doesTileHaveProperty(30, 33, "Action", "Buildings") ==
                     "LockedDoorWarp 5 9 FishShop 900 1700" => (30, 33, 5, 9),
+                "BoatTunnel" when here.Name == "FishShop" &&
+                    here.doesTileHaveProperty(4, 3, "Action", "Buildings") == "WarpBoatTunnel" => (4, 3, 6, 12),
                 "AnimalShop" when here.Name == "Forest" && here.doesTileHaveProperty(90, 15, "Action", "Buildings") ==
                     "LockedDoorWarp 13 19 AnimalShop 900 1800" => (90, 15, 13, 19),
                 "UndergroundMine1" when here.Name == "Mine" => (23, 9, 10, 4),
@@ -608,7 +613,10 @@ internal sealed partial class Pair
             "bus-confirm" or "spring-sow" => "BusStop",
             "rod-funds" or "rod-shop" or "lake-shop" or "cart-funds" or "cart-buy" => null,
             "cart-confirm" or "cart-reset" => "Forest",
-            "mine-start" => null,
+            "market" or "parts" or "center-confirm" or "parts-confirm" or "dock-repair" or "embark" => null,
+            "dock-pair" or "sail-pair" => "FishShop",
+            "ferry-open" or "ferry-confirm" => "BoatTunnel",
+            "mine-start" or "capital" or "capital-confirm" or "wheat-shop" or "hay-shop" => null,
             "mine-confirm" or "mine-refresh" or "mine-return" or "mine-offer" => "Mountain",
             "rod-confirm" or "rod-catch" or "catch-confirm" or "catch-stack" or "stack-confirm" or "lake-spring" => "Beach",
             "spring-harvest" or "summer-shop" or "summer-harvest" or "fall-shop" or "fall-harvest"
@@ -638,7 +646,25 @@ internal sealed partial class Pair
         else if (phase == "winter") walk.NextSeason(3);
         else if (phase == "winter-confirm") walk.Confirm(3);
         else if (phase == "spring-market") walk.Ship(0, 1);
-        else if (phase is "income-start" or "income") walk.Earn(days);
+        else if (phase is "income-start" or "income" or "capital-start" or "capital")
+        {
+            if (phase == "capital-start")
+            {
+                walk.Go("BusStop");
+                walk.Go("Farm");
+                walk.Go("Cabin");
+            }
+            walk.Earn(days);
+        }
+        else if (phase == "capital-confirm")
+        {
+            Require(a.team.Value.money.Value == b.team.Value.money.Value && a.team.Value.money.Value >= 100000,
+                "missing shared earnings");
+            foreach (var player in new[] { a, b })
+                Require(player.world.Value.Bundles[21].All(v => v) && player.world.Value.Bundles[34][4] &&
+                    player.world.Value.Bundles[32][3] && player.host.Value.mailReceived.Contains("ccVault") &&
+                    player.host.Value.mailReceived.Contains("ccCraftsRoom"), "progress reset during earning");
+        }
         else if (phase is "vault-first" or "vault-last") walk.Vault(phase == "vault-last");
         else if (phase == "vault-confirm") walk.VerifyPayments(2);
         else if (phase == "bus-repair") walk.Repair();
@@ -687,6 +713,21 @@ internal sealed partial class Pair
         else if (phase is "mine-confirm" or "mine-return") walk.VerifyMinerals();
         else if (phase == "mine-refresh") walk.RefreshMinerals();
         else if (phase == "mine-offer") walk.OfferMinerals();
+        else if (phase == "wheat-shop") walk.WheatShop();
+        else if (phase == "grow-wheat") walk.Wheat();
+        else if (phase == "hay-shop") walk.HayShop();
+        else if (phase == "market") walk.Markets(days);
+        else if (phase == "center-confirm") walk.VerifyCenter();
+        else if (phase == "parts") walk.Markets(days, boat: true);
+        else if (phase == "parts-confirm") walk.VerifyParts();
+        else if (phase is "dock-repair" or "dock-pair")
+        {
+            walk.RepairDock();
+            if (phase == "dock-pair") walk.OpenFerry();
+        }
+        else if (phase == "ferry-open") walk.OpenFerry();
+        else if (phase is "embark" or "sail-pair") walk.FirstSailing();
+        else if (phase == "ferry-confirm") walk.VerifyReturn();
         else throw new ArgumentOutOfRangeException(nameof(phase));
         Console.WriteLine($"PASS loopback {phase} day {a.host.Value.stats.DaysPlayed}");
     }

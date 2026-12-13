@@ -129,7 +129,7 @@ internal sealed partial class Pair
                     int left = offer.Stock - 1;
                     VerifyStock(b, id, offer.Stock);
                     Buy(a, 0, id, offer.Price, reserve: () =>
-                        a.Actor.team.synchronizedShopStock.OnItemPurchased("Traveler", article, stock, 1));
+                        a.Actor.team.synchronizedShopStock.OnItemPurchased("Traveler", article, stock, 1), article: item);
                     foreach (var player in new[] { a, b }) VerifyStock(player, id, left);
                     Console.WriteLine($"CART {id} stock {left + 1} price {offer.Price} left {left}");
                     CheckCart();

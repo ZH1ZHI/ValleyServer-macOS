@@ -37,6 +37,42 @@ internal sealed partial class Pair
             Go("SeedShop");
         }
 
+        internal void WheatShop()
+        {
+            int day = (int)a.host.Value.stats.DaysPlayed;
+            Require((day - 1) % 112 == 56, "expected Fall 1 before wheat");
+            EnterShop();
+            Buy(a, 0, "483", 10, 10);
+            Go("Town");
+        }
+
+        internal void Wheat()
+        {
+            var field = (from y in new[] { 26, 28 }
+                         from x in Enumerable.Range(58, 5)
+                         select new Plant(x, y, "483", 262, 4, 0, 1)).ToArray();
+            SowGarden(field, fertilize: false);
+            GrowGarden(field, 35);
+            Go("BusStop");
+            Go("Farm");
+            Go("Cabin");
+        }
+
+        internal void HayShop()
+        {
+            WaitForTime(900, 1500);
+            Go("Farm");
+            Go("Forest");
+            Go("AnimalShop");
+            Buy(b, 0, "178", 50, 10);
+            Go("Forest");
+            Go("Town");
+            Donate(35, 5, new[] { new Stop("AnimalShop", 12, 15, 178, 0, 1, 2, 0, Units: 10) });
+            Go("BusStop");
+            Go("Farm");
+            Go("Cabin");
+        }
+
         internal void SummerShop()
         {
             ConfirmBalance(1765);
@@ -65,7 +101,7 @@ internal sealed partial class Pair
         }.Concat(Enumerable.Range(57, 5).Select(x => new Plant(x, 18, "479", 254, 12, 1, 1, Grade: 2))).ToArray();
 
         private void NearPlant(Pair who, Plant plant) => Approach(who, plant.X,
-            plant.Y switch { 16 or 18 => 17, 20 or 22 => 21, 24 => 23, _ => throw new ArgumentException() }, 0);
+            plant.Y switch { 16 or 18 => 17, 20 or 22 => 21, 24 => 23, 26 or 28 => 27, _ => throw new ArgumentException() }, 0);
 
         private void SelectTool(Pair who, int index)
         {
@@ -105,7 +141,7 @@ internal sealed partial class Pair
             }
         }
 
-        private void SowGarden(Plant[] row)
+        private void SowGarden(Plant[] row, bool fertilize = true)
         {
             Go("BusStop");
             Go("Farm");
@@ -134,14 +170,19 @@ internal sealed partial class Pair
             {
                 var fertilizer = plant.Grade == 2 ? a : plain++ < 2 ? a : b;
                 string input = plant.Grade == 2 ? "(O)369" : "(O)370";
-                NearPlant(fertilizer, plant);
-                Tend(fertilizer, plant.Tile, p => p.fertilizer.Value = input);
+                if (fertilize)
+                {
+                    NearPlant(fertilizer, plant);
+                    Tend(fertilizer, plant.Tile, p => p.fertilizer.Value = input);
+                }
+                else input = null;
                 var who = plant.Owner == 1 ? a : b;
                 NearPlant(who, plant);
                 Tend(who, plant.Tile, p => p.crop = new Crop(plant.Seed, plant.X, plant.Y, who.Map));
                 foreach (var viewer in new[] { a, b })
                     Require(Plot(viewer, plant.Tile).crop.indexOfHarvest.Value == plant.Product.ToString() &&
-                        Plot(viewer, plant.Tile).fertilizer.Value == input, "crop or fertilizer mismatch");
+                        (fertilize ? Plot(viewer, plant.Tile).fertilizer.Value == input :
+                            string.IsNullOrEmpty(Plot(viewer, plant.Tile).fertilizer.Value)), "crop or fertilizer mismatch");
                 Console.WriteLine($"PLANT {who.id} {plant.Seed} at {plant.Tile} with {input}");
             }
             Go("Cabin");
@@ -209,17 +250,17 @@ internal sealed partial class Pair
                 var who = p.Owner == 1 ? a : b;
                 int slot = Enumerable.Range(0, who.Actor.Items.Count).Single(i =>
                     who.Actor.Items[i]?.QualifiedItemId == "(O)" + p.Product && who.Actor.Items[i].Quality == p.Grade);
-                int amount = p.Grade == 2 ? 5 : p.Product == 258 ? 3 : 1;
+                int amount = p.Grade == 2 ? 5 : p.Product switch { 258 => 3, 262 => 10, _ => 1 };
                 Require(who.Actor.Items[slot].Stack == amount, "harvest count");
                 Console.WriteLine($"HARVEST {who.id} item {p.Product} x{amount} grade {p.Grade}");
                 return new Stop("Farm", p.X, p.Y, p.Product, 0, p.Ingredient, p.Owner, slot,
-                    p.Grade, p.Grade == 2 ? 5 : 1);
+                    p.Grade, p.Product == 258 ? 1 : amount);
             }
             var produce = row.GroupBy(p => (p.Product, p.Grade)).Select(g => Produce(g.First())).ToArray();
             Go("BusStop");
             Go("Town");
-            if (bundle != 3) Donate(bundle, 0, produce.Where(s => s.Quality == 0).ToArray());
-            Donate(3, 0, produce.Where(s => s.Quality == 2).ToArray());
+            if (bundle != 3) Donate(bundle, bundle == 35 ? 5 : 0, produce.Where(s => s.Quality == 0).ToArray());
+            if (produce.Any(s => s.Quality == 2)) Donate(3, 0, produce.Where(s => s.Quality == 2).ToArray());
         }
 
         internal void HarvestSummer()

@@ -21,7 +21,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "rebase", "outdoors", "spring", "woods")
+                 "rows", "forage", "storage", "legacy", "sign", "field", "rebase", "outdoors", "spring", "woods",
+                 "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
@@ -61,7 +62,7 @@ def stage(game, work, server, windowed, lan_only=False):
         HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
-        HERE / "Pair.Minerals.cs"]
+        HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
     if not windowed:
         refs.append(f"-r:{game / 'Lidgren.Network.dll'}")
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],
@@ -179,21 +180,25 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
     try:
         wait_for(server, server_log, "UDP 127.0.0.1:" + port, 15)
         options = [] if case == "pair" else [case]
-        if case in ("four", "four-resume", "income", "income-start"):
+        if case in ("four", "four-resume", "income", "income-start", "capital", "capital-start", "market", "parts"):
             options.append(str(days))
         timeout = 45 + (days * 6 if case == "four" else 0)
-        if case in ("income", "income-start"):
+        if case in ("income", "income-start", "capital", "capital-start", "market", "parts"):
             timeout += 30 * days
         if case in ("summer", "fall", "winter") or case.endswith(("-harvest", "-shop", "-funds")):
             timeout += 28 * 6
         if case == "gold-shop":
             timeout += 180  # Winter nights, followed by the ordinary 09:00 opening.
+        if case == "grow-wheat":
+            timeout += 90
         if case == "cart-buy":
             timeout += 540
         if case in ("woods", "finish-crafts"):
             timeout += 120
         if case == "construction":
             timeout += 900 if impaired else 300
+        if case in ("dock-repair", "embark"):
+            timeout += 180  # The shop opens at 09:00.
         if case in ("bus-trip", "desert-harvest"):
             timeout += 210  # Wait until 10:00 on an ordinary service day.
         if case == "spring-intro":
@@ -593,6 +598,17 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         state = world["Restoration"]
         check(world["Wallet"]["Gold"]["0"] == 7500 and 4 not in state["RestoredRooms"]
               and all(state["Slots"][str(i)] == [0] for i in range(23, 27)), "Vault charged once, awaiting sleep")
+    elif case == "dock-pair":
+        state = world["Restoration"]
+        check(state["Repairs"] == [337, 709, 787] and state["FerryReady"] and not state["BoatPassengers"]
+              and not any(bags["player:1"][9:12]) and world["Calendar"]["DayId"] == 128 and
+              [f["RuleReference"] for f in world["ItemFlows"]] == ["boat:787", "boat:709", "boat:337"],
+              "Both players see the boat after one night and three debits")
+    elif case == "sail-pair":
+        check(world["Restoration"]["BoatPassengers"] == [1, 2] and world["Wallet"]["Gold"] == {"0": 500}
+              and all(p["ResumeLocationId"] == "BoatTunnel" and p["ResumePosition"]["X"] == 6
+                      and p["ResumePosition"]["Y"] == 9.25
+                      for p in players.values()), "Two paid ferry tickets and two free returns")
     elif case == "boat-ferry":
         check(players[1]["ResumeLocationId"] == "BoatTunnel" and world["Wallet"]["Gold"] == {"0": 1500}
               and world["Restoration"]["FerryReady"] and world["Restoration"]["BoatPassengers"] == [1],
@@ -706,8 +722,11 @@ def run(case, work, output, executable):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--forage-journey", choices=("spring", "timber", "year", "bus", "pantry", "crops", "crafts", "fishing", "lake", "cart", "minerals"),
-                        help="Two ordinary farmhands from day 1 through gathering, the Vault, crops or the Crafts Room")
+    parser.add_argument("--continue-journey", type=Path, metavar="EVIDENCE",
+                        help="Advance a completed ordinary farm from this runner's local journey directory")
+    parser.add_argument("--forage-journey", choices=("spring", "timber", "year", "bus", "pantry", "crops", "crafts",
+                        "fishing", "lake", "cart", "minerals", "capital", "center", "island"),
+                        help="Start two ordinary farmhands on day 1. The island route covers all six rooms and both trips.")
     parser.add_argument("--npc-network", action="store_true",
                         help="Run a two-peer resident schedule test and restart on temporary loopback ports")
     parser.add_argument("--network", action="store_true",
@@ -726,9 +745,11 @@ def main():
     parser.add_argument("--case", action="append", choices=(*CASES, "locked-travel"),
                         help="Repeat to select cases. locked-travel checks all three exits. intro-probe observes day 5 town entry only")
     args = parser.parse_args()
+    if args.continue_journey and args.forage_journey not in forage_journey.EXTENSIONS:
+        parser.error("--continue-journey requires a longer --forage-journey route")
     if args.forage_journey and (args.npc_network or args.lan_four or args.windowed or args.case or args.network or
                                 args.network_case or args.days is not None):
-        parser.error("--forage-journey accepts only --game, --server and --impaired")
+        parser.error("--forage-journey accepts only --game, --server, --impaired and --continue-journey")
     if args.npc_network and (args.lan_four or args.windowed or args.case or args.network or
                              args.network_case or args.impaired or args.days is not None):
         parser.error("--npc-network accepts only --game and --server")
@@ -768,7 +789,16 @@ def main():
         cases.add("cultivate")
     base = ROOT / "dist/lan-game-tests"
     base.mkdir(parents=True, exist_ok=True)
-    output = Path(tempfile.mkdtemp(dir=base))
+    resume = None
+    if args.continue_journey:
+        output = args.continue_journey.expanduser().resolve(strict=True)
+        saved = output / "spring/world"
+        if (output.parent != base.resolve() or saved.resolve() != saved or
+                not (output / "journey.jsonl").is_file() or (output / "journey.jsonl").is_symlink()):
+            parser.error("Expected a local journey with its own ordinary farm and evidence log")
+        resume = read_snapshot(saved)
+    else:
+        output = Path(tempfile.mkdtemp(dir=base))
     print(f"Evidence {output}", flush=True)
     with tempfile.TemporaryDirectory(prefix="valley-game-test-") as tmp:
         work = Path(tmp)
@@ -782,7 +812,13 @@ def main():
                 network_pair(work, folder, None, server, env, case, saved, days=days, impaired=args.impaired)
                 return read_snapshot(saved or folder / "world")
 
-            return forage_journey.exercise(output, args.forage_journey, run_pair)
+            # Record server assembly hashes without usernames or install paths.
+            folder = server.parent if server else work / "fixtures"
+            if (folder / "app/ValleyServer.Lan.dll").is_file():
+                folder = folder / "app"
+            binaries = [folder / f"ValleyServer.{name}.dll" for name in ("Lan", "Standalone")]
+            build = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in binaries if p.is_file()}
+            return forage_journey.exercise(output, args.forage_journey, run_pair, resume, build)
         if args.lan_four:
             return lan_four(work, output, args.lan_four)
         if args.npc_network:

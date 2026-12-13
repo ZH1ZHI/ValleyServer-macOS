@@ -101,9 +101,32 @@ internal static class Contracts
         Console.WriteLine("CHECK " + name);
     }
 
+    private static void CheckStandardBundles()
+    {
+        var rows = File.ReadAllLines("data/standard-bundles").ToDictionary(row => int.Parse(row.Split('/')[0]));
+        int count = 0, needed = 0, gold = 0;
+        foreach (var entry in DataLoader.Bundles(Game1.content))
+        {
+            var key = entry.Key.Split('/');
+            int id = int.Parse(key[1]);
+            if (id == 36) continue; // The abandoned store is a separate project.
+            int room = StardewValley.Locations.CommunityCenter.getAreaNumberFromName(key[0]);
+            var fields = entry.Value.Split('/');
+            var ingredients = fields[2].Split(' ');
+            int n = int.TryParse(fields[4], out int required) ? required : ingredients.Length / 3;
+            Check(rows.Remove(id, out string host) && host == $"{id}/{room}/{n}/{fields[2]}",
+                $"standard bundle {entry.Key} differs in room, required count, items, quality or price");
+            if (room == 4) gold += int.Parse(ingredients[1]);
+            else { count += ingredients.Length / 3; needed += n; }
+        }
+        Check(rows.Count == 0 && count == 125 && needed == 106 && gold == 42500, "standard bundle totals");
+        Console.WriteLine($"PASS standard bundles {count} options, {needed} contributions and {gold}g");
+    }
+
     private static void Run()
     {
         Setup();
+        CheckStandardBundles();
         var farm = new NetRoot<GameLocation>();
         Read("farm", 3, r =>
         {
@@ -381,7 +404,7 @@ internal static class Contracts
             else
             {
                 Setup();
-                if (args.Length > 3 || args.Length == 3 && args[1] is not ("four" or "four-resume" or "lan-four" or "income" or "income-start"))
+                if (args.Length > 3 || args.Length == 3 && args[1] is not ("four" or "four-resume" or "lan-four" or "income" or "income-start" or "capital" or "capital-start" or "market" or "parts"))
                     throw new ArgumentException("Expected a port, case and optional night count");
                 if (args.Length == 2 && args[1] == "lan-four") throw new ArgumentException("Expected a LAN address");
                 int days = args.Length == 3 && args[1] != "lan-four" ? int.Parse(args[2]) : 1;
@@ -455,9 +478,25 @@ internal static class Contracts
                     case "mine-refresh":
                     case "mine-return":
                     case "mine-offer":
+                    case "wheat-shop":
+                    case "grow-wheat":
+                    case "hay-shop":
+                    case "market":
+                    case "center-confirm":
+                    case "dock-pair":
+                    case "sail-pair":
+                    case "dock-repair":
+                    case "ferry-open":
+                    case "embark":
+                    case "ferry-confirm":
+                    case "parts-confirm":
+                    case "parts":
                     case "spring-market":
                     case "income-start":
                     case "income":
+                    case "capital-start":
+                    case "capital":
+                    case "capital-confirm":
                     case "spring-intro": Pair.ForageJourney(port, args[1], days); break;
                     case "spring-resume": Pair.Spring(port, true); break;
                     case "outdoors": Pair.Outdoors(port, false); break;

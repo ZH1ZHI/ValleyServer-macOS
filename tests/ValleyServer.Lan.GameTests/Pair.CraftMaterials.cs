@@ -181,6 +181,7 @@ internal sealed partial class Pair
             ConfirmBalance(154);
             foreach (var p in new[] { a, b })
                 Require(p.host.Value.stats.DaysPlayed == 366 && p.host.Value.mailReceived.Contains("ccCraftsRoom")
+                    && p.Actor.mailReceived.Contains("ccCraftsRoom") && !p.Actor.hasCompletedCommunityCenter()
                     && new[] { 13, 14, 15, 16, 17, 19 }.All(i => p.world.Value.Bundles[i].All(bit => bit)),
                     "Crafts Room restoration");
         }
