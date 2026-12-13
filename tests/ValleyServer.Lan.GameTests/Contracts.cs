@@ -108,6 +108,26 @@ internal static class Contracts
         Game1.shirtData = DataLoader.Shirts(Game1.content);
     }
 
+    // The first update of the ferry departure reads the screen size, fade
+    // state and track requests. Supply those values without creating an OS
+    // window, graphics context or audio device.
+    internal static void PrepareDeparture()
+    {
+        if (Game1.graphics != null) return;
+        var display = Blank<GraphicsDeviceManager>();
+        var device = Blank<GraphicsDevice>();
+        GC.SuppressFinalize(display);
+        GC.SuppressFinalize(device);
+        typeof(GraphicsDeviceManager).GetField("_graphicsDevice", Flags).SetValue(display, device);
+        typeof(GraphicsDevice).GetField("_viewport", Flags).SetValue(device, new Viewport(0, 0, 1280, 720));
+        Set("graphics", display);
+        Game1.viewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
+        Game1.characterData ??= DataLoader.Characters(Game1.content);
+        Set("screenFade", new StardewValley.BellsAndWhistles.ScreenFade(() => false, () => { }));
+        Set("_instanceRequestedMusicTracks",
+            new Dictionary<StardewValley.GameData.MusicContext, KeyValuePair<string, bool>>(), Game1.game1);
+    }
+
     internal static void UsePlayer(Farmer player) => Set("_player", player);
 
     // The windowless harness doesn't run the normal local map loader. The

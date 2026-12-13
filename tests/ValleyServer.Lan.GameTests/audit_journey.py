@@ -34,6 +34,8 @@ PROMPTS = {
                "1 IslandSouth 19,43 LeaveIsland", "2 IslandSouth 19,43 LeaveIsland"),
 }
 PROMPTS["desert-harvest"] = PROMPTS["bus-trip"]
+REPAIR_MAIL = {"WillyBoatDonateBatteries": "willyBoatTicketMachine",
+               "WillyBoatDonateHardwood": "willyBoatHull", "WillyBoatDonateIridium": "willyBoatAnchor"}
 
 
 def object_id(flow):
@@ -88,6 +90,20 @@ def checkouts(client, flows):
             expected.append(f"{trade['PlayerId']} {shop} {retail_id(f)} x{trade['Quantity']} slot {f['Change']['Slot']}")
     check(lines == expected, "Checkout does not match the buyer, shop, item, quantity or backpack slot")
     return len(lines)
+
+
+def check_answers(case, client, required=False):
+    """An available dialogue alone does not show that its Yes action succeeded."""
+    lines = re.findall(r"^(?:PROMPT|ANSWER) .*$", client, re.M)
+    if not required and not any(line.startswith("ANSWER ") for line in lines):
+        return 0
+    expected = []
+    for prompt in PROMPTS.get(case, ()):
+        player, _, _, key = prompt.split()
+        fare = {"Boat": 1000, "Bus": 500}.get(key, 0)
+        expected.extend((f"PROMPT {prompt}", f"ANSWER {player} {key} fare {fare} repair {REPAIR_MAIL.get(key, '-')}"))
+    check(lines == expected, f"Missing or unexpected travel answer at {case}")
+    return len(expected) // 2
 
 
 def check_menus(case, day, client, flows):
@@ -166,12 +182,13 @@ def account(case, client, server, before, after, flows):
           after["Version"] == before["Version"] + edits, f"Unexplained wallet change in {case}")
 
 
-def audit_stops(folder, rows, require_menus=False):
+def audit_stops(folder, rows, require_menus=False, require_answers=False):
+    require_menus = require_menus or require_answers
     saved = folder / "spring/world"
     previous = None
     interrupted = []
     builds = []
-    notes = menus = prompts = orders = visits = clicks = 0
+    notes = menus = prompts = answers = orders = visits = clicks = 0
     milestones = {}
     repairs = {}
     for i, row in enumerate(rows):
@@ -204,6 +221,7 @@ def audit_stops(folder, rows, require_menus=False):
                 world["Wallet"], changes)
         orders += counter_orders(client, changes)
         clicks += checkouts(client, changes)
+        answers += check_answers(case, client, require_answers)
         if require_menus:
             check_menus(case, day, client, changes)
         if case == "spring-resume" or case.endswith("-confirm"):
@@ -237,14 +255,14 @@ def audit_stops(folder, rows, require_menus=False):
     return previous, dict(milestones=milestones, builds=builds, interrupted_logins=interrupted,
                           native_note_actions=notes, native_note_menus=menus, native_wizard_checks=visits,
                           native_checkouts=clicks, purchases=sales,
-                          native_travel_prompts=prompts, menus_verified=require_menus,
+                          native_travel_prompts=prompts, native_travel_answers=answers, menus_verified=require_menus,
                           native_counter_orders=orders, dock_withdrawals=repairs)
 
 
-def report(folder, *, require_menus=False):
+def report(folder, *, require_menus=False, require_answers=False):
     rows = [json.loads(line) for line in (folder / "journey.jsonl").read_text().splitlines()]
     check(rows and rows[-1]["case"] == "ferry-confirm", "The ordinary island journey is unfinished")
-    world, evidence = audit_stops(folder, rows, require_menus)
+    world, evidence = audit_stops(folder, rows, require_menus, require_answers)
     check(tuple(evidence["milestones"]) == MILESTONES and world == read_snapshot(folder / "spring/world"),
           "Missing milestone, changed farm or stale evidence")
     check(str(uuid.UUID(world["WorldId"])) == world["WorldId"] and
@@ -267,5 +285,8 @@ if __name__ == "__main__":
     parser.add_argument("evidence", type=Path, help="Completed --forage-journey island evidence directory")
     parser.add_argument("--require-menus", action="store_true",
                         help="Also match every wizard check, note menu, shop visit and travel prompt to the ledger")
+    parser.add_argument("--require-answers", action="store_true",
+                        help="Require all menu checks plus original fare, return and boat repair responses")
     args = parser.parse_args()
-    print(json.dumps(report(args.evidence, require_menus=args.require_menus), indent=2))
+    print(json.dumps(report(args.evidence, require_menus=args.require_menus,
+                            require_answers=args.require_answers), indent=2))

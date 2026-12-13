@@ -161,7 +161,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
                    receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|COUNTER|CHECKOUT|NOTE|MENU|EVENT|"
-                                       r"RACE|DOCK|PROMPT|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
+                                       r"RACE|DOCK|PROMPT|ANSWER|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
         if retry:

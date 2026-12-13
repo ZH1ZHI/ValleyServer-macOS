@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewValley;
@@ -6,15 +7,47 @@ using StardewValley.Menus;
 
 internal sealed partial class Pair
 {
+    // Gameplay responses normally queue on Game1.client. Route the original
+    // OutgoingMessage (including its header) over this farmer's existing peer.
+    private sealed class TravelClient : StardewValley.Network.Client
+    {
+        private readonly Pair peer;
+        internal string Repair { get; private set; }
+        internal TravelClient(Pair peer) { this.peer = peer; }
+
+        public override void sendMessage(StardewValley.Network.OutgoingMessage message)
+        {
+            Require(message.FarmerID == peer.id, "wrong travel sender");
+            if (message.MessageType == 22)
+            {
+                Require(Repair == null, "repeated repair mail");
+                Repair = (string)message.Data[0];
+            }
+            using var data = new MemoryStream();
+            using var output = new BinaryWriter(data);
+            message.Write(output);
+            peer.SendBytes(data.ToArray());
+        }
+
+        // This adapter never starts a second connection.
+        protected override void connectImpl() => throw new NotSupportedException();
+        protected override void receiveMessagesImpl() => throw new NotSupportedException();
+        public override void disconnect(bool neatly) => throw new NotSupportedException();
+        public override string getUserID() => peer.id.ToString();
+        protected override string getHostUserName() => "host";
+    }
+
     private sealed partial class ForageWalk
     {
         // Use the installed game's dialog checks against the current network
         // roots. No input, movies or game windows are created by this runner.
-        private static void CheckTravelPrompt(Pair player, int x, int y, string question)
+        private static Response TravelPrompt(Pair player, int x, int y, string question)
         {
             player.Activate();
             var map = player.outside.Value;
             Game1.currentLocation = player.Actor.currentLocation = map;
+            Game1.dialogueUp = false;
+            player.Actor.CanMove = true;
             Game1.timeOfDay = player.WorldField<Netcode.NetInt>("timeOfDay").Value;
             Game1.activeClickableMenu = null;
             bool returning = question is "LeaveIsland" or "DesertBus";
@@ -34,21 +67,55 @@ internal sealed partial class Pair
                 cancel == (returning ? "Not" : "No"),
                 $"missing {question} for player {player.id} in {map.Name} at {x},{y} (got {map.lastQuestionKey} {Game1.activeClickableMenu?.GetType().Name})");
             Console.WriteLine($"PROMPT {player.id} {map.Name} {x},{y} {question}");
+            var yes = ((DialogueBox)Game1.activeClickableMenu).responses[0];
             Game1.activeClickableMenu = null;
+            return yes;
         }
 
-        // A shared-money prediction is undone immediately. Only a validated
-        // transport request may commit the fare.
-        private static void PredictDebit(Pair p, int amount)
+        private static void ConfirmTravel(Pair p, int x, int y, string question, int fare = 0, string repair = null)
         {
             int before = p.team.Value.money.Value;
-            Require(before >= amount, "insufficient earnings");
+            Require(before >= fare, "insufficient earnings");
             p.team.MarkClean();
             p.team.TickTree();
-            p.team.Value.money.Value -= amount;
-            p.SendTeam();
-            p.ReceiveTeam();
-            Require(p.team.Value.money.Value == before, "a predicted debit was not reversed");
+            if (question == "Boat") Contracts.PrepareDeparture();
+            var yes = TravelPrompt(p, x, y, question);
+            var map = p.outside.Value;
+            var connection = new TravelClient(p);
+            var previous = Game1.client;
+            // The bus answer looks up Pam by name in the local location list.
+            Game1.locations.Add(map);
+            foreach (var npc in map.characters) npc.currentLocation = map;
+            try
+            {
+                Game1.client = connection;
+                Require(map.answerDialogue(yes) && connection.Repair == repair &&
+                    p.team.Value.money.Value == before - fare, "unexpected answer to " + question);
+                // The headless session verifies boarding starts. The journey
+                // driver sends the destination after skipping the animation.
+                if (question == "Bus") Require(p.Actor.controller != null, "no path to bus");
+                if (question == "Boat")
+                {
+                    Require(Game1.eventUp && map.currentEvent != null, "no ferry departure");
+                    Game1.eventUp = false;
+                    map.currentEvent = null;
+                }
+            }
+            finally
+            {
+                Game1.client = previous;
+                Game1.locations.Remove(map);
+                p.Actor.controller = null;
+                p.Actor.CanMove = true;
+            }
+            if (fare > 0)
+            {
+                // Only the validated warp may commit the ticket charge.
+                p.SendTeam();
+                p.ReceiveTeam();
+                Require(p.team.Value.money.Value == before, "a predicted fare was not reversed");
+            }
+            Console.WriteLine($"ANSWER {p.id} {question} fare {fare} repair {repair ?? "-"}");
         }
 
         internal void Vault(bool second)
@@ -148,9 +215,8 @@ internal sealed partial class Pair
             {
                 Approach(p, 17, 11, 1);
                 p.Actor.FacingDirection = 0;
-                CheckTravelPrompt(p, 17, 11, "Bus");
+                ConfirmTravel(p, 17, 11, "Bus", fare: 500);
             }
-            foreach (var p in new[] { a, b }) PredictDebit(p, 500);
             foreach (var p in new[] { a, b }) Approach(p, 22, 9, 1);
             Ride(false);
             VerifyBusProgress(initial - 1000);
@@ -160,7 +226,7 @@ internal sealed partial class Pair
                 Approach(p, 18, 29, 0);
                 p.Actor.FacingDirection = 0;
                 Approach(p, 18, 27, 0);
-                CheckTravelPrompt(p, 18, 27, "DesertBus");
+                ConfirmTravel(p, 18, 27, "DesertBus");
             }
             Ride(true);
             VerifyBusProgress(initial - 1000);

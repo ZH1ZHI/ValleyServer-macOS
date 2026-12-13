@@ -57,8 +57,13 @@ internal sealed partial class Pair : IDisposable
         write(output);
         data.Position = 9;
         output.Write((int)data.Length - 13);
+        SendBytes(data.ToArray());
+    }
+
+    private void SendBytes(byte[] bytes)
+    {
         var packet = client.CreateMessage();
-        packet.Write(data.ToArray());
+        packet.Write(bytes);
         client.SendMessage(packet, NetDeliveryMethod.ReliableOrdered);
     }
 

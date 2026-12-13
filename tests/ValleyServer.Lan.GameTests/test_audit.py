@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_journey import account, check_menus, checkpoint, checkouts, counter_orders, report
+from audit_journey import account, check_answers, check_menus, checkpoint, checkouts, counter_orders, report
 from forage_journey import verify_nights
 
 
@@ -107,6 +107,27 @@ class AuditTests(unittest.TestCase):
         check_menus("vault-first", 235, payment * 2, [])
         with self.assertRaisesRegex(RuntimeError, "note menu"):
             check_menus("vault-last", 235, payment * 2, [])
+
+    def test_prompt_without_the_correct_native_answer_is_not_a_ticket_or_repair(self):
+        visits = [("BoatTunnel", "4,9", "Boat", 1000), ("IslandSouth", "19,43", "LeaveIsland", 0)]
+        both = "".join(f"PROMPT {p} {site} {tile} {key}\nANSWER {p} {key} fare {price} repair -\n"
+                       for site, tile, key, price in visits for p in (1, 2))
+        self.assertEqual(check_answers("embark", both, True), 4)
+        prompts = "\n".join(line for line in both.splitlines() if line.startswith("PROMPT"))
+        self.assertEqual(check_answers("embark", prompts), 0)
+        dock = ("PROMPT 1 BoatTunnel 4,9 WillyBoatDonateBatteries\n"
+                "ANSWER 1 WillyBoatDonateBatteries fare 0 repair willyBoatTicketMachine\n"
+                "PROMPT 1 BoatTunnel 6,8 WillyBoatDonateHardwood\n"
+                "ANSWER 1 WillyBoatDonateHardwood fare 0 repair willyBoatHull\n"
+                "PROMPT 1 BoatTunnel 8,10 WillyBoatDonateIridium\n"
+                "ANSWER 1 WillyBoatDonateIridium fare 0 repair willyBoatAnchor\n")
+        self.assertEqual(check_answers("dock-repair", dock, True), 3)
+        with self.assertRaisesRegex(RuntimeError, "travel answer"):
+            check_answers("dock-repair", dock.replace("willyBoatHull", "willyBoatAnchor"), True)
+        for bad in ("", prompts, both + both, both.replace("ANSWER 1", "ANSWER 2"),
+                    both.replace("fare 1000", "fare 0"), both.replace("fare 0", "fare 1000")):
+            with self.subTest(text=bad), self.assertRaisesRegex(RuntimeError, "travel answer"):
+                check_answers("embark", bad, True)
 
     def test_menu_checks_are_bound_to_date_buyer_and_passenger(self):
         visits = "EVENT 112 player 1 day 7 eligible once\nEVENT 112 player 2 day 7 eligible once\n"

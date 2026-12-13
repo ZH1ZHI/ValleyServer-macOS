@@ -61,12 +61,10 @@ internal sealed partial class Pair
             foreach (var (number, x, y, key, prompt) in Repairs)
             {
                 Approach(a, x, y + 1, 0);
-                CheckTravelPrompt(a, x, y, prompt);
                 string id = "(O)" + number;
                 var stack = a.Actor.Items.Single(i => i?.QualifiedItemId == id);
-                // The normal Yes response is shared mail followed by a predicted bag edit.
-                a.Send(22, w => { w.Write(key); w.Write(0); w.Write(true); });
-                a.Actor.Items[a.Actor.Items.IndexOf(stack)] = null;
+                ConfirmTravel(a, x, y, prompt, repair: key);
+                Require(Held(a, id) == 0, "the original answer did not consume " + id);
                 a.SendBag();
                 foreach (var p in new[] { a, b })
                 {
@@ -103,8 +101,7 @@ internal sealed partial class Pair
             foreach (var p in new[] { a, b })
             {
                 Approach(p, 4, 10, 0);
-                CheckTravelPrompt(p, 4, 9, "Boat");
-                PredictDebit(p, 1000);
+                ConfirmTravel(p, 4, 9, "Boat", fare: 1000);
             }
             Sail(false);
             CheckDock(3, ready: true, sailed: true);
@@ -113,7 +110,7 @@ internal sealed partial class Pair
                 Approach(p, 20, 43, 0);
                 p.Actor.FacingDirection = 2;
                 Approach(p, 19, 43, 0);
-                CheckTravelPrompt(p, 19, 43, "LeaveIsland");
+                ConfirmTravel(p, 19, 43, "LeaveIsland");
             }
             Sail(true);
             Require(a.team.Value.money.Value == initial - 2000 && b.team.Value.money.Value == initial - 2000,
