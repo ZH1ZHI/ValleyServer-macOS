@@ -1,0 +1,88 @@
+{
+  "mode": "headless-loopback",
+  "client": "1.6.15.24356",
+  "world": "d42f5a97-0438-4b7b-b012-f74721cec2c0",
+  "original": {
+    "build": "053406c7717b",
+    "sha256": {
+      "ValleyServer.Lan.dll": "eb7b4673dbe8e61b7be8b867b6a92d35538a49a91741249026db7fbe162de140",
+      "ValleyServer.Standalone.dll": "d3ed8224b4b0a7a64c3344fb9e52cc529a32e6602d29318a311dd16aba2edd77"
+    },
+    "outcome": "blocked",
+    "stop": {
+      "world": "d42f5a97-0438-4b7b-b012-f74721cec2c0",
+      "day": 1813,
+      "revision": 253064,
+      "inventory_quantity": 1,
+      "item_flows": 2984,
+      "wallet_version": 116,
+      "gold": 70443,
+      "world_digest": "58b868254fdbe3f65e8422d6b05c3b8eba1658783a8e398cb440e97f39a5f5ed"
+    },
+    "blocked": {
+      "day": 1813,
+      "location": "Forest",
+      "action": "buy",
+      "item": 787,
+      "tile": [
+        27,
+        11
+      ],
+      "quantity": 4,
+      "player": 1,
+      "unit_price": 1500,
+      "waiting_for_message": 13
+    }
+  },
+  "diagnostic_copies": {
+    "build": "8381ed9394ef",
+    "sha256": {
+      "ValleyServer.Lan.dll": "86bf86860a9210fd119ec96b8fe5b1531d5cc1316cada01c81c6669e2110ad5d",
+      "ValleyServer.Standalone.dll": "d3ed8224b4b0a7a64c3344fb9e52cc529a32e6602d29318a311dd16aba2edd77"
+    },
+    "cases": [
+      {
+        "impaired": false,
+        "stop": {
+          "world": "d42f5a97-0438-4b7b-b012-f74721cec2c0",
+          "day": 1814,
+          "revision": 253252,
+          "inventory_quantity": 5,
+          "item_flows": 2985,
+          "wallet_version": 117,
+          "gold": 64443,
+          "world_digest": "0998f81a6c28bb30fb66898aebdda4a84ab3cadee7dcfdd735001d124ce9bd30"
+        },
+        "traffic": null,
+        "retail_debit": 6000,
+        "quantity": 4,
+        "shelf_left": 1,
+        "slot": 8
+      },
+      {
+        "impaired": true,
+        "stop": {
+          "world": "d42f5a97-0438-4b7b-b012-f74721cec2c0",
+          "day": 1814,
+          "revision": 253253,
+          "inventory_quantity": 5,
+          "item_flows": 2985,
+          "wallet_version": 117,
+          "gold": 64443,
+          "world_digest": "2ee1b3f3ad8351a514ab3d5027dc220bfb18c175762c859cb016f6a3a3ad63ab"
+        },
+        "traffic": {
+          "received": 1269,
+          "dropped": 41,
+          "forwarded": 1228,
+          "duplicates": 55,
+          "delayed": 71
+        },
+        "retail_debit": 6000,
+        "quantity": 4,
+        "shelf_left": 1,
+        "slot": 8
+      }
+    ]
+  }
+}
