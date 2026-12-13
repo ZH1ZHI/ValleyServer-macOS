@@ -15,13 +15,16 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
     ];
 
     internal static readonly ImmutableArray<ShopOffer> RetailOnly =
-        [new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("quality-fertilizer", 10, 6, 150),
+        [new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("fishing-rod", 4, 1, 500),
+            new("quality-fertilizer", 10, 6, 150),
             .. MarketCrop.All.Select(c => new ShopOffer(c.SeedId, 20, 12, c.Cost))];
     public static ShopOffer? Find(string id) => Catalog.FirstOrDefault(o => o.ItemId == id)
         ?? RetailOnly.FirstOrDefault(o => o.ItemId == id);
     public bool Available(IReadOnlyDictionary<string, ItemDefinition> definitions)
     {
-        if (!definitions.TryGetValue(ItemId, out var product) || product.IsInstance || product.ChestCapacity.HasValue
+        if (!definitions.TryGetValue(ItemId, out var product)) return false;
+        if (ItemId == "fishing-rod") return product.IsInstance && product.WaterCapacity == null && product.Equipment == null;
+        if (product.IsInstance || product.ChestCapacity.HasValue
             || product.MaxStack < PerPlayer) return false;
         return ItemId switch
         {

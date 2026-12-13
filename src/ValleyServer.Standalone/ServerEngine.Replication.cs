@@ -43,6 +43,8 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
     public RestorationState Restoration { get; init; } = new();
     public ShippingState? PersonalShipping { get; init; }
     public ImmutableArray<string> KnownRecipes { get; init; } = [];
+    public ImmutableDictionary<string, CollectionEntry> Caught { get; init; } =
+        ImmutableDictionary<string, CollectionEntry>.Empty;
     public ImmutableDictionary<string, CollectionEntry> Crafted { get; init; } =
         ImmutableDictionary<string, CollectionEntry>.Empty;
 
@@ -62,6 +64,8 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
             Friendships = ResidentFriendship.For(player, bonds, day),
             PersonalShipping = wallet.Mode == WalletMode.Separate ? shipping.ForOwner(player.Id) : null,
             KnownRecipes = player.KnownRecipes,
+            Caught = player.Activity.Collections.GetValueOrDefault(CollectionKind.Caught)
+                ?? ImmutableDictionary<string, CollectionEntry>.Empty,
             Crafted = player.Activity.Collections.GetValueOrDefault(CollectionKind.Crafted)
                 ?? ImmutableDictionary<string, CollectionEntry>.Empty
         };

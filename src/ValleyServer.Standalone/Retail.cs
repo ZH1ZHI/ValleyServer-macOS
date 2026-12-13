@@ -31,6 +31,7 @@ public static class RetailCatalog
                 ("SeedShop", "quality-fertilizer") when day > 112 => 150,
                 ("Blacksmith", "ore") => day > 112 ? 150 : 75,
                 ("FishShop", "bait") => 5,
+                ("FishShop", "fishing-rod") => 500,
                 _ => 0
             };
         }
@@ -81,6 +82,10 @@ public sealed record RetailReceipt(Guid Id, long PlayerId, string Shop, long Day
             var receipt = first.Retail!;
             var item = first.Item;
             bool selling = first.Kind == ItemFlowKind.Consume;
+            if (item.DefinitionId == "fishing-rod" && (selling || receipt.Quantity != 1 ||
+                first.Change.Before != null || first.Change.After?.Instance is not { UpgradeLevel: 0, Charge: null } rod ||
+                rod.Id == Guid.Empty || rod != new ItemInstance(rod.Id)))
+                throw new InvalidDataException("Invalid pole receipt.");
             if (receipt.Id != first.OperationId || !world.WasPlayer(receipt.PlayerId) ||
                 (receipt.RequestId is { } request && (!ValidRequestId(request) ||
                     receipt.Id != Key(world.WorldId, receipt.PlayerId, request))) ||

@@ -33,11 +33,12 @@ public sealed partial class ServerEngine
             return Reject(ErrorCode.InvalidPhase);
         if (order.Quantity <= 0 || order.Slots.IsDefault || order.Slots.Length > 36 ||
             string.IsNullOrEmpty(order.ItemId) || !_itemDefinitions.TryGetValue(order.ItemId, out var def) ||
-            def.IsInstance || def.ChestCapacity != null || def.PlaceableObject)
+            def.IsInstance && order.ItemId != "fishing-rod" || def.ChestCapacity != null || def.PlaceableObject)
             return Reject(ErrorCode.InvalidPayload);
         var price = RetailCatalog.UnitPrice(actor.LocationId, order.ItemId, order.Selling, order.Quality, _calendar.DayId);
         if (price <= 0) return Reject(ErrorCode.InvalidPayload);
-        if (actor.LocationId == "FishShop" && !order.Selling && _players[actor.PlayerId].Skills[SkillKind.Fishing].Level < 2)
+        if (actor.LocationId == "FishShop" && order.ItemId == "bait" && !order.Selling &&
+            _players[actor.PlayerId].Skills[SkillKind.Fishing].Level < 2)
             return Reject(ErrorCode.SkillLevelTooLow);
         var offer = ShopOffer.Find(order.ItemId);
         if (!order.Selling)
@@ -92,7 +93,10 @@ public sealed partial class ServerEngine
             if (order.Selling && count < slot.Quantity) return Reject(ErrorCode.InsufficientItems);
             if (!order.Selling && def.MaxStack - count < slot.Quantity) return Reject(ErrorCode.InventoryFull);
             count += order.Selling ? -slot.Quantity : slot.Quantity;
-            var after = count == 0 ? null : product with { Quantity = count };
+            var after = count == 0 ? null : product with
+            {
+                Quantity = count, Instance = def.IsInstance ? ItemInstance.Create(def) : null
+            };
             updated = updated with { Slots = updated.Slots.SetItem(slot.Index, after),
                 ActiveSlot = after == null && updated.ActiveSlot == slot.Index ? null : updated.ActiveSlot };
             flows.Add(new ItemFlow(flows.Count == 0 ? receipt.Id : Guid.NewGuid(),

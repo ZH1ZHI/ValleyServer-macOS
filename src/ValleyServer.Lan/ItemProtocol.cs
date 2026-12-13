@@ -33,6 +33,8 @@ internal static partial class LobbyProtocol
 
     static LobbyProtocol()
     {
+        foreach (var fish in FishSpecies.All)
+            Objects.Add(fish.ItemId, new(fish.Number, fish.Name, -4, fish.Price, "Fish"));
         // A cursor purchase creates a new client object. Its protocol name
         // must match the same item on the server before the bag edit is paired.
         foreach (var crop in MarketCrop.All)
@@ -64,7 +66,8 @@ internal static partial class LobbyProtocol
     }
 
     internal static bool Mapped(ItemStack? item) => item != null &&
-        (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "hat" or "boots" or "ring");
+        (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "fishing-rod"
+            or "hat" or "boots" or "ring");
 
     // 1.6.15 toolbar rows contain 12 items. Leave any excess standalone slots intact on
     // the server. A smaller bag is padded with non-selectable empty cells on the client.
@@ -101,6 +104,11 @@ internal static partial class LobbyProtocol
             case "watering-can":
                 Tool(w, item, "WateringCan", "Watering Can", 273, 296);
                 w.Write(false); w.Write(item.Instance?.Charge ?? 0);
+                break;
+            case "fishing-rod":
+                Tool(w, item, "FishingRod", "Bamboo Pole", 8, 8, "BambooPole");
+                Zeros(w, 9); w.Write(-1);  // idle bobber and cast direction
+                Zeros(w, 24);              // no queued events or motion
                 break;
             case "hat":
                 ItemHeader(w, item, "Objects.Hat", -95, "Cowboy Hat", -1, "0");
@@ -149,11 +157,14 @@ internal static partial class LobbyProtocol
         w.Write(false); w.Write(0);
     }
 
-    private static void Tool(BinaryWriter w, ItemStack item, string id, string name, int sprite, int menu)
+    private static void Tool(BinaryWriter w, ItemStack item, string id, string name, int sprite, int menu,
+        string? itemId = null)
     {
-        ItemHeader(w, item, "Tools." + id, -99, name, -1, id);
+        ItemHeader(w, item, "Tools." + id, -99, name, -1, itemId ?? id);
         w.Write(sprite); w.Write(sprite); w.Write(menu);
-        w.Write(false); w.Write(Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); Zeros(w, 8);
+        w.Write(false); w.Write(Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); w.Write(0);
+        w.Write(id == "FishingRod" ? 2 : 0);
+        if (id == "FishingRod") w.Write(0); // two unoccupied attachment references
         ObjectList(w, "StardewValley.Enchantments.BaseEnchantment");
         w.Write(false); w.Write(1f);
         StringList(w);

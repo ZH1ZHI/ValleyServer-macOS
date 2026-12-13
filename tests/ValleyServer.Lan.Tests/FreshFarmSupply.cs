@@ -37,6 +37,28 @@ internal static class FreshFarmSupply
             if (LobbyProtocol.Mapped(new(id, 1)) && (!sources.TryGetValue(id, out var have) || have < maximum))
                 sources[id] = maximum;
         }
+        // A stock pole, a compatible map, a legal time and a water tile
+        // must all exist. Skill-gated bait is not needed on a Bamboo Pole.
+        var water = new Dictionary<string, Position>
+        {
+            ["Town"] = new(30, 105), ["Mountain"] = new(50, 12), ["Beach"] = new(38, 39),
+            ["Woods"] = new(12, 23), ["Desert"] = new(10, 15)
+        };
+        if (ShopOffer.Find("fishing-rod")?.Available(definitions) == true &&
+            RetailCatalog.UnitPrice("FishShop", "fishing-rod", false, ItemQuality.Normal, 1) == 500 &&
+            LobbyProtocol.Mapped(new("fishing-rod", 1, Instance: new(Guid.NewGuid()))) &&
+            farm.Locations.Any(l => l.Id == "FishShop"))
+            foreach (var fish in FishSpecies.All)
+            {
+                var item = new ItemStack(fish.ItemId, 1);
+                if (definitions.ContainsKey(fish.ItemId) && LobbyProtocol.Mapped(item) &&
+                    ShippingState.Quote(item) == fish.Price && water.TryGetValue(fish.Location, out var tile) &&
+                    farm.Locations.Any(l => l.Id == fish.Location && l.Contains(tile)) &&
+                    FishingGround.IsWater(fish.Location, tile) && Enumerable.Range(0, 4).Any(season =>
+                        fish.Available(fish.Location, season, fish.Start, WeatherKind.Rain) ||
+                        fish.Available(fish.Location, season, fish.Start, WeatherKind.Sunny)))
+                    sources[fish.ItemId] = ItemQuality.Normal;
+            }
         bool Available(StandardIngredient need)
         {
             string id = StandardBundles.ItemId(need.ObjectId);
@@ -74,6 +96,9 @@ internal static class FreshFarmSupply
         }
         Check(Enumerable.Range(0, 4).All(id => StandardBundles.Find(id)!.Items.All(Available)),
             "seasonal pantry crops lack a source");
+        Check(Enumerable.Range(6, 4).All(id => StandardBundles.Find(id)!.Items.All(Available)) &&
+            StandardBundles.Find(10)!.Items.Where(i => !Available(i)).Select(i => i.ObjectId).SequenceEqual([156]),
+            "rod catches or missing mine fishing source");
         if (!print)
         {
             Console.WriteLine("PASS fresh farm supply audit, seasonal bundle quantities, quality and sale prices");

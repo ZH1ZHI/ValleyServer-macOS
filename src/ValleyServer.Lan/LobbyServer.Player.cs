@@ -8,6 +8,7 @@ internal sealed partial class LobbyServer
     private async Task ApplyPrivateInputAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
         FarmerDelta delta)
     {
+        if (await ApplyFishingAsync(session, actor, delta)) return;
         if (delta.Resident is { } resident)
             await ApplyResidentAsync(session, actor, delta, resident);
         else if (delta.Craft != null)
@@ -118,11 +119,13 @@ internal sealed partial class LobbyServer
         if (session.CorrectPosition) LobbyProtocol.AddPosition(fields, session.Actor);
         var commitResidents = session.ResidentBonds.Plan(fields, state, version, refresh);
         var commitRecipes = session.Recipes.Plan(fields, state, version, refresh);
+        var commitFish = session.Fish.Plan(fields, state, version, refresh, session.Cast != null);
         if (!fields.Empty && !clock.Send(_ => Send(target, LobbyProtocol.PrivateUpdate(state.PlayerId, version, fields))))
             return false;
         session.CorrectPosition = false;
         commitResidents?.Invoke();
         commitRecipes?.Invoke();
+        commitFish?.Invoke();
         bool changedBin = old?.PersonalShipping == null ? state.PersonalShipping != null :
             state.PersonalShipping == null || !old.PersonalShipping.Pending.SequenceEqual(state.PersonalShipping.Pending);
         if (changedBag && !predicted || refresh || changedBin)
