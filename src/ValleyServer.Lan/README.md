@@ -42,6 +42,8 @@ Apple Silicon Mac 可以另行制作自带运行时的包。构建时只需要 S
 | `--port` | 24642 | 监听 UDP 端口。游戏窗口联测使用默认端口，无窗口用例使用临时端口 |
 | `--data` | lan-data | 独立存档目录。压缩包默认使用解压目录下的同名目录 |
 | `--autosave-seconds` | 60 | 定期检查间隔，范围 0–86400 秒。0 关闭周期检查，保留离线、过夜和停服保存 |
+| `--manager-input` | 关闭 | 仅配合 `--status-json` 和已重定向的标准输入使用，接收本机管理器保存请求 |
+| `--status-json` | 关闭 | 仅在启用时向标准输出写入供本机管理应用读取的状态行 |
 
 人数和钱包只在首次创建存档时生效。可用以下命令单独创建四人分账世界。
 
@@ -50,6 +52,31 @@ dotnet run --project src/ValleyServer.Lan -c Release -- --data ./lan-four --new-
 ```
 
 如需局域网联机，可手动加上 `--bind` 及这台 Mac 实际使用的私网 IPv4 地址，所有客户端输入同一地址。允许的地址段为 `10.0.0.0/8`、`172.16.0.0/12` 和 `192.168.0.0/16`。只接受同一子网中的私网地址，不监听 `0.0.0.0`。**只在可信网络启用**，能连接的玩家可占用任一空闲角色。已通过同子网双机联测，详见[四人跨机测试](../../docs/lan-acceptance.md#可选四人跨机测试)。
+
+### 可选本机状态流
+
+在独立包目录执行 `./start.sh --status-json` 可查看状态。保留原有日志，管理应用应持续读取标准输出与错误输出，只解析标准输出中以 `@valley ` 开头的行。前缀后是单行 JSON，`v` 为协议版本（当前为 1），`event` 表示事件。未传此参数时不启动状态采样。无需额外端口或状态文件。
+
+| 事件 | 含义 |
+| --- | --- |
+| `ready` | 世界加载完成，UDP 已监听。初始化可能先写入存档，单凭目录存在无法判断监听是否成功。 |
+| `status` | 约每秒一次，与 `ready` 字段相同。长时间没有更新时应标为状态失联。 |
+| `manualSaved` | 手动保存成功，含 `requestId`、`revision`、`saveId`，与停服回执分开。 |
+| `manualFailed` | 手动保存失败，含 `requestId`、`message`。服务端继续运行。 |
+| `saved` | 正常停服的最终保存回执，含 `saveId` 和 `revision`。仍需等同一子进程以 0 退出才能确认安全停服。 |
+| `error` | `message` 说明失败原因。参数错误退出码为 2，启动、运行和最终保存异常为 1。 |
+
+管理器通过子进程的标准输入发送一行 `save <UUID>`，使用带连字符的 UUID 关联回执。仅显式开启 `--manager-input` 才读取该管道，无需新增网络端口。请求进入现有保存队列，跨日结算期间可稍后重试。标准输入结束不会使服务端停服。仅收到手动保存回执不能确认进程已安全退出。
+
+`ready` 和 `status` 包含以下实际状态，打开旧档时以存档内容为准。
+
+- `worldId`、`data`（绝对路径）、`bind`、`port` 标识世界和监听地址。分享日志前请隐藏路径、地址、角色名和余额。
+- `online`、`maxPlayers`、`wallet`（`shared` 或 `separate`）、`practice`（场景测试档）。
+- `players` 按存档角色顺序列出所有栏位，含从 1 开始的 `slot`、角色名 `name`、在线状态 `online`、当前地图 `location`（离线为 `null`）及个人余额 `gold`。不输出会话 ID。
+- 共享钱包只在 `sharedGold` 提供团队余额，所有角色的 `gold` 为 `null`。独立钱包的 `sharedGold` 为 `null`，每个角色的 `gold` 为实际余额，包括零余额。
+- `phase`（`running`、`transitionPending`、`stopping`）、`year`、`season`（春季起为 0–3）、`day`、`time`（如 600）。`running` 且 `online` 为 0 时游戏时间暂停，仍在监听。
+- `weather` 为农场今日天气，`forecast` 为农场明日预报，取值包括 `sunny`、`rain`、`storm`、`wind`、`snow`。`luck` 为当日运气数值，范围为 −0.100 到 0.100。
+- `revision` 为当前世界版本，`savedRevision` 为最近保存的版本，`saving` 表示正有快照写入。
 
 ### 存档和恢复
 

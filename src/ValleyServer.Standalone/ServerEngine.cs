@@ -228,9 +228,9 @@ public sealed partial class ServerEngine : IAsyncDisposable
 
     // Periodic saves must not capture a partially settled day. Comparing and
     // queueing on the actor also avoids serializing a clean world just to poll it.
-    public async Task<SaveReceipt?> CheckpointAsync(string reason = "checkpoint")
+    public async Task<SaveReceipt?> CheckpointAsync(string reason = "checkpoint", bool force = false)
     {
-        var pending = await InvokeAsync(() => _phase == WorldPhase.Running && _revision > _lastSavedRevision
+        var pending = await InvokeAsync(() => _phase == WorldPhase.Running && (force || _revision > _lastSavedRevision)
             ? RequestSave(reason) : null);
         return pending == null ? null : await pending;
     }

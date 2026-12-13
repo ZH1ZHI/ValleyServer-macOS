@@ -2,24 +2,28 @@ using System.Runtime.InteropServices;
 using ValleyServer.Lan;
 using ValleyServer.Standalone;
 
+bool statusJson = args.Contains("--status-json");
 string data = "lan-data";
 int port = 24642;
 bool extendMaps = false;
 bool newScenes = false;
 bool report = false;
+bool managerInput = false;
 bool serving = false;
 int autosaveSeconds = 60;
 var newWallet = WalletMode.Shared;
 int newPlayers = 2;
 string bindAddress = "127.0.0.1";
 const string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
-    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes]\n" +
+    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes] [--status-json [--manager-input]]\n" +
     "       ValleyServer.Lan --farm-report [--data DIRECTORY]";
 for (int i = 0; i < args.Length; i++)
 {
     if (args[i] is "--help" or "-h") { Console.WriteLine(usage); return 0; }
     if (args[i] == "--farm-report") { report = true; continue; }
     if (args[i] != "--data") serving = true;
+    if (args[i] == "--status-json") continue;
+    if (args[i] == "--manager-input") { managerInput = true; continue; }
     if (args[i] == "--new-scenes") { newScenes = true; continue; }
     if (args[i] == "--extend-maps") { extendMaps = true; continue; }
     string option = args[i];
@@ -45,9 +49,16 @@ for (int i = 0; i < args.Length; i++)
             autosaveSeconds = seconds;
             break;
         default:
+            if (statusJson) LanStatus.Error(usage);
             Console.Error.WriteLine(usage);
             return 2;
     }
+}
+
+if (managerInput && (!statusJson || !Console.IsInputRedirected))
+{
+    Console.Error.WriteLine("--manager-input requires --status-json and redirected stdin.");
+    return 2;
 }
 
 if (report)
@@ -84,13 +95,16 @@ try
     await engine.CheckpointAsync("initialize LAN world");
     var lobby = new LobbyServer(engine, port, TimeSpan.FromSeconds(autosaveSeconds), binding);
     Console.WriteLine($"UDP {binding.Address}:{lobby.Port} | {LobbyProtocol.Version} | world clock and scene sync | {Path.GetFullPath(data)}");
-    await lobby.RunAsync(stop.Token);
+    if (statusJson) await LanStatus.RunAsync(engine, lobby, binding, Path.GetFullPath(data), stop.Token, managerInput);
+    else await lobby.RunAsync(stop.Token);
     var receipt = await engine.ShutdownAsync();
+    if (statusJson) LanStatus.Saved(receipt);
     Console.WriteLine($"Shutdown saved revision {receipt.Revision} ({receipt.SaveId:N})");
     return 0;
 }
 catch (Exception ex)
 {
+    if (statusJson) LanStatus.Error(ex.Message);
     Console.Error.WriteLine($"Lobby failed: {ex.Message}");
     return 1;
 }
