@@ -62,6 +62,61 @@ final class ServerControllerTests: XCTestCase {
         XCTAssertNotNil(controller.errorMessage)
     }
 
+    // Synthetic status streams cover ordering that is difficult to time on a real host.
+    @MainActor
+    private func manualStream(receipt: Int, heartbeat: Int? = nil, final: Int) async throws -> ServerController {
+        let controller = ServerController()
+        let update = heartbeat.map { number in
+            let line = ready.replacingOccurrences(of: "ready", with: "status")
+                .replacingOccurrences(of: #""revision":9"#, with: "\"revision\":\(number)")
+            return "echo '\(line)'"
+        } ?? ""
+        let last = saved.replacingOccurrences(of: #""revision":10"#, with: "\"revision\":\(final)")
+        controller.start(executable: shell, arguments: ["-c", """
+            echo '\(ready)'
+            read command request || exit 2
+            \(update)
+            printf '@valley {"v":1,"event":"manualSaved","requestId":"%s","revision":\(receipt),"saveId":"a5b291b5-7bf3-43c6-98fb-8fcbc44cb76d"}\\n' "$request"
+            echo '\(last)'
+            """, "fixture", "--manager-input"])
+        try await wait(for: controller, until: .running)
+        controller.saveNow()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while controller.isActive && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        if controller.isActive { controller.stop(); XCTFail("Test host did not exit") }
+        return controller
+    }
+
+    @MainActor
+    func testFinalReceiptCannotRegressBehindConfirmedManualSave() async throws {
+        let controller = try await manualStream(receipt: 10, final: 9)
+        XCTAssertEqual(controller.manualRevision, 10)
+        XCTAssertEqual(controller.state, .failed)
+        XCTAssertNil(controller.finalRevision)
+        XCTAssertNotNil(controller.errorMessage)
+
+        // Restarting from a previous snapshot begins a new revision history.
+        let earlier = saved.replacingOccurrences(of: #""revision":10"#, with: #""revision":9"#)
+        controller.start(executable: shell, arguments: ["-c", "echo '\(ready)'; echo '\(earlier)'"])
+        try await wait(for: controller, until: .stopped)
+        XCTAssertEqual(controller.finalRevision, 9)
+    }
+
+    @MainActor
+    func testManualReceiptMustCoverRequestButNotFutureHeartbeat() async throws {
+        let stale = try await manualStream(receipt: 8, final: 9)
+        XCTAssertNil(stale.manualRevision)
+        XCTAssertNotNil(stale.manualError)
+        XCTAssertEqual(stale.state, .stopped)
+
+        let valid = try await manualStream(receipt: 9, heartbeat: 11, final: 11)
+        XCTAssertEqual(valid.manualRevision, 9)
+        XCTAssertNil(valid.manualError)
+        XCTAssertEqual(valid.finalRevision, 11)
+    }
+
     @MainActor
     func testImmediateStopWaitsForReadySignalHandler() async throws {
         let controller = ServerController()

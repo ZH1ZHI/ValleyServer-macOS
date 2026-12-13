@@ -58,6 +58,8 @@ final class ServerController: ObservableObject {
 
     private var child: Process?
     private var receipt: Int?
+    private var highestRevision = 0
+    private var requestedRevision = 0
     private var stopRequested = false
     private var watchdog: Task<Void, Never>?
     private let timeout: TimeInterval
@@ -92,6 +94,7 @@ final class ServerController: ObservableObject {
         child = process
         status = nil
         receipt = nil
+        highestRevision = 0
         finalRevision = nil
         savedAt = nil
         errorMessage = nil
@@ -137,6 +140,8 @@ final class ServerController: ObservableObject {
         let request = UUID()
         manualRevision = nil
         manualError = nil
+        // A heartbeat can advance the world while this save is in flight.
+        requestedRevision = highestRevision
         pendingSave = request
         do {
             try commands.write(contentsOf: Data("save \(request.uuidString)\n".utf8))
@@ -195,6 +200,7 @@ final class ServerController: ObservableObject {
         case "ready", "status":
             guard let snapshot = try? decoder.decode(ServerStatus.self, from: payload),
                   event.event == "ready" || status != nil else { return }
+            highestRevision = max(highestRevision, snapshot.revision, snapshot.savedRevision)
             if status?.savedRevision != snapshot.savedRevision {
                 // Only inspect the manifest timestamp on ready or a new committed revision.
                 let manifest = URL(fileURLWithPath: snapshot.data).appendingPathComponent("current.json")
@@ -212,7 +218,8 @@ final class ServerController: ObservableObject {
             saveTimer?.cancel()
             pendingSave = nil
             if event.event == "manualSaved", let id = event.saveId, UUID(uuidString: id) != nil,
-               let revision = event.revision, revision >= 0 {
+               let revision = event.revision, revision >= requestedRevision {
+                highestRevision = max(highestRevision, revision)
                 manualRevision = revision
                 savedAt = Date()
             } else {
@@ -231,7 +238,7 @@ final class ServerController: ObservableObject {
         watchdog?.cancel()
         closeInput()
         child = nil
-        if normal, errorMessage == nil, let receipt, let status, receipt >= status.revision {
+        if normal, errorMessage == nil, let receipt, status != nil, receipt >= highestRevision {
             savedAt = Date()
             finalRevision = receipt
             state = .stopped

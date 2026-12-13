@@ -1,4 +1,4 @@
-# Valley Manager · 0.3.4 诊断导出预览版
+# Valley Manager · 0.3.5 预览版
 
 [Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。同一窗口可并行管理多个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
 
@@ -39,7 +39,7 @@
 
 ## 存档管理
 
-- **立即保存**　运行中在「已保存版本」旁点击。看到「手动保存已确认」后，该版本已写入存档，玩家可以继续在线。世界没有新进度时版本号可以不变。跨日结算或正在保存时请稍候。退出时仍须安全停服。
+- **立即保存**　运行中在「已保存版本」旁点击。看到「手动保存已确认」后，该版本已写入存档，玩家可以继续在线。回执版本必须达到点击时已知的进度。等待期间产生的新进度留待下次保存。世界没有新进度时版本号可以不变。跨日结算或正在保存时请稍候。退出时仍须安全停服。最终回执若落后于本次运行已知的最高版本，管理器会提示未确认最终存档。
 - **查看占用**　选中农场，打开侧栏「存档管理」。显示目录所有普通文件的总字节数，包括隐藏文件和子目录。点刷新重新统计。APFS 共享数据块可能使实际磁盘用量不同。
 - **备份**　先安全停服，再点「备份整个目录」。管理器在 `~/Library/Application Support/ValleyServer/Backups/` 创建含农场名和 UTC 时间的新目录。点蓝色目录名可在访达定位。备份包含目录内的附加文件，请只选择专用存档目录。建议另存一份到其他磁盘。
 - **恢复**　「恢复此备份」使用本次会话刚生成的副本。「从备份恢复…」可另选含 `current.json` 的完整目录。管理器复制到临时目录，校验清单、目标快照 SHA-256 和世界模型。成功后在 `Farms/Restored-…` 创建并选中新农场，不自动开服。原档和备份保持原样。
@@ -103,7 +103,7 @@ The report includes version information, the managed process count and the selec
 
 ### Save, back up and restore
 
-Use **立即保存** to save without disconnecting players. Wait for **手动保存已确认**. The revision may stay the same when the world has not changed. A manual save does not replace safe shutdown.
+Use **立即保存** to save without disconnecting players. Wait for **手动保存已确认**. The receipt must cover the progress known when you clicked. The revision may stay the same if nothing changed. Progress made while waiting may need another save. Always stop the server safely before quitting. The manager requires the final receipt to cover the highest revision seen during this run.
 
 Open **存档管理…** to check the total size of regular files, including hidden files and subfolders. Stop the farm safely before choosing **备份整个目录**. Each copy includes all extra files and goes under `~/Library/Application Support/ValleyServer/Backups/`. Use a dedicated world folder. Keep an additional copy on another disk.
 
