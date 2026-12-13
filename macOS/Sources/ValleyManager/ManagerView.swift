@@ -268,7 +268,7 @@ private struct FarmView: View {
                 Text(address).font(.headline.monospaced()).textSelection(.enabled)
                 Button("复制地址") { session.copy(address, message: "已复制地址") }
             }
-            Text(status.port == 24642 ? "原版 1.6.15 客户端 · 合作 → 加入局域网游戏" : "自定义端口的原版客户端手动连接方式待验证。")
+            Text("在原版客户端选择「合作 → 加入局域网游戏」，输入上方完整地址。")
                 .font(.callout).foregroundStyle(.secondary)
             if status.bind != "127.0.0.1" {
                 lanNotice
@@ -322,7 +322,7 @@ private struct FarmView: View {
                     .help("从 24642 起检查所选地址。启动时会再次检查，不会提前占用端口。")
             }
             if let port = Int(farm.port), port != 24642, (1...65535).contains(port) {
-                Text("自定义端口的原版客户端手动连接方式待验证。")
+                Text("加入时请在 IP 后加上英文冒号和端口，例如 \(farm.bind):\(String(port))。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Divider()
