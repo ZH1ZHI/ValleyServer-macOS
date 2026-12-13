@@ -50,6 +50,8 @@
 - 主窗口显示活跃端口和最近成功保存的版本。每秒更新在线人数和实际角色位，离线时不显示上次位置。共享钱包只显示一次总额，分账显示每个角色的余额。今天和明天的天气均指农场所在区域。
 - 关闭窗口会释放概览视图，菜单栏仍可操作。管理器只控制自己启动的进程，退出应用前需要先停服。
 
+[查看 M1 Pro 实测报告](../docs/manager-performance.md)，对比纯 CLI、菜单栏常驻和主窗口展开时的 CPU 与内存，并查看空服、反复进出和中断恢复测试。
+
 ## 开发与验证
 
 安装 Xcode（Swift 5.9+）和 .NET 10 SDK，在仓库根目录执行以下命令。首次构建需要可用的 NuGet 包源。
@@ -82,6 +84,10 @@ Use **立即保存** to save without disconnecting players. Wait for **手动保
 Open **存档管理…** to check the total size of regular files, including hidden files and subfolders. Stop the farm safely before choosing **备份整个目录**. Each copy includes all extra files and goes under `~/Library/Application Support/ValleyServer/Backups/`. Use a dedicated world folder. Keep an additional copy on another disk.
 
 Select **恢复此备份** for the latest copy made in this session or **从备份恢复…** to pick a folder containing `current.json`. The manager checks the manifest, selected snapshot SHA-256 and world model in a staging directory. A successful restore creates a separate `Farms/Restored-…` folder and selects it without starting the host. The original and backup remain unchanged. If the current snapshot fails validation, **从上一代恢复** requires confirmation and loses progress since that earlier generation. Cancel or choose another backup if the manifest or both generations are unusable. Locked folders, symlinks and special files are rejected.
+
+### Performance and recovery
+
+The [M1 Pro test report](../docs/manager-performance.md) compares host and manager CPU and memory with the CLI, menu bar only and dashboard open. It also covers idle hosting, repeated joins and recovery from a forced host exit.
 
 ### Managing multiple hosts
 

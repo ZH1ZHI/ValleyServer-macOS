@@ -22,6 +22,16 @@ static async Task RunTransport()
     await BoatRepairTests.Run();
     await FerryPassengerTests.Run();
 }
+if (args is ["--stability-local"])
+{
+    await StabilityTests.Run();
+    return;
+}
+if (args is ["--perf-local", ..])
+{
+    await PerformanceClient.Run(args);
+    return;
+}
 if (args is ["--supply"])
 {
     FreshFarmSupply.Run(print: true);
