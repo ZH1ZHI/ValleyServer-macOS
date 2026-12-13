@@ -130,6 +130,7 @@ struct FarmMenuRoot: View {
             }
             .buttonStyle(.plain)
         }
+        .disabled(session.storageHost != nil)
         .padding(15).frame(width: 364)
         .tint(accent)
         .onDisappear { confirming = nil }

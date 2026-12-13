@@ -41,7 +41,7 @@ internal static class StatusTests
                 }
             };
             await store.WriteAsync(Guid.NewGuid(), world);
-            using var server = Launch(root, 0, "--status-json", "--new-scenes", "--new-players", "1");
+            using var server = Launch(root, 0, "--status-json", "--manager-input", "--new-scenes", "--new-players", "1");
             NetClient? client = null;
             try
             {
@@ -77,6 +77,18 @@ internal static class StatusTests
                 client.SendMessage(warp, NetDeliveryMethod.ReliableOrdered);
                 await WaitForLocation("BusStop");
                 Console.WriteLine("PASS status stream tracks the second player joining and moving between maps");
+                var request = Guid.NewGuid();
+                await server.StandardInput.WriteLineAsync($"save {request:D}");
+                JsonElement manual;
+                do { manual = await Next(server); } while (manual.GetProperty("event").GetString() == "status");
+                var current = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(Path.Combine(root, "current.json")));
+                Check(manual.GetProperty("event").GetString() == "manualSaved" &&
+                    manual.GetProperty("requestId").GetGuid() == request &&
+                    manual.GetProperty("revision").GetInt64() == (await store.LoadAsync())!.Revision &&
+                    current.GetProperty("Current").GetProperty("File").GetString() == $"snapshot-{manual.GetProperty("saveId").GetGuid():N}.json",
+                    "manual receipt must match the committed snapshot");
+                await WaitForLocation("BusStop");
+                Console.WriteLine("PASS manual save commits while a player stays online and does not stop the host");
                 if (!OperatingSystem.IsWindows())
                 {
                     await Terminate(server);
@@ -140,7 +152,7 @@ internal static class StatusTests
 
     private static async Task FailedSave(string data)
     {
-        using var server = Launch(data, 0, "--status-json", "--new-scenes");
+        using var server = Launch(data, 0, "--status-json", "--manager-input", "--new-scenes");
         try
         {
             var ready = await Next(server);
@@ -154,6 +166,13 @@ internal static class StatusTests
             Console.WriteLine("PASS shared practice wallet reported once for both slots");
             // Invalidate only this throwaway world's manifest before the final save.
             await File.WriteAllTextAsync(Path.Combine(data, "current.json"), "broken");
+            var request = Guid.NewGuid();
+            await server.StandardInput.WriteLineAsync($"save {request:D}");
+            JsonElement failed;
+            do { failed = await Next(server); } while (failed.GetProperty("event").GetString() == "status");
+            Check(failed.GetProperty("event").GetString() == "manualFailed" &&
+                failed.GetProperty("requestId").GetGuid() == request && !server.HasExited, "lost manual save failure");
+            Console.WriteLine("PASS manual failure is correlated and keeps serving");
             await Terminate(server);
             var error = await NextTerminal(server);
             Check(server.ExitCode != 0 && error.GetProperty("event").GetString() == "error", "lost save reported success");

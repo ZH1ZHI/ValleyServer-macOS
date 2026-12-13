@@ -43,6 +43,26 @@ final class ServerControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testManualReceiptMustMatchAndCannotConfirmShutdown() async throws {
+        let controller = ServerController()
+        controller.start(executable: shell, arguments: ["-c", """
+            echo '\(ready)'
+            read command request
+            test "$command" = save || exit 2
+            echo '@valley {"v":1,"event":"manualSaved","requestId":"00000000-0000-0000-0000-000000000001","revision":99,"saveId":"a5b291b5-7bf3-43c6-98fb-8fcbc44cb76d"}'
+            printf '@valley {"v":1,"event":"manualSaved","requestId":"%s","revision":10,"saveId":"a5b291b5-7bf3-43c6-98fb-8fcbc44cb76d"}\\n' "$request"
+            exit 0
+            """, "fixture", "--manager-input"])
+        try await wait(for: controller, until: .running)
+        controller.saveNow()
+        try await wait(for: controller, until: .failed)
+        XCTAssertEqual(controller.manualRevision, 10)
+        XCTAssertNil(controller.finalRevision)
+        XCTAssertNil(controller.pendingSave)
+        XCTAssertNotNil(controller.errorMessage)
+    }
+
+    @MainActor
     func testImmediateStopWaitsForReadySignalHandler() async throws {
         let controller = ServerController()
         controller.start(executable: shell, arguments: ["-c", """

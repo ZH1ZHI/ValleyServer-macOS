@@ -35,8 +35,8 @@ trap 'rm -rf "$trial"' EXIT
 # Run the same embedded apphost that the manager launches, with no SDK in PATH.
 usage=$(cd "$trial" && env -i PATH=/usr/bin:/bin HOME="$trial" DOTNET_ROOT="$trial/no-dotnet" "$server" --help)
 case "$usage" in
-    *--status-json*) ;;
-    *) echo 'Server does not advertise --status-json' >&2; exit 1 ;;
+    *--status-json*--manager-input*--farm-report*) ;;
+    *) echo 'Server lacks manager commands or farm validation. Rebuild without --reuse-lan.' >&2; exit 1 ;;
 esac
 test ! -e "$trial/lan-data"
 echo "PASS arm64 app, signature, licenses, isolated LAN host"

@@ -121,6 +121,7 @@ internal static class PersistenceTests
         var info = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            RedirectStandardInput = arguments.Contains("--manager-input"),
             WorkingDirectory = data,
             ArgumentList = { typeof(LobbyServer).Assembly.Location, "--data", data, "--port", port.ToString(),
                 "--autosave-seconds", seconds.ToString() }

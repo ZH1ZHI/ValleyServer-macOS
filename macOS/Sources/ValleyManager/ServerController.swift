@@ -1,4 +1,5 @@
 import Combine
+import Darwin
 import Foundation
 
 enum ServerState: Equatable {
@@ -31,6 +32,7 @@ private struct HostEvent: Decodable {
     let event: String
     let revision: Int?
     let saveId, message: String?
+    let requestId: UUID?
 }
 
 /// Owns only the child it launched. A timed-out server is still an owned process.
@@ -42,6 +44,15 @@ final class ServerController: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var finalRevision: Int?
     @Published private(set) var savedAt: Date?
+    @Published private(set) var pendingSave: UUID?
+    @Published private(set) var manualRevision: Int?
+    @Published private(set) var manualError: String?
+    private var commands: FileHandle?
+    private var saveTimer: Task<Void, Never>?
+    var canSave: Bool {
+        state == .running && status?.phase == "running" && status?.saving == false
+            && pendingSave == nil && commands != nil
+    }
     var isActive: Bool { child != nil }
 
     private var child: Process?
@@ -60,7 +71,20 @@ final class ServerController: ObservableObject {
         let output = Pipe(), errors = Pipe()
         process.executableURL = executable
         process.arguments = arguments + ["--status-json"]
-        process.standardInput = FileHandle.nullDevice
+        if arguments.contains("--manager-input") {
+            let input = Pipe()
+            process.standardInput = input
+            let writer = input.fileHandleForWriting
+            if fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 {
+                commands = writer
+            } else {
+                try? writer.close()
+            }
+        } else {
+            process.standardInput = FileHandle.nullDevice
+        }
+        manualError = nil
+        manualRevision = nil
         process.standardOutput = output
         process.standardError = errors
 
@@ -77,6 +101,7 @@ final class ServerController: ObservableObject {
             try process.run()
         } catch {
             child = nil
+            closeInput()
             errorMessage = error.localizedDescription
             state = .failed
             return
@@ -104,6 +129,34 @@ final class ServerController: ObservableObject {
                 self?.finished(normal: normal)
             }
         }
+    }
+
+    func saveNow() {
+        guard canSave, let commands else { return }
+        let request = UUID()
+        manualRevision = nil
+        manualError = nil
+        pendingSave = request
+        do {
+            try commands.write(contentsOf: Data("save \(request.uuidString)\n".utf8))
+        } catch {
+            pendingSave = nil
+            manualError = "未能发送保存请求，请检查服务端状态。"
+            return
+        }
+        saveTimer = Task { [weak self, timeout] in
+            try? await Task.sleep(for: .seconds(timeout))
+            guard !Task.isCancelled, let self, pendingSave == request else { return }
+            pendingSave = nil
+            manualError = "等待保存回执超时，请检查最新快照和日志。"
+        }
+    }
+
+    private func closeInput() {
+        try? commands?.close()
+        commands = nil
+        saveTimer?.cancel()
+        pendingSave = nil
     }
 
     func stop() {
@@ -153,6 +206,17 @@ final class ServerController: ObservableObject {
                 if state != .running { state = .running }
                 armWatchdog()
             }
+        case "manualSaved", "manualFailed":
+            guard let pending = pendingSave, pending == event.requestId else { return }
+            saveTimer?.cancel()
+            pendingSave = nil
+            if event.event == "manualSaved", let id = event.saveId, UUID(uuidString: id) != nil,
+               let revision = event.revision, revision >= 0 {
+                manualRevision = revision
+                savedAt = Date()
+            } else {
+                manualError = event.message ?? "未能确认手动保存，请检查日志。"
+            }
         case "saved":
             if let id = event.saveId, UUID(uuidString: id) != nil { receipt = event.revision }
         case "error":
@@ -164,6 +228,7 @@ final class ServerController: ObservableObject {
 
     private func finished(normal: Bool) {
         watchdog?.cancel()
+        closeInput()
         child = nil
         if normal, errorMessage == nil, let receipt, let status, receipt >= status.revision {
             savedAt = Date()

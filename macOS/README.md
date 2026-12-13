@@ -1,4 +1,4 @@
-# Valley Manager · 0.3.2 多农场预览版
+# Valley Manager · 0.3.3 存档管理预览版
 
 [Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。同一窗口可并行管理多个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
 
@@ -20,6 +20,14 @@
 在同一台 Mac 上用原版 1.6.15 客户端实测，默认 UDP 24642 只填 `127.0.0.1`，进入春 1 日的双人档。输入 `127.0.0.1:24643`（英文冒号）可进入春 2 日的四人档。两座农场同时运行，客户端依次加入。其他设备不能使用这个回环地址。跨机时请先选择局域网网卡，再复制对应农场的地址。
 
 按 ⌘Q 会列出本次退出涉及的所有农场、端口和在线人数。取消后保持运行。确认后分别等待最终存档和退出结果，如有失败则保留管理器并选中异常农场。命令行或其他管理器启动的进程不受影响。
+
+## 存档管理
+
+- **立即保存**　运行中在「已保存版本」旁点击。看到「手动保存已确认」后，该版本已写入存档，玩家可以继续在线。世界没有新进度时版本号可以不变。跨日结算或正在保存时请稍候。退出时仍须安全停服。
+- **查看占用**　选中农场，打开侧栏「存档管理」。显示目录所有普通文件的总字节数，包括隐藏文件和子目录。点刷新重新统计。APFS 共享数据块可能使实际磁盘用量不同。
+- **备份**　先安全停服，再点「备份整个目录」。管理器在 `~/Library/Application Support/ValleyServer/Backups/` 创建含农场名和 UTC 时间的新目录。点蓝色目录名可在访达定位。备份包含目录内的附加文件，请只选择专用存档目录。建议另存一份到其他磁盘。
+- **恢复**　「恢复此备份」使用本次会话刚生成的副本。「从备份恢复…」可另选含 `current.json` 的完整目录。管理器复制到临时目录，校验清单、目标快照 SHA-256 和世界模型。成功后在 `Farms/Restored-…` 创建并选中新农场，不自动开服。原档和备份保持原样。
+- **回退**　如果当前快照损坏，只有上一代通过校验时才会提示「从上一代恢复」。确认后会缺少上一代之后的进度。清单无法解析或两代都无效时，改选其他完整备份。取消或校验失败不会添加农场。备份和恢复拒绝符号链接、特殊文件及被服务端锁定的目录。
 
 ## 全部安全停服
 
@@ -53,9 +61,9 @@ VALLEY_SERVER_EXECUTABLE="$PWD/dist/ValleyManager.app/Contents/Resources/Server/
   swift test --package-path macOS
 ```
 
-仅修改 Swift 时可用 `./macOS/build-app.sh --reuse-lan` 复用已验证摘要且支持 `--status-json` 的 LAN 包。可用 Xcode 打开 `macOS/Package.swift`，未打包调试时在运行配置中指定同一环境变量。未提供变量时，Swift 测试会跳过真实服务端联测。
+仅修改 Swift 时可用 `./macOS/build-app.sh --reuse-lan` 复用已验证摘要且支持 `--status-json`、`--manager-input` 和 `--farm-report` 的 LAN 包。可用 Xcode 打开 `macOS/Package.swift`，未打包调试时在运行配置中指定同一环境变量。未提供变量时，Swift 测试会跳过真实服务端联测。
 
-应用使用本地 ad hoc 签名，尚未公证。请在停服、退出后重新构建。安装包不包含游戏资源、SDK、用户配置或存档。备份恢复与远程管理仍待开发。
+应用使用本地 ad hoc 签名，尚未公证。请在停服、退出后重新构建。安装包不包含游戏资源、SDK、用户配置或存档。远程管理仍待开发。
 
 ## English
 
@@ -66,6 +74,16 @@ Use **新建农场** to create a farm or **打开农场** to select a standalone
 In **Co-op → Join LAN Game**, enter the full address displayed by the manager. In a same-Mac test with the vanilla 1.6.15 client, `127.0.0.1` joined the two-slot farm on UDP 24642 (Spring 1). Entering `127.0.0.1:24643` joined the four-slot farm (Spring 2). Both farms were running concurrently. For players on other devices, select a LAN interface and share that farm’s LAN address. Loopback only works on the host Mac.
 
 The menu bar counts listening farms, including a paused, empty farm. Click it to start or stop a recent farm, copy the live address, or open the new farm form. If status updates time out, a question mark replaces the count and the address is hidden. Switching the selected farm leaves other processes running. Each farm has its own save directory, UDP port and shutdown receipt. Quit prompts for all active farms, even while editing a new one.
+
+### Save, back up and restore
+
+Use **立即保存** to save without disconnecting players. Wait for **手动保存已确认**. The revision may stay the same when the world has not changed. A manual save does not replace safe shutdown.
+
+Open **存档管理…** to check the total size of regular files, including hidden files and subfolders. Stop the farm safely before choosing **备份整个目录**. Each copy includes all extra files and goes under `~/Library/Application Support/ValleyServer/Backups/`. Use a dedicated world folder. Keep an additional copy on another disk.
+
+Select **恢复此备份** for the latest copy made in this session or **从备份恢复…** to pick a folder containing `current.json`. The manager checks the manifest, selected snapshot SHA-256 and world model in a staging directory. A successful restore creates a separate `Farms/Restored-…` folder and selects it without starting the host. The original and backup remain unchanged. If the current snapshot fails validation, **从上一代恢复** requires confirmation and loses progress since that earlier generation. Cancel or choose another backup if the manifest or both generations are unusable. Locked folders, symlinks and special files are rejected.
+
+### Managing multiple hosts
 
 Choose **全部安全停服…** in the sidebar or menu bar to review the affected farms, ports and player counts. An unknown count may include connected players. Cancel to keep hosting, or select **保存并全部停服** to disconnect those players and stop the listed farms while keeping the manager open. Each confirmed save shows its snapshot revision after the host exits normally.
 

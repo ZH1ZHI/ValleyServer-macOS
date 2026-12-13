@@ -100,6 +100,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if session.storageHost != nil { reveal(); return .terminateCancel }
         if session.shutdownPending || session.shutdownPanel != nil {
             reveal()
             if session.shutdownPending { session.shutdownPanel = .results }

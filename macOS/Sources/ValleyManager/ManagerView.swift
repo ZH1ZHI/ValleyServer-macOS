@@ -9,6 +9,9 @@ struct ManagerRoot: View {
                 .id(ObjectIdentifier(session.server))
                 .ignoresSafeArea()
         }
+        .sheet(item: $session.storageHost) { host in
+            StorageView(session: session, host: host, server: host.server)
+        }
         .sheet(isPresented: Binding(
             get: { session.shutdownPanel != nil },
             set: { if !$0 { session.shutdownPanel = nil } }
@@ -113,6 +116,7 @@ private struct FarmView: View {
             Group {
                 Button { session.newFarm() } label: { Label("新建农场", systemImage: "plus.circle") }
                     .keyboardShortcut("n")
+                Button { session.storageHost = session.selected } label: { Label("存档管理…", systemImage: "archivebox") }
                 Button { session.chooseFolder(existing: true) } label: { Label("打开农场…", systemImage: "folder") }
                     .keyboardShortcut("o")
             }.buttonStyle(.plain).font(.body.weight(.medium)).padding(.leading, 5)
@@ -297,11 +301,19 @@ private struct FarmView: View {
             }
             Divider()
             row("已保存版本") {
-                Text("#\(status.savedRevision)").monospacedDigit()
-                if status.revision > status.savedRevision { Text("有待保存进度").foregroundStyle(.orange) }
+                Text("#\(String(max(status.savedRevision, server.manualRevision ?? 0)))").monospacedDigit()
+                if status.revision > max(status.savedRevision, server.manualRevision ?? 0) { Text("有待保存进度").foregroundStyle(.orange) }
                 if let date = server.savedAt {
                     Text(date, format: .dateTime.month().day().hour().minute().second()).foregroundStyle(.secondary)
                 }
+                Button(server.pendingSave == nil ? "立即保存" : "保存中…") { server.saveNow() }
+                    .disabled(!server.canSave)
+            }
+            if let error = server.manualError {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            } else if let revision = server.manualRevision {
+                Label("手动保存已确认 · 快照 #\(String(revision))", systemImage: "checkmark.circle")
+                    .font(.callout).foregroundStyle(accent)
             }
         }
         section("在线玩家  \(status.online) / \(status.maxPlayers)", icon: "person.2.fill") {

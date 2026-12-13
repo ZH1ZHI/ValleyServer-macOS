@@ -8,6 +8,7 @@ final class FarmInstance: Identifiable {
     var farm: Farm
     let server = ServerController()
     var problem: String?
+    var lastBackup: URL?
     var observations: Set<AnyCancellable> = []
 
     init(_ farm: Farm) { self.farm = farm }
@@ -44,6 +45,7 @@ final class FarmSession: ObservableObject {
     @Published var interfaces = Farm.interfaces()
     @Published var feedback: String?
     @Published private(set) var shutdownResults: [ShutdownEntry] = []
+    @Published var storageHost: FarmInstance?
     @Published var shutdownPanel: ShutdownPanel?
     private var feedbackTask: Task<Void, Never>?
 
@@ -145,6 +147,14 @@ final class FarmSession: ObservableObject {
         select(host)
     }
 
+    func openRestored(_ directory: URL) {
+        var copy = Farm(name: "恢复的农场 · " + String(directory.lastPathComponent.suffix(6)),
+                        directory: directory, existing: true)
+        history.remember(&copy)
+        select(copy)
+        suggestPort()
+    }
+
     func newFarm() {
         var draft = Farm.fresh()
         let names = Set(rows.map { $0.farm.name })
@@ -205,7 +215,7 @@ final class FarmSession: ObservableObject {
             let args = try candidate.arguments(interfaces: interfaces)
             try FarmPort.validate(candidate.udpPort, bind: candidate.bind, excluding: reservedPorts)
             farm = candidate
-            server.start(executable: executable, arguments: args)
+            server.start(executable: executable, arguments: args + ["--manager-input"])
         } catch { problem = error.localizedDescription }
     }
 
