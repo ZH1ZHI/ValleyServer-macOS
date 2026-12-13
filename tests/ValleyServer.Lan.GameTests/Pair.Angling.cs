@@ -10,15 +10,6 @@ internal sealed partial class Pair
 {
     private sealed partial class ForageWalk
     {
-        internal void RodFunds()
-        {
-            Require(a.team.Value.money.Value == 195, "first sale");
-            Go("Farm");
-            Stow(10);
-            Earn(2);
-            Require(a.team.Value.money.Value == 585 && b.team.Value.money.Value == 585, "three days of sales");
-        }
-
         internal void RodShop()
         {
             WaitForTime(900, 1600);

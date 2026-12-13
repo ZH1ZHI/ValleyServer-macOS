@@ -726,7 +726,7 @@ def main():
     parser.add_argument("--continue-journey", type=Path, metavar="EVIDENCE",
                         help="Advance a completed ordinary farm from this runner's local journey directory")
     parser.add_argument("--forage-journey", choices=("spring", "timber", "year", "bus", "pantry", "crops", "crafts",
-                        "fishing", "lake", "cart", "minerals", "capital", "center", "island"),
+                        "fishing", "lake", "ranch", "cart", "minerals", "capital", "center", "island"),
                         help="Start two ordinary farmhands on day 1. The island route covers all six rooms and both trips.")
     parser.add_argument("--npc-network", action="store_true",
                         help="Run a two-peer resident schedule test and restart on temporary loopback ports")

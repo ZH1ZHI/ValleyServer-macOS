@@ -25,7 +25,7 @@ internal sealed partial class Pair
             Go("Cabin");
             while (a.host.Value.stats.DaysPlayed < 253) Rest();
             Earn(7);
-            ConfirmBalance(1765);
+            VerifyBusProgress(1765);
         }
 
         private void EnterShop()
@@ -58,13 +58,31 @@ internal sealed partial class Pair
             Go("Cabin");
         }
 
-        internal void HayShop()
+        internal void BuyHay()
         {
             WaitForTime(900, 1500);
             Go("Farm");
             Go("Forest");
             Go("AnimalShop");
             Buy(b, 0, "178", 50, 10);
+        }
+
+        internal void VerifyRanch()
+        {
+            foreach (var p in new[] { a, b })
+            {
+                Require(p.team.Value.money.Value == 85 && !p.host.Value.mailReceived.Contains("ccVault") &&
+                    !p.Actor.mailReceived.Contains("canReadJunimoText"), "ranch balance or premature progress");
+                var people = p.outside.Value.characters;
+                Require(people.Count == 2 && people.Single(n => n.Name == "Marnie").Tile == new Vector2(12, 14) &&
+                    people.Single(n => n.Name == "Shane").Tile == new Vector2(12, 17), "ranch residents");
+            }
+            Require(Held(a, "(O)178") == 0 && Held(b, "(O)178") == 10, "incorrect hay owner or quantity");
+        }
+
+        internal void HayShop()
+        {
+            BuyHay();
             Go("Forest");
             Go("Town");
             Donate(35, 5, new[] { new Stop("AnimalShop", 12, 15, 178, 0, 1, 2, 0, Units: 10) });
@@ -75,14 +93,14 @@ internal sealed partial class Pair
 
         internal void SummerShop()
         {
-            ConfirmBalance(1765);
+            VerifyBusProgress(1765);
             EnterShop();
             Buy(a, 0, "479", 80, 6);
             Buy(a, 9, "369", 150, 5);
             Buy(b, 0, "480", 50);
             Buy(b, 9, "481", 80);
             Buy(b, 10, "482", 40);
-            ConfirmBalance(365);
+            VerifyBusProgress(365);
             Go("Town");
         }
 
@@ -265,26 +283,26 @@ internal sealed partial class Pair
 
         internal void HarvestSummer()
         {
-            ConfirmBalance(365);
+            VerifyBusProgress(365);
             GrowGarden(SummerGarden(), 1);
             Require(b.Actor.Items.Single(item => item?.QualifiedItemId == "(O)258").Stack == 2, "surplus blueberries");
         }
 
         internal void FallFunds()
         {
-            ConfirmBalance(365);
+            VerifyBusProgress(365);
             Go("BusStop");
             Go("Farm");
             int slot = Enumerable.Range(0, b.Actor.Items.Count).Single(i => b.Actor.Items[i]?.QualifiedItemId == "(O)258");
             ShipStacks(new[] { new Stop("Farm", 60, 16, 258, -79, 2, 2, slot) }, 2);
-            ConfirmBalance(465);
+            VerifyBusProgress(465);
             Earn(7);
-            ConfirmBalance(2075);
+            VerifyBusProgress(2075);
         }
 
         internal void FallShop()
         {
-            ConfirmBalance(2075);
+            VerifyBusProgress(2075);
             EnterShop();
             Buy(a, 0, "490", 100, 6);
             Buy(a, 8, "370", 100, 2);
@@ -293,7 +311,7 @@ internal sealed partial class Pair
             Buy(b, 8, "370", 100, 2);
             Buy(b, 9, "488", 20);
             Buy(b, 10, "492", 60);
-            ConfirmBalance(95);
+            VerifyBusProgress(95);
             Go("Town");
         }
 
@@ -310,22 +328,22 @@ internal sealed partial class Pair
 
         internal void GoldFunds()
         {
-            ConfirmBalance(95);
+            VerifyBusProgress(95);
             Go("BusStop");
             Go("Farm");
             Go("Cabin");
             while (a.host.Value.stats.DaysPlayed < 309) Rest();
             Earn(2);
-            ConfirmBalance(929);
+            VerifyBusProgress(929);
         }
 
         internal void GoldShop()
         {
-            ConfirmBalance(929);
+            VerifyBusProgress(929);
             while (a.host.Value.stats.DaysPlayed < 337) Rest();
             EnterShop();
             Buy(a, 9, "369", 150, 5);
-            ConfirmBalance(179);
+            VerifyBusProgress(179);
             Go("Town");
         }
 
@@ -341,7 +359,7 @@ internal sealed partial class Pair
 
         internal void VerifyProduce()
         {
-            ConfirmBalance(179);
+            VerifyBusProgress(179);
             foreach (var p in new[] { a, b })
             {
                 Require(p.host.Value.stats.DaysPlayed == 340 && p.Actor.Items[5]?.Stack == (p == a ? 5 : 10),

@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_journey import account, checkpoint, report
+from audit_journey import account, checkpoint, counter_orders, report
 from forage_journey import verify_nights
 
 
@@ -54,6 +54,16 @@ class AuditTests(unittest.TestCase):
         account("market-5", client, "", before, after, flows)
         with self.assertRaisesRegex(RuntimeError, "Purchase"):
             account("market-5", client.replace("613", "637"), "", before, after, flows)
+
+    def test_counter_evidence_requires_the_actual_menu(self):
+        receipt = dict(Item=dict(DefinitionId="cc-178"),
+                       Retail=dict(Shop="AnimalShop", Day=845, UnitPrice=50, PlayerId=2))
+        line = "COUNTER AnimalShop 12,15 day 845 item (O)178 unit 50 buyer 2"
+        self.assertEqual(counter_orders("", [receipt]), 0)
+        self.assertEqual(counter_orders(line, [receipt]), 1)
+        for part in ("12,15", "845", "(O)178", "unit 50", "buyer 2"):
+            with self.subTest(field=part), self.assertRaises(RuntimeError):
+                counter_orders(line.replace(part, part + "0"), [receipt])
 
     def test_no_second_charge_or_missing_passenger(self):
         server = "".join(f"Player {p}: BoatTunnel -> IslandSouth (21, 43.25)\n"

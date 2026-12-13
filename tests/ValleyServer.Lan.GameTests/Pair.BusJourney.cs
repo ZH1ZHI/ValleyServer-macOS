@@ -148,7 +148,7 @@ internal sealed partial class Pair
             foreach (var p in new[] { a, b }) PredictDebit(p, 500);
             foreach (var p in new[] { a, b }) Approach(p, 22, 9, 1);
             Ride(false);
-            ConfirmBalance(initial - 1000);
+            VerifyBusProgress(initial - 1000);
             visit?.Invoke();
             foreach (var p in new[] { a, b })
             {
@@ -158,7 +158,7 @@ internal sealed partial class Pair
                 CheckTravelPrompt(p, 18, 27, "DesertBus");
             }
             Ride(true);
-            ConfirmBalance(initial - 1000);
+            VerifyBusProgress(initial - 1000);
         }
 
         private void Ride(bool returning)
@@ -189,7 +189,7 @@ internal sealed partial class Pair
             Console.WriteLine($"BUS {destination} {landing} gold {a.team.Value.money.Value}");
         }
 
-        internal void ConfirmBalance(int amount)
+        internal void VerifyBusProgress(int amount)
         {
             foreach (var p in new[] { a, b })
                 Require(p.team.Value.money.Value == amount && p.host.Value.mailReceived.Contains("ccVault") &&

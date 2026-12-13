@@ -100,14 +100,14 @@ internal sealed partial class Pair
             Go("Cabin");
             Rest();
             Earn(5);
-            ConfirmBalance(1154);
+            VerifyBusProgress(1154);
         }
 
         internal void DesertHarvest()
         {
-            ConfirmBalance(1154);
+            VerifyBusProgress(1154);
             RoundTrip(() => { Pick(Coconut); Pick(Cactus); });
-            ConfirmBalance(154);
+            VerifyBusProgress(154);
             Go("Town");
             Donate(19, 1, new[] { WithSlot(Coconut), WithSlot(Cactus) });
         }
@@ -178,7 +178,7 @@ internal sealed partial class Pair
 
         internal void CheckCrafts()
         {
-            ConfirmBalance(154);
+            VerifyBusProgress(154);
             foreach (var p in new[] { a, b })
                 Require(p.host.Value.stats.DaysPlayed == 366 && p.host.Value.mailReceived.Contains("ccCraftsRoom")
                     && p.Actor.mailReceived.Contains("ccCraftsRoom") && !p.Actor.hasCompletedCommunityCenter()

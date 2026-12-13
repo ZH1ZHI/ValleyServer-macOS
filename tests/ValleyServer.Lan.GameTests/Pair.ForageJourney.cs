@@ -269,6 +269,20 @@ internal sealed partial class Pair
                     !p.Actor.mailReceived.Contains("canReadJunimoText"), "individual invitation");
         }
 
+        private static int ApplyCalendar(Pair who)
+        {
+            // In the headless pair, the renderer does not run the usual
+            // world-to-local clock update. Use only the received farm state.
+            int day = (int)who.host.Value.stats.DaysPlayed;
+            Game1.uniqueIDForThisGame = (ulong)who.WorldField<Netcode.NetLong>("uniqueIDForThisGame").Value;
+            Game1.stats.DaysPlayed = (uint)day;
+            Game1.dayOfMonth = (day - 1) % 28 + 1;
+            Game1.season = (Season)((day - 1) / 28 % 4);
+            Game1.year = (day - 1) / 112 + 1;
+            Game1.timeOfDay = who.WorldField<Netcode.NetInt>("timeOfDay").Value;
+            return day;
+        }
+
         internal void Wizard()
         {
             Go("Farm");
@@ -280,11 +294,20 @@ internal sealed partial class Pair
                 Require(p.Actor.mailReceived.Contains("wizardJunimoNote") &&
                     !p.Actor.mailReceived.Contains("canReadJunimoText") && !p.Actor.eventsSeen.Contains("112"),
                     "each player needs a separate invitation and visit");
+                var tower = p.outside.Value;
+                Game1.currentLocation = p.Actor.currentLocation = tower;
+                int day = ApplyCalendar(p);
+                Require(tower.TryGetLocationEvents(out _, out var events), "missing wizard events");
+                string key = events.Keys.Single(k => k.StartsWith("112/", StringComparison.Ordinal));
+                Require(tower.checkEventPrecondition(key) == "112", $"wizard event unavailable to {p.id} on day {day}");
+                // The original event is eligible. Send its completion without playing the cutscene.
                 p.Actor.eventsSeen.Add("112");
                 p.SendBag();
                 p.Notice("read the notes");
                 p.ReceiveBag();
-                Require(p.Actor.mailReceived.Contains("canReadJunimoText"), "wizard translation");
+                Require(p.Actor.mailReceived.Contains("canReadJunimoText") && tower.checkEventPrecondition(key) != "112",
+                    "missing wizard translation or repeated ceremony");
+                Console.WriteLine($"EVENT 112 player {p.id} day {day} eligible once");
             }
             Go("Forest");
             Go("Town");
@@ -636,6 +659,8 @@ internal sealed partial class Pair
             "spring-rest" or "spring-market" => "Mountain",
             "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
             "bus-confirm" or "spring-sow" => "BusStop",
+            "ranch-funds" or "ranch-shop" => null,
+            "ranch-confirm" => "AnimalShop",
             "rod-funds" or "rod-shop" or "lake-shop" or "cart-funds" or "cart-buy" => null,
             "cart-confirm" or "cart-reset" => "Forest",
             "market" or "parts" or "center-confirm" or "parts-confirm" or "dock-repair" or "embark" => null,
@@ -694,7 +719,7 @@ internal sealed partial class Pair
         else if (phase == "vault-confirm") walk.VerifyPayments(2);
         else if (phase == "bus-repair") walk.Repair();
         else if (phase == "bus-trip") walk.RoundTrip();
-        else if (phase == "bus-confirm") walk.ConfirmBalance(285);
+        else if (phase == "bus-confirm") walk.VerifyBusProgress(285);
         else if (phase == "spring-sow") walk.SowSpring();
         else if (phase == "spring-harvest") walk.HarvestSpring();
         else if (phase == "pantry-confirm") walk.VerifyPantry();
@@ -717,7 +742,9 @@ internal sealed partial class Pair
         else if (phase is "timber-confirm" or "construction-confirm") walk.CheckMaterials(phase == "construction-confirm");
         else if (phase == "finish-crafts") walk.FinishCrafts();
         else if (phase == "crafts-confirm") walk.CheckCrafts();
-        else if (phase == "rod-funds") walk.RodFunds();
+        else if (phase is "rod-funds" or "ranch-funds") walk.CounterFunds();
+        else if (phase == "ranch-shop") { walk.BuyHay(); walk.VerifyRanch(); }
+        else if (phase == "ranch-confirm") walk.VerifyRanch();
         else if (phase == "rod-shop") walk.RodShop();
         else if (phase == "rod-confirm") walk.CheckRod();
         else if (phase == "rod-catch") walk.RodCatch();

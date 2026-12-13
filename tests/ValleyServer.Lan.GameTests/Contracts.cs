@@ -515,6 +515,9 @@ internal static class Contracts
                     case "construction-confirm":
                     case "finish-crafts":
                     case "crafts-confirm":
+                    case "ranch-funds":
+                    case "ranch-shop":
+                    case "ranch-confirm":
                     case "rod-funds":
                     case "rod-shop":
                     case "rod-confirm":

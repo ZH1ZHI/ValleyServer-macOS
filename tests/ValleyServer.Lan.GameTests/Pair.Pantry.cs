@@ -19,9 +19,18 @@ internal sealed partial class Pair
             new("Farm", 60, 18, 190, -75, 2, 1, 9), new("Farm", 61, 18, 192, -75, 3, 2, 0)
         };
 
+        internal void CounterFunds()
+        {
+            Require(a.team.Value.money.Value == 195, "first sale");
+            Go("Farm");
+            Stow(10);
+            Earn(2);
+            Require(a.team.Value.money.Value == 585 && b.team.Value.money.Value == 585, "three days of sales");
+        }
+
         private static Item CounterItem(Pair who, string qualified, int price, int count)
         {
-            int day = ShopClock(who);
+            int day = ApplyCalendar(who);
             var map = who.outside.Value;
             var (x, y) = map.Name switch
             {
@@ -159,7 +168,7 @@ internal sealed partial class Pair
 
         internal void SowSpring()
         {
-            ConfirmBalance(285);
+            VerifyBusProgress(285);
             Go("Town");
             Gather(a, SpringProduce[0]);
             Go("SeedShop");
@@ -179,7 +188,7 @@ internal sealed partial class Pair
 
         internal void HarvestSpring()
         {
-            ConfirmBalance(155);
+            VerifyBusProgress(155);
             // Hold both plants until after the spring 24 festival. Check both
             // serialized phase counters every morning, including mature days.
             for (int day = 1; day <= 13; day++)
@@ -216,7 +225,7 @@ internal sealed partial class Pair
 
         internal void VerifyPantry()
         {
-            ConfirmBalance(155);
+            VerifyBusProgress(155);
             foreach (var p in new[] { a, b })
                 Require(p.world.Value.Bundles[0].All(bit => bit) && p.Actor.Items[0] == null &&
                     p.Actor.Items[9] == null && p.Actor.experiencePoints[0] == 8, "pantry progress");

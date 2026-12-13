@@ -17,6 +17,7 @@ MILESTONES = (
     "center-confirm", "parts-confirm", "dock-repair", "ferry-open", "embark", "ferry-confirm",
 )
 SHOPS = ("SeedShop", "AnimalShop", "Forest")
+COUNTERS = {"SeedShop": "4,18", "AnimalShop": "12,15", "FishShop": "4,5"}
 ITEM_IDS = {"turnip": 24, "bean": 188, "wood": 388, "stone": 390, "quality-fertilizer": 369, "retaining-soil": 370}
 RIDES = {
     "bus-trip": ("BusStop", "Desert", "18, 28.25", "22, 10.25", 500),
@@ -40,6 +41,23 @@ def checkpoint(saved, server, revision, prior, *, first=False):
     check(world["Revision"] == revision and "travel.practice" not in world["TeamFlags"],
           "Wrong generation or scene test")
     return world
+
+
+def counter_orders(client, flows):
+    """Older packet-only runs carry no evidence of opening the installed menu."""
+    lines = re.findall(r"^COUNTER (.*)$", client, re.M)
+    if not lines:
+        return 0
+    expected = []
+    for f in flows:
+        t = f.get("Retail")
+        if not t or t["Shop"] == "Forest":
+            continue
+        shop = t["Shop"]
+        expected.append(f"{shop} {COUNTERS[shop]} day {t['Day']} item (O){object_id(f)} "
+                        f"unit {t['UnitPrice']} buyer {t['PlayerId']}")
+    check(lines == expected, "Counter, merchandise or buyer differs from the installed menu")
+    return len(lines)
 
 
 def account(case, client, server, before, after, flows):
@@ -87,7 +105,7 @@ def audit_stops(folder, rows):
     previous = None
     interrupted = []
     builds = []
-    notes, prompts = 0, 0
+    notes, prompts, orders = 0, 0, 0
     milestones = {}
     repairs = {}
     for i, row in enumerate(rows):
@@ -115,8 +133,10 @@ def audit_stops(folder, rows):
         verify_nights(case, previous["Calendar"]["DayId"] if previous else 1, day, server, client)
         old = previous["ItemFlows"] if previous else []
         check(world["ItemFlows"][:len(old)] == old, f"Rewritten item history at {case}")
+        changes = world["ItemFlows"][len(old):]
         account(case, client, server, previous["Wallet"] if previous else dict(Gold={}, Version=0),
-                world["Wallet"], world["ItemFlows"][len(old):])
+                world["Wallet"], changes)
+        orders += counter_orders(client, changes)
         if case == "spring-resume" or case.endswith("-confirm"):
             check(world == dict(previous, Revision=world["Revision"]), f"Restart changed {case}")
         if case == "center-confirm":
@@ -126,8 +146,8 @@ def audit_stops(folder, rows):
                                open_for_travel=case in ("ferry-open", "embark", "ferry-confirm"),
                                sailed=case in ("embark", "ferry-confirm"))
         if case == "dock-repair":
-            repairs = {object_id(f): f["Item"]["Quantity"] for f in world["ItemFlows"][len(old):]}
-            check(repairs == center.BOAT and len(world["ItemFlows"]) == len(old) + 3, "Unexpected dock deliveries")
+            repairs = {object_id(f): f["Item"]["Quantity"] for f in changes}
+            check(repairs == center.BOAT and len(changes) == 3, "Unexpected dock deliveries")
         if case in MILESTONES:
             check(case not in milestones, f"Repeated milestone {case}")
             milestones[case] = dict(day=day, time=world["Calendar"]["TimeOfDay"], revision=world["Revision"],
@@ -142,7 +162,8 @@ def audit_stops(folder, rows):
         prompts += len(re.findall(r"^PROMPT [12] \w+ \d+,\d+ \w+$", client, re.M))
         previous = world
     return previous, dict(milestones=milestones, builds=builds, interrupted_logins=interrupted,
-                          native_note_actions=notes, native_travel_prompts=prompts, dock_withdrawals=repairs)
+                          native_note_actions=notes, native_travel_prompts=prompts,
+                          native_counter_orders=orders, dock_withdrawals=repairs)
 
 
 def report(folder):
