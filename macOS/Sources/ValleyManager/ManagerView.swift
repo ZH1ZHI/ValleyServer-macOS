@@ -9,6 +9,7 @@ struct ManagerRoot: View {
                 .id(ObjectIdentifier(session.server))
                 .ignoresSafeArea()
         }
+        .sheet(item: $session.diagnostics) { DiagnosticsView(report: $0) }
         .sheet(item: $session.storageHost) { host in
             StorageView(session: session, host: host, server: host.server)
         }
@@ -110,7 +111,7 @@ private struct FarmView: View {
                     .frame(width: 38, height: 38).background(Color(hex: 0x246A50), in: RoundedRectangle(cornerRadius: 11))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Valley Manager").font(.system(size: 16, weight: .bold, design: .rounded))
-                    Text("独立联机版  ·  1.6.15").font(.caption).foregroundStyle(.secondary)
+                    Text("独立联机版  ·  \(ServerStatus.supportedProtocol)").font(.caption).foregroundStyle(.secondary)
                 }
             }.padding(.bottom, 5)
             Group {
@@ -119,6 +120,9 @@ private struct FarmView: View {
                 Button { session.storageHost = session.selected } label: { Label("存档管理…", systemImage: "archivebox") }
                 Button { session.chooseFolder(existing: true) } label: { Label("打开农场…", systemImage: "folder") }
                     .keyboardShortcut("o")
+                Button { session.previewDiagnostics() } label: {
+                    Label("导出诊断…", systemImage: "doc.text.magnifyingglass")
+                }.help("预览并保存所选农场的脱敏报告")
             }.buttonStyle(.plain).font(.body.weight(.medium)).padding(.leading, 5)
             Divider()
             HStack {

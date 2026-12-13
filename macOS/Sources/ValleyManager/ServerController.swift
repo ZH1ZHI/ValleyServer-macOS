@@ -2,7 +2,7 @@ import Combine
 import Darwin
 import Foundation
 
-enum ServerState: Equatable {
+enum ServerState: String, Encodable {
     case idle, starting, running, stopping, unresponsive, stopped, failed
 }
 
@@ -15,6 +15,7 @@ struct PlayerStatus: Decodable, Equatable {
 }
 
 struct ServerStatus: Decodable, Equatable {
+    static let supportedProtocol = "1.6.15"
     let worldId, bind, data, wallet, phase: String
     let port, online, maxPlayers, revision, savedRevision: Int
     let year, season, day, time: Int

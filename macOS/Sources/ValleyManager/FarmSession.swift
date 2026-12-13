@@ -46,6 +46,7 @@ final class FarmSession: ObservableObject {
     @Published var feedback: String?
     @Published private(set) var shutdownResults: [ShutdownEntry] = []
     @Published var storageHost: FarmInstance?
+    @Published var diagnostics: DiagnosticExport?
     @Published var shutdownPanel: ShutdownPanel?
     private var feedbackTask: Task<Void, Never>?
 
@@ -232,6 +233,13 @@ final class FarmSession: ObservableObject {
         if createdBeforeError {
             host.problem = "农场已创建，启动未完成。请检查端口和下方日志，重试将沿用这个存档。"
         }
+    }
+
+    func previewDiagnostics() {
+        do {
+            let snapshot = Diagnostics(host: selected, activeHosts: active.count)
+            diagnostics = DiagnosticExport(data: try snapshot.encoded())
+        } catch { feedback = "无法生成诊断报告" }
     }
 
     func copy(_ value: String, message: String) {

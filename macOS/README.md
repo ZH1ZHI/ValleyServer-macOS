@@ -1,4 +1,4 @@
-# Valley Manager · 0.3.3 存档管理预览版
+# Valley Manager · 0.3.4 诊断导出预览版
 
 [Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。同一窗口可并行管理多个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
 
@@ -18,6 +18,16 @@
 默认存档在 `~/Library/Application Support/ValleyServer/Farms/`，可以在新建时另选空文件夹。场景测试预设在「高级设置」里。不要删除 `.lan.lock` 或让两个进程写同一个目录。备份时先停服，保留整个目录。不能导入游戏本体或游戏依赖版的存档。
 
 「复制启动命令」生成指向当前应用内服务端的绝对路径。停服后可直接在这台 Mac 的终端运行。移动应用后需重新复制。管理器不接管终端进程。可选的本机状态流见 [LAN 接口说明](../src/ValleyServer.Lan/README.md)。
+
+## 导出脱敏诊断
+
+1. 在主窗口选中需要排查的农场，点侧栏「导出诊断…」。即使还未启动、启动失败或已停服，也能预览。报告固定在打开时的状态，重新打开可获取最新状态。
+2. 核对完整 JSON 后，点「保存 JSON…」，选择存放报告的文件夹。保存后可点「在访达中显示」。取消预览不会生成文件。管理器不会自动发送报告，请在分享前自行检查。
+3. 文件名为 `ValleyManager-Diagnostics.json`，重名时依次尝试 `-2` 至 `-100`，不覆盖已有文件。含 `current.json` 或 `.lan.lock` 的农场目录不能作为保存位置。
+
+报告包含管理器、macOS 主次版本、协议版本、受管进程数以及所选农场的状态。网络和端口只显示类别。仅运行中且人数有效时提供 `live`，包括在线人数、容量、运行阶段、保存状态和是否有未保存进度。`finalSaveConfirmed` 仅在已确认安全停服时为真。`problem` 仅提供配置、启动、异常退出、心跳超时或手动保存失败等类别。
+
+报告不包含农场名、玩家名、世界标识、路径、IP、具体端口、日志、错误原文或存档内容。界面里的「最近日志」仍是原始日志，请避免直接公开。
 
 ## 同时运行多个农场
 
@@ -84,6 +94,12 @@ Use **新建农场** to create a farm or **打开农场** to select a standalone
 In **Co-op → Join LAN Game**, enter the full address displayed by the manager. In a same-Mac test with the vanilla 1.6.15 client, `127.0.0.1` joined the two-slot farm on UDP 24642 (Spring 1). Entering `127.0.0.1:24643` joined the four-slot farm (Spring 2). Both farms were running concurrently. For players on other devices, select a LAN interface and share that farm’s LAN address. Loopback only works on the host Mac.
 
 The menu bar counts listening farms, including a paused, empty farm. Click it to start or stop a recent farm, copy the live address, or open the new farm form. If status updates time out, a question mark replaces the count and the address is hidden. Switching the selected farm leaves other processes running. Each farm has its own save directory, UDP port and shutdown receipt. Quit prompts for all active farms, even while editing a new one.
+
+### Export diagnostics
+
+Select a farm and choose **导出诊断…** in the sidebar. Review the complete JSON, then use **保存 JSON…** to choose a folder. Reopen the preview for a fresh sample. The manager saves locally, numbers duplicate filenames and rejects folders containing `current.json` or `.lan.lock`. Nothing is uploaded automatically.
+
+The report includes version information, the managed process count and the selected host’s state, network and port categories, save indicators and error category. Live counts appear only while running with valid occupancy. It omits names, identifiers, paths, IP addresses, port numbers, raw logs, error messages and saved game data. The on-screen log still contains raw text.
 
 ### Save, back up and restore
 

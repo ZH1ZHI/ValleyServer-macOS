@@ -76,7 +76,7 @@ struct Farm: Codable, Hashable {
         }.joined(separator: " ")
     }
 
-    private static func isPrivate(_ value: String) -> Bool {
+    static func isPrivate(_ value: String) -> Bool {
         var address = in_addr()
         guard inet_pton(AF_INET, value, &address) == 1 else { return false }
         let n = UInt32(bigEndian: address.s_addr)
