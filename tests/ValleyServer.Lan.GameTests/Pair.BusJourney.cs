@@ -62,22 +62,28 @@ internal sealed partial class Pair
             }
             Go("CommunityCenter");
             var payer = second ? b : a;
-            Note(payer, () =>
+            int first = second ? 25 : 23;
+            int[] costs = { 2500, 5000, 10000, 25000 };
+            foreach (int id in new[] { first, first + 1 })
             {
-                int first = second ? 25 : 23;
-                int[] costs = { 2500, 5000, 10000, 25000 };
-                foreach (int id in new[] { first, first + 1 })
+                Note(payer, menu =>
                 {
                     int cost = costs[id - 23];
-                    Require(NativeBundle(payer, id).ingredients.Single().stack == cost, "vault price " + id);
                     int balance = payer.team.Value.money.Value;
-                    PredictDebit(payer, cost);
+                    payer.team.MarkClean();
+                    payer.team.TickTree();
                     payer.world.MarkClean();
                     payer.world.TickTree();
-                    var entry = payer.world.Value.Bundles[id];
-                    Require(!entry[0], "already paid " + id);
-                    entry[0] = true;
-                    payer.world.Value.Bundles[id] = entry;
+                    Require(!payer.world.Value.Bundles[id][0], "already paid " + id);
+                    var bundle = OpenBundle(menu, id);
+                    Require(bundle.ingredients.Single().stack == cost && menu.purchaseButton != null, "vault price " + id);
+                    var pay = menu.purchaseButton.bounds.Center;
+                    menu.receiveLeftClick(pay.X, pay.Y);
+                    Require(payer.team.Value.money.Value == balance - cost && payer.world.Value.Bundles[id][0],
+                        "missing native payment " + id);
+                    payer.SendTeam();
+                    payer.ReceiveTeam();
+                    Require(payer.team.Value.money.Value == balance, "Vault prediction was not reversed");
                     payer.Send(12, payer.world.Write);
                     payer.world.MarkClean();
                     payer.world.TickTree();
@@ -97,8 +103,8 @@ internal sealed partial class Pair
                             "payment amount or early bus repair " + id);
                     }
                     Console.WriteLine($"VAULT {id} player {payer.id} charge {cost} balance {balance - cost}");
-                }
-            }, 4);
+                }, 4);
+            }
             Go("Town");
         }
 

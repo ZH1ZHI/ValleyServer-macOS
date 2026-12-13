@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Menus;
 
 internal sealed partial class Pair
 {
@@ -190,7 +191,7 @@ internal sealed partial class Pair
             }
         }
 
-        private void Note(Pair who, Action action, int room = 1)
+        private void Note(Pair who, Action<JunimoNoteMenu> action, int room = 1)
         {
             var (x, y) = room switch
             {
@@ -204,6 +205,7 @@ internal sealed partial class Pair
             who.owner.MarkClean();
             who.owner.TickTree();
             var center = (StardewValley.Locations.CommunityCenter)who.outside.Value;
+            Contracts.PrepareNoteMenu();
             Require(center.shouldNoteAppearInArea(room) && !center.areasComplete[room],
                 $"inaccessible note {room} for {who.id}");
             var mutex = center.bundleMutexes[room];
@@ -223,24 +225,41 @@ internal sealed partial class Pair
             Console.WriteLine($"NOTE {who.id} {room} {x},{y}");
             Sync();
             Require(mutex.IsLockHeld(), $"note lock {room}");
-            action();
+            Game1.locations.Add(center);
+            try
+            {
+                // Poll the installed checkAction callback after the host
+                // grants ownership, as the graphical location update would.
+                mutex.Update(center);
+                var menu = Game1.activeClickableMenu as JunimoNoteMenu;
+                Require(menu != null && menu.whichArea == room, $"missing note menu {room} for {who.id}");
+                Console.WriteLine($"MENU {who.id} room {room}");
+                action(menu);
+                // A completed room has already been released by the host.
+                // Its local exit callback starts a graphical cutscene.
+                if (mutex.IsLocked()) menu.exitThisMenu(false);
+            }
+            finally
+            {
+                Game1.activeClickableMenu = null;
+                Game1.locations.Remove(center);
+            }
             if (mutex.IsLocked())
             {
                 mutex.ReleaseLock();
                 Sync();
             }
             Require(!mutex.IsLocked(), $"note release {room}");
+            mutex.Update(center);
         }
 
-        // Parse the installed standard bundle just as the note menu does, using
-        // its current server-supplied ingredient bits. No menu or draw calls.
-        private static StardewValley.Menus.Bundle NativeBundle(Pair player, int id)
+        private static Bundle OpenBundle(JunimoNoteMenu menu, int id)
         {
-            var state = player.world.Value;
-            var entry = state.BundleData.Single(e => e.Key.EndsWith("/" + id, StringComparison.Ordinal));
-            var bundle = new StardewValley.Menus.Bundle(id, entry.Value, (bool[])state.Bundles[id].Clone(),
-                Point.Zero, "LooseSprites/JunimoNote", null);
+            var bundle = menu.bundles.Single(b => b.bundleIndex == id);
             Require(bundle.depositsAllowed, "locked bundle " + id);
+            var button = bundle.bounds.Center;
+            menu.receiveLeftClick(button.X, button.Y);
+            Require(menu.specificBundlePage && menu.currentPageBundle == bundle, "inaccessible bundle " + id);
             return bundle;
         }
 
@@ -249,10 +268,11 @@ internal sealed partial class Pair
             Go("CommunityCenter");
             foreach (var p in new[] { a, b })
             {
-                Note(p, () =>
+                Require(!p.Actor.mailReceived.Contains("seenJunimoNote"), "premature scroll");
+                Note(p, menu =>
                 {
-                    Require(!p.Actor.mailReceived.Contains("seenJunimoNote"), "premature scroll");
-                    p.Actor.mailReceived.Add("seenJunimoNote");
+                    Require(p.Actor.mailReceived.Contains("seenJunimoNote") &&
+                        !p.Actor.mailReceived.Contains("canReadJunimoText"), "first note did not register");
                     p.SendBag();
                     p.Notice("Wizard");
                 });
@@ -390,32 +410,33 @@ internal sealed partial class Pair
                 p.world.MarkClean();
                 p.world.TickTree();
             }
-            void Give(Pair who, Stop stop)
+            void Give(Pair who, Stop stop, JunimoNoteMenu menu, Bundle native)
             {
                 var stack = who.Actor.Items[stop.Slot];
                 Require(stack?.QualifiedItemId == stop.Id && stack.Stack >= stop.Units && stack.Quality == stop.Quality &&
                     !expected[stop.Ingredient],
                     $"unexpected stack for bundle {bundle} slot {stop.Ingredient}");
-                var native = NativeBundle(who, bundle);
                 Require(native.numberOfIngredientSlots == required &&
                     native.GetBundleIngredientDescriptionIndexForItem(stack) == stop.Ingredient &&
                     native.ingredients[stop.Ingredient].stack == stop.Units,
                     $"client rejected {stop.Id} x{stop.Units} grade {stop.Quality} for {bundle}/{stop.Ingredient}");
+                int filled = expected.Count(bit => bit);
+                int remaining = stack.Stack - stop.Units;
+                var bag = menu.inventory.inventory[stop.Slot].bounds.Center;
+                var target = menu.ingredientSlots[filled].bounds.Center;
+                menu.receiveLeftClick(bag.X, bag.Y);
+                menu.receiveLeftClick(target.X, target.Y);
+                if (remaining > 0 && menu.heldItem != null) menu.receiveLeftClick(bag.X, bag.Y);
                 expected[stop.Ingredient] = true;
-                if (expected.Count(bit => bit) == required) Array.Fill(expected, true);
-                void Consume()
-                {
-                    if (stack.Stack == stop.Units) who.Actor.Items[stop.Slot] = null;
-                    else stack.Stack -= stop.Units;
-                    who.SendBag();
-                }
+                if (filled + 1 == required) Array.Fill(expected, true);
+                Require(menu.heldItem == null && (who.Actor.Items[stop.Slot]?.Stack ?? 0) == remaining &&
+                    who.world.Value.Bundles[bundle].SequenceEqual(expected), $"menu deposit {bundle}/{stop.Ingredient}");
                 // The inventory root and the World root can arrive in either order.
-                if (who == a) Consume();
-                who.world.Value.Bundles[bundle] = (bool[])expected.Clone();
+                if (who == a) who.SendBag();
                 who.Send(12, who.world.Write);
                 who.world.MarkClean();
                 who.world.TickTree();
-                if (who == b) Consume();
+                if (who == b) who.SendBag();
                 foreach (var viewer in new[] { a, b })
                 {
                     // A clock edit on the same root may precede the offering.
@@ -439,8 +460,12 @@ internal sealed partial class Pair
                 Console.WriteLine($"CHECK player {who.id} donated {stop.Id} x{stop.Units} grade {stop.Quality} to {bundle}/{stop.Ingredient}");
             }
             foreach (var p in new[] { a, b }.Where(p => route.Any(s => s.Player == p.id)))
-                Note(p, () => { foreach (var stop in route.Where(s => s.Player == p.id)) Give(p, stop); }, room);
-            if (bundle == 16) Note(b, () => Console.WriteLine("CHECK Vault note available"), 4);
+                Note(p, menu =>
+                {
+                    var native = OpenBundle(menu, bundle);
+                    foreach (var stop in route.Where(s => s.Player == p.id)) Give(p, stop, menu, native);
+                }, room);
+            if (bundle == 16) Note(b, _ => Console.WriteLine("CHECK Vault note available"), 4);
             Go("Town");
         }
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_journey import account, checkpoint, counter_orders, report
+from audit_journey import account, check_menus, checkpoint, counter_orders, report
 from forage_journey import verify_nights
 
 
@@ -64,6 +64,35 @@ class AuditTests(unittest.TestCase):
         for part in ("12,15", "845", "(O)178", "unit 50", "buyer 2"):
             with self.subTest(field=part), self.assertRaises(RuntimeError):
                 counter_orders(line.replace(part, part + "0"), [receipt])
+
+    def test_notes_require_actions_and_the_right_reader_and_room(self):
+        spring = "NOTE 1 1 14,23\nMENU 1 room 1\nNOTE 2 1 14,23\nMENU 2 room 1\n"
+        flows = [dict(RuleReference=f"offering:13:{slot}", Change=dict(InventoryId=f"player:{reader}"))
+                 for slot, reader in [(0, 1), (3, 1), (1, 2), (2, 2)]]
+        check_menus("spring-scroll", 6, spring, [])
+        check_menus("spring-donate", 6, spring, flows)
+        for broken in ("", spring.replace("MENU 1 room 1", ""), spring.replace("MENU 2", "MENU 1"),
+                       spring.replace("14,23", "14,22"), spring + spring):
+            with self.subTest(evidence=broken), self.assertRaisesRegex(RuntimeError, "note menu"):
+                check_menus("spring-donate", 6, broken, flows)
+        payment = "NOTE 1 4 55,6\nMENU 1 room 4\n"
+        check_menus("vault-first", 235, payment * 2, [])
+        with self.assertRaisesRegex(RuntimeError, "note menu"):
+            check_menus("vault-last", 235, payment * 2, [])
+
+    def test_menu_checks_are_bound_to_date_buyer_and_passenger(self):
+        visits = "EVENT 112 player 1 day 7 eligible once\nEVENT 112 player 2 day 7 eligible once\n"
+        check_menus("spring-wizard", 7, visits, [])
+        with self.assertRaisesRegex(RuntimeError, "wizard"):
+            check_menus("spring-wizard", 6, visits, [])
+        flows = [dict(RuleReference="shop:845:cc-613", Item=dict(DefinitionId="cc-613"),
+                      Retail=dict(Shop="Forest", Day=845, PlayerId=2, Quantity=1))]
+        sale = "CART day 845 buyer 2 (O)613 x1 left 0"
+        check_menus("market-845", 901, sale, flows)
+        with self.assertRaisesRegex(RuntimeError, "cart"):
+            check_menus("market-845", 901, sale.replace("buyer 2", "buyer 1"), flows)
+        with self.assertRaisesRegex(RuntimeError, "travel"):
+            check_menus("bus-trip", 236, "PROMPT 1 BusStop 17,11 Bus", [])
 
     def test_no_second_charge_or_missing_passenger(self):
         server = "".join(f"Player {p}: BoatTunnel -> IslandSouth (21, 43.25)\n"

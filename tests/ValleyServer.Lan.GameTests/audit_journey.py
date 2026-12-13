@@ -24,6 +24,16 @@ RIDES = {
     "embark": ("BoatTunnel", "IslandSouth", "21, 43.25", "6, 9.25", 1000),
 }
 RIDES["desert-harvest"] = RIDES["bus-trip"]
+NOTES = ("14,5", "14,23", "40,10", "63,14", "55,6", "46,12")
+PROMPTS = {
+    "bus-trip": ("1 BusStop 17,11 Bus", "2 BusStop 17,11 Bus",
+                 "1 Desert 18,27 DesertBus", "2 Desert 18,27 DesertBus"),
+    "dock-repair": ("1 BoatTunnel 4,9 WillyBoatDonateBatteries", "1 BoatTunnel 6,8 WillyBoatDonateHardwood",
+                    "1 BoatTunnel 8,10 WillyBoatDonateIridium"),
+    "embark": ("1 BoatTunnel 4,9 Boat", "2 BoatTunnel 4,9 Boat",
+               "1 IslandSouth 19,43 LeaveIsland", "2 IslandSouth 19,43 LeaveIsland"),
+}
+PROMPTS["desert-harvest"] = PROMPTS["bus-trip"]
 
 
 def object_id(flow):
@@ -58,6 +68,41 @@ def counter_orders(client, flows):
                         f"unit {t['UnitPrice']} buyer {t['PlayerId']}")
     check(lines == expected, "Counter, merchandise or buyer differs from the installed menu")
     return len(lines)
+
+
+def check_menus(case, day, client, flows):
+    """Require the installed menus for every action in the current driver."""
+    events = re.findall(r"^EVENT (.*)$", client, re.M)
+    check(events == ([f"112 player {p} day {day} eligible once" for p in (1, 2)] if case == "spring-wizard" else []),
+          f"Missing or repeated wizard visit at {case}")
+    prompts = re.findall(r"^PROMPT (.*)$", client, re.M)
+    check(tuple(prompts) == PROMPTS.get(case, ()), f"Wrong travel prompt or rider at {case}")
+    counters = [f for f in flows if f.get("Retail") and f["Retail"]["Shop"] != "Forest"]
+    check(counter_orders(client, flows) == len(counters), f"Missing counter at {case}")
+    carts = [(t["Day"], t["PlayerId"], object_id(f), t["Quantity"])
+             for f in flows if (t := f.get("Retail")) and t["Shop"] == "Forest"]
+    actual = re.findall(r"^CART day (\d+) buyer (\d+) \(O\)(\d+) x(\d+) left \d+$", client, re.M)
+    check([tuple(map(int, r)) for r in actual] == carts, f"Wrong cart day, buyer or stock at {case}")
+
+    expected = [(1, 1), (2, 1)] if case == "spring-scroll" else []
+    previous = None
+    for f in flows:
+        if not f["RuleReference"].startswith("offering:"):
+            previous = None
+            continue
+        payer = int(f["Change"]["InventoryId"].split(":")[1])
+        bundle = int(f["RuleReference"].split(":")[1])
+        if previous != (payer, bundle):
+            room = next(i for i, ids in enumerate(center.ROOMS) if bundle in ids)
+            expected.append((payer, room))
+            previous = payer, bundle
+    if case == "winter":
+        expected.append((2, 4))
+    if case in ("vault-first", "vault-last"):
+        expected = [(1 if case == "vault-first" else 2, 4)] * 2
+    markers = re.findall(r"^(?:NOTE|MENU) .*$", client, re.M)
+    wanted = [line for p, room in expected for line in (f"NOTE {p} {room} {NOTES[room]}", f"MENU {p} room {room}")]
+    check(markers == wanted, f"Wrong note menu, reader or room at {case}")
 
 
 def account(case, client, server, before, after, flows):
@@ -100,12 +145,12 @@ def account(case, client, server, before, after, flows):
           after["Version"] == before["Version"] + edits, f"Unexplained wallet change in {case}")
 
 
-def audit_stops(folder, rows):
+def audit_stops(folder, rows, require_menus=False):
     saved = folder / "spring/world"
     previous = None
     interrupted = []
     builds = []
-    notes, prompts, orders = 0, 0, 0
+    notes, menus, prompts, orders, visits = 0, 0, 0, 0, 0
     milestones = {}
     repairs = {}
     for i, row in enumerate(rows):
@@ -137,6 +182,8 @@ def audit_stops(folder, rows):
         account(case, client, server, previous["Wallet"] if previous else dict(Gold={}, Version=0),
                 world["Wallet"], changes)
         orders += counter_orders(client, changes)
+        if require_menus:
+            check_menus(case, day, client, changes)
         if case == "spring-resume" or case.endswith("-confirm"):
             check(world == dict(previous, Revision=world["Revision"]), f"Restart changed {case}")
         if case == "center-confirm":
@@ -159,17 +206,20 @@ def audit_stops(folder, rows):
         if not builds or builds[-1]["sha256"] != build:
             builds.append(dict(from_stage=i + 1, sha256=build))
         notes += len(re.findall(r"^NOTE [12] [0-5] \d+,\d+$", client, re.M))
+        menus += len(re.findall(r"^MENU [12] room [0-5]$", client, re.M))
+        visits += len(re.findall(r"^EVENT 112 player [12] day \d+ eligible once$", client, re.M))
         prompts += len(re.findall(r"^PROMPT [12] \w+ \d+,\d+ \w+$", client, re.M))
         previous = world
     return previous, dict(milestones=milestones, builds=builds, interrupted_logins=interrupted,
-                          native_note_actions=notes, native_travel_prompts=prompts,
+                          native_note_actions=notes, native_note_menus=menus, native_wizard_checks=visits,
+                          native_travel_prompts=prompts, menus_verified=require_menus,
                           native_counter_orders=orders, dock_withdrawals=repairs)
 
 
-def report(folder):
+def report(folder, *, require_menus=False):
     rows = [json.loads(line) for line in (folder / "journey.jsonl").read_text().splitlines()]
     check(rows and rows[-1]["case"] == "ferry-confirm", "The ordinary island journey is unfinished")
-    world, evidence = audit_stops(folder, rows)
+    world, evidence = audit_stops(folder, rows, require_menus)
     check(tuple(evidence["milestones"]) == MILESTONES and world == read_snapshot(folder / "spring/world"),
           "Missing milestone, changed farm or stale evidence")
     check(str(uuid.UUID(world["WorldId"])) == world["WorldId"] and
@@ -190,4 +240,7 @@ def report(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("evidence", type=Path, help="Completed --forage-journey island evidence directory")
-    print(json.dumps(report(parser.parse_args().evidence), indent=2))
+    parser.add_argument("--require-menus", action="store_true",
+                        help="Also match every wizard check, note menu, shop visit and travel prompt to the ledger")
+    args = parser.parse_args()
+    print(json.dumps(report(args.evidence, require_menus=args.require_menus), indent=2))

@@ -45,6 +45,25 @@ internal static class Contracts
         public void EndScene() { }
     }
 
+    // The note menu announces a deposit to the graphical chat overlay. The
+    // two test peers have separate Lidgren connections and no Game1.client.
+    private sealed class NoteMultiplayer : Multiplayer
+    {
+        public override void globalChatInfoMessage(string key, params string[] args)
+        {
+            if (key is not ("BundleDonate" or "Bundle")) base.globalChatInfoMessage(key, args);
+        }
+    }
+
+    internal static void PrepareNoteMenu()
+    {
+        if (Game1.temporaryContent is Data) return;
+        Set("multiplayer", new NoteMultiplayer());
+        Set("_temporaryContent", new Data());
+        Game1.mouseCursors ??= Game1.content.Load<Texture2D>("LooseSprites/Cursors");
+        Game1.uiViewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
+    }
+
     private static void Setup()
     {
         Game1.content = new Data();
