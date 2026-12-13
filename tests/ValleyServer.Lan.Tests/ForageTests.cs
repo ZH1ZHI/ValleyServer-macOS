@@ -18,14 +18,52 @@ internal static class ForageTests
         return frame;
     }
 
+    private static async Task Minerals()
+    {
+        var world = LobbySnapshot.NewFarm();
+        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        var mine = MineSite.First.LocationId;
+        foreach (long id in new[] { 1L, 2L })
+        {
+            lan.Send(id, WorldProtocolTests.Warp(id, "Mine", 23, 10, 36));
+            await lan.Expect(id, 3, skipOthers: true);
+            lan.Send(id, WorldProtocolTests.Warp(id, mine, 6, 6, 36));
+            await lan.Expect(id, 3, skipOthers: true);
+        }
+        // The second floor has the same schema. Sending a deletion for
+        // that floor from upstairs must not advance the active root clock.
+        lan.Send(1, Request(1, new(7, 6), new(0, 50), location: MineSite.Second.LocationId));
+        var deposit = new Position(9, 5);
+        var claim = Request(1, deposit, new(0, 1), location: mine);
+        lan.Send(1, claim);
+        lan.Send(1, claim);
+        var removed = FarmObjectDelta.ReadOutdoor(await lan.Expect(2, 6, -2, true), -2, mine);
+        Check(removed is { Clock.Host: 1 } && removed.Tile == deposit, "wrong mineral removal");
+        lan.Send(2, Request(2, deposit, new(0, 1), location: mine));
+        lan.Send(2, LobbyProtocol.Frame(10, w => { w.Write(0L); w.Write((short)0); w.Write("next"); }, 2));
+        await lan.Expect(1, 10, 2, true);
+        var state = (await engine.InspectAsync()).World;
+        Check(state.ItemFlows!.Single().Item == new ItemStack("cc-80", 1) &&
+            state.Entities!.Resources.Count(r => r.LocationId == mine) == 1 &&
+            state.Entities.Resources.Count(r => r.LocationId == MineSite.Second.LocationId) == 4 &&
+            state.Entities.Drops.IsEmpty && MineSite.First.Health(state) == MineSite.MaxHealth,
+            "same-key mineral race, cross-floor claim or encounter interference");
+        InitialWorld.Validate(state);
+        Console.WriteLine("PASS two miners see one quartz award without mutating the lower floor or encounter");
+    }
+
     public static async Task Outdoors()
     {
+        await Minerals();
         var world = LobbySnapshot.NewFarm();
         var sites = world.Locations.Where(l => l.Id != "Farm" && !l.ForageSites.IsDefaultOrEmpty)
             .SelectMany(l => l.ForageSites.Select(site => (l.Id, Site: site))).ToArray();
         Position Permanent(string id) => sites.Single(s => s.Id == id && s.Site.Season == null).Site.Tile;
-        Check(sites.Select(s => s.Id).Distinct().Count() == 10 && sites.Length == 28 &&
-            world.Entities!.Resources.Length == 20, "new outdoor sites");
+        Check(sites.Select(s => s.Id).Distinct().Count() == 12 && sites.Length == 34 &&
+            world.Entities!.Resources.Length == 26, "new outdoor sites");
         foreach (var (id, site) in sites)
         {
             var request = Request(1, site.Tile, new(0, 9), location: id);
@@ -41,7 +79,7 @@ internal static class ForageTests
             Check(FarmObjectDelta.ReadOutdoor(future, 1, id) == null &&
                 FarmObjectDelta.ReadOutdoor(add, -2, id) == null, "future key or unauthorised placement");
         }
-        Console.WriteLine("PASS ten forage maps, identity binding, truncation, future reference and wrong-map rejection");
+        Console.WriteLine("PASS twelve forage maps, identity binding, truncation, future reference and wrong-map rejection");
 
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
         await using var lan = new LanFixture(engine);

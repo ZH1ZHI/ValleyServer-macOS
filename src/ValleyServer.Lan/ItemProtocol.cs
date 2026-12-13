@@ -36,6 +36,13 @@ internal static partial class LobbyProtocol
         foreach (var fish in FishSpecies.All)
             Objects.Add(fish.ItemId, new(fish.Number, fish.Name, -4, fish.Price, "Fish"));
         Objects.Add("cc-178", new(178, "Hay", 0, 0));
+        foreach (var (number, name) in new[] { (80, "Quartz"), (86, "Earth Crystal"), (84, "Frozen Tear"),
+            (82, "Fire Quartz"), (62, "Aquamarine"), (536, "Frozen Geode") })
+        {
+            string id = StandardBundles.ItemId(number);
+            Objects.Add(id, new(number, name, BundleForage.ByItem[id].Category, ShippingState.Quote(new(id, 1)),
+                number == 536 ? "Basic" : "Minerals"));
+        }
         foreach (var item in TravelingCart.Products)
         {
             if (Objects.ContainsKey(item.ItemId) || MarketCrop.All.Any(c => c.ProductId == item.ItemId)) continue;

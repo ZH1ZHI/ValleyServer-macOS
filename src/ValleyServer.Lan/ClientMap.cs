@@ -85,7 +85,7 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
     };
 }
 
-// Fixed server-side locations for Crafts Room materials.
+// Fixed server-side locations for Community Center materials.
 // The client supplies only the tile and its network version on collection.
 internal sealed record BundleForage(string Location, int X, int Y, int? Season, int ObjectId, int Category,
     ItemQuality Quality = ItemQuality.Normal, int Quantity = 1)
@@ -118,7 +118,15 @@ internal sealed record BundleForage(string Location, int X, int Y, int? Season, 
         new("Woods",     53, 13, 1, 420, -81),
         new("Mine",      17, 10, null, 78, -81),
         new("Desert",    16, 31, null, 88, -79),
-        new("Desert",    20, 31, null, 90, -79)
+        new("Desert",    20, 31, null, 90, -79),
+        // Loose minerals on the two existing mine floors. The lower
+        // level remains reachable only through the shared ladder.
+        new("UndergroundMine1",  9, 5, null, 80, -2),
+        new("UndergroundMine1",  8, 7, null, 86, -2),
+        new("UndergroundMine2",  7, 6, null, 84, -2),
+        new("UndergroundMine2",  8, 7, null, 82, -2),
+        new("UndergroundMine2",  9, 6, null, 62, -2),
+        new("UndergroundMine2", 10, 7, null, 536, 0)
     ];
 
     public static readonly FrozenDictionary<string, BundleForage> ByItem =

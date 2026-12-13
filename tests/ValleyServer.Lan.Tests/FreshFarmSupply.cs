@@ -107,7 +107,10 @@ internal static class FreshFarmSupply
         Check(materials.Where(b => b.Room == 1).All(b => b.Items.Count(Available) >= b.Needed) &&
             parts.All(Available), "crafts room or hull supply");
         foreach (var (number, price, amount, place) in new[] { (709, 15, 2, "Woods"), (257, 150, 1, "Woods"),
-                     (420, 75, 1, "Woods"), (78, 25, 1, "Mine"), (88, 100, 1, "Desert"), (90, 75, 1, "Desert") })
+                     (420, 75, 1, "Woods"), (78, 25, 1, "Mine"), (88, 100, 1, "Desert"), (90, 75, 1, "Desert"),
+                     (80, 25, 1, "UndergroundMine1"), (86, 50, 1, "UndergroundMine1"),
+                     (84, 75, 1, "UndergroundMine2"), (82, 100, 1, "UndergroundMine2"),
+                     (536, 100, 1, "UndergroundMine2"), (62, 180, 1, "UndergroundMine2") })
         {
             var reward = sites.Single(x => x.Id == place &&
                 x.Site.Reward.DefinitionId == StandardBundles.ItemId(number)).Site.Reward;
@@ -115,8 +118,8 @@ internal static class FreshFarmSupply
         }
         Check(Enumerable.Range(0, 4).All(id => StandardBundles.Find(id)!.Items.All(Available)),
             "seasonal pantry crops lack a source");
-        Check(materials.Where(b => b.Items.Count(Available) < b.Needed).Select(b => b.Id).SequenceEqual([21, 32, 34]),
-            "remaining mineral and geode supply");
+        foreach (var bundle in materials)
+            Check(bundle.Items.Count(Available) >= bundle.Needed, $"ordinary supply missing for bundle {bundle.Id}");
         if (!print)
         {
             Console.WriteLine("PASS fresh farm supply audit, seasonal bundle quantities, quality and sale prices");

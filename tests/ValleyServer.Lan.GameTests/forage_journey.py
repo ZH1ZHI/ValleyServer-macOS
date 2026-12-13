@@ -7,6 +7,11 @@ CRAFT_SITES = {
     ("Woods", 54, 14): (709, 2, None), ("Woods", 52, 16): (257, 1, 0), ("Woods", 53, 13): (420, 1, 1),
     ("Mine", 17, 10): (78, 1, None), ("Desert", 16, 31): (88, 1, None), ("Desert", 20, 31): (90, 1, None),
 }
+MINE_SITES = {
+    ("UndergroundMine1", 9, 5): (80, 1, None), ("UndergroundMine1", 8, 7): (86, 1, None),
+    ("UndergroundMine2", 7, 6): (84, 1, None), ("UndergroundMine2", 8, 7): (82, 1, None),
+    ("UndergroundMine2", 9, 6): (62, 1, None), ("UndergroundMine2", 10, 7): (536, 1, None),
+}
 STORY = {"spring-rest", "spring-rain", "spring-intro", "spring-scroll", "spring-wizard",
          "spring-donate", "spring-confirm"}
 SEASONS = {"summer", "fall", "winter", "winter-confirm"}
@@ -27,22 +32,23 @@ def check(ok, description):
 
 
 def check_unpicked_materials(world):
-    """The untouched Crafts Room sites have their own seasons and creation days."""
+    """Unvisited outdoor and mine sites keep their own seasons and creation dates."""
+    supplies = {**CRAFT_SITES, **MINE_SITES}
     calendar = world["Calendar"]
     start = calendar["DayId"] - calendar["Day"] + 1
-    expected = {key: 1 if season is None else start for key, (_, _, season) in CRAFT_SITES.items()
+    expected = {key: 1 if season is None else start for key, (_, _, season) in supplies.items()
                 if season is None or season == calendar["Season"]}
     sites = {(land["Id"], site["Tile"]["X"], site["Tile"]["Y"]): site for land in world["Locations"]
              for site in land.get("ForageSites", [])}
-    for key, (number, amount, season) in CRAFT_SITES.items():
+    for key, (number, amount, season) in supplies.items():
         site = sites[key]
         check(site.get("Season") == season and site["ForagingExperience"] == 7 and
               site["Reward"] == dict(DefinitionId=f"cc-{number}", Quality=0, Quantity=amount, Instance=None),
-              f"Wrong Crafts Room site {key}")
+              f"Wrong material site {key}")
     other = []
     for node in world["Entities"]["Resources"]:
         key = node["LocationId"], node["Position"]["X"], node["Position"]["Y"]
-        if key in CRAFT_SITES:
+        if key in supplies:
             check(node["CreatedDayId"] == expected.pop(key, None), f"Unexpected material or date {key}")
         else:
             other.append(node)
