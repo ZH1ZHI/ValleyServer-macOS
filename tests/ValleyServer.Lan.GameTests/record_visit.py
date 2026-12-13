@@ -5,8 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from forage_journey import check, digest
-from run import read_snapshot
+from farm_snapshot import check, digest, read_snapshot
 
 # A server console may also contain IPs, names, paths, session IDs and chat.
 # Copy no free text from it. Restrict map names even in otherwise valid lines.
@@ -18,7 +17,7 @@ ACTIONS = {"open", "inspect", "learn", "gather", "plant", "harvest", "fish", "bu
 RIDE = re.compile(r"Player ([1-4]): (\w+) -> (\w+) \((\d{1,3}(?:\.\d+)?), (\d{1,3}(?:\.\d+)?)\)")
 
 
-def summarize(log, manifest, world, report, build, client, previous=None, blocked=None):
+def summarize(log, manifest, world, report, build, client, previous=None, blocked=None, tile=None):
     check(re.fullmatch("[0-9a-f]{7,40}", build) and re.fullmatch(r"\d{1,5}(?:\.\d{1,5}){2,3}", client),
           "Expected a commit hash and a numeric game version")
     revision = world["Revision"]
@@ -52,16 +51,20 @@ def summarize(log, manifest, world, report, build, client, previous=None, blocke
                                     joined_at_previous_revision=bool(result["joins"]) and
                                     result["joins"][0]["revision"] == prior["Revision"],
                                     unchanged_except_revision=result["state_sha256"] == previous["state_sha256"])
+    check(tile is None or (blocked and len(tile) == 2 and all(0 <= n <= 999 for n in tile)),
+          "Use --tile X Y with --blocked and coordinates from 0 to 999")
     if blocked:
         day, location, action, item = blocked
         check(day.isascii() and day.isdigit() and 1 <= int(day) <= world["Calendar"]["DayId"] and
               location in MAPS and action in ACTIONS and (item == "-" or re.fullmatch("[0-9]{1,6}", item)),
               "Use a reached day number, route map, supported action and numeric item ID or -")
         result["blocked"] = dict(day=int(day), location=location, action=action, item=None if item == "-" else int(item))
+        if tile is not None:
+            result["blocked"]["tile"] = list(tile)
     return result
 
 
-def collect(server, data, log, build, client, previous=None, blocked=None):
+def collect(server, data, log, build, client, previous=None, blocked=None, tile=None):
     before = (data / "current.json").read_bytes()
     world = read_snapshot(data)
     raw = subprocess.check_output([server.resolve(), "--data", data.resolve(), "--farm-report"],
@@ -69,7 +72,7 @@ def collect(server, data, log, build, client, previous=None, blocked=None):
     check((data / "current.json").read_bytes() == before, "Farm changed during capture")
     prior = json.loads(previous.read_bytes()) if previous else None
     return summarize(log.read_text(errors="replace"), json.loads(before), world, json.loads(raw),
-                     build, client, prior, blocked)
+                     build, client, prior, blocked, tile)
 
 
 if __name__ == "__main__":
@@ -82,6 +85,7 @@ if __name__ == "__main__":
     parser.add_argument("--previous", type=Path, help="Optional earlier record from the same world")
     parser.add_argument("--blocked", nargs=4, metavar=("DAY_ID", "MAP", "ACTION", "OBJECT_ID"),
                         help="First observed blocker. Actions include " + ", ".join(sorted(ACTIONS)))
+    parser.add_argument("--tile", nargs=2, type=int, metavar=("X", "Y"), help="Optional tile for --blocked")
     try:
         print(json.dumps(collect(**vars(parser.parse_args())), indent=2))
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:

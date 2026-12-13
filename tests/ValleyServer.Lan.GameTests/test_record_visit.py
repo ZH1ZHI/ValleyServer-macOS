@@ -1,6 +1,12 @@
+import hashlib
 import json
+import subprocess
+import sys
 import unittest
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from record_visit import summarize
 
@@ -38,6 +44,46 @@ class VisitTests(unittest.TestCase):
                     ["6", "Woods", "private", "1"], ["6", "Woods", "buy", "/Users/private"]):
             with self.subTest(bad=bad), self.assertRaises(RuntimeError):
                 self.record(blocked=bad)
+
+    def test_tile_only_for_a_blocker(self):
+        blocked = ["6", "Forest", "buy", "787"]
+        value = self.record(blocked=blocked, tile=[27, 11])
+        self.assertEqual(value["blocked"]["tile"], [27, 11])
+        for bad in (dict(tile=[27, 11]), dict(blocked=blocked, tile=[-1, 0]),
+                    dict(blocked=blocked, tile=[0, 1000])):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "--tile"):
+                self.record(**bad)
+
+    def test_portable_reader_uses_only_stopped_snapshot_and_redacted_records(self):
+        build = Path(__file__).resolve().parents[2] / "scripts/build-visit.py"
+        with TemporaryDirectory(prefix="visit test ") as tmp:
+            path = Path(tmp)
+            app = path / "record-visit.pyz"
+            subprocess.run([sys.executable, "-I", build, "--output", app], cwd=path, check=True,
+                           stdout=subprocess.DEVNULL)
+            with ZipFile(app) as archive:
+                self.assertEqual(sorted(archive.namelist()), ["LICENSE", "__main__.py", "farm_snapshot.py"])
+            snapshot = path / self.manifest["Current"]["File"]
+            snapshot.write_text(json.dumps(self.world))
+            self.manifest["Current"]["Sha256"] = hashlib.sha256(snapshot.read_bytes()).hexdigest().upper()
+            (path / "current.json").write_text(json.dumps(self.manifest))
+            (path / "visit.log").write_text(self.log)
+            launcher = path / "start.sh"
+            launcher.write_text('#!/bin/sh\nset -eu\n[ "$#" = 3 ] && [ "$1" = --data ] && '
+                                '[ "$2" = "$PWD" ] && [ "$3" = --farm-report ] || exit 1\n'
+                                "echo '" + json.dumps(self.report) + "'\n")
+            launcher.chmod(0o700)
+            args = [sys.executable, "-I", app, "--server", "./start.sh", "--data", ".", "--log", "visit.log",
+                    "--build", "053406c", "--client", "1.6.15.24356"]
+            before = {p: p.read_bytes() for p in path.iterdir()}
+            result = subprocess.check_output(args, cwd=path)
+            self.assertEqual(json.loads(result), self.record())
+            self.assertEqual(before, {p: p.read_bytes() for p in path.iterdir()})
+            snapshot.write_bytes(snapshot.read_bytes() + b" ")
+            invalid = subprocess.run(args, cwd=path, capture_output=True)
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertEqual(invalid.stdout, b"")
+            self.assertIn(b"Snapshot digest", invalid.stderr)
 
     def test_one_clean_stop_from_the_current_farm_only(self):
         good = self.log

@@ -3,7 +3,8 @@ from copy import deepcopy
 import unittest
 
 import center_journey as center
-from forage_journey import check_bin_clicks, check_history, digest, resume_checkpoint, validate_race
+from farm_snapshot import digest
+from forage_journey import check_bin_clicks, check_history, resume_checkpoint, validate_race
 
 
 class EvidenceTests(unittest.TestCase):

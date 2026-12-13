@@ -1,10 +1,5 @@
 """Verify the second half of the ordinary journey independently of the host."""
-
-
-def check(ok, reason):
-    if not ok:
-        raise RuntimeError(reason)
-
+from farm_snapshot import check
 
 # Required slots, not the number of alternatives shown in the menu.
 ROOMS = ((0, 1, 2, 3, 4, 5), (13, 14, 15, 16, 17, 19), (6, 7, 8, 9, 10, 11),

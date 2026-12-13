@@ -16,6 +16,7 @@ import tempfile
 import time
 
 import forage_journey
+from farm_snapshot import check, read_snapshot
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -28,11 +29,6 @@ UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
 SOLO = ("boat-ferry", "boat-repair", "passenger-bus", "passenger-bus-separate", "vault-menu", "center-build", "center-scroll", "wizard-visit", "center-offer", "center-return", "mine-floor", "intro-probe", "intro-complete", "intro-return", *DENIED, "unavailable", "store", "store-resume", "retail", "retail-separate", "fish-counter", "smith-counter", "resident-gift", "resident-gift-resume", "town-tour", "coast", "inland", "center-resume", "demo")
 CASES = ("mine-race", "mine-resume", "mine-duo", "cultivate", "rejoin", "chest", "drop", "overnight", "harvest", "forced", "mixed", "travel", "machines", "chat", *SOLO)
-
-
-def check(ok, description):
-    if not ok:
-        raise RuntimeError(description)
 
 
 def stage(game, work, server, windowed, lan_only=False):
@@ -242,25 +238,6 @@ def stop(process, sig):
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()
-
-
-def read_snapshot(save, *, pair=False):
-    manifest = json.loads((save / "current.json").read_text())
-
-    def generation(entry):
-        check(entry and re.fullmatch(r"snapshot-[a-f0-9]{32}\.json", entry["File"]), "Missing or invalid generation")
-        data = (save / entry["File"]).read_bytes()
-        check(hashlib.sha256(data).hexdigest().upper() == entry["Sha256"], "Snapshot digest")
-        return json.loads(data)
-
-    previous = None
-    current = generation(manifest["Current"])
-    if manifest.get("Previous") is not None:
-        previous = generation(manifest["Previous"])
-        check(manifest["Previous"]["File"] != manifest["Current"]["File"] and
-              previous["WorldId"] == current["WorldId"] and previous["Revision"] <= current["Revision"],
-              "Invalid previous generation")
-    return (current, previous) if pair else current
 
 
 def validate_world(case, save, logs, initial=None, *, days=1):

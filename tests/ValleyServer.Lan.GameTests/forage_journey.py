@@ -1,7 +1,8 @@
 """Check the ordinary two-player route against saved server state after every clean stop."""
-import hashlib
 import json
 import re
+
+from farm_snapshot import check, digest
 
 FORAGE_IDS = ((16, 18, 20, 22), (396, 398, 402), (404, 406, 408, 410), (412, 414, 416, 418))
 CRAFT_SITES = {
@@ -34,11 +35,6 @@ CASES = ({"spring", "spring-resume", "capital-confirm"} | MINERALS | CART | LAKE
          STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS)
 
 
-def check(ok, description):
-    if not ok:
-        raise RuntimeError(description)
-
-
 def check_unpicked_materials(world):
     """Unvisited outdoor and mine sites keep their own seasons and creation dates."""
     supplies = {**CRAFT_SITES, **MINE_SITES}
@@ -62,11 +58,6 @@ def check_unpicked_materials(world):
             other.append(node)
     check(not expected, f"Missing material sites {expected}")
     return other
-
-
-def digest(world):
-    # Bind the next invocation to all saved state including the player bags.
-    return hashlib.sha256(json.dumps(world, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def check_history(rows, world):
