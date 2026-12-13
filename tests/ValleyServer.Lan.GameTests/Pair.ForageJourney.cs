@@ -203,7 +203,10 @@ internal sealed partial class Pair
             who.Actor.currentLocation = who.outside.Value;
             who.owner.MarkClean();
             who.owner.TickTree();
-            var mutex = ((StardewValley.Locations.CommunityCenter)who.outside.Value).bundleMutexes[room];
+            var center = (StardewValley.Locations.CommunityCenter)who.outside.Value;
+            Require(center.shouldNoteAppearInArea(room) && !center.areasComplete[room],
+                $"inaccessible note {room} for {who.id}");
+            var mutex = center.bundleMutexes[room];
             void Sync()
             {
                 who.Send(6, w => { w.Write(false); w.Write("CommunityCenter"); who.outside.Write(w); });
@@ -212,7 +215,12 @@ internal sealed partial class Pair
                 a.ReceiveLocation(a.outside);
                 b.ReceiveLocation(b.outside);
             }
-            mutex.RequestLock(() => { });
+            // Only the client decorates the map with the notes it may see.
+            if (!center.isJunimoNoteAtArea(room)) center.addJunimoNote(room);
+            Require(center.isJunimoNoteAtArea(room) &&
+                center.checkAction(new xTile.Dimensions.Location(x, y), Game1.viewport, who.Actor),
+                $"missing note action {room} at {x},{y}");
+            Console.WriteLine($"NOTE {who.id} {room} {x},{y}");
             Sync();
             Require(mutex.IsLockHeld(), $"note lock {room}");
             action();
@@ -222,6 +230,18 @@ internal sealed partial class Pair
                 Sync();
             }
             Require(!mutex.IsLocked(), $"note release {room}");
+        }
+
+        // Parse the installed standard bundle just as the note menu does, using
+        // its current server-supplied ingredient bits. No menu or draw calls.
+        private static StardewValley.Menus.Bundle NativeBundle(Pair player, int id)
+        {
+            var state = player.world.Value;
+            var entry = state.BundleData.Single(e => e.Key.EndsWith("/" + id, StringComparison.Ordinal));
+            var bundle = new StardewValley.Menus.Bundle(id, entry.Value, (bool[])state.Bundles[id].Clone(),
+                Point.Zero, "LooseSprites/JunimoNote", null);
+            Require(bundle.depositsAllowed, "locked bundle " + id);
+            return bundle;
         }
 
         internal void Scrolls()
@@ -353,6 +373,11 @@ internal sealed partial class Pair
                 Require(stack?.QualifiedItemId == stop.Id && stack.Stack >= stop.Units && stack.Quality == stop.Quality &&
                     !expected[stop.Ingredient],
                     $"unexpected stack for bundle {bundle} slot {stop.Ingredient}");
+                var native = NativeBundle(who, bundle);
+                Require(native.numberOfIngredientSlots == required &&
+                    native.GetBundleIngredientDescriptionIndexForItem(stack) == stop.Ingredient &&
+                    native.ingredients[stop.Ingredient].stack == stop.Units,
+                    $"client rejected {stop.Id} x{stop.Units} grade {stop.Quality} for {bundle}/{stop.Ingredient}");
                 expected[stop.Ingredient] = true;
                 if (expected.Count(bit => bit) == required) Array.Fill(expected, true);
                 void Consume()

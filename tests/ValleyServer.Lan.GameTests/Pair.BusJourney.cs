@@ -69,6 +69,7 @@ internal sealed partial class Pair
                 foreach (int id in new[] { first, first + 1 })
                 {
                     int cost = costs[id - 23];
+                    Require(NativeBundle(payer, id).ingredients.Single().stack == cost, "vault price " + id);
                     int balance = payer.team.Value.money.Value;
                     PredictDebit(payer, cost);
                     payer.world.MarkClean();
