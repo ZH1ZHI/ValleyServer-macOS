@@ -21,16 +21,32 @@ internal static class LanStatus
         {
             var world = view.World;
             var calendar = world.Calendar;
+            var farm = world.Conditions.Regions[WeatherRegion.Farm];
+            bool shared = world.Wallet.Mode == WalletMode.Shared;
             Write(new
             {
                 v = 1, @event = kind, worldId = world.WorldId,
                 bind = binding.Address.ToString(), port = lobby.Port, data,
                 online = view.OnlinePlayers.Length, maxPlayers = world.Players.Length,
-                wallet = world.Wallet.Mode == WalletMode.Shared ? "shared" : "separate",
+                wallet = shared ? "shared" : "separate",
+                sharedGold = shared ? (long?)world.Wallet.Balance(0) : null,
+                players = world.Players.Select((player, index) =>
+                {
+                    var actor = view.OnlinePlayers.FirstOrDefault(p => p.PlayerId == player.Id);
+                    return new
+                    {
+                        slot = index + 1, name = player.Name, online = actor is not null,
+                        location = actor?.LocationId,
+                        gold = shared ? (long?)null : world.Wallet.Balance(player.Id)
+                    };
+                }),
                 revision = world.Revision, savedRevision = view.Save.LastSavedRevision,
                 saving = view.Save.InFlightSaveId.HasValue,
                 phase = JsonNamingPolicy.CamelCase.ConvertName(view.Phase.ToString()),
                 year = calendar.Year, season = calendar.Season, day = calendar.Day, time = calendar.TimeOfDay,
+                weather = farm.Today.Kind.ToString().ToLowerInvariant(),
+                forecast = farm.Forecast.Kind.ToString().ToLowerInvariant(),
+                luck = world.Conditions.Luck.Value,
                 practice = world.TeamFlags.GetValueOrDefault(TravelProgress.Practice)?.Value == TravelProgress.Enabled
             });
         }

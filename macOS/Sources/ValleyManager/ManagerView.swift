@@ -18,9 +18,11 @@ private struct FarmView: View {
     @State private var showLogs = false
     @State private var confirmStop = false
     private var farm: Farm { session.farm }
+    private var farms: [Farm] { MenuSummary.rows(farm, session.history.items, isActive: server.isActive) }
     private var snapshot: ServerStatus? { server.status }
     private var accent: Color { Color(hex: scheme == .dark ? 0x96D6B6 : 0x216F56) }
-    private var available: Bool { server.state == .running }
+    private var dashboard: FarmDashboard? { FarmDashboard(snapshot, state: server.state) }
+    private var available: Bool { dashboard != nil }
     private var statusText: String {
         switch server.state {
         case .idle: return farm.existing ? "待启动" : "待创建"
@@ -53,12 +55,17 @@ private struct FarmView: View {
                             Text("长时间未收到状态。服务端可能仍在运行，请检查日志，勿重复开服。")
                                 .foregroundStyle(.orange)
                         }
-                        if server.isActive, let status = snapshot {
-                            running(status)
+                        if let dashboard {
+                            running(dashboard)
+                        } else if server.isActive {
+                            if server.state != .unresponsive {
+                                ProgressView(server.state == .stopping ? "正在等待保存回执和进程退出…" : "等待服务端报告监听地址…")
+                                    .controlSize(.small).padding()
+                            }
                         } else {
                             settings
+                            network
                         }
-                        network
                         logPanel
                     }
                     .padding(.horizontal, 26).padding(.top, 38).padding(.bottom, 20)
@@ -76,7 +83,11 @@ private struct FarmView: View {
             Button("取消", role: .cancel) {}
             Button("保存并停服", role: .destructive) { server.stop() }
         } message: {
-            Text("当前有 \(snapshot?.online ?? 0) 人在线。停服将断开连接并保存农场。")
+            if let dashboard {
+                Text("当前有 \(dashboard.status.online) 人在线。停服将断开连接并保存农场。")
+            } else {
+                Text("当前在线人数未知。停服将断开连接并保存农场。")
+            }
         }
     }
 
@@ -97,43 +108,65 @@ private struct FarmView: View {
                     .keyboardShortcut("o")
             }.buttonStyle(.plain).disabled(server.isActive).font(.body.weight(.medium)).padding(.leading, 5)
             Divider()
-            Text("最近使用").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            HStack {
+                Text("农场列表")
+                Spacer()
+                Text("\(farms.count)").monospacedDigit()
+            }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
             ScrollView {
-                if session.history.items.isEmpty {
+                if farms.isEmpty {
                     Text("启动后，农场会出现在这里。")
                         .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ForEach(session.history.items, id: \.directory) { item in
-                    let active = item.directory == farm.directory
-                    Button {
-                        session.select(item)
-                    } label: {
-                        HStack {
-                            Image(systemName: "house.fill").foregroundStyle(accent)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name).lineLimit(1).fontWeight(.medium)
-                                Text("UDP \(item.port)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if active && available { Circle().fill(accent).frame(width: 7, height: 7) }
-                        }
-                        .padding(10).background(active ? accent.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9))
-                        .contentShape(Rectangle())
-                    }.buttonStyle(.plain).disabled(server.isActive && !active).allowsHitTesting(!server.isActive)
-                    .help(item.directory.path)
-                }
+                ForEach(farms, id: \.directory) { farmRow($0) }
             }
             Spacer(minLength: 0)
             if server.isActive {
-                Text("关窗后继续运行。点击程序坞图标可重新打开。").font(.caption)
+                Text("关窗后继续运行。可从菜单栏查看农场和安全停服。").font(.caption)
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
-            Label("单农场预览版", systemImage: "macwindow").foregroundStyle(.secondary).font(.callout)
+            HStack {
+                Label("活跃端口", systemImage: "network")
+                Spacer()
+                if let status = dashboard?.status {
+                    Text("UDP \(String(status.port))").monospacedDigit().foregroundStyle(accent)
+                } else {
+                    Text(server.isActive ? "待确认" : "无")
+                }
+            }.foregroundStyle(.secondary).font(.callout)
         }
         .padding(.top, 48).padding(.horizontal, 18).padding(.bottom, 20)
         .frame(width: 218).frame(maxHeight: .infinity)
         .background(Color(hex: scheme == .dark ? 0x1E2927 : 0xE8EFEB))
+    }
+
+    private func farmRow(_ item: Farm) -> some View {
+        let selected = item.directory == farm.directory
+        let live = selected ? dashboard?.status : nil
+        let season = MenuSummary.seasonName(item.lastSeason).map { "上次\($0)季 · " } ?? ""
+        return Button {
+            session.select(item)
+        } label: {
+            HStack {
+                Image(systemName: "house.fill").foregroundStyle(accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name).lineLimit(1).fontWeight(.medium)
+                    Group {
+                        if let live {
+                            Text("UDP \(String(live.port)) · \(live.online)/\(live.maxPlayers) 人")
+                        } else {
+                            Text("\(season)UDP \(item.port)")
+                        }
+                    }.font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if live != nil { Circle().fill(accent).frame(width: 7, height: 7) }
+            }
+            .padding(10).background(selected ? accent.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(server.isActive && !selected).allowsHitTesting(!server.isActive)
+            .help(item.directory.path)
     }
 
     private var banner: some View {
@@ -143,10 +176,19 @@ private struct FarmView: View {
                     Circle().fill(available ? .green : (server.state == .failed ? .orange : .secondary))
                         .frame(width: 7, height: 7)
                     Text(statusText).font(.caption.weight(.semibold))
+                    if dashboard?.status.practice == true {
+                        Text("场景测试档").font(.caption.weight(.medium))
+                            .padding(.horizontal, 6).background(Color.primary.opacity(0.08), in: Capsule())
+                    }
                 }
                 Text(farm.existing ? farm.name : "新建农场")
                     .font(.system(size: 25, weight: .bold, design: .rounded)).lineLimit(1)
-                Text(summary).font(.callout).lineLimit(1)
+                HStack(spacing: 5) {
+                    if let dashboard {
+                        Image(systemName: dashboard.seasonIcon).accessibilityHidden(true)
+                    }
+                    Text(summary).monospacedDigit().lineLimit(1)
+                }.font(.callout)
             }.frame(maxWidth: 292, alignment: .leading)
             Spacer()
         }
@@ -159,11 +201,7 @@ private struct FarmView: View {
         if server.state == .stopped, let revision = server.finalRevision {
             return "快照 #\(revision) 已保存，可以随时续玩。"
         }
-        if available, let status = snapshot {
-            let season = ["春", "夏", "秋", "冬"].indices.contains(status.season)
-                ? ["春", "夏", "秋", "冬"][status.season] : ""
-            return "第 \(status.year) 年 · \(season) \(status.day) 日  \(String(format: "%02d:%02d", status.time / 100, status.time % 100))"
-        }
+        if let dashboard { return dashboard.date }
         if server.state == .starting { return "正在打开世界并准备监听…" }
         if server.state == .stopping { return "等待存档完成，请勿强制退出。" }
         if server.state == .failed { return "请检查下方提示和最近日志。" }
@@ -220,12 +258,19 @@ private struct FarmView: View {
         }.frame(minHeight: 24)
     }
 
-    private func running(_ status: ServerStatus) -> some View {
-        section("农场状态", icon: "leaf") {
-            row("在线玩家") {
-                Text("\(status.online) / \(status.maxPlayers) 人").font(.headline.monospacedDigit())
-                Text(status.wallet == "shared" ? "共享钱包" : "独立分账").foregroundStyle(.secondary)
-                if status.practice { Text("场景测试档").foregroundStyle(.orange) }
+    @ViewBuilder
+    private func running(_ dashboard: FarmDashboard) -> some View {
+        let status = dashboard.status
+        let address = status.port == 24642 ? status.bind : "\(status.bind):\(status.port)"
+        section(status.bind == "127.0.0.1" ? "仅本机" : "局域网", icon: "network") {
+            row("联机地址") {
+                Text(address).font(.headline.monospaced()).textSelection(.enabled)
+                Button("复制地址") { session.copy(address, message: "已复制地址") }
+            }
+            Text(status.port == 24642 ? "原版 1.6.15 客户端 · 合作 → 加入局域网游戏" : "自定义端口的原版客户端手动连接方式待验证。")
+                .font(.callout).foregroundStyle(.secondary)
+            if status.bind != "127.0.0.1" {
+                lanNotice
             }
             Divider()
             row("已保存版本") {
@@ -235,59 +280,56 @@ private struct FarmView: View {
                     Text(date, format: .dateTime.month().day().hour().minute().second()).foregroundStyle(.secondary)
                 }
             }
-            Divider()
-            row("世界标识") { Text(status.worldId).font(.caption.monospaced()).textSelection(.enabled) }
-            Divider()
-            folderRow
         }
+        section("在线玩家  \(status.online) / \(status.maxPlayers)", icon: "person.2.fill") {
+            PlayerGrid(dashboard: dashboard, accent: accent)
+        }
+        ConditionsBar(dashboard: dashboard, accent: accent)
+        DisclosureGroup("存档详情") {
+            VStack(spacing: 8) {
+                row("世界标识") { Text(status.worldId).font(.caption.monospaced()).textSelection(.enabled) }
+                Divider()
+                folderRow
+            }.padding(.top, 8)
+        }
+    }
+
+    private var lanNotice: some View {
+        Text("仅限可信的同一子网。没有 Steam 认证，其他玩家可选择任意空闲角色。")
+            .font(.callout).foregroundStyle(.orange)
     }
 
     private var network: some View {
         section("联机", icon: "network") {
-            if server.isActive {
-                if available, let status = snapshot {
-                    let address = status.port == 24642 ? status.bind : "\(status.bind):\(status.port)"
-                    row(status.bind == "127.0.0.1" ? "仅本机" : "局域网") {
-                        Text(address).font(.headline.monospaced()).textSelection(.enabled)
-                        Button("复制地址") { session.copy(address, message: "已复制地址") }
+            row("连接范围") {
+                Picker("连接范围", selection: $session.farm.bind) {
+                    Text("仅本机 · 127.0.0.1").tag("127.0.0.1")
+                    ForEach(session.interfaces, id: \.self) { address in
+                        Text("局域网 · \(address)").tag(address)
                     }
-                    Text(status.port == 24642 ? "原版 1.6.15 客户端 · 合作 → 加入局域网游戏" : "自定义端口的原版客户端手动连接方式待验证。")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Text(server.state == .stopping ? "正在等待保存回执和进程退出…" : "等待服务端报告监听地址…")
-                }
-            } else {
-                row("连接范围") {
-                    Picker("连接范围", selection: $session.farm.bind) {
-                        Text("仅本机 · 127.0.0.1").tag("127.0.0.1")
-                        ForEach(session.interfaces, id: \.self) { address in
-                            Text("局域网 · \(address)").tag(address)
+                    if farm.bind != "127.0.0.1" && !session.interfaces.contains(farm.bind) {
+                        Text("已离线 · \(farm.bind)").tag(farm.bind)
+                    }
+                }.labelsHidden().frame(width: 230)
+                Button { session.interfaces = Farm.interfaces() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("刷新网卡")
+            }
+            Divider()
+            DisclosureGroup("高级设置 · UDP \(farm.port)", isExpanded: $advanced) {
+                VStack(alignment: .leading, spacing: 10) {
+                    row("UDP 端口") { number("UDP 端口", $session.farm.port) }
+                    row("自动保存检查间隔") { number("秒", $session.farm.autosave); Text("秒") }
+                    if !farm.existing {
+                        Toggle("场景测试预设", isOn: $session.farm.practice)
+                        if farm.practice {
+                            Text("春 2 日 12:30，镇上出生，\(farm.separate ? "每人" : "全队") 100g。仅用于场景测试。")
+                                .font(.callout).foregroundStyle(.secondary)
                         }
-                        if farm.bind != "127.0.0.1" && !session.interfaces.contains(farm.bind) {
-                            Text("已离线 · \(farm.bind)").tag(farm.bind)
-                        }
-                    }.labelsHidden().frame(width: 230)
-                    Button { session.interfaces = Farm.interfaces() } label: { Image(systemName: "arrow.clockwise") }
-                        .help("刷新网卡")
-                }
-                Divider()
-                DisclosureGroup("高级设置 · UDP \(farm.port)", isExpanded: $advanced) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        row("UDP 端口") { number("UDP 端口", $session.farm.port) }
-                        row("自动保存检查间隔") { number("秒", $session.farm.autosave); Text("秒") }
-                        if !farm.existing {
-                            Toggle("场景测试预设", isOn: $session.farm.practice)
-                            if farm.practice {
-                                Text("春 2 日 12:30，镇上出生，\(farm.separate ? "每人" : "全队") 100g。仅用于场景测试。")
-                                    .font(.callout).foregroundStyle(.secondary)
-                            }
-                        }
-                    }.padding(.top, 8)
-                }
+                    }
+                }.padding(.top, 8)
             }
             if farm.bind != "127.0.0.1" {
-                Text("仅限可信的同一子网。没有 Steam 认证，其他玩家可选择任意空闲角色。")
-                    .font(.callout).foregroundStyle(.orange)
+                lanNotice
             }
         }
     }
@@ -313,7 +355,9 @@ private struct FarmView: View {
             Spacer()
             if server.isActive {
                 Button(server.state == .stopping ? "正在保存…" : "安全停服", role: .destructive) {
-                    if (snapshot?.online ?? 0) > 0 { confirmStop = true } else { server.stop() }
+                    if server.state == .unresponsive || (dashboard?.status.online ?? 0) > 0 {
+                        confirmStop = true
+                    } else { server.stop() }
                 }.controlSize(.large).disabled(server.state == .stopping)
             } else {
                 Button { session.launch() } label: {

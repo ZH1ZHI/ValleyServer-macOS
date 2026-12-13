@@ -11,6 +11,7 @@ struct Farm: Codable, Hashable {
     var players = 2
     var separate = false
     var practice = false
+    var lastSeason: Int?
 
     static let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("ValleyServer/Farms", isDirectory: true)

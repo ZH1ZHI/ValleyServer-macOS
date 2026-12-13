@@ -149,17 +149,31 @@ final class ServerControllerTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
         let session = FarmSession(history: FarmHistory(defaults: defaults))
+        let delegate = ApplicationDelegate(session: session)
         var first = Farm.fresh(in: FileManager.default.temporaryDirectory)
+        first.players = 4
         first.port = String(Int.random(in: 49152...65535))
         session.select(first)
         let controller = session.server
         defer { if !controller.isActive { try? FileManager.default.removeItem(at: first.directory) } }
         controller.start(executable: URL(fileURLWithPath: path), arguments: try first.arguments(interfaces: []))
         try await wait(for: controller, until: .running)
+        XCTAssertEqual(delegate.trayState, .running)
+        XCTAssertNil(delegate.window)
+        let menu = MenuSummary(state: delegate.trayState, status: controller.status)
+        XCTAssertEqual(menu.occupancy, "0 / 4 人")
+        XCTAssertEqual(menu.address, "127.0.0.1:\(first.port)")
+        XCTAssertEqual(controller.status?.players?.count, 4)
+        XCTAssertNotNil(controller.status?.sharedGold)
+        XCTAssertNotNil(controller.status?.forecast)
         controller.stop()
         try await wait(for: controller, until: .stopped)
+        XCTAssertEqual(delegate.trayState, .stopped)
+        session.select(.fresh())
+        XCTAssertEqual(delegate.trayState, .idle)
         let next = FarmSession(history: FarmHistory(defaults: defaults))
         XCTAssertTrue(next.farm.existing)
         XCTAssertEqual(next.farm.directory, first.directory)
+        XCTAssertEqual(next.farm.lastSeason, 0)
     }
 }

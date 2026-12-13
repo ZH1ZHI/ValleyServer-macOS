@@ -4,46 +4,65 @@ import SwiftUI
 
 @main
 @MainActor
-struct ManagerApp {
-    static func main() {
-        let app = NSApplication.shared
-        let delegate = ApplicationDelegate()
-        app.setActivationPolicy(.regular)
-        app.delegate = delegate
-        withExtendedLifetime(delegate) { app.run() }
+struct ManagerApp: App {
+    @NSApplicationDelegateAdaptor(ApplicationDelegate.self) private var delegate
+
+    var body: some Scene {
+        ManagerScenes(delegate: delegate)
+    }
+}
+
+// NSApplicationDelegateAdaptor installs the delegate, but does not invalidate the
+// menu bar label when its published state changes. Observe it at the scene level.
+@MainActor
+private struct ManagerScenes: Scene {
+    @ObservedObject var delegate: ApplicationDelegate
+
+    var body: some Scene {
+        let state = delegate.trayState
+        let count = MenuSummary(state: state, status: delegate.session.server.status).count
+        MenuBarExtra {
+            FarmMenuRoot(session: delegate.session) { delegate.reveal() }
+        } label: {
+            Text("\(Image(systemName: state.menuSymbol)) \(count)")
+                .accessibilityLabel("Valley Manager · \(state.menuTitle) · \(count)")
+        }
+        .menuBarExtraStyle(.window)
+        .commands {
+            CommandGroup(after: .windowArrangement) {
+                Button("显示农场") { delegate.reveal() }.keyboardShortcut("1")
+            }
+        }
     }
 }
 
 @MainActor
-private final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 964, height: 690),
-                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                                  backing: .buffered, defer: false)
-    private let session = FarmSession()
+final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableObject {
+    private(set) var window: NSWindow?
+    let session: FarmSession
+    @Published private(set) var trayState: ServerState = .idle
+
+    override convenience init() {
+        self.init(session: FarmSession())
+    }
+
+    init(session: FarmSession) {
+        self.session = session
+        super.init()
+        // Rebind when another farm replaces the controller. Heartbeats do not rebuild the scene.
+        session.$server.map { $0.$state }.switchToLatest().removeDuplicates().assign(to: &$trayState)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let menu = NSMenu()
-        func submenu(_ title: String) -> NSMenu {
-            let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
-            let submenu = NSMenu(title: title)
-            item.submenu = submenu
-            return submenu
-        }
-        let app = submenu("Valley Manager")
-        app.addItem(withTitle: "关于 Valley Manager", action: #selector(NSApp.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(.separator())
-        app.addItem(withTitle: "隐藏窗口", action: #selector(NSApp.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "退出 Valley Manager", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
-        let edit = submenu("编辑")
-        for (name, action, key) in [("撤销", "undo:", "z"), ("剪切", "cut:", "x"), ("复制", "copy:", "c"),
-                                     ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
-            edit.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
-        }
-        let windows = submenu("窗口")
-        windows.addItem(withTitle: "显示农场", action: #selector(reveal), keyEquivalent: "1").target = self
-        windows.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        windows.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        NSApp.mainMenu = menu
+        NSApp.setActivationPolicy(.regular)
+        DispatchQueue.main.async { self.reveal() }
+    }
+
+    func prepareWindow() -> NSWindow {
+        if let window { return window }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 964, height: 690),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.title = "Valley Manager"
@@ -53,13 +72,22 @@ private final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWind
         window.minSize = NSSize(width: 856, height: 590)
         window.center()
         window.setFrameAutosaveName("ValleyManager.Main")
-        reveal()
+        self.window = window
+        return window
     }
 
-    @objc private func reveal() {
-        window.deminiaturize(nil)
-        window.makeKeyAndOrderFront(nil)
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow, closing === window else { return }
+        closing.contentView = nil
+        closing.delegate = nil
+        window = nil
+    }
+
+    func reveal() {
+        let window = prepareWindow()
+        if window.isMiniaturized { window.deminiaturize(nil) }
         NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -68,7 +96,7 @@ private final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWind
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !session.server.isActive
+        false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -76,7 +104,7 @@ private final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWind
         reveal()
         let prompt = NSAlert()
         prompt.messageText = "保存并停止「\(session.farm.name)」？"
-        prompt.informativeText = "退出将断开在线玩家。仅关闭窗口可让农场继续运行，点击程序坞图标可重新打开。"
+        prompt.informativeText = "退出将断开在线玩家。仅关闭窗口可让农场继续运行，可从菜单栏或程序坞重新打开。"
         prompt.addButton(withTitle: "保存、停服并退出")
         prompt.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
         guard prompt.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
@@ -176,6 +204,7 @@ final class FarmSession: ObservableObject {
         var selected = farm
         if let status = server.status {
             selected.players = status.maxPlayers
+            selected.lastSeason = status.season
             selected.separate = status.wallet == "separate"
             selected.practice = status.practice
         }

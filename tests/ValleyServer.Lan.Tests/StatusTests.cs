@@ -22,6 +22,24 @@ internal static class StatusTests
 
             var store = new FileSnapshotStore(root);
             var world = LobbySnapshot.NewFarm(WalletMode.Separate, 3);
+            // Distinct balances, non-first join and different weather in town expose
+            // projections that use list position, a placeholder, or the wrong region.
+            var farm = world.Conditions.Regions[WeatherRegion.Farm];
+            var town = world.Conditions.Regions[WeatherRegion.Town];
+            world = world with
+            {
+                Players = world.Players.SetItem(1, world.Players[1] with { Name = "小雨 & Bee" }),
+                Wallet = world.Wallet with { Gold = world.Wallet.Gold.Add(1, 49).Add(2, 765) },
+                Conditions = world.Conditions with
+                {
+                    Regions = world.Conditions.Regions
+                        .SetItem(WeatherRegion.Farm, new(farm.Today with { Kind = WeatherKind.Rain },
+                            farm.Forecast with { Kind = WeatherKind.Wind }))
+                        .SetItem(WeatherRegion.Town, new(town.Today with { Kind = WeatherKind.Sunny },
+                            town.Forecast with { Kind = WeatherKind.Sunny })),
+                    Luck = world.Conditions.Luck with { Value = -0.032m }
+                }
+            };
             await store.WriteAsync(Guid.NewGuid(), world);
             using var server = Launch(root, 0, "--status-json", "--new-scenes", "--new-players", "1");
             NetClient? client = null;
@@ -40,15 +58,25 @@ internal static class StatusTests
                     ready.GetProperty("year").GetInt32() == 1 && ready.GetProperty("season").GetInt32() == 0 &&
                     ready.GetProperty("day").GetInt32() == 1 && ready.GetProperty("time").GetInt32() == 600,
                     "ready must describe the actual loaded world, not new-world flags");
-                client = await Join(port, world);
-                await Until(async () =>
+                CheckOverview(ready, null);
+                Console.WriteLine("PASS farm forecast, signed luck and individual offline balances from the saved world");
+                client = await Join(port, world, 2);
+                Task WaitForLocation(string location) => Until(async () =>
                 {
                     var status = await Next(server);
                     Check(status.GetProperty("event").GetString() == "status" &&
                         status.GetProperty("worldId").GetGuid() == world.WorldId, "stale or missing heartbeat");
-                    return status.GetProperty("online").GetInt32() == 1;
+                    if (status.GetProperty("online").GetInt32() != 1 ||
+                        status.GetProperty("players")[1].GetProperty("location").GetString() != location) return false;
+                    CheckOverview(status, location);
+                    return true;
                 });
-                Console.WriteLine("PASS status stream describes restored farm and player joining the bound endpoint");
+                await WaitForLocation("Farm");
+                var warp = client.CreateMessage();
+                warp.Write(WorldProtocolTests.Warp(2, "BusStop", 12, 24, 36));
+                client.SendMessage(warp, NetDeliveryMethod.ReliableOrdered);
+                await WaitForLocation("BusStop");
+                Console.WriteLine("PASS status stream tracks the second player joining and moving between maps");
                 if (!OperatingSystem.IsWindows())
                 {
                     await Terminate(server);
@@ -70,6 +98,30 @@ internal static class StatusTests
                 await FailedSave(Directory.CreateDirectory(Path.Combine(root, "failed-save")).FullName);
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    private static void CheckOverview(JsonElement message, string? secondPlayerLocation)
+    {
+        Check(message.GetProperty("weather").GetString() == "rain" &&
+            message.GetProperty("forecast").GetString() == "wind" &&
+            message.GetProperty("luck").GetDecimal() == -0.032m &&
+            message.GetProperty("sharedGold").ValueKind == JsonValueKind.Null,
+            "invalid farm weather, forecast, luck or wallet scope");
+        var players = message.GetProperty("players");
+        Check(players.GetArrayLength() == 3, "snapshot omitted offline slots");
+        long[] balances = [49, 765, 0];
+        for (int index = 0; index < balances.Length; index++)
+        {
+            var slot = players[index];
+            string? location = index == 1 ? secondPlayerLocation : null;
+            Check(slot.GetProperty("slot").GetInt32() == index + 1 &&
+                slot.GetProperty("online").GetBoolean() == (location is not null) &&
+                slot.GetProperty("location").GetString() == location &&
+                slot.GetProperty("gold").GetInt64() == balances[index] &&
+                !slot.TryGetProperty("sessionId", out _),
+                "incorrect slot order, live location, scoped balance or identity");
+        }
+        Check(players[1].GetProperty("name").GetString() == "小雨 & Bee", "incorrect saved player name");
     }
 
     private static async Task StartupError(string data, int expectedExit, params string[] args)
@@ -95,6 +147,11 @@ internal static class StatusTests
             Check(ready.GetProperty("practice").GetBoolean() && ready.GetProperty("day").GetInt32() == 2 &&
                 ready.GetProperty("time").GetInt32() == 1230 && ready.GetProperty("wallet").GetString() == "shared",
                 "missing practice preset");
+            Check(ready.GetProperty("sharedGold").GetInt64() == 100 &&
+                ready.GetProperty("players").GetArrayLength() == 2 &&
+                ready.GetProperty("players").EnumerateArray().All(p => p.GetProperty("gold").ValueKind == JsonValueKind.Null),
+                "team balance must appear once, never as individual gold");
+            Console.WriteLine("PASS shared practice wallet reported once for both slots");
             // Invalidate only this throwaway world's manifest before the final save.
             await File.WriteAllTextAsync(Path.Combine(data, "current.json"), "broken");
             await Terminate(server);

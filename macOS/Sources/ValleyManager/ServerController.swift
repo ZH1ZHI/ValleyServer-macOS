@@ -5,11 +5,25 @@ enum ServerState: Equatable {
     case idle, starting, running, stopping, unresponsive, stopped, failed
 }
 
+struct PlayerStatus: Decodable, Equatable {
+    let slot: Int
+    let name: String
+    let online: Bool
+    let location: String?
+    let gold: Int?
+}
+
 struct ServerStatus: Decodable, Equatable {
     let worldId, bind, data, wallet, phase: String
     let port, online, maxPlayers, revision, savedRevision: Int
     let year, season, day, time: Int
     let saving, practice: Bool
+
+    // Older v1 hosts do not advertise the live dashboard fields.
+    let weather, forecast: String?
+    let luck: Double?
+    let sharedGold: Int?
+    let players: [PlayerStatus]?
 }
 
 private struct HostEvent: Decodable {

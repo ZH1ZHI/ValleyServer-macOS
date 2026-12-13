@@ -65,9 +65,12 @@ dotnet run --project src/ValleyServer.Lan -c Release -- --data ./lan-four --new-
 
 `ready` 和 `status` 包含以下实际状态，打开旧档时以存档内容为准。
 
-- `worldId`、`data`（绝对路径）、`bind`、`port` 标识世界和监听地址。分享日志前请隐藏路径和地址。
+- `worldId`、`data`（绝对路径）、`bind`、`port` 标识世界和监听地址。分享日志前请隐藏路径、地址、角色名和余额。
 - `online`、`maxPlayers`、`wallet`（`shared` 或 `separate`）、`practice`（场景测试档）。
+- `players` 按存档角色顺序列出所有栏位，含从 1 开始的 `slot`、角色名 `name`、在线状态 `online`、当前地图 `location`（离线为 `null`）及个人余额 `gold`。不输出会话 ID。
+- 共享钱包只在 `sharedGold` 提供团队余额，所有角色的 `gold` 为 `null`。独立钱包的 `sharedGold` 为 `null`，每个角色的 `gold` 为实际余额，包括零余额。
 - `phase`（`running`、`transitionPending`、`stopping`）、`year`、`season`（春季起为 0–3）、`day`、`time`（如 600）。`running` 且 `online` 为 0 时游戏时间暂停，仍在监听。
+- `weather` 为农场今日天气，`forecast` 为农场明日预报，取值包括 `sunny`、`rain`、`storm`、`wind`、`snow`。`luck` 为当日运气数值，范围为 −0.100 到 0.100。
 - `revision` 为当前世界版本，`savedRevision` 为最近保存的版本，`saving` 表示正有快照写入。
 
 ### 存档和恢复
