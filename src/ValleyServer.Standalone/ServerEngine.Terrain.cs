@@ -23,6 +23,8 @@ public sealed partial class ServerEngine
         if (_phase != WorldPhase.Running || _revision == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
         if (_revision != expected) return Reject(ErrorCode.StaleEntity);
         if (string.IsNullOrWhiteSpace(location) || !_locations.TryGetValue(location, out var land)) return Reject(ErrorCode.InvalidLocation);
+        if (kind == ResourceNodeKind.Forage && !land.ForageAt(target).ActiveIn(_calendar.Season))
+            return Reject(ErrorCode.OutOfSeason);
         if (!ResourceNode.CanPlace(land, target, kind) || _occupancy.Contains((location, target))
             || _members[location].Any(id => TileOf(_online[id].Position) == target)) return Reject(ErrorCode.PositionBlocked);
         if (!_itemDefinitions.TryGetValue(ResourceNode.Output(kind), out var output) || !InventoryModel.SupportsResource(output, 1))
@@ -48,7 +50,9 @@ public sealed partial class ServerEngine
         bool spread = world.Calendar.Season != 3 && entities.Resources.Any(n => n.Kind == ResourceNodeKind.Grass);
         if (!spread && !world.Locations.Any(l => !l.ForageSites.IsDefaultOrEmpty)) return world;
         var locations = world.Locations.ToDictionary(l => l.Id, StringComparer.Ordinal);
-        var occupied = entities.Resources.Select(n => (n.LocationId, n.Position))
+        var nodes = entities.Resources.ToBuilder();
+        nodes.RemoveAll(node => node.Expired(locations[node.LocationId], world.Calendar));
+        var occupied = nodes.Select(n => (n.LocationId, n.Position))
             .Concat(world.Locations.SelectMany(l => l.BinTiles().Select(t => (l.Id, t))))
             .Concat(entities.Buildings.SelectMany(b => b.Site().Select(tile => ("Farm", tile))))
             .Concat(entities.Chests.Select(c => (c.LocationId, c.Position)))
@@ -57,14 +61,13 @@ public sealed partial class ServerEngine
             .Concat(entities.Trees.Select(t => (t.LocationId, t.Position)))
             .Concat(world.Players.Select(p => (p.ResumeLocationId, TileOf(p.ResumePosition))))
             .Concat(world.Players.Select(p => (p.HomeLocationId, p.BedPosition!.Value))).ToHashSet();
-        var nodes = entities.Resources.ToBuilder();
         // A saved morning draft is retried verbatim. An uncollected pile keeps
         // its original version. Crops, buildings and returning players take precedence.
         foreach (var land in world.Locations)
         {
             if (land.ForageSites.IsDefaultOrEmpty) continue;
             foreach (var site in land.ForageSites)
-                if (occupied.Add((land.Id, site.Tile)))
+                if (site.ActiveIn(world.Calendar.Season) && occupied.Add((land.Id, site.Tile)))
                     nodes.Add(new(land.Id, site.Tile, ResourceNodeKind.Forage, world.Calendar.DayId, world.Revision));
         }
         // Use the original sorted list only. New grass cannot spread again during this night.
@@ -85,6 +88,14 @@ public sealed partial class ServerEngine
 
     private void ApplyResourceUpdates(ImmutableArray<ResourceNode> nodes)
     {
+        // Publish expiry only after the complete morning snapshot is durable.
+        foreach (var (key, old) in _resources)
+        {
+            if (!old.Expired(_locations[old.LocationId], _calendar)) continue;
+            _resources.Remove(key);
+            _occupancy.Remove(key);
+            Broadcast(Emit(new ForageExpired(old)));
+        }
         var added = ImmutableArray.CreateBuilder<ResourceNode>();
         foreach (var node in nodes)
         {

@@ -7,8 +7,8 @@
 双击 **启动场景测试.command**，等终端显示 UDP 监听地址。在本机原版游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。新测试农场从春 2 日 12:30 开始，四个角色各有 100g，出生在镇上的杂货店门口。存档放在 `scene-test-data/`，后续启动会续玩。两个启动器默认使用同一端口，使用另一个前请先停服。
 
 - 和店主交谈后，在柜台前打开购买菜单。支持防风草种子 20g、青豆种子 60g。把商品放进背包后结算。也可在柜台前输入 `!buy 472 4` 批量购买，或用 `!sell 24 2` 卖出两个普通防风草。每单限一种物品，可跨多个格子。
-- 杂货店另收青豆，第 15 天起售初级肥料。铁匠铺交易铜矿石，鱼店交易鱼饵，购买鱼饵需要钓鱼 2 级。柜台 09:00 开始结算，铁匠铺 16:00 截止，其余 17:00 截止。原版菜单可能会显示未接入的商品。
-- 有 9 名会按日期、时段和天气在室内换位的 NPC。对话和礼物按玩家单独保存，每位居民每天最多收一件，每七天最多收两件。
+- 杂货店另收青豆，第 15 天起售初级肥料。铁匠铺交易铜矿石，鱼店交易鱼饵，购买鱼饵需要钓鱼 2 级。柜台 09:00 开始结算，铁匠铺和牧场 16:00 截止，杂货店和鱼店 17:00 截止。原版菜单可能会显示未接入的商品。
+- 有 10 名室内居民，其中 9 名按日期、时段和天气换位，玛妮按牧场营业时间到岗。对话和礼物按玩家单独保存，每位居民每天最多收一件，每七天最多收两件。
 - 在矿洞入口 (18,13) 附近，聊天框发送 `!attack` 可命中练习目标。两次攻击需间隔至少 0.8 秒。目标没有反击或掉落，重启服务后恢复。测试角色已跳过矿洞初次剧情。
 - 矿井大厅 (23,9) 的梯子通往第一层。靠近目标会受伤，用锄头击中两次可将其击败，从入口上方的梯子返回。目标状态按游戏日保存，同层玩家通过聊天提示看到受击后的生命值。
 - 每层每天一个目标。最后一击获得 5 点战斗经验，并掉落一份共享铜矿石。第一层击败目标后，从 (11,6) 下到第二层，使用 (4,4) 回大厅。每人首次到达更深一层获得 5 点采矿经验。服务端保留 1 HP，未实现完整死亡和救援流程。
@@ -20,7 +20,7 @@
 
 ## 普通农场的出行权限
 
-查看社区中心工艺室卷轴，次日拜访法师后可以提交标准收集包材料。部分材料还没有常规来源。
+查看社区中心工艺室卷轴，次日拜访法师后可以提交标准收集包材料。普通新档的 26 个材料包各有一组满足数量和品质要求的组合。部分鱼、动物产品、工匠物品和修船材料要等旅行货车补货，可能跨越多个游戏年。
 
 普通新档默认锁定社区中心、沙漠和姜岛南部。尝试进入时，服务端私聊提示缺少的条件，并让玩家留在上一个有效位置。解锁进度由世界保存。已在目的地内的旧角色仍可以离开。补地图不会授予访问权限。
 
@@ -28,15 +28,29 @@
 
 ## 普通农场与旧档
 
+杂货店在 09:00 至 17:00 前受理交易。春季可用 `!buy 474 1` 和 `!buy 475 1` 买花椰菜和土豆种子，分别需要 80g 和 50g。夏季有甜瓜、番茄、蓝莓、辣椒和虞美人，秋季有茄子、南瓜和山药，玉米和小麦横跨夏秋两季。红叶卷心菜种子从第二年夏天起出售。可以直接用商店菜单，也可在柜台前用物品编号下单。
+
+独立服按实际生长日计算品质。每个生长日都有初级或高级肥料可得银星，全程高级肥料可得金星。第 15 天起出售初级肥料和初级保湿土，各 100g。第二年起出售高级肥料，150g。再生作物每次采收后重新计算。旧世界可在备份副本上运行 `--extend-maps` 补种子和肥料定义。这个操作不改变已有采集点。
+
 1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./start.sh`。本地构建未经 Apple 公证。
 2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，提供两个角色。
 3. 新角色出生在农场东北区域。东侧池塘 (71, 28) 北岸可补水，容量 6。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
 4. 窗口中按 Ctrl+C 停服，看到 `Shutdown saved revision` 后再移动或备份文件。默认存档位于解压目录的 `lan-data`。升级前应停服并单独备份整个目录。
 
+### 核对普通新档进度
+
+在解压目录里运行 `./启动独立服.command --farm-report`，也可加 `--data /存档目录`。正常停服后执行能看到最后一次存档的结果。这个命令读取已提交的存档，不开服，不建档，不补地图。当前一代损坏时会报错，避免把旧进度当成最新记录。
+
+报告保留世界编号、日期、修订号、钱包、材料槽、两人的识读与落点，以及船坞维修和乘客记录。角色以编号显示。`Center.Contributed` 和 `Center.Withdrawals` 分别表示已计入的槽数和有物品扣除的流水条数。`Boat.Withdrawals` 显示每种材料实际扣了多少。报告里的 `Reader` 标识读取工具，验收时另记开服版本和客户端版本。要确认乘车付款与免费返程，保留出发前、抵达后和返程后的余额与落点。
+
 ### 新世界的常用操作
 
 - 出生点西南侧有四个拾取点。上排 (56, 20) 和 (57, 20) 分别提供 5 份木材和 3 份石头，下排 (56, 22) 和 (57, 22) 分别提供 3 份防风草种子和 1 份青豆种子。物品由所有人共享。已取走的物品在次日空地上重新出现。
 - 室外地图也有共享物资。巴士站 (13, 23)、偏僻森林 (15, 36) 和铁路 (30, 60) 有木材，山区 (16, 37) 和海滩 (39, 3) 有石头。城镇 (3, 53) 的防风草和森林 (70, 3) 的青豆可用于进食，拾取时各得 7 点采集经验。
+- 工艺室四季包有 15 个季节采集点，夏季启用 3 个，其余季节各 4 个。山里的是银星，其余是普通品质。每次拾取 1 件，采集经验增加 7 点。可献祭或出货。春季从森林 (68, 3)、巴士站 (11, 23)、山区 (14, 37)、偏僻森林 (13, 36) 集齐第一包。
+- 秘密森林 (54, 14) 每天提供 2 份硬木。春天在 (52, 16) 找羊肚菌，夏天在 (53, 13) 找红蘑菇。矿井入口 (17, 10) 有山洞萝卜，沙漠 (16, 31) 和 (20, 31) 有椰子与仙人掌果。矿井一、二层另有 6 个矿物拾取点。
+- 周五和周日 06:00 至 20:00 前，在森林 (27, 11) 打开旅行货车。货架余量由所有玩家共享，售罄后等下次到访。周三至周日 09:00 至 16:00 前，在牧场 (12, 15) 与玛妮的柜台交互，选择购买物资。干草每份 50g，布告栏要 10 份。鱼店出售 500g 竹鱼竿。
+- 连续采集前建议多留一格。客户端可能临时按不同品质判断能否入包。换季时过季采集物从地面消失，背包和箱中已入库的物品保留。
 - 小屋初始箱在 (3, 3)。新建世界的普通箱有 36 格。开箱者可以整理或一次存入、取出多组物品。一次同时存入和取出不同物品时，服务端会退回操作并刷新库存。
 - 手持物品与木牌互动可以更换图标。展示不消耗手里的物品，回收木牌只会取回木牌。
 - 原有独立存档保留原先的箱子容量和采集点。想体验全部新配置，可以另选空目录开服。
@@ -68,16 +82,24 @@
 
 ## New farms
 
-New worlds have 11 daily forage sites across eight outdoor maps, including four piles southwest of the spawn point. All players share these items. Empty sites refill the next morning if the tile is free. Regular chests have 36 slots and support sorting and batch transfers. Older standalone saves keep their own chest sizes and forage sites. Back up the entire data directory before upgrading.
+At the general store between 09:00 and 17:00, use the menu or buy spring cauliflower and potato seeds with `!buy 474 1` and `!buy 475 1` for 80g and 50g. The counter also offers summer and fall crops. Corn and wheat span both seasons. Red cabbage seeds start in the second summer. Basic fertilizer and retaining soil cost 100g from day 15. Quality fertilizer costs 150g from year two. On this host, fertilizing every growth day earns silver, or gold if every growth day used quality fertilizer. Regrowth starts a new count. Run `--extend-maps` on a backup copy to add the new definitions to an older world.
+
+Seasonal sites supply all four seasonal Crafts Room bundles. Three are active in summer and four in each other season. For the spring bundle, visit Forest (68, 3), BusStop (11, 23), Mountain (14, 37) and Backwoods (13, 36). Each pickup grants one item and 7 XP. Mountain items have silver quality. Keep a spare inventory slot for client predictions. Items can be offered or shipped. A season change clears uncollected seasonal items on the ground and preserves stored stacks.
+
+New worlds have 21 year-round sites, including six mineral pickups in the first two mine floors. The Woods add spring morels and summer red mushrooms to the 15 seasonal sites above. All players share these items. Empty sites refill the next morning if the tile is free. Regular chests have 36 slots and support sorting and batch transfers. Older standalone saves keep their own chest sizes and forage sites. Back up the entire data directory before upgrading.
 
 ## Scene test in English
 
 Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. At the general store, try `!buy 472 4` for parsnip seeds or `!sell 24 2` to sell two normal parsnips. Each order can span multiple slots for one product. Blacksmith trades include copper ore. Fish shop purchases of bait require Fishing level 2. The server accepts transactions from 09:00 until 16:00 at the blacksmith and 17:00 elsewhere. The menu may show unsupported items. Nine villagers support dialogue and change indoor positions with the date, time and weather. Each player has a separate friendship record with a limit of one gift per villager per day and two per week. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Take the ladder at (23,9) to enter the first shared floor. Contact hurts, two hoe hits defeat the target, and the ladder above the landing takes you back. Target health persists for the day. Players on the floor see confirmed player HP in chat. Each floor has one target per game day. A finishing blow grants 5 combat XP and drops one shared copper ore. After the first kill, take (11,6) down to floor 2. Leave via (4,4). Each new personal depth grants 5 mining XP. Full combat, death, rescue and deeper levels are in development. Use `--extend-maps` on a backed-up copy of an older standalone world to add missing locations.
 
-Inspect the Crafts Room scroll and visit the Wizard the following day to contribute items. Some materials still lack in-game sources.
+Inspect the Crafts Room scroll and visit the Wizard the following day to contribute items. Each of the 26 material bundles has a valid combination. Some ingredients depend on the shared traveling cart at Forest (27, 11) on Fridays and Sundays from 06:00 until 20:00. Stock varies. Allow multiple game years.
 
 New regular farms start with the community center, desert and south island locked. A denied trip keeps your location, bag and wallet intact. Only newly created practice farms get free test access. Older worlds keep their progress, including when started with `--new-scenes` or `--extend-maps`. Choose a fresh folder with `--data` for a new practice world. The sample community projects do not open these shortcuts on regular farms. Complete four bundles to open the Vault, pay 42,500g in four installments and sleep. Use the ticket machine while the driver is present. The bus costs 500g with a free return. After all six rooms have been restored, enter the dock behind the Fish Shop. Donate 5 battery packs, 200 hardwood and 5 iridium bars, then sleep. On ordinary days buy a 1,000g ticket from 8 AM until 5 PM. The return is free.
 
+
+### Read-only farm report
+
+After a clean shutdown run `./start.sh --farm-report` with the same optional `--data` directory. The command reads only the latest committed save and refuses fallback to an older generation. Compare the world ID, date, positions, balances, materials, reader IDs, credited slots and actual repair withdrawals. Record the server build and client version separately. The report alone cannot establish how a farm was created or whether a player boarded the bus.
 
 ### Terminal startup and interrupted trades
 

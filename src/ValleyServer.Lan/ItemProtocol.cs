@@ -27,23 +27,89 @@ internal static partial class LobbyProtocol
         ["bean-seed"] = new(473, "Bean Starter", -74, 30, "Seeds"),
         ["bean"] = new(188, "Green Bean", -75, 40, Edibility: 10),
         ["fertilizer"] = new(368, "Basic Fertilizer", -19, 2),
+        ["quality-fertilizer"] = new(369, "Quality Fertilizer", -19, 10),
         ["retaining-soil"] = new(370, "Basic Retaining Soil", -19, 4)
     };
 
     static LobbyProtocol()
     {
-        // Only map explicit offering IDs. Client object names are localized by
-        // the installed game. No price, sale or food action is inferred here.
+        foreach (var fish in FishSpecies.All)
+            Objects.Add(fish.ItemId, new(fish.Number, fish.Name, -4, fish.Price, "Fish"));
+        Objects.Add("cc-178", new(178, "Hay", 0, 0));
+        foreach (var (number, name) in new[] { (80, "Quartz"), (86, "Earth Crystal"), (84, "Frozen Tear"),
+            (82, "Fire Quartz"), (62, "Aquamarine"), (536, "Frozen Geode") })
+        {
+            string id = StandardBundles.ItemId(number);
+            Objects.Add(id, new(number, name, BundleForage.ByItem[id].Category, ShippingState.Quote(new(id, 1)),
+                number == 536 ? "Basic" : "Minerals"));
+        }
+        foreach (var item in TravelingCart.Products)
+        {
+            if (Objects.ContainsKey(item.ItemId) || MarketCrop.All.Any(c => c.ProductId == item.ItemId)) continue;
+            ObjectInfo Product(string name, int category, int food = -300, string type = "Basic") =>
+                new(item.Number, name, category, item.BasePrice, type, food);
+            Objects.Add(item.ItemId, item.Number switch
+            {
+                186 => Product("Large Milk", -6, 20), 182 or 174 => Product("Large Egg", -5, 15),
+                438 => Product("L. Goat Milk", -6, 35), 440 => Product("Wool", -18),
+                442 => Product("Duck Egg", -5, 15), 432 => Product("Truffle Oil", -26, 15),
+                428 => Product("Cloth", -26), 426 => Product("Goat Cheese", -26, 50),
+                424 => Product("Cheese", -26, 50), 340 => Product("Honey", -26), 344 => Product("Jelly", -26),
+                613 => Product("Apple", -79, 15), 634 => Product("Apricot", -79, 15),
+                635 => Product("Orange", -79, 15), 636 => Product("Peach", -79, 15),
+                637 => Product("Pomegranate", -79, 15), 638 => Product("Cherry", -79, 15),
+                156 => Product("Ghostfish", -4, 15, "Fish"),
+                715 => Product("Lobster", -4, type: "Fish"), 716 => Product("Crayfish", -4, type: "Fish"),
+                717 => Product("Crab", -4, type: "Fish"), 718 => Product("Cockle", -4, type: "Fish"),
+                719 => Product("Mussel", -4, type: "Fish"), 720 => Product("Shrimp", -4, type: "Fish"),
+                721 => Product("Snail", -4, type: "Fish"), 722 => Product("Periwinkle", -4, type: "Fish"),
+                723 => Product("Oyster", -4, type: "Fish"), 372 => Product("Clam", -4, type: "Fish"),
+                334 => Product("Copper Bar", -15), 335 => Product("Iron Bar", -15), 336 => Product("Gold Bar", -15),
+                337 => Product("Iridium Bar", -15), 787 => Product("Battery Pack", -16), 709 => Product("Hardwood", -16),
+                768 => Product("Solar Essence", -28), 769 => Product("Void Essence", -28),
+                724 => Product("Maple Syrup", -27, 20), 259 => Product("Fiddlehead Fern", -75, 10),
+                430 => Product("Truffle", -17, 5), 228 => Product("Maki Roll", -7, 40, "Cooking"),
+                194 => Product("Fried Egg", -7, 20, "Cooking"), 422 => Product("Purple Mushroom", -81, 50),
+                392 => Product("Nautilus Shell", -23), 725 => Product("Oak Resin", -27),
+                348 => Product("Wine", -26, 20), 446 => Product("Rabbit's Foot", -18),
+                397 => Product("Sea Urchin", -23), 421 => Product("Sunflower", -80, 18),
+                444 => Product("Duck Feather", -18), 420 => Product("Red Mushroom", -81, -50),
+                _ => throw new InvalidOperationException($"Missing stock item {item.Number}")
+            });
+        }
+        // A cursor purchase creates a new client object. Its protocol name
+        // must match the same item on the server before the bag edit is paired.
+        foreach (var crop in MarketCrop.All)
+        {
+            string name = crop.ProductNumber switch
+            {
+                190 => "Cauliflower", 192 => "Potato", 254 => "Melon", 256 => "Tomato", 258 => "Blueberry",
+                260 => "Hot Pepper", 270 => "Corn", 272 => "Eggplant", 276 => "Pumpkin", 280 => "Yam",
+                376 => "Poppy", 262 => "Wheat", 266 => "Red Cabbage",
+                _ => throw new InvalidOperationException($"Missing product mapping for {crop.ProductId}")
+            };
+            int category = crop.ProductNumber switch { 254 or 258 or 260 => -79, 376 => -80, _ => -75 };
+            string seed = crop.SeedNumber == 482 ? "Pepper Seeds" : name + " Seeds";
+            Objects.Add(crop.SeedId, new(crop.SeedNumber, seed, -74, crop.Cost / 2, "Seeds"));
+            Objects.Add(crop.ProductId, new(crop.ProductNumber, name, category, crop.SalePrice));
+        }
+        // The installed client localizes these IDs. Use the same base price as
+        // the shipping ledger. Quality is transmitted separately.
         foreach (int number in StandardBundles.ObjectIds)
         {
             string id = StandardBundles.ItemId(number);
-            if (id.StartsWith("cc-", StringComparison.Ordinal))
-                Objects.Add(id, new(number, "Offering " + number.ToString(CultureInfo.InvariantCulture), 0, 0));
+            if (id.StartsWith("cc-", StringComparison.Ordinal) && !Objects.ContainsKey(id))
+            {
+                int category = BundleForage.ByItem.TryGetValue(id, out var forage) ? forage.Category : 0;
+                Objects.Add(id, new(number, "Offering " + number.ToString(CultureInfo.InvariantCulture),
+                    category, ShippingState.Quote(new(id, 1))));
+            }
         }
     }
 
     internal static bool Mapped(ItemStack? item) => item != null &&
-        (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "hat" or "boots" or "ring");
+        (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "fishing-rod"
+            or "hat" or "boots" or "ring");
 
     // 1.6.15 toolbar rows contain 12 items. Leave any excess standalone slots intact on
     // the server. A smaller bag is padded with non-selectable empty cells on the client.
@@ -80,6 +146,11 @@ internal static partial class LobbyProtocol
             case "watering-can":
                 Tool(w, item, "WateringCan", "Watering Can", 273, 296);
                 w.Write(false); w.Write(item.Instance?.Charge ?? 0);
+                break;
+            case "fishing-rod":
+                Tool(w, item, "FishingRod", "Bamboo Pole", 8, 8, "BambooPole");
+                Zeros(w, 9); w.Write(-1);  // idle bobber and cast direction
+                Zeros(w, 24);              // no queued events or motion
                 break;
             case "hat":
                 ItemHeader(w, item, "Objects.Hat", -95, "Cowboy Hat", -1, "0");
@@ -128,11 +199,14 @@ internal static partial class LobbyProtocol
         w.Write(false); w.Write(0);
     }
 
-    private static void Tool(BinaryWriter w, ItemStack item, string id, string name, int sprite, int menu)
+    private static void Tool(BinaryWriter w, ItemStack item, string id, string name, int sprite, int menu,
+        string? itemId = null)
     {
-        ItemHeader(w, item, "Tools." + id, -99, name, -1, id);
+        ItemHeader(w, item, "Tools." + id, -99, name, -1, itemId ?? id);
         w.Write(sprite); w.Write(sprite); w.Write(menu);
-        w.Write(false); w.Write(Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); Zeros(w, 8);
+        w.Write(false); w.Write(Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); w.Write(0);
+        w.Write(id == "FishingRod" ? 2 : 0);
+        if (id == "FishingRod") w.Write(0); // two unoccupied attachment references
         ObjectList(w, "StardewValley.Enchantments.BaseEnchantment");
         w.Write(false); w.Write(1f);
         StringList(w);

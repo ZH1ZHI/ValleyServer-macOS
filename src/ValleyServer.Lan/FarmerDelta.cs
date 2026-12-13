@@ -8,7 +8,8 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
     int? Slot = null, bool CheckState = false, bool? InBed = null, InventoryDelta? Items = null, string? Scene = null,
     string? Emote = null, int? RefillSlot = null, ItemHint? Meal = null,
     bool PersonalBinChanged = false, ShippingDelta? Shipment = null, CraftDelta? Craft = null, ResidentDelta? Resident = null,
-    bool SawScroll = false, bool LearnedScript = false)
+    bool SawScroll = false, bool LearnedScript = false, RodDelta? Rod = null, FishRecordDelta? FishRecord = null,
+    bool InvalidItems = false)
 {
     public static FarmerDelta? Read(ReadOnlySpan<byte> packet, long playerId)
         => ReadFrame(LobbyProtocol.Unpack(packet), playerId);
@@ -42,14 +43,35 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             list.Take(10).IndexOfAnyExcept((byte)0) < 0 && list.End;
     }
 
+    // A local pickup can cross a skill threshold. The client's pending
+    // level-up list shares a frame with the predicted item and XP. Consume
+    // only edits to the ten-point array installed by the lobby. All awards
+    // come from an accepted action on the host.
+    private static bool ReadLevelHints(ref NetReader r)
+    {
+        const int capacity = 10;
+        int count = r.Int32();
+        if (count is < 0 or > capacity || r.Boolean()) return false;
+        var points = r.Block();
+        var changed = points.Fields(capacity);
+        for (int i = 0; i < capacity; i++)
+        {
+            if (!changed.Has(i)) continue;
+            int skill = points.Int32(), level = points.Int32();
+            if (i >= count ? skill != 0 || level != 0 : skill is < 0 or > 5 || level is < 1 or > 10)
+                return false;
+        }
+        return points.End;
+    }
+
     internal static FarmerDelta? ReadFrame(ReadOnlySpan<byte> data, long playerId, uint sent = 0)
     {
         var r = NetReader.Frame(data, 0, playerId, out _);
         if (r.Int64() != playerId) return null;
         var fields = r.Root(NetSchema.Farmer, out var clock);
         if (clock.Client > sent || !fields.Only(1, 2, 3, 4, 7, 25, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49,
-                50, 51, 52, 58, 59, 61, 62, 63, 74, 76, 78, 81, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 107, 109, 114,
-                131, 132, 134, 137, 143, 150, 151, 152, 153, 154, 155)) return null;
+                50, 51, 52, 58, 59, 61, 62, 63, 74, 76, 78, 81, 84, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 107, 109, 114,
+                124, 131, 132, 134, 137, 143, 150, 151, 152, 153, 154, 155)) return null;
         Position? tile = null;
         if (fields.Has(1))
         {
@@ -139,6 +161,11 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             string cue = r.String(24);
             if (LobbyProtocol.KnownEmote(cue)) emote = cue;
         }
+        if (fields.Has(84))
+        {
+            if (!ReadLevelHints(ref r)) return null;
+            check = true;
+        }
         if (fields.Has(85))
         {
             var xp = r.Fields(6);
@@ -152,12 +179,15 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             check = true;
             if (craft == null || items.RefillSlot != null || meal != null || fields.Has(114)) unsupported = true;
         }
+        string? fishTimer = null;
         if (fields.Has(89))
         {
-            // A map visit may add one client-side dialogue timer on arrival.
+            // A map visit or a first catch can add a local dialogue timer.
             // It has no bearing on any authoritative story or quest state.
-            if (scene == null || !NetDictionary.Single(ref r, out var operation) || operation != NetEdit.Add ||
-                r.String(32) != "firstVisit_" + scene) return null;
+            if (!NetDictionary.Single(ref r, out var operation) || operation != NetEdit.Add) return null;
+            string key = r.String(32);
+            if (key.StartsWith("fishCaught_", StringComparison.Ordinal)) fishTimer = key;
+            else if (scene == null || key != "firstVisit_" + scene) return null;
             var created = r.Version();
             if (created.Host > clock.Host || created.Client > clock.Client || created == default ||
                 r.Int32() != 4 || r.Count(0) != 0) return null;
@@ -181,6 +211,15 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             check = true;
             if (items.RefillSlot.HasValue || meal != null) unsupported = true;
         }
+        FishRecordDelta? fishRecord = null;
+        if (fields.Has(124))
+        {
+            fishRecord = FishRecordDelta.Read(ref r, clock);
+            if (fishRecord == null) return null;
+            check = true;
+        }
+        if (fishTimer != null && (fishRecord is not { Edit: NetEdit.Add } ||
+            fishTimer != FormattableString.Invariant($"fishCaught_{fishRecord.Number}"))) return null;
         // Local sleep metadata, pause preferences and rendering hints.
         if (fields.Has(131) && r.Boolean()) r.String(64);
         if (fields.Has(132)) { r.Int32(); r.Int32(); }
@@ -196,6 +235,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             ? new(clock.Host, tile, facing, clock.Client, unsupported ? null : slot, check, bed,
                 unsupported || items.Empty ? null : items, scene, emote,
                 unsupported ? null : items.RefillSlot, unsupported ? null : meal, personalBin, unsupported ? null : shipment,
-                unsupported ? null : craft, resident, scroll, learned) : null;
+                unsupported ? null : craft, resident, scroll, learned, unsupported ? null : items.Rod,
+                fishRecord, unsupported) : null;
     }
 }

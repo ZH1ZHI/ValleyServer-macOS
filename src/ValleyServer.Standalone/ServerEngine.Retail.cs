@@ -11,6 +11,8 @@ public sealed partial class ServerEngine
             "SeedShop" => CanReachPosition(actor, new(4, 18)) || CanReachPosition(actor, new(5, 18)),
             "Blacksmith" => CanReachPosition(actor, new(3, 14)),
             "FishShop" => CanReachPosition(actor, new(4, 5)) || CanReachPosition(actor, new(6, 5)),
+            "Forest" => CanReachPosition(actor, TravelingCart.Counter),
+            "AnimalShop" => CanReachPosition(actor, new(12, 15)) || CanReachPosition(actor, new(13, 15)),
             _ => false
         };
         if (!atCounter) return Reject(ErrorCode.OutOfReach);
@@ -29,20 +31,31 @@ public sealed partial class ServerEngine
                     prior.Item.Quality == order.Quality && order.Selling == (prior.Kind == ItemFlowKind.Consume)
                     ? NoChange() : Reject(ErrorCode.InvalidPayload);
         }
-        if (_calendar.TimeOfDay < 900 || _calendar.TimeOfDay >= (actor.LocationId == "Blacksmith" ? 1600 : 1700))
+        if (!RetailCatalog.WithinHours(actor.LocationId, _calendar.TimeOfDay))
             return Reject(ErrorCode.InvalidPhase);
+        if (order.Cart != null && actor.LocationId != "Forest") return Reject(ErrorCode.InvalidPayload);
         if (order.Quantity <= 0 || order.Slots.IsDefault || order.Slots.Length > 36 ||
             string.IsNullOrEmpty(order.ItemId) || !_itemDefinitions.TryGetValue(order.ItemId, out var def) ||
-            def.IsInstance || def.ChestCapacity != null || def.PlaceableObject)
+            def.IsInstance && order.ItemId != "fishing-rod" || def.ChestCapacity != null || def.PlaceableObject)
             return Reject(ErrorCode.InvalidPayload);
-        var price = RetailCatalog.UnitPrice(actor.LocationId, order.ItemId, order.Selling, order.Quality, _calendar.DayId);
+        var price = RetailCatalog.UnitPrice(actor.LocationId, order.ItemId, order.Selling, order.Quality, _calendar.DayId, _worldId);
         if (price <= 0) return Reject(ErrorCode.InvalidPayload);
-        if (actor.LocationId == "FishShop" && !order.Selling && _players[actor.PlayerId].Skills[SkillKind.Fishing].Level < 2)
+        if (actor.LocationId == "FishShop" && order.ItemId == "bait" && !order.Selling &&
+            _players[actor.PlayerId].Skills[SkillKind.Fishing].Level < 2)
             return Reject(ErrorCode.SkillLevelTooLow);
         var offer = ShopOffer.Find(order.ItemId);
         if (!order.Selling)
         {
             if (offer == null || !offer.Available(_itemDefinitions)) return Reject(ErrorCode.InvalidPayload);
+            if (actor.LocationId == "Forest")
+            {
+                var selected = TravelingCart.Offers(_worldId, _shop.DayId).Single(o => o.ItemId == order.ItemId);
+                int taken = _shop.Purchases.Where(p => p.ItemId == order.ItemId).Sum(p => p.Quantity);
+                int after = selected.Stock - taken - order.Quantity;
+                if (after < 0) return Reject(ErrorCode.OutOfStock);
+                if (order.Cart != null && order.Cart != new CartSelection(selected.Shelf, after))
+                    return Reject(ErrorCode.StaleInventory);
+            }
             if (order.Quantity > _shop.Remaining(offer)) return Reject(ErrorCode.OutOfStock);
             if (order.Quantity > _shop.Allowance(offer, actor.PlayerId)) return Reject(ErrorCode.PurchaseLimit);
         }
@@ -92,7 +105,10 @@ public sealed partial class ServerEngine
             if (order.Selling && count < slot.Quantity) return Reject(ErrorCode.InsufficientItems);
             if (!order.Selling && def.MaxStack - count < slot.Quantity) return Reject(ErrorCode.InventoryFull);
             count += order.Selling ? -slot.Quantity : slot.Quantity;
-            var after = count == 0 ? null : product with { Quantity = count };
+            var after = count == 0 ? null : product with
+            {
+                Quantity = count, Instance = def.IsInstance ? ItemInstance.Create(def) : null
+            };
             updated = updated with { Slots = updated.Slots.SetItem(slot.Index, after),
                 ActiveSlot = after == null && updated.ActiveSlot == slot.Index ? null : updated.ActiveSlot };
             flows.Add(new ItemFlow(flows.Count == 0 ? receipt.Id : Guid.NewGuid(),

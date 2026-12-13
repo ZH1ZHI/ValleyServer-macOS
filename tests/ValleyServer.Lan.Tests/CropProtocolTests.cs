@@ -28,7 +28,8 @@ internal static class CropProtocolTests
             w.Fields(NetSchema.HoeDirt, 1, 5);
             w.Write(true);
             w.Block(b => LobbyProtocol.WriteCrop(b,
-                new(seed, seed == "turnip-seed" ? "turnip" : "bean", id, Guid.Empty, 1, 0, 0, 0, null), clock));
+                new(seed, seed switch { "turnip-seed" => "turnip", "bean-seed" => "bean",
+                    _ => MarketCrop.Seeds[seed].ProductId }, id, Guid.Empty, 1, 0, 0, 0, null), clock));
             w.Write(-1);
         });
 
@@ -40,8 +41,14 @@ internal static class CropProtocolTests
             w.Write(true); w.Write("(O)368");
         });
         var planting = Plant(1, new(1, 650), Creation, "turnip-seed");
+        var quality = Update(1, new(0, 553), Creation, w =>
+        {
+            w.Fields(NetSchema.HoeDirt, 3);
+            w.Write(true); w.Write("(O)369");
+        });
         var bean = Plant(2, new(1, 700), new(1, 0), "bean-seed");
         Check(LocationDelta.Read(fertilizer, 1) is { Action: FarmAction.Fertilize, Input: "fertilizer" } &&
+            LocationDelta.Read(quality, 1) is { Action: FarmAction.Fertilize, Input: "quality-fertilizer" } &&
             LocationDelta.Read(planting, 1) is { Action: FarmAction.Plant, Input: "turnip-seed" } &&
             LocationDelta.Read(bean, 2) is { Action: FarmAction.Plant, Input: "bean-seed" }, "crop inputs");
         int seed = planting.AsSpan().IndexOf("472"u8);
@@ -53,6 +60,22 @@ internal static class CropProtocolTests
             corrupt[offset] ^= 1;
             Check(LocationDelta.Read(corrupt, 1) == null, "invalid crop was accepted");
         }
+        foreach (var variety in MarketCrop.All)
+        {
+            var packet = Plant(1, new(1, 650), Creation, variety.SeedId);
+            Check(LocationDelta.Read(packet, 1) is { Action: FarmAction.Plant } action &&
+                action.Input == variety.SeedId, "wrong seasonal seed");
+            int row = phase + 40;
+            // A valid profile cannot be combined with a different row, item,
+            // growing phase, current progress or non-zero array padding.
+            foreach (int offset in new[] { phase, row - 4, row, row + 8, row + 14, packet.Length - 10 })
+            {
+                byte[] corrupt = [.. packet];
+                corrupt[offset] ^= 1;
+                Check(LocationDelta.Read(corrupt, 1) == null, $"crop mismatch {variety.SeedId}/{offset}");
+            }
+        }
+        Console.WriteLine("PASS seasonal crop wire profiles and rejection of mixed rows, stages and product IDs");
         for (int length = 0; length < planting.Length; length++)
             Check(LocationDelta.Read(planting.AsSpan(0, length), 1) == null, "short crop frame");
         var regrowing = Update(2, new(0, 95), default, w =>

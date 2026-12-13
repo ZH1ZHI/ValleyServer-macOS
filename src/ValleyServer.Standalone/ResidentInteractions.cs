@@ -40,9 +40,9 @@ public sealed partial class ServerEngine
         var error = CheckActor(request.SessionId, request.ExpectedMovementEpoch, out var actor);
         if (error != ErrorCode.None) return Reject(error);
         if (request.ExpectedDay != _calendar.DayId) return Reject(ErrorCode.StaleUpdate);
-        var resident = ResidentSchedule.ResidentAt(actor.LocationId, _calendar, _conditions);
-        if (resident == null || resident.Name != request.Name ||
-            !CanReachPosition(actor, new(resident.X, resident.Y))) return Reject(ErrorCode.OutOfReach);
+        var resident = ResidentSchedule.ResidentsAt(actor.LocationId, _calendar, _conditions)
+            .FirstOrDefault(npc => npc.Name == request.Name);
+        if (resident == null || !CanReachPosition(actor, new(resident.X, resident.Y))) return Reject(ErrorCode.OutOfReach);
         var id = actor.PlayerId;
         var owner = _players[id];
         var other = Partner.Npc(resident.Key);

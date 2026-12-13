@@ -52,6 +52,12 @@ public sealed record CropState(string SeedId, string CropId, long PlayerId, Guid
 {
     public long? LastHarvestDayId { get; init; }
     public long? WitheredDayId { get; init; }
+    // Record actual growing days. A dry day, a fertilizer swap on the day
+    // of harvest and a previous harvest cannot raise the quality.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int QualityFertilizedDays { get; init; }
+    internal ItemQuality HarvestQuality => GrowthDays == 0 || FertilizedDays < GrowthDays ? ItemQuality.Normal :
+        QualityFertilizedDays == GrowthDays ? ItemQuality.Gold : ItemQuality.Silver;
     public bool IsWithered => WitheredDayId.HasValue;
     public bool IsMature => !IsWithered && MaturedDayId.HasValue;
 
@@ -69,7 +75,8 @@ public sealed record CropState(string SeedId, string CropId, long PlayerId, Guid
         return this with
         {
             GrowthDays = days, Stage = stage,
-            FertilizedDays = FertilizedDays + (tile.Fertilizer?.Kind == FertilizerKind.Basic ? 1 : 0),
+            FertilizedDays = FertilizedDays + (tile.Fertilizer?.Kind is FertilizerKind.Basic or FertilizerKind.Quality ? 1 : 0),
+            QualityFertilizedDays = QualityFertilizedDays + (tile.Fertilizer?.Kind == FertilizerKind.Quality ? 1 : 0),
             MaturedDayId = stage == definition.StageDays.Length ? morning : null
         };
     }
@@ -90,6 +97,7 @@ public sealed record CropState(string SeedId, string CropId, long PlayerId, Guid
                 || (c.LastHarvestDayId is long harvested && (def.RegrowDays == 0
                     || harvested < c.PlantedDayId + def.StageDays.Sum() || harvested > world.Calendar.DayId))
                 || c.FertilizedDays < 0 || c.FertilizedDays > c.GrowthDays
+                || c.QualityFertilizedDays < 0 || c.QualityFertilizedDays > c.FertilizedDays
                 || c.MaturedDayId.HasValue != (c.Stage == def.StageDays.Length)
                 || c.WitheredDayId != def.FirstWitherDay(c.PlantedDayId, world.Calendar.DayId)
                 || (c.WitheredDayId is long dead && (c.MaturedDayId >= dead || c.LastHarvestDayId >= dead

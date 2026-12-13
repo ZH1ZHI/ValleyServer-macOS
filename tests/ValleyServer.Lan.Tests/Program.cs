@@ -15,11 +15,17 @@ static async Task RunTransport()
     await CenterIntroTests.Run();
     await TravelTests.Run();
     BundleTests.Run();
+    FreshFarmSupply.Run();
     await BundleNetworkTests.Run();
     await BundleNetworkTests.Vault();
     await BusPassengerTests.Run();
     await BoatRepairTests.Run();
     await FerryPassengerTests.Run();
+}
+if (args is ["--supply"])
+{
+    FreshFarmSupply.Run(print: true);
+    return;
 }
 if (args is ["--transport"])
 {
@@ -30,6 +36,8 @@ if (args is ["--transport"])
 await StatusTests.Run();
 if (args is ["--status"]) return;
 
+await AnglingTests.Run();
+await CartTests.Run();
 const string name = "小雨 & <A>";
 var preview = new FarmhandPreview(42, name, "Cabin", 2);
 var encoded = LobbyProtocol.Encode(new(new(2, 3, 21, 600), [preview]));
@@ -84,6 +92,8 @@ await FarmObjectTests.Run();
 await SignTests.Run();
 await ForageTests.Run();
 await ForageTests.Outdoors();
+await ForageTests.SeasonalRace();
+await ForageTests.HardwoodRace();
 await SocialTests.Run();
 await PresenceTests.Run();
 await GiftTests.Run();

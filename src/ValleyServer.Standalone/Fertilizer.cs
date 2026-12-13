@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace ValleyServer.Standalone;
 
-public enum FertilizerKind { Basic, Retaining }
+public enum FertilizerKind { Basic, Retaining, Quality }
 public sealed record FertilizerState(string ItemId, FertilizerKind Kind, long AppliedDayId, long PlayerId, Guid ConsumptionId)
 {
     internal static readonly ItemDefinition[] Samples =
@@ -10,6 +10,8 @@ public sealed record FertilizerState(string ItemId, FertilizerKind Kind, long Ap
         new("fertilizer", "Sample fertilizer", 99, Fertilizer: FertilizerKind.Basic),
         new("retaining-soil", "Sample retaining soil", 99, Fertilizer: FertilizerKind.Retaining)
     ];
+    internal static readonly ItemDefinition Quality = new("quality-fertilizer", "Quality fertilizer", 999,
+        Fertilizer: FertilizerKind.Quality);
 
     internal static string Destination(SoilTile tile) =>
         FormattableString.Invariant($"fertilize:{tile.LocationId}:{tile.Position.X}:{tile.Position.Y}");

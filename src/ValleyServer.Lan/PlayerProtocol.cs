@@ -79,13 +79,15 @@ internal static partial class LobbyProtocol
     }, HostId);
 
     internal static byte[] MoneyUpdate(PrivatePlayerState previous, PrivatePlayerState next, NetVersion version,
-        NetVersion creation)
+        NetVersion creation, NetChanges? team = null)
     {
         int before = (int)Math.Min(previous.Gold, int.MaxValue);
         int after = (int)Math.Min(next.Gold, int.MaxValue);
         bool separate = next.WalletMode == WalletMode.Separate;
         bool switching = previous.WalletMode != next.WalletMode;
-        var fields = new NetChanges(NetSchema.Team);
+        var fields = team ?? new NetChanges(NetSchema.Team);
+        if (before == after && !switching && !fields.Empty)
+            return Frame(13, w => w.Root(version, fields.Write), HostId);
         if (!separate || switching)
         {
             int delta = (separate ? 0 : after) - (previous.WalletMode == WalletMode.Shared ? before : 0);

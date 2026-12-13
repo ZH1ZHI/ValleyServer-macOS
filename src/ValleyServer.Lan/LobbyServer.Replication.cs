@@ -24,8 +24,12 @@ internal sealed partial class LobbyServer
         public DropPair? Discard { get; set; }
         public ResidentBook ResidentBonds { get; } = new();
         public CraftBook Recipes { get; } = new();
+        public FishBook Fish { get; } = new();
         public BackpackDraft? Drag { get; set; }
+        public PendingCast? Cast { get; set; }
         public SalePair? Sale { get; set; }
+        public Guid WorldId { get; set; }
+        public CartBook Cart { get; } = new();
         public FareApproval? Fare { get; set; }
         public long ArrivalUntil { get; set; }
         public uint BagSent { get; set; }
@@ -53,6 +57,7 @@ internal sealed partial class LobbyServer
         // on which they started. Never finish across a reset.
         public void CancelPendingItems()
         {
+            Cast = null;
             CancelSale(this);
             if (Discard == null && Drag == null) return;
             Discard = null;
@@ -142,6 +147,11 @@ internal sealed partial class LobbyServer
             }
             if (item.Payload is ChestInventoryBaseline) checkChests = true;
             if (item.Payload is not EventUpdate update) continue;
+            if (update.Event.Payload is FishingAttemptEnded ended && session.Cast?.Id == ended.AttemptId)
+            {
+                session.Cast = null;
+                session.CorrectPlayer = true;
+            }
             if (update.Event.Payload is ChatMessageAccepted chat)
             {
                 // The vanilla sender draws its own line before the server sees the packet.
@@ -201,6 +211,9 @@ internal sealed partial class LobbyServer
                     break;
                 case ForageSpawned spawned:
                     checkForage |= spawned.Node.LocationId == "Farm" || spawned.Node.LocationId == actor.LocationId;
+                    break;
+                case ForageExpired expired:
+                    checkForage |= expired.Node.LocationId == "Farm" || expired.Node.LocationId == actor.LocationId;
                     break;
                 case ForageCollected pickup:
                     checkForage |= pickup.Node.LocationId == "Farm" || pickup.Node.LocationId == actor.LocationId;

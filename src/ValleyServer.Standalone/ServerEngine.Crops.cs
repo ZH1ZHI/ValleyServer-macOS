@@ -36,16 +36,15 @@ public sealed partial class ServerEngine
         var definition = _itemDefinitions[crop.SeedId].Crop!;
         ImmutableArray<SoilTile> members = tile.Giant is { } giant
             ? GiantCrop.Area(giant.Origin).Select(p => _soil[(tile.LocationId, p)]).ToImmutableArray() : [tile];
-        bool fertilized = members.All(t => t.Crop!.FertilizedDays == t.Crop.GrowthDays);
         var produce = new ItemStack(definition.Id, tile.Giant == null ? definition.Yield : definition.GiantYield,
-            fertilized ? ItemQuality.Silver : ItemQuality.Normal);
+            members.Min(t => t.Crop!.HarvestQuality));
         string source = FormattableString.Invariant($"harvest:{tile.LocationId}:{tile.Position.X}:{tile.Position.Y}");
         var activity = PlanCollectionAt(player, CollectionKind.Harvested, produce.DefinitionId, produce.Quantity,
             produce.Quality, source, revision + 1);
         if (activity is null) return Reject(ErrorCode.CapacityExceeded);
         var regrowth = definition.RegrowDays == 0 ? null : crop with
         {
-            GrowthDays = 0, FertilizedDays = 0, Stage = definition.StageDays.Length - 1,
+            GrowthDays = 0, FertilizedDays = 0, QualityFertilizedDays = 0, Stage = definition.StageDays.Length - 1,
             MaturedDayId = null, LastHarvestDayId = _calendar.DayId
         };
         var updated = members.Select(t => t with { Version = t.Version + 1, Crop = regrowth, Giant = null }).ToImmutableArray();

@@ -4,11 +4,22 @@ using System.Text.Json.Serialization;
 namespace ValleyServer.Standalone;
 
 public sealed record FishingAttempt(Guid Id, Guid RodId, string LocationId, Position Target, long BackpackVersion,
-    long BiteStep, long EndStep, bool Baited, bool Biting);
+    long BiteStep, long EndStep, bool Baited, bool Biting)
+{
+    // A cast is session state. Do not persist a client's predicted catch.
+    internal ImmutableArray<int> EligibleSpecies { get; init; }
+}
 public sealed record BeginFishing(Guid SessionId, Position Target, int? BaitSlot, long ExpectedBackpackVersion,
-    long ExpectedMovementEpoch) : AwakePlayerCommand(SessionId);
+    long ExpectedMovementEpoch) : AwakePlayerCommand(SessionId)
+{
+    internal bool UseFishingGround { get; init; }
+}
 public sealed record ResolveFishingAttempt(Guid SessionId, Guid AttemptId, int TargetSlot, long ExpectedMovementEpoch)
-    : AwakePlayerCommand(SessionId);
+    : AwakePlayerCommand(SessionId)
+{
+    internal int? Species { get; init; }
+    internal int Size { get; init; }
+}
 public sealed record CancelFishing(Guid SessionId, Guid AttemptId) : AwakePlayerCommand(SessionId);
 
 public sealed record FishingCastStarted(long PlayerId, FishingAttempt Attempt) : ServerEvent;

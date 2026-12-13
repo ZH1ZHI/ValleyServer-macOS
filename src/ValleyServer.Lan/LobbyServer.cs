@@ -227,6 +227,13 @@ internal sealed partial class LobbyServer
             {
                 if (actor.LocationId == "CommunityCenter" && CenterLock.Read(packetData, actor.PlayerId) is { } action)
                     return HandleNoteLock(connection, session, actor, action);
+                // Object removals, encounter updates and debris share
+                // the active MineShaft root and its per-viewer clock.
+                if (actor.LocationId is not ("Farm" or "Cabin") &&
+                    session.Outdoors.TryGetValue(actor.LocationId, out var outside) &&
+                    FarmObjectDelta.ReadOutdoor(packetData, actor.PlayerId, actor.LocationId) is { } pickup &&
+                    outside.Forage.TryGet(pickup.Tile, out var found))
+                    return await ApplyForageAsync(connection, session, actor, outside, pickup, found);
                 if (MineSite.At(actor.LocationId) is { } site)
                 {
                     if (LobbyProtocol.ReadMineDrop(packetData, actor.PlayerId, site.LocationId) is { } mineDrop)
@@ -241,14 +248,7 @@ internal sealed partial class LobbyServer
                     if (prediction is { } version)
                         return await ApplyShippingAsync(connection, session, actor, version, shipment);
                 }
-                if (actor.LocationId is not ("Farm" or "Cabin"))
-                {
-                    if (session.Outdoors.TryGetValue(actor.LocationId, out var outside) &&
-                        FarmObjectDelta.ReadOutdoor(packetData, actor.PlayerId, actor.LocationId) is { } pickup &&
-                        outside.Forage.TryGet(pickup.Tile, out var found))
-                        return await ApplyForageAsync(connection, session, actor, outside, pickup, found);
-                    return true;
-                }
+                if (actor.LocationId is not ("Farm" or "Cabin")) return true;
                 var scene = session.Farm.Scene(actor.LocationId);
                 if (DropDelta.Read(packetData, actor.PlayerId, scene) is { } drop)
                     return await ApplyDropAsync(connection, session, actor, drop);
@@ -372,6 +372,8 @@ internal sealed partial class LobbyServer
         if (sleep != null) ClearSleep();
         session.Conditions = snapshot.State.Conditions;
         session.Date = snapshot.State.Calendar;
+        session.WorldId = snapshot.WorldId;
+        session.Cart.Install(snapshot.State.Cart);
         session.Farm.Reset(snapshot);
         if (viewer.LocationId is not ("Farm" or "Cabin"))
         {

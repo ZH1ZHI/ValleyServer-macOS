@@ -45,6 +45,30 @@ internal static class Contracts
         public void EndScene() { }
     }
 
+    // The note menu announces a deposit to the graphical chat overlay. The
+    // two test peers have separate Lidgren connections and no Game1.client.
+    private sealed class NoteMultiplayer : Multiplayer
+    {
+        public override void globalChatInfoMessage(string key, params string[] args)
+        {
+            if (key is not ("BundleDonate" or "Bundle")) base.globalChatInfoMessage(key, args);
+        }
+    }
+
+    internal static void PrepareNoteMenu()
+    {
+        if (Game1.temporaryContent is Data) return;
+        Set("multiplayer", new NoteMultiplayer());
+        Set("_temporaryContent", new Data());
+        PrepareMenu();
+    }
+
+    internal static void PrepareMenu()
+    {
+        Game1.mouseCursors ??= Game1.content.Load<Texture2D>("LooseSprites/Cursors");
+        Game1.uiViewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
+    }
+
     private static void Setup()
     {
         Game1.content = new Data();
@@ -65,6 +89,9 @@ internal static class Contracts
         Game1.multiplayerMode = 1;
         Game1.otherFarmers = new NetRootDictionary<long, Farmer>();
         Game1.options = Blank<Options>();
+        // A full inventory can prompt the client to check the action binding.
+        // This runner has no input device or user configuration.
+        Game1.options.actionButton = Array.Empty<InputButton>();
         // Local forage quality evaluates the empty buff list and marks its UI dirty.
         Set("buffsDisplay", Blank<StardewValley.Menus.BuffsDisplay>());
         Set("_temporaryContent", Game1.content.CreateTemporary());
@@ -72,6 +99,7 @@ internal static class Contracts
         Game1.locationData = DataLoader.Locations(Game1.content);
         Game1.locationContextData = DataLoader.LocationContexts(Game1.content);
         Game1.objectData = DataLoader.Objects(Game1.content);
+        Game1.cropData = DataLoader.Crops(Game1.content);
         Game1.bigCraftableData = DataLoader.BigCraftables(Game1.content);
         Game1.buildingData = DataLoader.Buildings(Game1.content);
         Game1.toolData = DataLoader.Tools(Game1.content);
@@ -80,7 +108,42 @@ internal static class Contracts
         Game1.shirtData = DataLoader.Shirts(Game1.content);
     }
 
+    // The first update of the ferry departure reads the screen size, fade
+    // state and track requests. Supply those values without creating an OS
+    // window, graphics context or audio device.
+    internal static void PrepareDeparture()
+    {
+        if (Game1.graphics != null) return;
+        var display = Blank<GraphicsDeviceManager>();
+        var device = Blank<GraphicsDevice>();
+        GC.SuppressFinalize(display);
+        GC.SuppressFinalize(device);
+        typeof(GraphicsDeviceManager).GetField("_graphicsDevice", Flags).SetValue(display, device);
+        typeof(GraphicsDevice).GetField("_viewport", Flags).SetValue(device, new Viewport(0, 0, 1280, 720));
+        Set("graphics", display);
+        Game1.viewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
+        Game1.characterData ??= DataLoader.Characters(Game1.content);
+        Set("screenFade", new StardewValley.BellsAndWhistles.ScreenFade(() => false, () => { }));
+        Set("_instanceRequestedMusicTracks",
+            new Dictionary<StardewValley.GameData.MusicContext, KeyValuePair<string, bool>>(), Game1.game1);
+    }
+
     internal static void UsePlayer(Farmer player) => Set("_player", player);
+
+    // The windowless harness doesn't run the normal local map loader. The
+    // ranch action checks for pets in the host's house before listing supplies.
+    internal static void PrepareCounter(GameLocation farm)
+    {
+        PrepareMenu();
+        Game1.characterData ??= DataLoader.Characters(Game1.content);
+        Game1.cropData ??= DataLoader.Crops(Game1.content);
+        Game1.fruitTreeData ??= DataLoader.FruitTrees(Game1.content);
+        if (Game1.currentLocation.Name != "AnimalShop") return;
+        if (!Game1.locations.Any(l => l.Name == "Farm")) Game1.locations.Add(farm);
+        if (!Game1.locations.Any(l => l.Name == "FarmHouse"))
+            Game1.locations.Add(new StardewValley.Locations.FarmHouse(
+                Game1.locationData["FarmHouse"].CreateOnLoad.MapPath, "FarmHouse"));
+    }
 
     private static void Check(bool ok, string label)
     {
@@ -97,9 +160,32 @@ internal static class Contracts
         Console.WriteLine("CHECK " + name);
     }
 
+    private static void CheckStandardBundles()
+    {
+        var rows = File.ReadAllLines("data/standard-bundles").ToDictionary(row => int.Parse(row.Split('/')[0]));
+        int count = 0, needed = 0, gold = 0;
+        foreach (var entry in DataLoader.Bundles(Game1.content))
+        {
+            var key = entry.Key.Split('/');
+            int id = int.Parse(key[1]);
+            if (id == 36) continue; // The abandoned store is a separate project.
+            int room = StardewValley.Locations.CommunityCenter.getAreaNumberFromName(key[0]);
+            var fields = entry.Value.Split('/');
+            var ingredients = fields[2].Split(' ');
+            int n = int.TryParse(fields[4], out int required) ? required : ingredients.Length / 3;
+            Check(rows.Remove(id, out string host) && host == $"{id}/{room}/{n}/{fields[2]}",
+                $"standard bundle {entry.Key} differs in room, required count, items, quality or price");
+            if (room == 4) gold += int.Parse(ingredients[1]);
+            else { count += ingredients.Length / 3; needed += n; }
+        }
+        Check(rows.Count == 0 && count == 125 && needed == 106 && gold == 42500, "standard bundle totals");
+        Console.WriteLine($"PASS standard bundles {count} options, {needed} contributions and {gold}g");
+    }
+
     private static void Run()
     {
         Setup();
+        CheckStandardBundles();
         var farm = new NetRoot<GameLocation>();
         Read("farm", 3, r =>
         {
@@ -201,7 +287,7 @@ internal static class Contracts
         map.debris.Add(new Debris("(O)330", target * 64 + new Vector2(32, 32), target * 64));
         using (var output = new BinaryWriter(File.Create("data/dig"))) farm.Write(output);
         Game1.serverHost = host;
-        CheckLocations(player);
+        CheckLocations(player, map);
         Read("world-depth", 12, world.Read);
         Read("owner-depth", 0, r =>
         {
@@ -219,7 +305,7 @@ internal static class Contracts
         Console.WriteLine("PASS original Netcode read all frames");
     }
 
-    private static void CheckLocations(NetFarmerRoot player)
+    private static void CheckLocations(NetFarmerRoot player, Farm map)
     {
         Game1.characterData = DataLoader.Characters(Game1.content);
         var destinations = new[] { "SamHouse", "HaleyHouse", "Hospital", "ScienceHouse", "AnimalShop",
@@ -251,7 +337,8 @@ internal static class Contracts
             };
             if (villager != null)
             {
-                var npc = scene.characters.Single();
+                Check(scene.characters.Count == (id == "AnimalShop" ? 2 : 1), "resident count " + id);
+                var npc = scene.characters.Single(n => n.Name == villager);
                 var before = npc.Tile;
                 CheckConversation(scene, villager, player);
                 Read("resident-" + id, 6, r =>
@@ -260,8 +347,10 @@ internal static class Contracts
                     root.Read(r);
                 });
                 for (int tick = 0; tick < 30; tick++) root.TickTree();
-                Check(scene.characters.Single() == npc && npc.Tile != before, "resident identity and tile " + id);
+                Check(scene.characters.Single(n => n.Name == villager) == npc && npc.Tile != before,
+                    "resident identity and tile " + id);
                 CheckConversation(scene, villager, player, false);
+                if (id == "AnimalShop") CheckRanch(root, map, player);
             }
         }
         foreach (var (level, x, y) in new[] { (1, 10, 4), (2, 4, 5) })
@@ -320,10 +409,52 @@ internal static class Contracts
         Console.WriteLine("PASS client mine damage and elimination");
     }
 
+    private static void CheckRanch(NetRoot<GameLocation> root, Farm farm, NetFarmerRoot player)
+    {
+        var shop = root.Value;
+        var keeper = shop.characters.Single(c => c.Name == "Marnie");
+        var shane = shop.characters.Single(c => c.Name == "Shane");
+        CheckConversation(shop, keeper.Name, player, false);
+        PrepareCounter(farm);
+        Game1.dayOfMonth = 3;
+        var tile = new xTile.Dimensions.Location(12, 15);
+        Game1.player.Position = new Vector2(12, 16.25f) * 64;
+        Game1.player.FacingDirection = 0;
+        foreach (int hour in new[] { 900, 1600 })
+        {
+            Game1.timeOfDay = hour;
+            Read("ranch-" + hour, 6, r =>
+            {
+                Check(!r.ReadBoolean() && r.ReadString() == "AnimalShop", "ranch root");
+                root.Read(r);
+            });
+            for (int i = 0; i < 30; i++) root.TickTree();
+            Check(shop.characters.Count == 2 && shop.characters.Contains(keeper) && shop.characters.Contains(shane) &&
+                shane.Tile == new Vector2(12, 17), "rancher update disturbed another resident");
+            bool opened = shop.checkAction(tile, Game1.viewport, Game1.player);
+            if (hour == 1600)
+            {
+                Check(!opened && keeper.Tile == new Vector2(16, 17), "ranch open after closing");
+                continue;
+            }
+            Check(opened && keeper.Tile == new Vector2(12, 14) && shop.lastQuestionKey == "Marnie",
+                "ranch counter closed at 09:00");
+            var box = (StardewValley.Menus.DialogueBox)Game1.activeClickableMenu;
+            var supplies = box.responses.Single(r => r.responseKey == "Supplies");
+            Game1.activeClickableMenu = null;
+            Check(shop.answerDialogue(supplies) && Game1.activeClickableMenu is StardewValley.Menus.ShopMenu menu &&
+                menu.ShopId == "AnimalShop" && menu.itemPriceAndStock.Any(s => s.Key is Item item &&
+                    item.QualifiedItemId == "(O)178" && s.Value.Price == 50 && s.Value.Stock >= 10), "native hay offer");
+            Game1.activeClickableMenu = null;
+            Game1.dialogueUp = false;
+            Game1.player.CanMove = true;
+        }
+        Console.WriteLine("PASS two ranch residents, native hay shelf and scheduled closing");
+    }
+
     private static void CheckConversation(GameLocation scene, string name, NetFarmerRoot player, bool first = true)
     {
-        Check(scene.characters.Count == 1 && scene.characters.Single().Name == name, "missing NPC " + name);
-        var villager = scene.characters.Single();
+        var villager = scene.characters.Single(npc => npc.Name == name);
         Check(scene.warps.All(w => w.X != villager.Tile.X || w.Y != villager.Tile.Y), "NPC on exit " + name);
         Check(scene.Map.GetLayer("Buildings").Tiles[(int)villager.Tile.X + 1, (int)villager.Tile.Y] == null,
             "blocked conversation tile " + name);
@@ -377,7 +508,7 @@ internal static class Contracts
             else
             {
                 Setup();
-                if (args.Length > 3 || args.Length == 3 && args[1] is not ("four" or "four-resume" or "lan-four"))
+                if (args.Length > 3 || args.Length == 3 && args[1] is not ("four" or "four-resume" or "lan-four" or "income" or "income-start" or "capital" or "capital-start" or "market" or "parts"))
                     throw new ArgumentException("Expected a port, case and optional night count");
                 if (args.Length == 2 && args[1] == "lan-four") throw new ArgumentException("Expected a LAN address");
                 int days = args.Length == 3 && args[1] != "lan-four" ? int.Parse(args[2]) : 1;
@@ -387,6 +518,98 @@ internal static class Contracts
                 switch (args.Length == 1 ? "pair" : args[1])
                 {
                     case "forage": Pair.Forage(port); break;
+                    case "woods": Pair.Woods(port, false); break;
+                    case "woods-resume": Pair.Woods(port, true); break;
+                    case "spring": Pair.Spring(port, false); break;
+                    case "spring-rest":
+                    case "spring-rain":
+                    case "spring-scroll":
+                    case "spring-donate":
+                    case "spring-confirm":
+                    case "spring-wizard":
+                    case "summer":
+                    case "fall":
+                    case "winter":
+                    case "winter-confirm":
+                    case "vault-first":
+                    case "vault-confirm":
+                    case "vault-last":
+                    case "bus-repair":
+                    case "bus-trip":
+                    case "bus-confirm":
+                    case "spring-sow":
+                    case "spring-harvest":
+                    case "pantry-confirm":
+                    case "summer-funds":
+                    case "summer-shop":
+                    case "summer-crops":
+                    case "summer-harvest":
+                    case "fall-funds":
+                    case "fall-shop":
+                    case "fall-crops":
+                    case "fall-harvest":
+                    case "gold-funds":
+                    case "gold-shop":
+                    case "gold-crops":
+                    case "gold-harvest":
+                    case "crops-confirm":
+                    case "desert-funds":
+                    case "desert-harvest":
+                    case "construction":
+                    case "timber-confirm":
+                    case "construction-confirm":
+                    case "finish-crafts":
+                    case "crafts-confirm":
+                    case "ranch-funds":
+                    case "ranch-shop":
+                    case "ranch-confirm":
+                    case "rod-funds":
+                    case "rod-shop":
+                    case "rod-confirm":
+                    case "rod-catch":
+                    case "catch-confirm":
+                    case "catch-stack":
+                    case "stack-confirm":
+                    case "lake-funds":
+                    case "lake-shop":
+                    case "lake-spring":
+                    case "lake-partial":
+                    case "lake-summer":
+                    case "lake-confirm":
+                    case "cart-funds":
+                    case "cart-buy":
+                    case "cart-confirm":
+                    case "cart-reset":
+                    case "mine-start":
+                    case "mine-confirm":
+                    case "mine-refresh":
+                    case "mine-return":
+                    case "mine-offer":
+                    case "wheat-shop":
+                    case "grow-wheat":
+                    case "hay-shop":
+                    case "market":
+                    case "center-confirm":
+                    case "dock-pair":
+                    case "sail-pair":
+                    case "dock-repair":
+                    case "ferry-open":
+                    case "embark":
+                    case "ferry-confirm":
+                    case "parts-confirm":
+                    case "parts":
+                    case "race-start":
+                    case "race-confirm":
+                    case "race-refresh":
+                    case "race-return":
+                    case "spring-market":
+                    case "income-start":
+                    case "income":
+                    case "capital-start":
+                    case "capital":
+                    case "capital-confirm":
+                    case "spring-intro": Pair.ForageJourney(port, args[1], days); break;
+                    case "spring-resume": Pair.Spring(port, true); break;
                     case "outdoors": Pair.Outdoors(port, false); break;
                     case "outdoors-resume": Pair.Outdoors(port, true); break;
                     case "rows": Pair.Rows(port); break;

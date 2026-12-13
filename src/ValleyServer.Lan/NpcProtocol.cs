@@ -15,16 +15,16 @@ internal static partial class LobbyProtocol
             WriteEncounterTarget(w, mineHealth, MineSite.At(location));
             return;
         }
-        var resident = location == "BusStop" && busReady && PassengerRoute.PamOnDuty(date)
-            ? BusDriver : ResidentSchedule.ResidentAt(location, date, conditions);
-        if (resident == null) { w.Write(0); return; }
-
-        w.Write(1);
-        w.Write(resident.Key.ToByteArray());
-        w.Write((byte)0); // NetCollection entry version
-        Reference(w, "StardewValley.NPC");
-
-        WriteStationaryNpc(w, location, resident, monster: false);
+        var residents = location == "BusStop" && busReady && PassengerRoute.PamOnDuty(date)
+            ? [BusDriver] : ResidentSchedule.ResidentsAt(location, date, conditions);
+        w.Write(residents.Length);
+        foreach (var resident in residents)
+        {
+            w.Write(resident.Key.ToByteArray());
+            w.Write((byte)0); // NetCollection entry version
+            Reference(w, "StardewValley.NPC");
+            WriteStationaryNpc(w, location, resident, monster: false);
+        }
     }
 
     internal static byte[] DriverShift(uint tick, bool arriving, NetVersion created) => Frame(6, w =>

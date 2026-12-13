@@ -57,12 +57,18 @@ internal sealed partial class Pair : IDisposable
         write(output);
         data.Position = 9;
         output.Write((int)data.Length - 13);
+        SendBytes(data.ToArray());
+    }
+
+    private void SendBytes(byte[] bytes)
+    {
         var packet = client.CreateMessage();
-        packet.Write(data.ToArray());
+        packet.Write(bytes);
         client.SendMessage(packet, NetDeliveryMethod.ReliableOrdered);
     }
 
-    private void Expect(int type, long from, Action<BinaryReader> parse, int timeout = 6000)
+    private void Expect(int type, long from, Action<BinaryReader> parse, int timeout = 6000, bool morningSoil = false,
+        (int Type, Action<BinaryReader> Parse)? alternative = null)
     {
         long end = Environment.TickCount64 + timeout;
         while (Environment.TickCount64 < end)
@@ -78,6 +84,16 @@ internal sealed partial class Pair : IDisposable
             int kind = input.ReadByte();
             long sender = input.ReadInt64();
             if (type != 12 && kind == 12) continue;
+            // Rain and residual moisture determine which fields change at
+            // dawn. Read every such update into the normal cached farm root.
+            if (morningSoil && kind == 6)
+            {
+                Require(sender == -2 && input.ReadInt32() == bytes.Length - 13, "overnight soil frame");
+                ReadLocation(scene, input);
+                Require(bytes.Position == bytes.Length, "overnight soil trailing data");
+                continue;
+            }
+            if (alternative is { } other && kind == other.Type) (type, parse) = other;
             Require(type == kind && from == sender && input.ReadInt32() == bytes.Length - 13,
                 $"peer {id} expected {type}/{from} received {kind}/{sender}");
             parse(input);
@@ -149,9 +165,13 @@ internal sealed partial class Pair : IDisposable
         for (int i = 0; i < 20; i++) peers[other].TickTree();
     }
 
-    private void ReceiveBag()
+    private void ReceiveBag(bool morningSoil = false) =>
+        Expect(0, -2, ReadBag, morningSoil: morningSoil);
+
+    private void ReadBag(BinaryReader reader)
     {
-        Expect(0, -2, r => { Require(r.ReadInt64() == id, "bag owner"); owner.Read(r); });
+        Require(reader.ReadInt64() == id, "bag owner");
+        owner.Read(reader);
         for (int i = 0; i < 20; i++) owner.TickTree();
         owner.MarkClean();
         owner.TickTree();
@@ -187,13 +207,13 @@ internal sealed partial class Pair : IDisposable
 
     private void ReceiveFarm(int timeout = 6000) => ReceiveLocation(scene, timeout);
 
-    private void ReceiveLocation(NetRoot<GameLocation> root, int timeout = 6000)
+    private void ReceiveLocation(NetRoot<GameLocation> root, int timeout = 6000) =>
+        Expect(6, -2, r => ReadLocation(root, r), timeout);
+
+    private static void ReadLocation(NetRoot<GameLocation> root, BinaryReader r)
     {
-        Expect(6, -2, r =>
-        {
-            Require(!r.ReadBoolean() && r.ReadString() == root.Value.Name, "location header");
-            root.Read(r);
-        }, timeout);
+        Require(!r.ReadBoolean() && r.ReadString() == root.Value.Name, "location header");
+        root.Read(r);
         for (int i = 0; i < 20; i++) root.TickTree();
         root.MarkClean();
         root.TickTree();
@@ -619,8 +639,14 @@ internal sealed partial class Pair : IDisposable
             });
             p.Send(31, w => { w.Write(name); w.Write((byte)4); w.Write(token); });
         }
+        // Sleep is acknowledged only after the host's durable overnight
+        // snapshot. Keep the normal packet deadline for all other votes.
+        long started = Environment.TickCount64;
         foreach (var p in players)
-            p.Expect(31, -2, r => Require(r.ReadString() == name && r.ReadByte() == 8, "vote end"));
+            p.Expect(31, -2, r => Require(r.ReadString() == name && r.ReadByte() == 8, "vote end"),
+                name == "sleep" ? 30000 : 6000);
+        if (name == "sleep")
+            Console.WriteLine($"SETTLED day {players[0].host.Value.stats.DaysPlayed} in {Environment.TickCount64 - started}ms");
         Console.WriteLine($"CHECK {players.Length} ready for {name}");
     }
 
@@ -633,14 +659,15 @@ internal sealed partial class Pair : IDisposable
         r.BaseStream.Position = r.BaseStream.Length;
     });
 
+    private T WorldField<T>(string name) => (T)typeof(NetWorldState).GetField(name,
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
+
     private void CheckFourDay(int day)
     {
-        T Field<T>(string name) => (T)typeof(NetWorldState).GetField(name,
-            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
-        Require(Field<NetInt>("year").Value == (day - 1) / 112 + 1 &&
-            (int)Field<NetEnum<Season>>("season").Value == (day - 1) / 28 % 4 &&
-            Field<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
-            Field<NetInt>("timeOfDay").Value == 600 && Field<NetInt>("daysPlayed").Value == day &&
+        Require(WorldField<NetInt>("year").Value == (day - 1) / 112 + 1 &&
+            (int)WorldField<NetEnum<Season>>("season").Value == (day - 1) / 28 % 4 &&
+            WorldField<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
+            WorldField<NetInt>("timeOfDay").Value == 600 && WorldField<NetInt>("daysPlayed").Value == day &&
             host.Value.stats.DaysPlayed == day, $"calendar on peer {id} day {day}");
         Require(Actor.Items[0]?.Stack == 10 && Actor.craftingRecipes.Count() == 4 &&
             world.Value.farmhandData.Count() == 4 && peers.Count == 3 &&
@@ -731,12 +758,14 @@ internal sealed partial class Pair : IDisposable
         Settle(players, tile, true);
     }
 
-    private static void Settle(Pair[] players, Vector2? tile, bool payouts, int extraObjects = 0, int day = 2)
+    private static void Settle(Pair[] players, Vector2? tile, bool payouts, int extraObjects = 0, int day = 2,
+        bool sharedBin = false, bool morningSoil = false)
     {
+        bool cartReset = CartRows(players[0]) > 0;
         Vote(players, "sleep");
         foreach (var p in players)
         {
-            if (tile.HasValue) p.ReceiveBin(0);
+            if (tile.HasValue || sharedBin) p.ReceiveBin(0);
             else if (payouts)
             {
                 p.ReceiveBag();
@@ -780,15 +809,15 @@ internal sealed partial class Pair : IDisposable
         {
             if (tile.HasValue) p.ReceiveFarm();
             for (int i = 0; i < extraObjects; i++) p.ReceiveFarm();
-            p.ReceiveBag();
-            if (payouts) p.Expect(13, -2, p.team.Read);
+            p.ReceiveBag(morningSoil);
+            if (payouts || cartReset) p.Expect(13, -2, p.team.Read);
             foreach (var other in players.Where(other => other != p)) p.PeerEdit(other.id);
             for (int i = 0; i < 20; i++) { p.team.TickTree(); p.host.TickTree(); p.world.TickTree(); }
             Require(p.Actor.Stamina == 270 && p.host.Value.stats.DaysPlayed == day, "morning " + day);
             if (tile.HasValue)
                 Require(p.team.Value.money.Value == 6 && ((HoeDirt)p.Map.terrainFeatures[tile.Value]).state.Value == 0,
                     "single shared credit and dry soil");
-            else if (payouts) Require(p.team.Value.money.Value == 0 && p.team.Value.individualMoney.Count() == 1 &&
+            else if (payouts && !sharedBin) Require(p.team.Value.money.Value == 0 && p.team.Value.individualMoney.Count() == 1 &&
                 p.team.Value.individualMoney[p.id].Value == (p.id == 1 ? 4 : 12), "individual balance");
         }
     }

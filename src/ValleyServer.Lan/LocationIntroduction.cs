@@ -154,7 +154,8 @@ internal static partial class LobbyProtocol
             case "Forest":
                 ObjectList(w, "StardewValley.FarmAnimal");
                 EmptyList(w, "Microsoft.Xna.Framework.Rectangle", "Netcode.NetRectangle", 16);
-                Zeros(w, 2);
+                w.Write(TravelingCart.Visits(snapshot.State.Calendar.DayId));
+                w.Write(false);
                 w.Write(-1L);
                 break;
             case "Beach": w.Write(false); w.Write(-1L); break;

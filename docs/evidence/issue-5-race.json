@@ -1,0 +1,161 @@
+{
+  "format": 1,
+  "mode": "headless-loopback",
+  "world": "f5934326-cd67-4446-a6e5-29c9901eddb6",
+  "client": "1.6.15.24356",
+  "builds": [
+    {
+      "from_stage": 1,
+      "sha256": {
+        "ValleyServer.Lan.dll": "86bf86860a9210fd119ec96b8fe5b1531d5cc1316cada01c81c6669e2110ad5d",
+        "ValleyServer.Standalone.dll": "d3ed8224b4b0a7a64c3344fb9e52cc529a32e6602d29318a311dd16aba2edd77"
+      }
+    }
+  ],
+  "object_id": 20,
+  "quality": "Silver",
+  "location": "Mountain",
+  "tile": [
+    14,
+    37
+  ],
+  "native_bin_clicks": 4,
+  "stages": [
+    {
+      "case": "spring",
+      "day": 1,
+      "revision": 221,
+      "gold": 0,
+      "flows": 4,
+      "traffic": {
+        "received": 1244,
+        "dropped": 40,
+        "forwarded": 1204,
+        "duplicates": 54,
+        "delayed": 69
+      }
+    },
+    {
+      "case": "spring-resume",
+      "day": 1,
+      "revision": 225,
+      "gold": 0,
+      "flows": 4,
+      "traffic": {
+        "received": 161,
+        "dropped": 6,
+        "forwarded": 155,
+        "duplicates": 7,
+        "delayed": 10
+      }
+    },
+    {
+      "case": "spring-market",
+      "day": 2,
+      "revision": 344,
+      "gold": 195,
+      "flows": 8,
+      "traffic": {
+        "received": 1018,
+        "dropped": 33,
+        "forwarded": 985,
+        "duplicates": 44,
+        "delayed": 57
+      }
+    },
+    {
+      "case": "race-start",
+      "day": 2,
+      "revision": 437,
+      "gold": 195,
+      "flows": 9,
+      "pickup_order": [
+        2
+      ],
+      "foraging_xp": {
+        "1": 14,
+        "2": 21
+      },
+      "traffic": {
+        "received": 596,
+        "dropped": 20,
+        "forwarded": 576,
+        "duplicates": 26,
+        "delayed": 32
+      }
+    },
+    {
+      "case": "race-confirm",
+      "day": 2,
+      "revision": 441,
+      "gold": 195,
+      "flows": 9,
+      "pickup_order": [
+        2
+      ],
+      "foraging_xp": {
+        "1": 14,
+        "2": 21
+      },
+      "traffic": {
+        "received": 176,
+        "dropped": 6,
+        "forwarded": 170,
+        "duplicates": 8,
+        "delayed": 11
+      }
+    },
+    {
+      "case": "race-refresh",
+      "day": 3,
+      "revision": 613,
+      "gold": 195,
+      "flows": 10,
+      "pickup_order": [
+        2,
+        1
+      ],
+      "foraging_xp": {
+        "1": 21,
+        "2": 21
+      },
+      "traffic": {
+        "received": 1251,
+        "dropped": 41,
+        "forwarded": 1210,
+        "duplicates": 54,
+        "delayed": 69
+      }
+    },
+    {
+      "case": "race-return",
+      "day": 3,
+      "revision": 617,
+      "gold": 195,
+      "flows": 10,
+      "pickup_order": [
+        2,
+        1
+      ],
+      "foraging_xp": {
+        "1": 21,
+        "2": 21
+      },
+      "traffic": {
+        "received": 156,
+        "dropped": 6,
+        "forwarded": 150,
+        "duplicates": 7,
+        "delayed": 9
+      }
+    }
+  ],
+  "traffic": {
+    "received": 4602,
+    "dropped": 152,
+    "forwarded": 4450,
+    "duplicates": 200,
+    "delayed": 257
+  },
+  "final_digest": "30cb4b6dea8a9d9228c2e0ab99ac6b63afad03329ca8cb6cda4e0e1846eded51"
+}

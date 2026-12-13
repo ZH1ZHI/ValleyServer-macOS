@@ -138,7 +138,7 @@ if (args[0] == "vault-menu")
         Restoration = world.Restoration with { Version = 2 + slots.Values.Sum(v => v.Length), Slots = slots }
     };
 }
-if (args[0] is "boat-repair" or "boat-ferry")
+if (args[0] is "boat-repair" or "boat-ferry" or "dock-pair" or "sail-pair")
 {
     // The repair test starts before donating. The ferry test starts after the overnight repair.
     var date = new Calendar(2, 0, 15, 1200);
@@ -160,6 +160,7 @@ if (args[0] is "boat-repair" or "boat-ferry")
             { ResumeLocationId = "FishShop", ResumePosition = new(4, 4.25), Facing = 0 }),
         Entities = world.Entities with
         {
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, 200),
             Inventories = world.Entities.Inventories.Replace(bag, bag with
             {
                 Slots = bag.Slots.SetItem(9, new(StandardBundles.ItemId(709), 200))
@@ -167,11 +168,24 @@ if (args[0] is "boat-repair" or "boat-ferry")
             })
         }
     };
-    if (args[0] == "boat-ferry")
+    if (args[0] is "dock-pair" or "sail-pair")
+        world = world with
+        {
+            Restoration = world.Restoration with
+            {
+                Readers = [1, 2], ScrollDays = world.Restoration.ScrollDays.Add(2, 5),
+                Version = world.Restoration.Version + 2
+            },
+            Players = world.Players.SetItem(1, world.Players[1] with
+                { ResumeLocationId = "FishShop", ResumePosition = new(4, 4.25), Facing = 0 })
+        };
+    if (args[0] is "boat-ferry" or "sail-pair")
         world = world with
         {
             Restoration = world.Restoration with
                 { Repairs = [337, 709, 787], FerryReady = true, Version = world.Restoration.Version + 3 },
+            Entities = args[0] == "boat-ferry" ? world.Entities : world.Entities with
+                { Inventories = world.Entities.Inventories.Select(i => i.Id == bag.Id ? bag : i).ToImmutableArray() },
             Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 2500) },
             TeamFlags = world.TeamFlags.Add(TravelProgress.Ferry, new(TravelProgress.Enabled, 1, "fixture"))
         };
