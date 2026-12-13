@@ -8,7 +8,7 @@ internal static partial class LobbyProtocol
         pile.Node is { LocationId: not "Cabin", Kind: ResourceNodeKind.Forage } &&
         WarpRequest.InBounds(pile.Node.LocationId, pile.Node.Position) &&
         (pile.Reward.DefinitionId is "wood" or "stone" or "turnip-seed" or "bean-seed" or "turnip" or "bean" ||
-         SeasonalForage.ByItem.ContainsKey(pile.Reward.DefinitionId));
+         BundleForage.ByItem.ContainsKey(pile.Reward.DefinitionId));
 
     private static void WriteForage(BinaryWriter w, MapForage pile)
     {

@@ -88,6 +88,7 @@ await SignTests.Run();
 await ForageTests.Run();
 await ForageTests.Outdoors();
 await ForageTests.SeasonalRace();
+await ForageTests.HardwoodRace();
 await SocialTests.Run();
 await PresenceTests.Run();
 await GiftTests.Run();

@@ -184,8 +184,14 @@ internal static class PersistenceTests
     {
         var store = new FileSnapshotStore(directory);
         var world = LobbySnapshot.NewFarm(WalletMode.Separate, 4);
-        world = world with { Locations = world.Locations.RemoveAll(l => l.Id is not
-            ("Farm" or "Cabin" or "BusStop" or "Backwoods" or "Forest" or "Town" or "Mountain" or "Railroad" or "Beach")) };
+        var original = world.Locations.RemoveAll(l => l.Id is not
+            ("Farm" or "Cabin" or "BusStop" or "Backwoods" or "Forest" or "Town" or "Mountain" or "Railroad" or "Beach"));
+        world = world with
+        {
+            Locations = original,
+            Entities = world.Entities! with { Resources = world.Entities.Resources.RemoveAll(r =>
+                !original.Any(l => l.Id == r.LocationId)) }
+        };
         await store.WriteAsync(Guid.NewGuid(), world);
         foreach (var pass in new[] { 0, 1, 2 })
         {
@@ -201,6 +207,7 @@ internal static class PersistenceTests
                     JsonNode.DeepEquals(JsonSerializer.SerializeToNode(world.Locations),
                         JsonSerializer.SerializeToNode(loaded.Locations.Take(world.Locations.Length))) &&
                     loaded.Entities!.Resources.SequenceEqual(world.Entities!.Resources) &&
+                    loaded.Locations.Skip(original.Length).All(l => l.ForageSites.IsDefaultOrEmpty) &&
                     loaded.Locations.Length == (pass == 0 ? 9 : ClientMap.Supported.Count) &&
                     loaded.Revision == world.Revision + Math.Min(pass, 1),
                     "map extension must be additive, optional and idempotent");

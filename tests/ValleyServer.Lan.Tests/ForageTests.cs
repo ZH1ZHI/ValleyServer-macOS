@@ -22,8 +22,10 @@ internal static class ForageTests
     {
         var world = LobbySnapshot.NewFarm();
         var sites = world.Locations.Where(l => l.Id != "Farm" && !l.ForageSites.IsDefaultOrEmpty)
-            .ToDictionary(l => l.Id, l => l.ForageSites.Single(s => s.Season == null));
-        Check(sites.Count == 7 && world.Entities!.Resources.Length == 15, "new outdoor sites");
+            .SelectMany(l => l.ForageSites.Select(site => (l.Id, Site: site))).ToArray();
+        Position Permanent(string id) => sites.Single(s => s.Id == id && s.Site.Season == null).Site.Tile;
+        Check(sites.Select(s => s.Id).Distinct().Count() == 10 && sites.Length == 28 &&
+            world.Entities!.Resources.Length == 20, "new outdoor sites");
         foreach (var (id, site) in sites)
         {
             var request = Request(1, site.Tile, new(0, 9), location: id);
@@ -39,7 +41,7 @@ internal static class ForageTests
             Check(FarmObjectDelta.ReadOutdoor(future, 1, id) == null &&
                 FarmObjectDelta.ReadOutdoor(add, -2, id) == null, "future key or unauthorised placement");
         }
-        Console.WriteLine("PASS seven outdoor schemas, identity binding, truncation, future reference and wrong-map rejection");
+        Console.WriteLine("PASS ten forage maps, identity binding, truncation, future reference and wrong-map rejection");
 
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
         await using var lan = new LanFixture(engine);
@@ -54,7 +56,7 @@ internal static class ForageTests
         }
         lan.Send(2, WorldProtocolTests.Warp(2, "Farm", 77, 17, 32));
         await lan.Expect(1, 0, 2);
-        Position pile = sites["BusStop"].Tile;
+        Position pile = Permanent("BusStop");
         var pickup = Request(1, pile, new(0, 1), location: "BusStop");
         // Same schema and in-range tile, but a different active map.
         lan.Send(1, Request(1, pile, new(0, 800), location: "Backwoods"));
@@ -71,7 +73,7 @@ internal static class ForageTests
         await lan.Expect(1, 0, 2);
         var state = await engine.InspectAsync();
         Check(state.World.ItemFlows!.Single().RuleReference == "forage:BusStop:13:23" &&
-            state.World.Entities!.Resources.Length == 14, "off-map claim, replay or missing award");
+            state.World.Entities!.Resources.Length == world.Entities!.Resources.Length - 1, "off-map claim, replay or missing award");
         Console.WriteLine("PASS independent outdoor clocks, no remote pickup broadcast and cached removal on return");
 
         lan.Send(1, WorldProtocolTests.Warp(1, "Town", 2, 54, 36));
@@ -79,7 +81,7 @@ internal static class ForageTests
         await lan.Expect(1, 12, -2);
         await lan.Expect(2, 0, 1);
         var player = (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 1);
-        var town = sites["Town"].Tile;
+        var town = Permanent("Town");
         Check(!await engine.CollectForageAtAsync(player.SessionId, player.MovementEpoch, "Farm", town, 1, 12) &&
             !await engine.CollectForageAtAsync(player.SessionId, player.MovementEpoch - 1, "Town", town, 1, 12),
             "collection accepted an old scene");
@@ -157,6 +159,32 @@ internal static class ForageTests
             if (id == 2) await lan.Expect(2, 0, 1);
             await lan.Expect(3 - id, 0, id);
         }
+        await RaceFor(engine, lan, location, site);
+        Console.WriteLine("PASS two UDP peers race for a silver leek, duplicate claims, unique XP and reconnect");
+    }
+
+    public static async Task HardwoodRace()
+    {
+        const string location = "Woods";
+        var world = LobbySnapshot.NewFarm();
+        var site = world.Locations.Single(l => l.Id == location).ForageSites.Single(s => s.Season == null);
+        Check(site.Reward == new ItemStack("cc-709", 2), "loose hardwood pile");
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        foreach (int id in new[] { 1, 2 })
+        {
+            lan.Send(id, WorldProtocolTests.Warp(id, location, 54, 15, 36));
+            await lan.Expect(id, 3, 0, true);
+            await lan.Expect(3 - id, 0, id, true);
+        }
+        await RaceFor(engine, lan, location, site);
+        Console.WriteLine("PASS hardwood double claims grant two units and one XP award across a reconnect");
+    }
+
+    private static async Task RaceFor(ServerEngine engine, LanFixture lan, string location, ForageSite site)
+    {
         foreach (int id in new[] { 1, 2 })
         {
             var claim = Request(id, site.Tile, new(0, 1), location: location);
@@ -174,7 +202,7 @@ internal static class ForageTests
             grant.Change.InventoryId == InventoryModel.BackpackId(pickup.PlayerId) &&
             view.World.Entities!.Inventories.SelectMany(i => i.Slots).Count(item => item == site.Reward) == 1 &&
             view.World.Players.All(p => p.Skills[SkillKind.Foraging].Experience == (p.Id == pickup.PlayerId ? 7 : 0)),
-            "two seasonal claims and retries must credit exactly one owner");
+            "two claims and retries must credit exactly one owner");
         await lan.Drop(2);
         await lan.Expect(1, 19, 2, true);
         await lan.Join(2, scenes: 2);
@@ -182,10 +210,9 @@ internal static class ForageTests
         {
             var maps = await engine.GetActiveMapsAsync(player.SessionId, player.PlayerId);
             Check(maps!.Forage.All(f => f.Node.LocationId != location || f.Node.Position != site.Tile),
-                "rejoined player saw an already claimed seasonal item");
+                "rejoined player saw an already claimed forage item");
         }
         InitialWorld.Validate(view.World);
-        Console.WriteLine("PASS two UDP peers race for a silver leek, duplicate claims, unique XP and reconnect");
     }
 
     public static async Task Run()

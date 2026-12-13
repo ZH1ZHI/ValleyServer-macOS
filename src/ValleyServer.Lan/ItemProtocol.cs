@@ -56,7 +56,7 @@ internal static partial class LobbyProtocol
             string id = StandardBundles.ItemId(number);
             if (id.StartsWith("cc-", StringComparison.Ordinal) && !Objects.ContainsKey(id))
             {
-                int category = SeasonalForage.ByItem.TryGetValue(id, out var forage) ? forage.Category : 0;
+                int category = BundleForage.ByItem.TryGetValue(id, out var forage) ? forage.Category : 0;
                 Objects.Add(id, new(number, "Offering " + number.ToString(CultureInfo.InvariantCulture),
                     category, ShippingState.Quote(new(id, 1))));
             }

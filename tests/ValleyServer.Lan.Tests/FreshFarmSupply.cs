@@ -54,15 +54,24 @@ internal static class FreshFarmSupply
         for (int season = 0; season < 4; season++)
         {
             var bundle = StandardBundles.Find(13 + season)!;
-            var products = sites.Where(x => x.Site.Season == season).Select(x => x.Site.Reward).ToArray();
+            var products = sites.Where(x => x.Site.Season == season && x.Id != "Woods").Select(x => x.Site.Reward).ToArray();
             Check(products.Length == bundle.Needed && bundle.Items.All(need => Available(need) &&
                 products.Count(p => p.DefinitionId == StandardBundles.ItemId(need.ObjectId) &&
                     p.Quality >= need.Minimum && p.Quantity == need.Count) == 1) &&
                 products.Sum(ShippingState.Quote) == new[] { 195, 230, 250, 417 }[season],
                 "seasonal availability, amounts or shipping prices");
         }
-        Check(ShippingState.Quote(new("cc-709", 1)) == 0 && ShippingState.Quote(new("cc-999", 1)) == 0,
+        Check(ShippingState.Quote(new("cc-337", 1)) == 0 && ShippingState.Quote(new("cc-999", 1)) == 0,
             "registry-only items must not become saleable");
+        Check(materials.Where(b => b.Room == 1).All(b => b.Items.Count(Available) >= b.Needed) &&
+            parts.Where(Available).Select(p => p.ObjectId).SequenceEqual([709]), "crafts room or hull supply");
+        foreach (var (number, price, amount, place) in new[] { (709, 15, 2, "Woods"), (257, 150, 1, "Woods"),
+                     (420, 75, 1, "Woods"), (78, 25, 1, "Mine"), (88, 100, 1, "Desert"), (90, 75, 1, "Desert") })
+        {
+            var reward = sites.Single(x => x.Id == place &&
+                x.Site.Reward.DefinitionId == StandardBundles.ItemId(number)).Site.Reward;
+            Check(reward.Quantity == amount && ShippingState.Quote(reward) == price, "bad supply " + number);
+        }
         Check(Enumerable.Range(0, 4).All(id => StandardBundles.Find(id)!.Items.All(Available)),
             "seasonal pantry crops lack a source");
         if (!print)
