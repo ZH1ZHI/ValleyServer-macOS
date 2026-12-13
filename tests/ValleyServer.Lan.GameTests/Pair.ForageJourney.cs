@@ -483,52 +483,6 @@ internal sealed partial class Pair
             }
         }
 
-        internal void Ship(int season, int units)
-        {
-            Go("Backwoods");
-            Go("Farm");
-            ShipStacks(Routes[season].Select(WithSlot).ToArray(), units);
-        }
-
-        private void ShipStacks(Stop[] shipments, int units)
-        {
-            Approach(a, 64, 18, 1);
-            Approach(b, 64, 18, 1);
-            int gold = a.team.Value.money.Value;
-            int count = 0, revenue = 0;
-            foreach (var stop in shipments)
-            {
-                Pair who = stop.Player == 1 ? a : b;
-                var other = who == a ? b : a;
-                who.Activate();
-                var product = (StardewValley.Object)who.Actor.Items[stop.Slot];
-                int price = Game1.objectData[product.ItemId].Price;
-                Require(product.QualifiedItemId == stop.Id && product.Stack == units && product.Quality == stop.Quality &&
-                    product.Price == price, "shipment stack " + stop.Id);
-                revenue += units * (stop.Quality == 1 ? price * 5 / 4 : price);
-                who.Map.getShippingBin(who.Actor).Add(product);
-                who.SendFarm();
-                who.ReceiveFarm();
-                who.ReceiveBag();
-                other.ReceiveFarm();
-                count++;
-                foreach (var p in new[] { a, b })
-                {
-                    var bin = p.Map.getShippingBin(p.Actor);
-                    Require(bin.Count == count && bin.Last().Stack == units && bin.Last().QualifiedItemId == stop.Id &&
-                        bin.Last().Quality == stop.Quality && p.team.Value.money.Value == gold,
-                        "shared bin projection before settlement");
-                }
-                Require(who.Actor.Items[stop.Slot] == null, "shipment left a second stack in the bag");
-            }
-            Go("Cabin");
-            Rest(shipped: true);
-            foreach (var p in new[] { a, b })
-                Require(p.team.Value.money.Value == gold + revenue && p.Map.getShippingBin(p.Actor).Count == 0,
-                    $"shared balance {gold} + {revenue}, got {p.team.Value.money.Value}");
-            Console.WriteLine($"SHIPPED {units} {revenue} {gold + revenue}");
-        }
-
         internal void Earn(int days)
         {
             if (here.Name == "Town")

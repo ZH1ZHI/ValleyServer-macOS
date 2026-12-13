@@ -3,7 +3,7 @@ from copy import deepcopy
 import unittest
 
 import center_journey as center
-from forage_journey import check_history, digest, resume_checkpoint, validate_race
+from forage_journey import check_bin_clicks, check_history, digest, resume_checkpoint, validate_race
 
 
 class EvidenceTests(unittest.TestCase):
@@ -41,6 +41,27 @@ class EvidenceTests(unittest.TestCase):
                    flows=len(self.world["ItemFlows"]), readers=state["Readers"], scrolls=state["ScrollDays"],
                    digest=digest(self.world))
         return [dict(row, case="spring", revision=1, date=dict(DayId=1), nights=0), row]
+
+    def test_bin_menu_matches_each_withdrawal_and_rejects_duplicate_clicks(self):
+        self.stack("forage:Mountain:14:37", "cc-20", 3, grade=1, slot=1)
+        self.stack("shipping:1", "cc-20", -3, grade=1, slot=1)
+        flows = self.world["ItemFlows"]
+        first = "BIN 1 day 1 slot 0 (O)16 x900 grade 0"
+        last = "BIN 1 day 1 slot 1 (O)20 x3 grade 1"
+        log = first + "\n" + last
+        self.assertEqual(check_bin_clicks(log, flows), 2)
+        for bad in (first, "", last + "\n" + first, log + "\n" + first, log.replace("grade 1", "grade 0"),
+                    log.replace("20", "22"), log.replace("x3", "x4"), log.replace("day 1", "day 2"),
+                    log.replace("BIN 1", "BIN 2"), log.replace("slot 1", "slot 0")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "Shipping menu"):
+                check_bin_clicks(bad, flows)
+
+    def test_bin_menu_is_not_evidence_of_a_completed_sale(self):
+        flows = self.world["ItemFlows"]
+        log = "BIN 1 day 1 slot 0 (O)16 x900 grade 0"
+        flows[-1]["Change"]["After"] = dict(flows[-1]["Item"], Quantity=1)
+        with self.assertRaisesRegex(RuntimeError, "whole stack"):
+            check_bin_clicks(log, flows)
 
     def test_unchanged_checkpoint_only(self):
         rows = self.history()

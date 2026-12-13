@@ -9,7 +9,7 @@ import sys
 import uuid
 
 import center_journey as center
-from forage_journey import check, check_history, verify_nights
+from forage_journey import check, check_bin_clicks, check_history, verify_nights
 from run import read_snapshot
 
 
@@ -247,7 +247,7 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False, *, del
     previous = None
     interrupted = []
     builds = []
-    notes = menus = prompts = answers = orders = visits = clicks = 0
+    notes = menus = prompts = answers = orders = visits = clicks = deposits = 0
     milestones = {}
     repairs = {}
     for i, row in enumerate(rows):
@@ -281,6 +281,12 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False, *, del
         if deliveries is not None:
             first_day = previous["Calendar"]["DayId"] if previous else 1
             deliveries.update(delivery_dates(client, first_day, changes))
+        # Prior drivers sent a bin edit without the installed menu. Keep the
+        # old counts separate even if a long run continued on a newer driver.
+        if "bin_clicks" in row or re.search(r"^BIN ", client, re.M):
+            count = check_bin_clicks(client, changes)
+            check(count == row.get("bin_clicks", count), f"Shipping menu count changed in {case}")
+            deposits += count
         orders += counter_orders(client, changes)
         clicks += checkouts(client, changes)
         answers += check_answers(case, client, require_answers)
@@ -313,10 +319,11 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False, *, del
         prompts += len(re.findall(r"^PROMPT [12] \w+ \d+,\d+ \w+$", client, re.M))
         previous = world
     sales = sum(bool(f.get("Retail")) for f in previous["ItemFlows"])
+    shipments = sum(f["RuleReference"].startswith("shipping:") for f in previous["ItemFlows"])
     check(not require_menus or clicks == sales, "Missing shop menu checkouts")
     return previous, dict(milestones=milestones, builds=builds, interrupted_logins=interrupted,
                           native_note_actions=notes, native_note_menus=menus, native_wizard_checks=visits,
-                          native_checkouts=clicks, purchases=sales,
+                          native_checkouts=clicks, purchases=sales, native_bin_clicks=deposits, shipments=shipments,
                           native_travel_prompts=prompts, native_travel_answers=answers, menus_verified=require_menus,
                           native_counter_orders=orders, dock_withdrawals=repairs)
 

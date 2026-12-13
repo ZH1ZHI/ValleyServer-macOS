@@ -62,7 +62,7 @@ def stage(game, work, server, windowed, lan_only=False):
         HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
-        HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
+        HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
     if not windowed:
         refs.append(f"-r:{game / 'Lidgren.Network.dll'}")
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],

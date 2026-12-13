@@ -114,18 +114,36 @@ def verify_nights(case, previous_day, day, server, client):
     return len(mornings)
 
 
+def check_bin_clicks(client, flows):
+    """Each original shipping menu click must have one corresponding saved withdrawal."""
+    actual = re.findall(r"^BIN (.*)$", client, re.M)
+    expected = []
+    for flow in flows:
+        if not flow["RuleReference"].startswith("shipping:"):
+            continue
+        change, item = flow["Change"], flow["Item"]
+        player = change["InventoryId"].removeprefix("player:")
+        product = item["DefinitionId"].removeprefix("cc-")
+        day = flow["RuleReference"].split(":")[1]
+        check(flow["Kind"] == 1 and change["After"] is None, "Expected a whole stack to ship")
+        expected.append(f"{player} day {day} slot {change['Slot']} (O){product} x{item['Quantity']} grade {item['Quality']}")
+    check(actual == expected, "Shipping menu and saved withdrawals differ")
+    return len(actual)
+
+
 def exercise(output, scope, run_pair, resume=None, build=None):
     """Use the same ordinary directory for every stage, including read-only rejoins."""
     saved = output / "spring/world"
     report = output / "journey.jsonl"
     previous_day = 1
+    previous_flows = 0
     interrupted_revision = None
     target = scope
     if scope in EXTENSIONS:
         scope = "crafts"
 
     def stage_pair(case, repeat=None, days=1):
-        nonlocal previous_day, interrupted_revision
+        nonlocal previous_day, previous_flows, interrupted_revision
         name = case if repeat is None else f"{case}-{repeat}"
         folder = output / name
         retry = 0
@@ -148,10 +166,12 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         server = (folder / "server.log").read_text(errors="replace")
         version, = re.findall(r"^ASSEMBLY (\S+)$", client, re.M)
         day = world["Calendar"]["DayId"]
+        bin_clicks = check_bin_clicks(client, world["ItemFlows"][previous_flows:])
+        previous_flows = len(world["ItemFlows"])
         nights = verify_nights(case, previous_day, day, server, client)
         previous_day = day
         row = dict(case=name, client=version, world=world_id, revision=world["Revision"], date=world["Calendar"],
-                   build=build, digest=digest(world),
+                   build=build, digest=digest(world), bin_clicks=bin_clicks,
                    pending=re.findall(r"^PENDING .*", client, re.M),
                    town=world["Conditions"]["Regions"]["Town"]["Today"]["Kind"],
                    scrolls=state["ScrollDays"], readers=state["Readers"], slots=state["Slots"],
@@ -160,7 +180,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
                    ferry=state["FerryReady"], passengers=state["BoatPassengers"],
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
-                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|COUNTER|CHECKOUT|NOTE|MENU|EVENT|"
+                   receipts=re.findall(r"^(?:BIN|SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|COUNTER|CHECKOUT|NOTE|MENU|EVENT|"
                                        r"RACE|DOCK|PROMPT|ANSWER|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
@@ -185,6 +205,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         if interrupted_revision is not None:
             print(f"Previous interrupted session changed only revision to {interrupted_revision}", flush=True)
         previous_day = resume["Calendar"]["DayId"]
+        previous_flows = len(resume["ItemFlows"])
         initial = dict(WorldId=resume["WorldId"], ItemFlows=resume["ItemFlows"][:4])
         return extend(target, rows[-1]["case"], resume, stage_pair, rejoin)
 

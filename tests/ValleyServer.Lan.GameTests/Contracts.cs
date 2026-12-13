@@ -63,7 +63,7 @@ internal static class Contracts
         PrepareMenu();
     }
 
-    private static void PrepareMenu()
+    internal static void PrepareMenu()
     {
         Game1.mouseCursors ??= Game1.content.Load<Texture2D>("LooseSprites/Cursors");
         Game1.uiViewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
