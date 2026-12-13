@@ -69,6 +69,7 @@ internal static class PersistenceTests
             await ScenePreset(Directory.CreateDirectory(Path.Combine(directory, "scenes")).FullName);
             await ExtendOldWorld(Directory.CreateDirectory(Path.Combine(directory, "legacy")).FullName);
             await LaunchOptions(Directory.CreateDirectory(Path.Combine(directory, "options")).FullName);
+            await FarmReportTests.Run(Path.Combine(directory, "reports"));
         }
         finally { Directory.Delete(directory, true); }
     }
