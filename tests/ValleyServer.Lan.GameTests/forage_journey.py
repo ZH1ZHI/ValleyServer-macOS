@@ -3,20 +3,49 @@ import json
 import re
 
 FORAGE_IDS = ((16, 18, 20, 22), (396, 398, 402), (404, 406, 408, 410), (412, 414, 416, 418))
+CRAFT_SITES = {
+    ("Woods", 54, 14): (709, 2, None), ("Woods", 52, 16): (257, 1, 0), ("Woods", 53, 13): (420, 1, 1),
+    ("Mine", 17, 10): (78, 1, None), ("Desert", 16, 31): (88, 1, None), ("Desert", 20, 31): (90, 1, None),
+}
 STORY = {"spring-rest", "spring-rain", "spring-intro", "spring-scroll", "spring-wizard",
          "spring-donate", "spring-confirm"}
 SEASONS = {"summer", "fall", "winter", "winter-confirm"}
-SALES = {"spring-market", "income-start", "income", "summer-funds", "fall-funds", "gold-funds"}
+SALES = {"spring-market", "income-start", "income", "summer-funds", "fall-funds", "gold-funds", "desert-funds"}
 TRAVEL = {"vault-first", "vault-confirm", "vault-last", "bus-repair", "bus-trip", "bus-confirm"}
 PANTRY = {"spring-sow", "spring-harvest", "pantry-confirm"}
 CROPS = {f"{season}-{task}" for season in ("summer", "fall", "gold") for task in ("shop", "crops", "harvest")}
 CROPS.add("crops-confirm")
-CASES = {"spring", "spring-resume"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS
+CRAFTS = {"desert-harvest", "construction", "timber-confirm", "construction-confirm", "finish-crafts", "crafts-confirm"}
+CASES = {"spring", "spring-resume"} | STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS
 
 
 def check(ok, description):
     if not ok:
         raise RuntimeError(description)
+
+
+def check_unpicked_materials(world):
+    """The untouched Crafts Room sites have their own seasons and creation days."""
+    calendar = world["Calendar"]
+    start = calendar["DayId"] - calendar["Day"] + 1
+    expected = {key: 1 if season is None else start for key, (_, _, season) in CRAFT_SITES.items()
+                if season is None or season == calendar["Season"]}
+    sites = {(land["Id"], site["Tile"]["X"], site["Tile"]["Y"]): site for land in world["Locations"]
+             for site in land.get("ForageSites", [])}
+    for key, (number, amount, season) in CRAFT_SITES.items():
+        site = sites[key]
+        check(site.get("Season") == season and site["ForagingExperience"] == 7 and
+              site["Reward"] == dict(DefinitionId=f"cc-{number}", Quality=0, Quantity=amount, Instance=None),
+              f"Wrong Crafts Room site {key}")
+    other = []
+    for node in world["Entities"]["Resources"]:
+        key = node["LocationId"], node["Position"]["X"], node["Position"]["Y"]
+        if key in CRAFT_SITES:
+            check(node["CreatedDayId"] == expected.pop(key, None), f"Unexpected material or date {key}")
+        else:
+            other.append(node)
+    check(not expected, f"Missing material sites {expected}")
+    return other
 
 
 def exercise(output, scope, run_pair):
@@ -57,7 +86,8 @@ def exercise(output, scope, run_pair):
                    rooms=state["RestoredRooms"], nights=len(mornings),
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
-                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST) .*", client, re.M),
+                   receipts=re.findall(r"^(?:SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CHECK player \d+ donated) .*",
+                                       client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
         with report.open("a") as stream:
             print(json.dumps(row, sort_keys=True), file=stream)
@@ -87,7 +117,7 @@ def exercise(output, scope, run_pair):
     stage_pair("spring-wizard")
     donated = stage_pair("spring-donate")
     rejoin("spring-confirm", donated)
-    if scope in ("year", "bus", "pantry", "crops"):
+    if scope in ("year", "bus", "pantry", "crops", "crafts"):
         for season in ("summer", "fall", "winter"):
             next_day = stage_pair(season)
             check(next_day["ItemFlows"][:len(donated["ItemFlows"])] == donated["ItemFlows"] and
@@ -95,7 +125,7 @@ def exercise(output, scope, run_pair):
                   f"{season} lost prior contributions or personal scrolls")
             donated = next_day
         rejoin("winter-confirm", donated)
-    if scope in ("bus", "pantry", "crops"):
+    if scope in ("bus", "pantry", "crops", "crafts"):
         # No introduced balance. Sell each season's actual stacks in one
         # batch, taking the final ten spring days to cover two tickets.
         prior = donated
@@ -123,13 +153,13 @@ def exercise(output, scope, run_pair):
                   state["Calendar"]["DayId"] == day, "One debit per purchase, free return and a single repair night")
             check(state["ItemFlows"] == prior["ItemFlows"] and state["Restoration"]["ScrollDays"] ==
                   prior["Restoration"]["ScrollDays"], "Vault or travel changed the item ledger or reader history")
-    if scope in ("pantry", "crops"):
+    if scope in ("pantry", "crops", "crafts"):
         planted = stage_pair("spring-sow")
         harvested = stage_pair("spring-harvest")
         rejoin("pantry-confirm", harvested)
         check(planted["ItemFlows"][:-8] == returned["ItemFlows"] and
               harvested["ItemFlows"][:-6] == planted["ItemFlows"], "Spring crop history changed")
-    if scope == "crops":
+    if scope in ("crops", "crafts"):
         prior = harvested
         for name in ("summer", "fall", "gold"):
             for task in ("funds", "shop", "crops", "harvest"):
@@ -150,6 +180,25 @@ def exercise(output, scope, run_pair):
                           surplus["Change"]["After"] is None, "Missing two surplus blueberries")
                 prior = current
         rejoin("crops-confirm", prior)
+    if scope == "timber":
+        built = stage_pair("construction")
+        start = donated["Calendar"]["DayId"]
+        check(built["Calendar"]["DayId"] == start + 15 + int(start == 6) and
+              built["ItemFlows"][:-83] == donated["ItemFlows"] and built["Wallet"] == initial["Wallet"],
+              "Unexpected early construction dates, spending or material count")
+        rejoin("timber-confirm", built)
+    if scope == "crafts":
+        funded = stage_pair("desert-funds")
+        desert = stage_pair("desert-harvest")
+        built = stage_pair("construction")
+        rejoin("construction-confirm", built)
+        finished = stage_pair("finish-crafts")
+        rejoin("crafts-confirm", finished)
+        for before, after, count in ((prior, funded, 24), (funded, desert, 4), (desert, built, 83), (built, finished, 2)):
+            check(after["ItemFlows"][:-count] == before["ItemFlows"] and
+                  after["Restoration"]["ScrollDays"] == before["Restoration"]["ScrollDays"] and
+                  all(set(v).issubset(after["Restoration"]["Slots"][k]) for k, v in before["Restoration"]["Slots"].items()),
+                  "Lost prior progress or unexpected payment during the Crafts Room journey")
     print(f"PASS {scope} forage journey, two readers and {len(donated['Restoration']['Slots'])} seasonal bundles. "
           f"Evidence {report}", flush=True)
 
@@ -229,11 +278,14 @@ def validate_garden(case, world):
 
 def validate(case, world, days):
     entities = world["Entities"]
+    if case in CRAFTS:
+        return validate_crafts(case, world)
+    ordinary = check_unpicked_materials(world)
     bags = {bag["Id"]: bag["Slots"] for bag in entities["Inventories"]}
     players = {p["Id"]: p for p in world["Players"]}
     if case in ("spring", "spring-resume"):
         check(world["Calendar"]["DayId"] == 1 and not world["Restoration"]["Slots"] and
-              not world["TeamFlags"] and len(entities["Resources"]) == 11 and
+              not world["TeamFlags"] and len(ordinary) == 11 and
               all(p["ResumeLocationId"] == "Mountain" and p["Skills"]["Foraging"]["Experience"] == 14
                   for p in players.values()), "Ordinary first day with four seasonal pickups")
         check(all(not any(s and s["DefinitionId"] == "wood" for s in bags[f"player:{i}"]) for i in (1, 2))
@@ -264,7 +316,7 @@ def validate(case, world, days):
               not state["Repairs"] and not state["FerryReady"], "Personal readers and shared offerings")
         check((len(state["ScrollDays"]) == 2 if read or case == "spring-scroll" else not state["ScrollDays"]) and
               len(world["ItemFlows"]) == (8 if donated else 4), "Unexpected scroll or item transaction")
-        check(sorted(node["CreatedDayId"] for node in entities["Resources"]) == [1] * 11 + [2] * 4,
+        check(sorted(node["CreatedDayId"] for node in ordinary) == [1] * 11 + [2] * 4,
               "All four spring sites should replenish once on day two")
         for flow in world["ItemFlows"][:4]:
             item, change = flow["Item"], flow["Change"]
@@ -282,7 +334,7 @@ def validate(case, world, days):
               set(world["TeamFlags"]) == {"travel.community-center"} and
               state["Readers"] == [1, 2] and not state["RestoredRooms"], "Season or unlocks")
         check(len(players) == 2 and all(p["ResumeLocationId"] == "Town" for p in players.values()) and
-              len(entities["Resources"]) == 11 and all(r["CreatedDayId"] == 1 for r in entities["Resources"]),
+              len(ordinary) == 11 and all(r["CreatedDayId"] == 1 for r in ordinary),
               "Seasonal items only, untouched year-round sites")
         slots = {str(i + 13): list(range(len(items))) for i, items in enumerate(FORAGE_IDS[:season + 1])}
         check({k: sorted(v) for k, v in state["Slots"].items()} == slots, "Seasonal progress or unwanted payment")
@@ -300,7 +352,7 @@ def validate(case, world, days):
                      and bags[change["InventoryId"]][change["Slot"]] is None, f"Donation or quality of {number}")
     elif case in SALES:
         sold = world["LastSettlement"]["DayId"]
-        units = {"spring-market": 1, "summer-funds": 7, "fall-funds": 7, "gold-funds": 2}.get(case, days)
+        units = {"spring-market": 1, "summer-funds": 7, "fall-funds": 7, "gold-funds": 2, "desert-funds": 5}.get(case, days)
         season = (sold - 1) % 112 // 28
         prices = ((50, 30, 75, 40), (100, 80, 50), (40, 100, 90, 20), (70, 187, 100, 60))[season]
         products = {f"cc-{number}": price for number, price in zip(FORAGE_IDS[season], prices)}
@@ -328,11 +380,11 @@ def validate(case, world, days):
                   "Shipment did not empty exactly one matching inventory stack")
         if case == "spring-market":
             check(sold == 1 and world["Wallet"]["Gold"] == {"0": 195} and world["Wallet"]["Version"] == 1 and
-                  sorted(r["CreatedDayId"] for r in entities["Resources"]) == [1] * 11 + [2] * 4,
+                  sorted(r["CreatedDayId"] for r in ordinary) == [1] * 11 + [2] * 4,
                   "Ordinary first shipment and next-day replenishment")
         if case.endswith("-funds"):
             day, gold, version = {"summer-funds": (260, 1765, 15), "fall-funds": (281, 2075, 22),
-                                  "gold-funds": (311, 929, 30)}[case]
+                                  "gold-funds": (311, 929, 30), "desert-funds": (346, 1154, 32)}[case]
             check(sold + 1 == day and world["Wallet"]["Gold"] == {"0": gold} and
                   world["Wallet"]["Version"] == version, f"{case} proceeds or sale date")
     elif case in CROPS:
@@ -369,3 +421,48 @@ def validate(case, world, days):
         if travelled:
             check(all(p["ResumePosition"]["X"] == 22 and p["ResumePosition"]["Y"] == 10.25
                       for p in players.values()), "Bus return landing")
+
+
+def validate_crafts(case, world):
+    state = world["Restoration"]
+    slots = state["Slots"]
+    bus = "23" in slots
+    finished = case in ("finish-crafts", "crafts-confirm")
+    expected = [0, 1] if case == "desert-harvest" else ([0, 1, 2, 8] if bus else [2, 8])
+    if finished:
+        expected.append(3)
+    check(sorted(slots["19"]) == sorted(expected), f"{case} exotic credit")
+    check(state["Readers"] == [1, 2] and state["RestoredRooms"] == ([1, 4] if finished else [4] if bus else []) and
+          not state["Repairs"] and not state["BoatPassengers"] and not state["FerryReady"], f"{case} damaged restoration")
+    if bus:
+        day = 366 if finished else 346 if case == "desert-harvest" else 361
+        check(world["Calendar"]["DayId"] == day and world["Wallet"]["Version"] == 34 and
+              world["Wallet"]["Gold"] == {"0": 154} and
+              set(world["TeamFlags"]) == {"travel.community-center", "travel.bus"}, "second pair of desert tickets")
+    else:
+        check(case in ("construction", "timber-confirm") and set(slots) == {"13", "17", "19"} and
+              set(world["TeamFlags"]) == {"travel.community-center"}, "premature travel")
+    check(len(world["Players"]) == 2 and all(p["ResumeLocationId"] == ("Cabin" if finished else "Town")
+          for p in world["Players"]), "saved positions")
+    if case != "desert-harvest":
+        check(sorted(slots["17"]) == [0, 1, 2, 3], "construction credit")
+        charges = [f for f in world["ItemFlows"] if f["RuleReference"].startswith("offering:17:")]
+        check([(f["Item"]["DefinitionId"], f["Item"]["Quantity"]) for f in charges] ==
+              [("wood", 99), ("wood", 99), ("stone", 99), ("cc-709", 10)] and
+              [f["RuleReference"] for f in charges] == [f"offering:17:{i}" for i in range(4)] and
+              all(f["Change"]["Before"] == f["Item"] and f["Change"]["After"] is None for f in charges),
+              "two distinct 99 wood payments")
+        for source, item, count, units in (("Farm:56:20", "wood", 15, 5), ("Backwoods:15:36", "wood", 15, 5),
+                                           ("BusStop:13:23", "wood", 16, 3), ("Farm:57:20", "stone", 13, 3),
+                                           ("Mountain:16:37", "stone", 11, 5), ("Woods:54:14", "cc-709", 5, 2)):
+            found = [f for f in world["ItemFlows"] if f["RuleReference"] == f"forage:{source}"]
+            check(len(found) == count and all(f["Item"] == dict(DefinitionId=item, Quantity=units, Quality=0,
+                  Instance=None) for f in found), f"Construction source {source}")
+    for slot in expected:
+        number = {0: 88, 1: 90, 2: 78, 3: 420, 8: 257}[slot]
+        (location, x, y), = [key for key, value in CRAFT_SITES.items() if value[0] == number]
+        gained, spent = [f for f in world["ItemFlows"] if f["Item"]["DefinitionId"] == f"cc-{number}"]
+        check(gained["RuleReference"] == f"forage:{location}:{x}:{y}" and
+              spent["RuleReference"] == f"offering:19:{slot}" and spent["Item"] == gained["Item"] and
+              spent["Change"] == dict(gained["Change"], Before=gained["Item"], After=None),
+              f"Missing or duplicate exotic item {number}")

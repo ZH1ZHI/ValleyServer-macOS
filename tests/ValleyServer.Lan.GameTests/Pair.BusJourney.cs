@@ -88,7 +88,7 @@ internal sealed partial class Pair
                 Require(p.host.Value.mailReceived.Contains("ccVault"), "bus repair missing on host");
         }
 
-        internal void RoundTrip()
+        internal void RoundTrip(Action visit = null)
         {
             Require(a.host.Value.mailReceived.Contains("ccVault") && b.host.Value.mailReceived.Contains("ccVault"),
                 "repaired bus did not survive restart");
@@ -110,6 +110,7 @@ internal sealed partial class Pair
             foreach (var p in new[] { a, b }) Approach(p, 22, 9, 1);
             Ride(false);
             ConfirmBalance(initial - 1000);
+            visit?.Invoke();
             foreach (var p in new[] { a, b }) Approach(p, 18, 27, 1);
             Ride(true);
             ConfirmBalance(initial - 1000);

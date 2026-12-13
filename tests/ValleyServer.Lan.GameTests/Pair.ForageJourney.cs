@@ -29,10 +29,11 @@ internal sealed partial class Pair
             bool Open(Point p)
             {
                 if (p.X < 0 || p.Y < 0 || p.X >= ground.LayerWidth || p.Y >= ground.LayerHeight ||
-                    ground.Tiles[p.X, p.Y] == null || here.objects.ContainsKey(new Vector2(p.X, p.Y)) ||
-                    here.doesTileHaveProperty(p.X, p.Y, "Water", "Back") != null ||
-                    buildings.Tiles[p.X, p.Y] != null &&
-                    here.doesTileHaveProperty(p.X, p.Y, "Passable", "Buildings") == null) return false;
+                    ground.Tiles[p.X, p.Y] == null || here.objects.ContainsKey(new Vector2(p.X, p.Y))) return false;
+                // The bridge to the mine has a passable deck over water.
+                if (buildings.Tiles[p.X, p.Y] != null ?
+                    here.doesTileHaveProperty(p.X, p.Y, "Passable", "Buildings") == null :
+                    here.doesTileHaveProperty(p.X, p.Y, "Water", "Back") != null) return false;
                 return here != a.Map || !a.Map.buildings.Any(building => building.occupiesTile(new Vector2(p.X, p.Y)));
             }
 
@@ -244,7 +245,7 @@ internal sealed partial class Pair
             int Slot, int Grade = 0, int Units = 1)
         {
             public string Id => "(O)" + Item;
-            public int Quality => Map == "Mountain" ? 1 : Grade;
+            public int Quality => Map == "Mountain" && Item is 20 or 396 or 406 or 414 ? 1 : Grade;
         }
 
         private static readonly Stop[][] Routes =
@@ -298,14 +299,15 @@ internal sealed partial class Pair
 
         internal void Donate(int season) => Donate(13 + season, 1, Routes[season]);
 
-        private void Donate(int bundle, int room, Stop[] route)
+        private void Donate(int bundle, int room, Stop[] route, bool finishRoom = false)
         {
             Go("CommunityCenter");
             var expected = (bool[])a.world.Value.Bundles[bundle].Clone();
+            int required = bundle switch { 3 => 3, 17 => 4, 19 => 5, _ => route.Length };
             foreach (var p in new[] { a, b })
             {
                 Require(p.Actor.mailReceived.Contains("canReadJunimoText") && p.Actor.eventsSeen.Contains("112") &&
-                    p.world.Value.Bundles[bundle].SequenceEqual(expected) && (bundle == 3 || expected.All(bit => !bit)),
+                    p.world.Value.Bundles[bundle].SequenceEqual(expected) && expected.Count(bit => bit) < required,
                     "available seasonal bundle");
                 p.world.MarkClean();
                 p.world.TickTree();
@@ -317,7 +319,7 @@ internal sealed partial class Pair
                     !expected[stop.Ingredient],
                     $"unexpected stack for bundle {bundle} slot {stop.Ingredient}");
                 expected[stop.Ingredient] = true;
-                if (expected.Count(bit => bit) == (bundle == 3 ? 3 : route.Length)) Array.Fill(expected, true);
+                if (expected.Count(bit => bit) == required) Array.Fill(expected, true);
                 void Consume()
                 {
                     if (stack.Stack == stop.Units) who.Actor.Items[stop.Slot] = null;
@@ -342,6 +344,14 @@ internal sealed partial class Pair
                     }
                     Require(viewer.world.Value.Bundles[bundle].SequenceEqual(expected),
                         $"bundle {bundle} player {viewer.id} slot {stop.Ingredient}");
+                    if (finishRoom && expected.All(bit => bit))
+                    {
+                        viewer.ReceiveLocation(viewer.outside);
+                        viewer.ReceiveLocation(viewer.outside);
+                        var center = (StardewValley.Locations.CommunityCenter)viewer.outside.Value;
+                        Require(center.areasComplete[room] && !center.bundleMutexes[room].IsLocked(),
+                            "completed room or note release");
+                    }
                 }
                 Console.WriteLine($"CHECK player {who.id} donated {stop.Id} x{stop.Units} grade {stop.Quality} to {bundle}/{stop.Ingredient}");
             }
@@ -477,7 +487,7 @@ internal sealed partial class Pair
             }
         }
 
-        private void Gather(Pair who, Stop stop)
+        private void Gather(Pair who, Stop stop, int amount = 1)
         {
             int x = stop.X, y = stop.Y, quality = stop.Quality, slot = stop.Slot;
             string item = stop.Id;
@@ -485,16 +495,18 @@ internal sealed partial class Pair
             var key = new Vector2(x, y);
             Approach(who, x, y, 1);
             who.Activate();
-            var area = who.outside.Value;
+            bool farm = stop.Map == "Farm";
+            var area = farm ? who.Map : who.outside.Value;
+            Require(area.Name == stop.Map, $"pickup in the wrong location {area.Name}");
             Game1.currentLocation = area;
             who.Actor.currentLocation = area;
             who.owner.MarkClean();
             who.owner.TickTree();
             foreach (var p in new[] { a, b })
             {
-                var pile = p.outside.Value.objects[key];
+                var pile = (farm ? p.Map : p.outside.Value).objects[key];
                 Require(pile.IsSpawnedObject && pile.TileLocation == key && pile.QualifiedItemId == item &&
-                    pile.Quality == quality && pile.Stack == 1 && pile.Category == stop.Category, "seasonal map object " + item);
+                    pile.Quality == quality && pile.Stack == amount && pile.Category == stop.Category, "map object " + item);
             }
             int xp = who.Actor.experiencePoints[2];
             var prior = who.Actor.Items[slot];
@@ -504,15 +516,18 @@ internal sealed partial class Pair
                 new xTile.Dimensions.Rectangle(), who.Actor) && !area.objects.ContainsKey(key), "seasonal pickup " + item);
             who.SendGather(slot, before, () =>
             {
+                if (farm) { who.SendFarm(); return; }
                 who.Send(6, w => { w.Write(false); w.Write(area.Name); who.outside.Write(w); });
                 who.outside.MarkClean();
                 who.outside.TickTree();
             }, split: quality != 0);
-            other.ReceiveLocation(other.outside);
-            Require(!other.outside.Value.objects.ContainsKey(key) && who.Actor.Items[slot]?.QualifiedItemId == item &&
-                who.Actor.Items[slot].Quality == quality && who.Actor.Items[slot].Stack == before + 1 &&
-                who.Actor.experiencePoints[2] == xp + 7, "award " + item);
-            Console.WriteLine($"CHECK player {who.id} collected {item} quality {quality} in {area.Name}");
+            if (farm) other.ReceiveFarm();
+            else other.ReceiveLocation(other.outside);
+            int gain = stop.Item is 388 or 390 ? 0 : 7;
+            Require(!(farm ? other.Map : other.outside.Value).objects.ContainsKey(key) &&
+                who.Actor.Items[slot]?.QualifiedItemId == item && who.Actor.Items[slot].Quality == quality &&
+                who.Actor.Items[slot].Stack == before + amount && who.Actor.experiencePoints[2] == xp + gain, "award " + item);
+            Console.WriteLine($"CHECK player {who.id} collected {item} x{amount} quality {quality} in {area.Name}");
         }
     }
 
@@ -561,7 +576,7 @@ internal sealed partial class Pair
             "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
             "bus-confirm" or "spring-sow" => "BusStop",
             "spring-harvest" or "summer-shop" or "summer-harvest" or "fall-shop" or "fall-harvest"
-                or "gold-shop" or "gold-harvest" => null,
+                or "gold-shop" or "gold-harvest" or "desert-harvest" or "crafts-confirm" => null,
             _ => "Town"
         };
         b.Join(port, 2, start);
@@ -609,6 +624,12 @@ internal sealed partial class Pair
         else if (phase == "gold-crops") walk.SowGold();
         else if (phase == "gold-harvest") walk.HarvestGold();
         else if (phase == "crops-confirm") walk.VerifyProduce();
+        else if (phase == "desert-funds") walk.DesertFunds();
+        else if (phase == "desert-harvest") walk.DesertHarvest();
+        else if (phase == "construction") walk.Construction();
+        else if (phase is "timber-confirm" or "construction-confirm") walk.CheckMaterials(phase == "construction-confirm");
+        else if (phase == "finish-crafts") walk.FinishCrafts();
+        else if (phase == "crafts-confirm") walk.CheckCrafts();
         else throw new ArgumentOutOfRangeException(nameof(phase));
         Console.WriteLine($"PASS loopback {phase} day {a.host.Value.stats.DaysPlayed}");
     }

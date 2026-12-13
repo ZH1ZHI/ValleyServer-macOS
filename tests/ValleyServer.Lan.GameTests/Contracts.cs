@@ -391,6 +391,8 @@ internal static class Contracts
                 switch (args.Length == 1 ? "pair" : args[1])
                 {
                     case "forage": Pair.Forage(port); break;
+                    case "woods": Pair.Woods(port, false); break;
+                    case "woods-resume": Pair.Woods(port, true); break;
                     case "spring": Pair.Spring(port, false); break;
                     case "spring-rest":
                     case "spring-rain":
@@ -424,6 +426,13 @@ internal static class Contracts
                     case "gold-crops":
                     case "gold-harvest":
                     case "crops-confirm":
+                    case "desert-funds":
+                    case "desert-harvest":
+                    case "construction":
+                    case "timber-confirm":
+                    case "construction-confirm":
+                    case "finish-crafts":
+                    case "crafts-confirm":
                     case "spring-market":
                     case "income-start":
                     case "income":
