@@ -14,10 +14,6 @@ final class FarmInstance: Identifiable {
 
     var live: ServerStatus? { server.state == .running ? server.status : nil }
     var menu: MenuSummary { MenuSummary(state: server.state, status: server.status) }
-    var shutdownLine: String {
-        let players = live.map { "\($0.online) 人在线" } ?? "人数待确认"
-        return "\(farm.name) · UDP \(farm.port) · \(players)"
-    }
 }
 
 struct TraySummary: Equatable {
@@ -47,6 +43,8 @@ final class FarmSession: ObservableObject {
     @Published private(set) var history: FarmHistory
     @Published var interfaces = Farm.interfaces()
     @Published var feedback: String?
+    @Published private(set) var shutdownResults: [ShutdownEntry] = []
+    @Published var shutdownPanel: ShutdownPanel?
     private var feedbackTask: Task<Void, Never>?
 
     var farm: Farm {
@@ -59,6 +57,21 @@ final class FarmSession: ObservableObject {
     }
     var server: ServerController { selected.server }
     var active: [FarmInstance] { instances.filter { $0.server.isActive } }
+    var shutdownPlan: [ShutdownEntry] {
+        active.map { ShutdownEntry(id: $0.id, name: $0.farm.name, port: $0.farm.port, online: $0.live?.online) }
+    }
+
+    var shutdownPending: Bool { shutdownResults.contains { $0.outcome == .waiting } }
+
+    @discardableResult
+    func stopAll(confirming plan: [ShutdownEntry]) -> Bool {
+        guard !shutdownPending, !plan.isEmpty, plan == shutdownPlan else { return false }
+        let targets = active
+        shutdownResults = plan
+        for host in targets { host.server.stop() }
+        return true
+    }
+
     var reservedPorts: Set<Int> { Set(active.compactMap { Int($0.farm.port) }) }
     var livePorts: [Int] { instances.compactMap { $0.live?.port }.sorted() }
     var rows: [FarmInstance] {
@@ -78,6 +91,11 @@ final class FarmSession: ObservableObject {
     private func observe(_ host: FarmInstance) {
         host.server.$state.removeDuplicates().sink { [weak self, weak host] state in
             guard let self, let host else { return }
+            if let index = self.shutdownResults.firstIndex(where: { $0.id == host.id }) {
+                var entry = self.shutdownResults[index]
+                entry.update(state: state, revision: host.server.finalRevision, error: host.server.errorMessage)
+                if self.shutdownResults[index] != entry { self.shutdownResults[index] = entry }
+            }
             self.record(host, state: state)
             // Published sends the incoming value before the controller property changes.
             self.refreshTray(changing: host, to: state)

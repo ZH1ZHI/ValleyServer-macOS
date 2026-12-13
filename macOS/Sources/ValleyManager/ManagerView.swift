@@ -4,9 +4,15 @@ struct ManagerRoot: View {
     @ObservedObject var session: FarmSession
 
     var body: some View {
-        FarmView(session: session, server: session.server)
-            .id(ObjectIdentifier(session.server))
-            .ignoresSafeArea()
+        ZStack {
+            FarmView(session: session, server: session.server)
+                .id(ObjectIdentifier(session.server))
+                .ignoresSafeArea()
+        }
+        .sheet(isPresented: Binding(
+            get: { session.shutdownPanel != nil },
+            set: { if !$0 { session.shutdownPanel = nil } }
+        )) { ShutdownView(session: session) }
     }
 }
 
@@ -76,6 +82,9 @@ private struct FarmView: View {
             .background(Color(nsColor: .windowBackgroundColor))
         }
         .tint(accent)
+        .onAppear {
+            if server.state == .failed || server.state == .unresponsive { showLogs = true }
+        }
         .onChange(of: server.state) { state in
             if state == .failed || state == .unresponsive { advanced = true; showLogs = true }
         }
@@ -121,7 +130,20 @@ private struct FarmView: View {
                 ForEach(farms) { farmRow($0) }
             }
             Spacer(minLength: 0)
+            if !session.shutdownResults.isEmpty {
+                Button {
+                    session.shutdownPanel = .results
+                } label: {
+                    Label(session.shutdownPending ? "查看停服进度" : "上次停服结果", systemImage: "list.bullet.clipboard")
+                }.buttonStyle(.plain)
+            }
             if !session.active.isEmpty {
+                Button {
+                    session.shutdownPanel = .confirm
+                } label: {
+                    Label("全部安全停服…", systemImage: "stop.circle")
+                        .frame(maxWidth: .infinity)
+                }.controlSize(.large).disabled(session.shutdownPending)
                 Text("关窗后继续运行。可从菜单栏查看农场和安全停服。").font(.caption)
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

@@ -119,6 +119,13 @@ struct FarmMenuRoot: View {
             HStack {
                 Button { reveal() } label: { Label("打开主窗口", systemImage: "macwindow") }
                 Spacer()
+                if !session.active.isEmpty || !session.shutdownResults.isEmpty {
+                    Button(session.shutdownPending ? "停服进度" : session.active.isEmpty ? "停服结果" : "全部安全停服…") {
+                        reveal()
+                        session.shutdownPanel = session.shutdownPending || session.active.isEmpty ? .results : .confirm
+                    }.disabled(confirming != nil || session.shutdownPanel != nil)
+                    Spacer()
+                }
                 Button("退出应用") { NSApplication.shared.terminate(nil) }
             }
             .buttonStyle(.plain)
@@ -171,7 +178,7 @@ struct FarmMenuRoot: View {
                             if session.problem != nil { reveal() }
                         }
                     }
-                    .disabled(server.state == .stopping || confirming != nil)
+                    .disabled(server.state == .stopping || confirming != nil || session.shutdownPanel != nil)
                     .help(busy ? "安全停服" : "启动 \(farm.name)")
                 }
                 .padding(10).frame(height: 58)

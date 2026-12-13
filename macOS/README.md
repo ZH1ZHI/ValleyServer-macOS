@@ -1,4 +1,4 @@
-# Valley Manager · 0.3.1 多农场预览版
+# Valley Manager · 0.3.2 多农场预览版
 
 [Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。同一窗口可并行管理多个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
 
@@ -20,6 +20,14 @@
 在同一台 Mac 上用原版 1.6.15 客户端实测，默认 UDP 24642 只填 `127.0.0.1`，进入春 1 日的双人档。输入 `127.0.0.1:24643`（英文冒号）可进入春 2 日的四人档。两座农场同时运行，客户端依次加入。其他设备不能使用这个回环地址。跨机时请先选择局域网网卡，再复制对应农场的地址。
 
 按 ⌘Q 会列出本次退出涉及的所有农场、端口和在线人数。取消后保持运行。确认后分别等待最终存档和退出结果，如有失败则保留管理器并选中异常农场。命令行或其他管理器启动的进程不受影响。
+
+## 全部安全停服
+
+1. 在侧栏或菜单栏选择「全部安全停服…」。核对农场名、UDP 端口和在线人数。人数待确认时，仍可能有玩家在线。取消会保留连接。
+2. 点击「保存并全部停服」会断开这些农场的玩家。管理器保持打开，逐个显示结果。只有收到有效的最终保存回执并确认进程正常退出，才会显示绿色的快照版本。
+3. 选择「后台继续」后，可从侧栏查看进度或「上次停服结果」。只保留本次打开管理器期间最近一批的结果。重新启动一座农场不会修改上次结果。
+
+如果出现「未确认保存」，点「查看农场」检查错误和最近日志。若等待超时，进程可能仍在运行，请先确认状态，勿重复启动或覆盖目录。其他已确认保存的农场可以独立重启。
 
 ## 端口和存档目录
 
@@ -53,11 +61,15 @@ VALLEY_SERVER_EXECUTABLE="$PWD/dist/ValleyManager.app/Contents/Resources/Server/
 
 The optional SwiftUI manager can run multiple standalone LAN farms concurrently on Apple Silicon with macOS 13 or later. The preview UI is in Chinese. Build from the repository root using the commands above. The local ad hoc build is not notarized. The bundled host needs no separately installed .NET runtime or game.
 
-Use **新建农场** to create a farm or **打开农场** to select a standalone save directory containing `current.json`. The default listener is loopback. Select a private network interface only on a trusted subnet. Use **安全停服** and wait for the confirmed save before switching to a copied CLI command. Closing the window keeps an active farm running. Reopen it from the menu bar or Dock, or press ⌘1 while the app is active. Quit with ⌘Q to save and stop or cancel. The manager only controls its own child process. Existing CLI and SSH deployments remain independent.
+Use **新建农场** to create a farm or **打开农场** to select a standalone save directory containing `current.json`. The default listener is loopback. Select a private network interface only on a trusted subnet. Use **安全停服** and wait for the confirmed save before switching to a copied CLI command. Closing the window keeps an active farm running. Reopen it from the menu bar or Dock, or press ⌘1 while the app is active. Quit with ⌘Q to save and stop or cancel. The manager only controls its own child processes. Existing CLI and SSH deployments remain independent.
 
 In **Co-op → Join LAN Game**, enter the full address displayed by the manager. In a same-Mac test with the vanilla 1.6.15 client, `127.0.0.1` joined the two-slot farm on UDP 24642 (Spring 1). Entering `127.0.0.1:24643` joined the four-slot farm (Spring 2). Both farms were running concurrently. For players on other devices, select a LAN interface and share that farm’s LAN address. Loopback only works on the host Mac.
 
 The menu bar counts listening farms, including a paused, empty farm. Click it to start or stop a recent farm, copy the live address, or open the new farm form. If status updates time out, a question mark replaces the count and the address is hidden. Switching the selected farm leaves other processes running. Each farm has its own save directory, UDP port and shutdown receipt. Quit prompts for all active farms, even while editing a new one.
+
+Choose **全部安全停服…** in the sidebar or menu bar to review the affected farms, ports and player counts. An unknown count may include connected players. Cancel to keep hosting, or select **保存并全部停服** to disconnect those players and stop the listed farms while keeping the manager open. Each confirmed save shows its snapshot revision after the host exits normally.
+
+Choose **后台继续** to finish in the background. The sidebar keeps the latest batch report for this app session, even after a farm restarts. If a save is unconfirmed, select **查看农场** to inspect its logs. A timed-out process may still be running. Check its state before retrying or changing its files. Other farms with confirmed saves can restart independently.
 
 The dashboard shows the active UDP port, last confirmed save, in-game date and time, farm weather, forecast and luck. Each slot lists the player and their current location while online. Shared gold appears once. Separate balances appear next to each character. The app follows the system light or dark appearance.
 

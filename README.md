@@ -17,7 +17,7 @@
 
 ### 独立联机测试版
 
-**可选图形界面**　[Valley Manager 本机预览版](macOS/README.md)可从菜单栏启停农场、复制地址，关窗后仍能联机。主窗口展示角色位置、钱包、日期、天气与存档进度。可同时管理多个独立服农场。可在仓库根目录执行 `./macOS/build-app.sh` 构建。命令行与 SSH 部署保持独立。
+**可选图形界面**　[Valley Manager 本机预览版](macOS/README.md)可从菜单栏启停农场、复制地址，关窗后仍能联机。主窗口展示角色位置、钱包、日期、天气与存档进度。可同时管理多个独立服农场，批量停服时可逐个核对保存结果。可在仓库根目录执行 `./macOS/build-app.sh` 构建。命令行与 SSH 部署保持独立。
 
 独立版使用自己的世界规则和存档。可以测试移动切图、多格耕种采收、批量存取、木牌展示、制作、出货、聊天和多人过夜。新世界有 21 个常驻采集点、17 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。已有存档保留原来的采集点与箱子容量。共有 25 个地面和室内场景，另有[矿井前两层](docs/mine-combat.md)、10 名[室内居民](docs/resident-schedule.md)、15 种作物和 4 种制作配方。可与 NPC [对话、送礼并按玩家保存好感](docs/resident-interactions.md)、在[四家店铺和旅行货车](docs/retail.md)选购部分商品，用竹鱼竿钓 19 种鱼，或下矿用锄头攻击并查看同层受击提示。完整商店目录、更多钓鱼地点、养殖、更深矿层、完整战斗和剧情仍在开发。暂不支持原版存档导入或 SMAPI 模组。
 
@@ -98,7 +98,7 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 ### Standalone LAN preview
 
-**Optional desktop manager**　[Valley Manager](macOS/README.md#english) is a local SwiftUI preview. Run multiple standalone farms concurrently. Start or stop each farm and copy its address from the menu bar. Close the window to keep hosting, then reopen it to see players, locations, balances, weather and save progress. Run `./macOS/build-app.sh` from the repository root to build it. Existing CLI and SSH deployments work independently.
+**Optional desktop manager**　[Valley Manager](macOS/README.md#english) is a local SwiftUI preview. Run multiple standalone farms concurrently and check each save when stopping them together. Start or stop each farm and copy its address from the menu bar. Close the window to keep hosting, then reopen it to see players, locations, balances, weather and save progress. Run `./macOS/build-app.sh` from the repository root to build it. Existing CLI and SSH deployments work independently.
 
 The standalone host runs its own world simulation. You can try travel, multi-tile farming, bulk chest transfers, signs, crafting, shipping, chat and synchronized sleep. New worlds include 21 year-round sites, 17 [seasonal forage sites](docs/fresh-farm.md) and 36-slot chests. Existing saves keep their forage sites and chest sizes. The standalone world has 25 locations plus the [first two mine floors](docs/mine-combat.md#english), ten [indoor residents](docs/resident-schedule.md#english), 15 crops and four crafting recipes. Players can [talk to villagers, give gifts and keep individual friendship records](docs/resident-interactions.md#english), [buy selected items from four stores and the traveling cart](docs/retail.md), catch 19 fish species with a Bamboo Pole and use a hoe in a shared mine encounter. Full shop catalogs, additional fishing locations, livestock, deeper levels, full combat and story events are still in development. Vanilla save imports and SMAPI mods are unsupported.
 

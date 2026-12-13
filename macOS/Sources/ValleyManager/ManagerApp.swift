@@ -100,23 +100,33 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if session.shutdownPending || session.shutdownPanel != nil {
+            reveal()
+            if session.shutdownPending { session.shutdownPanel = .results }
+            return .terminateCancel
+        }
+        let plan = session.shutdownPlan
         let hosts = session.active
         guard !hosts.isEmpty else { return .terminateNow }
         reveal()
         let prompt = NSAlert()
         prompt.messageText = "保存并停止 \(hosts.count) 个农场后退出？"
-        prompt.informativeText = hosts.map(\.shutdownLine).joined(separator: "\n") +
+        prompt.informativeText = plan.map { "\($0.name) · \($0.detail)" }.joined(separator: "\n") +
             "\n\n退出将断开在线玩家。仅关闭窗口可让农场继续运行。"
         prompt.addButton(withTitle: "保存、停服并退出")
         prompt.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
         guard prompt.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
-        for host in hosts { host.server.stop() }
+        guard session.stopAll(confirming: plan) else {
+            session.shutdownPanel = .confirm
+            return .terminateCancel
+        }
         Task { @MainActor in
             while hosts.contains(where: { $0.server.isActive && $0.server.state != .unresponsive }) {
                 try? await Task.sleep(for: .milliseconds(150))
             }
             if let failure = hosts.first(where: { $0.server.state != .stopped }) {
                 session.select(failure)
+                session.shutdownPanel = .results
             }
             sender.reply(toApplicationShouldTerminate: session.active.isEmpty && hosts.allSatisfy { $0.server.state == .stopped })
         }
