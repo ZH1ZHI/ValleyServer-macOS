@@ -340,8 +340,15 @@ internal sealed partial class LobbyServer
         }
         if (message.DeliveryMethod != NetDeliveryMethod.ReliableOrdered) return false;
         if (overnight != null) return false;
-        var player = PlayerIntroduction.Read(message.Data.AsSpan(0, message.LengthBytes), session.Offer);
-        if (player == null) return false;
+        var packet = LobbyProtocol.Unpack(message.Data.AsSpan(0, message.LengthBytes));
+        if (packet is [PlayerIntroduction.ModContext, ..])
+        {
+            if (session.ContextPlayerId.HasValue) return false;
+            session.ContextPlayerId = PlayerIntroduction.ReadContext(packet, session.Offer);
+            return session.ContextPlayerId.HasValue;
+        }
+        var player = PlayerIntroduction.ReadUnpacked(packet, session.Offer);
+        if (player == null || session.ContextPlayerId is long expected && player.Id != expected) return false;
         var result = await engine.ExecuteAsync(new ReservePlayer(session.Id, player.Id, player.ProfileVersion));
         if (result.Kind != ResultKind.Applied) return false;
 

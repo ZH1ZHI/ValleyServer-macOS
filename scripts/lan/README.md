@@ -2,6 +2,8 @@
 
 适用 Apple Silicon Mac。压缩包包含 .NET 10 运行时。服务端不读取游戏安装目录。加入游戏的玩家需使用本机已安装的 1.6.15 客户端。
 
+**客户端模组（实验性）**　原版可直接加入。使用 SMAPI 时，先只开本地界面类模组，用相同的局域网地址加入。服务端不需要安装 SMAPI，也不支持同步自定义物品、地图或模组消息。遇到异常时，请先用原版复测。
+
 ## 想先逛地图、找人对话或买种子？
 
 双击 **启动场景测试.command**，等终端显示 UDP 监听地址。在本机原版游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。新测试农场从春 2 日 12:30 开始，四个角色各有 100g，出生在镇上的杂货店门口。存档放在 `scene-test-data/`，后续启动会续玩。两个启动器默认使用同一端口，使用另一个前请先停服。
@@ -81,6 +83,8 @@
 此选项仅追加缺少的场景，保留原位置、钱包、物品和已有地图定义。后续使用相同的 `--data` 路径即可。请使用独立服的快照目录，原版游戏和游戏依赖版存档格式不兼容。
 
 ## New farms
+
+**Client mods (experimental)** — Vanilla clients can join directly. SMAPI clients can try the same LAN address with local interface mods. The host requires no SMAPI installation and does not sync custom items, maps, or mod messages. If joining fails, retry with a vanilla client.
 
 At the general store between 09:00 and 17:00, use the menu or buy spring cauliflower and potato seeds with `!buy 474 1` and `!buy 475 1` for 80g and 50g. The counter also offers summer and fall crops. Corn and wheat span both seasons. Red cabbage seeds start in the second summer. Basic fertilizer and retaining soil cost 100g from day 15. Quality fertilizer costs 150g from year two. On this host, fertilizing every growth day earns silver, or gold if every growth day used quality fertilizer. Regrowth starts a new count. Run `--extend-maps` on a backup copy to add the new definitions to an older world.
 

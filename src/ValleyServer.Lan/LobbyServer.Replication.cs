@@ -9,6 +9,7 @@ internal sealed partial class LobbyServer
     {
         public Guid Id { get; } = id;
         public LobbySnapshot Offer { get; } = offer;
+        public long? ContextPlayerId { get; set; }
         public ResidentSync Residents { get; } = new();
         public Calendar Date { get; set; } = offer.Calendar;
         public DailyConditions? Conditions { get; set; }

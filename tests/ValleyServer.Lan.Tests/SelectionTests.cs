@@ -40,25 +40,27 @@ internal static class SelectionTests
 
     public static void Decode()
     {
+        static FarmhandPreview? Read(byte[] packet, LobbySnapshot offer) =>
+            PlayerIntroduction.ReadUnpacked(LobbyProtocol.Unpack(packet), offer);
         var p = new FarmhandPreview(42, "Willow", "Cabin", 2);
         var roster = new LobbySnapshot(new(1, 0, 1, 600), [p]);
         var raw = Request(p);
         var packed = Compress(raw);
-        Check(PlayerIntroduction.Read(raw, roster) == p && PlayerIntroduction.Read(packed, roster) == p, "valid selection");
-        Check(PlayerIntroduction.Read(raw, roster with { Players = [] }) == null, "unoffered player");
+        Check(Read(raw, roster) == p && Read(packed, roster) == p, "valid selection");
+        Check(Read(raw, roster with { Players = [] }) == null, "unoffered player");
         foreach (var offset in new[] { 0, 1, 9, 13, 14, 23, 28, raw.Length - 1 })
         {
             byte[] altered = [.. raw];
             altered[offset] ^= 1;
-            Check(PlayerIntroduction.Read(altered, roster) == null, $"altered field {offset}");
+            Check(Read(altered, roster) == null, $"altered field {offset}");
         }
         foreach (var xml in new[] { "<Farmer>", "<Farmer><UniqueMultiplayerID>1</UniqueMultiplayerID></Farmer>",
             "<Farmer><UniqueMultiplayerID>42</UniqueMultiplayerID><UniqueMultiplayerID>42</UniqueMultiplayerID></Farmer>",
             "<!DOCTYPE Farmer><Farmer><UniqueMultiplayerID>42</UniqueMultiplayerID></Farmer>" })
-            Check(PlayerIntroduction.Read(Request(p, xml), roster) == null, "invalid XML accepted");
-        Check(PlayerIntroduction.Read(packed[..^1], roster) == null, "truncated block");
+            Check(Read(Request(p, xml), roster) == null, "invalid XML accepted");
+        Check(Read(packed[..^1], roster) == null, "truncated block");
         BinaryPrimitives.WriteInt32LittleEndian(packed.AsSpan(5), int.MaxValue);
-        Check(PlayerIntroduction.Read(packed, roster) == null, "oversized expansion");
+        Check(Read(packed, roster) == null, "oversized expansion");
         Console.WriteLine("PASS compressed and plain selection, identity checks and invalid payloads");
     }
 
