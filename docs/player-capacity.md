@@ -19,9 +19,9 @@
 ./start.sh --data ./farm --farm-report
 ```
 
-每次成功会输出世界 ID、修订号、原人数、新人数和备份路径。核对两份报告中的 `WorldId`、`Players`、`Calendar` 与 `Wallet`，再用原命令开服。两人档扩容会重新排列床位。保留原有角色、位置、背包和经营进度。新角色有自己的工具，分账时初始余额为零，共享时沿用原来的团队余额。
+每次成功会输出世界 ID、修订号、原人数、新人数和备份路径。核对两份报告中的 `WorldId`、`Players`、`Calendar` 与 `Wallet`，再用原命令开服。扩容时会重新排列部分床位，为房门和两侧的床留出过道。保留原有角色、位置、背包和经营进度。新角色有自己的工具，分账时初始余额为零，共享时沿用原来的团队余额。
 
-仅支持标准的 2 → 4 → 8 路径。不支持跳级、缩容、替换已退役角色或在过夜结算中扩容。目录正被使用、当前一代损坏、床位或新角色出生点被堵住时，先解决提示的问题。旧版本存档如需升级，先另存一份，再用当前版本打开副本并正常停服。
+仅支持标准的 2 → 4 → 8 路径。不支持跳级、缩容、替换已退役角色或在过夜结算中扩容。目录正被使用、当前一代损坏、床位、过道或新角色出生点被堵住时，先解决提示的问题。旧版本存档如需升级，先另存一份，再用当前版本打开副本并正常停服。
 
 ## 回退
 
@@ -37,6 +37,6 @@ Create an eight-player farm with `./start.sh --new-players 8 --data ./farm`. For
 
 Stop the host safely and wait for its final save. In **存档管理** select the next capacity and confirm **备份并扩容**. Alternatively use the commands above with the correct data directory (default `./lan-data`). Run the 4-slot command only for a two-player farm, then the 8-slot command only for a four-player farm. Compare the world ID, roster, calendar and wallet in the reports before restarting normally.
 
-Expansion adds characters and tools, moves the original two beds if needed, and preserves existing inventory, balances and progress. New personal wallets start empty. The shared balance stays unchanged. No skipping, shrinking or reusing retired IDs. Finish the night and clear obstructions before upgrading. Resolve any lock or damaged snapshot before retrying.
+Expansion adds characters and tools, repositions beds to keep the aisles open, and preserves existing inventory, balances and progress. New personal wallets start empty. The shared balance stays unchanged. No skipping, shrinking or reusing retired IDs. Finish the night and clear obstructions before upgrading. Resolve any lock or damaged snapshot before retrying.
 
 Each step first verifies an independent `ValleyBackup-…` directory beside the farm. It contains the exact latest committed snapshot and its manifest. Use the full-directory backup feature for extra files and older generations. Restore the desired backup into a **new** farm with the manager or copy the backup to a fresh directory and pass that copy to `--data`. Keep the original. The restored farm does not include later progress.

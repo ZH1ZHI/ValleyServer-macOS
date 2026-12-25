@@ -90,7 +90,7 @@ struct StorageView: View {
             Button("取消", role: .cancel) {}
             Button("备份并扩容") { expand() }
         } message: {
-            Text("先在原目录旁备份当前快照，再增加角色和床位。两人档会重新安排床位。无法直接缩容，恢复备份将创建扩容前的副本。")
+            Text("先在原目录旁备份当前快照，再增加角色和床位。扩容时会重新安排部分床位并留出过道。无法直接缩容，恢复备份将创建扩容前的副本。")
         }
         .alert("当前快照损坏，恢复上一代？", isPresented: $askFallback) {
             Button("取消", role: .cancel) { fallback = nil }

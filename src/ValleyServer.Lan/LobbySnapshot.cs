@@ -11,11 +11,16 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
     public const int DefaultPlayers = 4;
     public const int MaxPlayers = InitialWorld.MaxInitialPlayers;
 
-    // Each bed covers two columns and three rows. Preserve the old 3–4 player
-    // positions and leave row 7 clear between beds in the shared cabin.
+    // Keep existing 1–4 player layouts. In the larger cabin roster the east
+    // beds move one tile to the right, leaving aisles at columns 3 and 8.
     private static readonly ImmutableArray<Position> Beds =
         [new(5, 5), new(9, 5), new(5, 9), new(9, 9), new(2, 5), new(7, 5), new(2, 9), new(7, 9)];
-    internal static Position Bed(int index, int count) => count <= 2 ? new(5 + 4 * index, 7) : Beds[index];
+    internal static Position Bed(int index, int count)
+    {
+        if (count <= 2) return new(5 + 4 * index, 7);
+        var spot = Beds[index];
+        return count > 4 && spot.X == 9 ? spot with { X = 10 } : spot;
+    }
 
     // Vanilla clients have no UI for repairing a broken hoe or watering can.
     public static Task<ServerEngine> OpenAsync(ISnapshotStore store, WorldSnapshot initialWorld) =>

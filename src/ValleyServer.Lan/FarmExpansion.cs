@@ -65,6 +65,9 @@ internal static class FarmExpansion
             .Concat(entities.Trees.Select(t => (t.LocationId, t.Position)))
             .Concat(entities.Soil.Select(s => (s.LocationId, s.Position)))
             .Concat(entities.Resources.Select(r => (r.LocationId, r.Position))).ToHashSet();
+        foreach (var tile in FarmScene.AisleTiles(target))
+            if (occupied.Contains(("Cabin", tile)))
+                throw new InvalidDataException($"Clear the cabin aisle at ({tile.X}, {tile.Y}) before expanding.");
         for (int index = 0; index < target; index++)
         {
             var member = template.Players[index];

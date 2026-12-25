@@ -29,8 +29,30 @@ internal readonly record struct FarmScene(Guid? CabinId = null)
                 yield return ("Farm", new(x, y));
         yield return ("Farm", Entrance);
         yield return ("Cabin", Landing);
+        foreach (var tile in AisleTiles(snapshot.Members.Length)) yield return ("Cabin", tile);
         foreach (var bed in LobbyProtocol.VisibleBeds(snapshot))
             foreach (var tile in BedTiles(bed)) yield return ("Cabin", tile);
+    }
+
+    // Keep placeable objects out of the path from the door to every bed.
+    internal static IEnumerable<Position> AisleTiles(int count)
+    {
+        if (count <= 4) yield break;
+        for (int y = 5; y < LandingY; y++) yield return new(3, y);
+        for (int x = 4; x < 8; x++) yield return new(x, 7);
+        for (int y = 5; y <= 9; y++) yield return new(8, y);
+    }
+
+    // 1.6.15 leaves the farmer on the right half when the west side
+    // touches the wall or another bed. Only used if no landing delta arrived.
+    internal static Position WakePosition(WorldSnapshot world, Position bed)
+    {
+        var west = new Position(bed.X - 2, bed.Y);
+        bool blocked = west.X < 1 ||
+            world.Players.Any(p => p.HomeLocationId == "Cabin" && p.BedPosition is { } b && BedTiles(b).Contains(west)) ||
+            world.Entities!.Chests.Any(c => c.LocationId == "Cabin" && c.Position == west) ||
+            world.Entities.Objects.Any(o => o.LocationId == "Cabin" && o.Position == west);
+        return new(blocked ? bed.X : bed.X - 1, bed.Y + 0.5);
     }
 
     internal static IEnumerable<Position> BedTiles(Position bed)

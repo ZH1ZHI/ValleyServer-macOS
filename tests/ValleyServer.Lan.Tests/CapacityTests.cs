@@ -20,8 +20,25 @@ internal static class CapacityTests
             Check(LobbyProtocol.VisibleBeds(entry).SequenceEqual(world.Players.Select(p => p.BedPosition!.Value)),
                 $"not all {count} beds are usable");
             Check(world.Players.Select(p => p.ResumePosition).Distinct().Count() == count, "overlapping landing");
-            Check(FarmScene.Reserved(entry).Count(x => x.Location == "Cabin") == 6 * count + 1,
+            var mattresses = LobbyProtocol.VisibleBeds(entry).SelectMany(FarmScene.BedTiles).ToHashSet();
+            foreach (var player in world.Players)
+            {
+                var spot = player.BedPosition!.Value;
+                Check(new[] { spot.X - 2, spot.X + 1 }.Any(x =>
+                    x is >= 1 and <= 10 && !mattresses.Contains(new(x, spot.Y))),
+                    $"no free bedside tile for player {player.Id} on {count}-slot farm");
+            }
+            var reserved = FarmScene.Reserved(entry).Where(t => t.Location == "Cabin").Select(t => t.Tile).ToHashSet();
+            Check(mattresses.Count == 6 * count && reserved.IsSupersetOf(mattresses) && reserved.Contains(FarmScene.Landing),
                 "bed footprint or exit not reserved");
+            if (count > 4)
+            {
+                var walkway = Enumerable.Range(5, 7).Select(y => new Position(3, y))
+                    .Concat(Enumerable.Range(3, 6).Select(x => new Position(x, 7)))
+                    .Concat(Enumerable.Range(5, 5).Select(y => new Position(8, y))).ToHashSet();
+                Check(reserved.IsSupersetOf(walkway) && !mattresses.Overlaps(walkway),
+                    "no clear path from the door to each row of beds");
+            }
         }
         foreach (int count in new[] { 0, 9 })
         {

@@ -41,9 +41,9 @@ internal static class OvernightTests
         return id;
     }
 
-    private static byte[] SaveFrame(NetVersion clock, NetVersion version) => LobbyProtocol.Frame(0, w =>
+    private static byte[] SaveFrame(NetVersion clock, NetVersion version, long id = 1) => LobbyProtocol.Frame(0, w =>
     {
-        w.Write(1L);
+        w.Write(id);
         clock.Write(w, root: true);
         w.Write(true);
         w.Block(fields =>
@@ -52,7 +52,7 @@ internal static class OvernightTests
             fields.Block(xml => xml.Write("opaque"));
             fields.Write(0);
         });
-    }, 1);
+    }, id);
 
     private static void CheckWakeVersion(byte[] frame)
     {
@@ -254,17 +254,24 @@ internal static class OvernightTests
             await lan.Expect(player.Id, 30);
             await lan.Expect(player.Id, 14);
         }
-        for (long id = count; id >= 2; id--)
+        // Keep the player sleeping at the west wall. No animation packet is
+        // sent, so this exercises the host's default landing on a busy night.
+        long survivor = count >= 5 ? 5 : 1;
+        for (long id = count; id >= 1; id--)
         {
+            if (id == survivor) continue;
             await lan.Drop(id);
-            await lan.Expect(1, 19, id);
+            await lan.Expect(survivor, 19, id);
         }
-        lan.Send(1, LobbyProtocol.Barrier("start", 1));
-        await lan.Expect(1, 12);
-        await lan.Expect(1, 13);
-        await lan.Expect(1, 0, -2);
-        await FinishAlone(lan);
-        await lan.Expect(1, 0, -2);
+        lan.Send(survivor, LobbyProtocol.Barrier("start", survivor));
+        await lan.Expect(survivor, 12);
+        await lan.Expect(survivor, 13);
+        await lan.Expect(survivor, 0, -2);
+        await FinishAlone(lan, survivor);
+        await lan.Expect(survivor, 0, -2);
+        if (survivor == 5)
+            Check((await engine.InspectAsync()).OnlinePlayers.Single().Position == new Position(2, 5.5),
+                "west-wall landing differs from the 1.6.15 graphical client");
         Check((await engine.GetSleepRosterAsync()) is { DayId: 2, Players.Length: 1 } &&
             (await engine.EventsAsync()).Count(e => e.Payload is DaySettlementCompleted) == 1, "full roster settlement");
         Console.WriteLine($"PASS {count} farmhands in separate beds, unanimous lock, one settlement and {count - 1} departures");
@@ -392,26 +399,26 @@ internal static class OvernightTests
             "PASS forced boundary retries failed storage without early wake, duplicate settlement or lost session");
     }
 
-    public static async Task FinishAlone(LanFixture lan)
+    public static async Task FinishAlone(LanFixture lan, long id = 1)
     {
         foreach (string key in Steps.Skip(1))
         {
-            lan.Send(1, LobbyProtocol.Barrier(key, 1));
-            Check((await lan.Expect(1, 14, -2)).SequenceEqual(LobbyProtocol.Barrier(key)), "wrong barrier " + key);
-            if (key == "date") await lan.Expect(1, 14);
-            if (key == "dishOfTheDay") { await lan.Expect(1, 14); await lan.Expect(1, 14); }
-            if (key == "removeItemsFromWorld") await lan.Expect(1, 14);
+            lan.Send(id, LobbyProtocol.Barrier(key, id));
+            Check((await lan.Expect(id, 14, -2)).SequenceEqual(LobbyProtocol.Barrier(key)), "wrong barrier " + key);
+            if (key == "date") await lan.Expect(id, 14);
+            if (key == "dishOfTheDay") { await lan.Expect(id, 14); await lan.Expect(id, 14); }
+            if (key == "removeItemsFromWorld") await lan.Expect(id, 14);
         }
-        Check((await lan.Expect(1, 14)).SequenceEqual(LobbyProtocol.DayFinished()) &&
-            (await lan.Expect(1, 14)).SequenceEqual(LobbyProtocol.DaySaved()), "missing confirmation");
-        lan.Send(1, SaveFrame(new(77, 1), new(77, 1)));
+        Check((await lan.Expect(id, 14)).SequenceEqual(LobbyProtocol.DayFinished()) &&
+            (await lan.Expect(id, 14)).SequenceEqual(LobbyProtocol.DaySaved()), "missing confirmation");
+        lan.Send(id, SaveFrame(new(77, 1), new(77, 1), id));
         foreach (string key in new[] { "ready_for_save", "wakeup" })
         {
-            lan.Send(1, Ready(1, key: key));
-            Check((await lan.Expect(1, 31)).SequenceEqual(LobbyProtocol.ReadyAmounts(key, 1, 1)), "wrong survivor count");
-            int check = CheckLock(await lan.Expect(1, 31), key);
-            lan.Send(1, Ready(1, 4, check, key));
-            Check((await lan.Expect(1, 31)).SequenceEqual(LobbyProtocol.ReadyFinish(key)), "missing " + key);
+            lan.Send(id, Ready(id, key: key));
+            Check((await lan.Expect(id, 31)).SequenceEqual(LobbyProtocol.ReadyAmounts(key, 1, 1)), "wrong survivor count");
+            int check = CheckLock(await lan.Expect(id, 31), key);
+            lan.Send(id, Ready(id, 4, check, key));
+            Check((await lan.Expect(id, 31)).SequenceEqual(LobbyProtocol.ReadyFinish(key)), "missing " + key);
         }
     }
 }

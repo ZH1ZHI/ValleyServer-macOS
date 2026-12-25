@@ -111,6 +111,11 @@ internal static class ExpansionTests
                 { Chests = [entities.Chests[0] with { Position = new(4, 4) }] } };
             await store.WriteAsync(Guid.NewGuid(), blocked);
             await Reject(4);
+            var four = LobbySnapshot.NewFarm(playerCount: 4);
+            var blockedPassage = four with { Entities = four.Entities! with
+                { Chests = [four.Entities.Chests[0] with { Position = new(3, 8) }] } };
+            await store.WriteAsync(Guid.NewGuid(), blockedPassage);
+            await Reject(8);
             var current = JsonNode.Parse(await File.ReadAllTextAsync(manifest))!["Current"]!["File"]!.GetValue<string>();
             await File.WriteAllTextAsync(Path.Combine(data, current), "{}");
             Check((await store.LoadWithMetadataAsync()).Recovered, "damaged current fixture");
