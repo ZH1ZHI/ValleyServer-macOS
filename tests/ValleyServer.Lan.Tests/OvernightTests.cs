@@ -341,7 +341,9 @@ internal static class OvernightTests
         }
     }
 
-    private static async Task RetrySettlement(bool sleep)
+    internal static Task ReturnToTitleDuringSave() => RetrySettlement(sleep: true, returnToTitle: true);
+
+    private static async Task RetrySettlement(bool sleep, bool returnToTitle = false)
     {
         var store = new InterruptedSave();
         var world = LobbySnapshot.NewFarm(playerCount: 2);
@@ -366,7 +368,8 @@ internal static class OvernightTests
             {
                 // A blocked disk must not block the connection pump or send
                 // a premature completion message to the surviving player.
-                await lan.Drop(2);
+                if (returnToTitle) lan.Send(2, LobbyProtocol.PeerLeft(2));
+                else await lan.Drop(2);
                 await lan.Expect(1, 19, 2);
             }
             Check((await engine.InspectAsync()).Phase == WorldPhase.TransitionPending &&
@@ -395,7 +398,8 @@ internal static class OvernightTests
             events.Count(e => e.Payload is DaySettlementCompleted) == 1 &&
             events.Count(e => e.Payload is DayTransitionSaveCompleted) == 1 &&
             events.Count(e => e.Payload is DayStarted) == 1, "repeated settlement after write failure");
-        Console.WriteLine(sleep ? "PASS disconnect during blocked sleep save, retry same draft and wake surviving player" :
+        Console.WriteLine(returnToTitle ? "PASS return to title during blocked sleep save, retry once and wake survivor" :
+            sleep ? "PASS disconnect during blocked sleep save, retry same draft and wake surviving player" :
             "PASS forced boundary retries failed storage without early wake, duplicate settlement or lost session");
     }
 

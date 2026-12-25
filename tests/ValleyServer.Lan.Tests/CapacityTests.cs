@@ -48,8 +48,47 @@ internal static class CapacityTests
         }
         Console.WriteLine("PASS actual capacity and all bed footprints for one to eight players");
         foreach (int count in new[] { 4, 8 }) await FullFarm(count);
+        await ReturnToTitle();
+        await OvernightTests.ReturnToTitleDuringSave();
         await LostClaimNotice();
         await OvernightTests.FullRoster(8);
+    }
+
+    private static async Task ReturnToTitle()
+    {
+        var world = LobbySnapshot.NewFarm(playerCount: 8);
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+        await using var lan = new LanFixture(engine);
+        for (int id = 1; id <= 8; id++) await lan.Join(id);
+        var before = (await engine.InspectAsync()).OnlinePlayers;
+        var original = before.Single(p => p.PlayerId == 8);
+        var leave = LobbyProtocol.Frame(19, _ => { }, 8);
+        // A chat message on the same ordered channel proves the host consumed
+        // these invalid departures before we inspect the roster.
+        lan.Send(8, LobbyProtocol.Frame(19, _ => { }, 7));
+        lan.Send(8, LobbyProtocol.Frame(19, w => w.Write((byte)1), 8));
+        lan.Send(8, leave[..^1]);
+        lan.Send(8, [.. leave, 0]);
+        var chat = LobbyProtocol.Frame(10, w => { w.Write(1L); w.Write((short)0); w.Write("still here"); }, 8);
+        lan.Send(8, chat);
+        Check((await lan.Expect(1, 10, 8, skipOthers: true)).SequenceEqual(chat), "lost session after invalid leave");
+        Check((await engine.InspectAsync()).OnlinePlayers.Length == 8, "invalid leave freed a role");
+
+        // Vanilla sends an empty type 19 frame before tearing down the socket.
+        // Do not send a transport disconnect until all seven peers saw the exit.
+        lan.Send(8, leave);
+        await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Length == 7);
+        for (int id = 1; id <= 7; id++)
+            Check((await lan.Expect(id, 19, 8, skipOthers: true)).SequenceEqual(leave), "missing peer departure");
+        await lan.Drop(8);
+        await lan.Join(8);
+        var after = (await engine.InspectAsync()).OnlinePlayers;
+        Check(after.Length == 8 && !after.Any(p => p.SessionId == original.SessionId) &&
+            before.Where(p => p.PlayerId != 8).All(p => after.Any(a => a.SessionId == p.SessionId)),
+            "rejoin replaced the wrong session");
+        Check((await engine.EventsAsync()).Count(e => e.Payload is PlayerLeft) == 1,
+            "duplicate departure on transport close");
+        Console.WriteLine("PASS vanilla return to title releases only its own slot before transport disconnect");
     }
 
     private static async Task LostClaimNotice()

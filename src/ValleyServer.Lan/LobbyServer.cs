@@ -142,6 +142,16 @@ internal sealed partial class LobbyServer
     {
         if (!sessions.TryGetValue(connection, out var session) || message.LengthBits % 8 != 0 ||
             message.LengthBytes == 0) return false;
+        // The game notifies the host before closing its UDP connection. Respect
+        // this even during a save. CloseAsync also handles the later transport
+        // event and will only release this session once.
+        if (session.Actor is { } departing && message.DeliveryMethod == NetDeliveryMethod.ReliableOrdered &&
+            LobbyProtocol.IsDeparture(message.Data.AsSpan(0, message.LengthBytes), departing.PlayerId))
+        {
+            connection.Disconnect("Returned to title");
+            await CloseAsync(connection);
+            return true;
+        }
         if (settlement != null) return session.Actor != null;
         if (session.Actor is { } actor)
         {
