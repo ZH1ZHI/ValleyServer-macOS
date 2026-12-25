@@ -23,6 +23,12 @@
 
 仅支持标准的 2 → 4 → 8 路径。不支持跳级、缩容、替换已退役角色或在过夜结算中扩容。目录正被使用、当前一代损坏、床位、过道或新角色出生点被堵住时，先解决提示的问题。旧版本存档如需升级，先另存一份，再用当前版本打开副本并正常停服。
 
+## 同时选角与掉线
+
+两个人在选角页看到同一个空位时，先通过服务端校验的人会拿到这个角色。另一人可退出选角页再加入，选择其他空位。若已满员，需要等玩家离开。
+
+正常退回标题页通常很快就能重新选角。突然断网或退出通知丢失时，原角色可能仍显示在线。等约 25 秒再连接同一地址，选择原角色即可。若最后一人的连接意外中断，等待超时的这段时间里农场仍会走时。
+
 ## 回退
 
 每一步在存档旁创建一个独立的 `ValleyBackup-…` 目录，内含扩容前的当前快照原件与对应的 `current.json`。服务端重新读取并校验备份后才提交新人数。需要额外文件和历史快照时，先用「备份整个目录」。
@@ -38,5 +44,7 @@ Create an eight-player farm with `./start.sh --new-players 8 --data ./farm`. For
 Stop the host safely and wait for its final save. In **存档管理** select the next capacity and confirm **备份并扩容**. Alternatively use the commands above with the correct data directory (default `./lan-data`). Run the 4-slot command only for a two-player farm, then the 8-slot command only for a four-player farm. Compare the world ID, roster, calendar and wallet in the reports before restarting normally.
 
 Expansion adds characters and tools, repositions beds to keep the aisles open, and preserves existing inventory, balances and progress. New personal wallets start empty. The shared balance stays unchanged. No skipping, shrinking or reusing retired IDs. Finish the night and clear obstructions before upgrading. Resolve any lock or damaged snapshot before retrying.
+
+If two players see the same slot, the first valid claim wins. Reopen the selection screen to pick a different character, or wait for a vacancy. Returning to the title normally frees the slot quickly. A lost connection or exit notice may leave the character online for about 25 seconds. Reconnect to the same address and reclaim that character after the timeout. The farm clock can keep advancing during this interval even if the last player has lost connectivity.
 
 Each step first verifies an independent `ValleyBackup-…` directory beside the farm. It contains the exact latest committed snapshot and its manifest. Use the full-directory backup feature for extra files and older generations. Restore the desired backup into a **new** farm with the manager or copy the backup to a fresh directory and pass that copy to `--data`. Keep the original. The restored farm does not include later progress.

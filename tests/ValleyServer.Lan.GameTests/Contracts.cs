@@ -515,7 +515,8 @@ internal static class Contracts
                     int nights = int.Parse(args[2]);
                     if (nights is < 1 or > 112) throw new ArgumentOutOfRangeException(nameof(nights));
                     Console.WriteLine("READY network client");
-                    Pair.RunRoster(int.Parse(args[0]), nights, args[1] == "capacity-resume", count, address, true);
+                    int clock = int.Parse(Environment.GetEnvironmentVariable("ENTRY_CLOCK") ?? "600");
+                    Pair.RunRoster(int.Parse(args[0]), nights, args[1] == "capacity-resume", count, address, true, clock);
                     return 0;
                 }
                 if (args.Length > 3 || args.Length == 3 && args[1] is not ("four" or "four-resume" or "lan-four" or "income" or "income-start" or "capital" or "capital-start" or "market" or "parts"))

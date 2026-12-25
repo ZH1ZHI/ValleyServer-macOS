@@ -65,7 +65,7 @@ def stage(game, work, server, windowed, lan_only=False):
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],
                    cwd=work, check=True)
     if lan_only:
-        return
+        return compiler, refs, source
     if windowed and server is None:
         subprocess.run(["dotnet", "build", ROOT / "src/ValleyServer.Lan", "-c", "Release",
                         "-o", work / "server"], cwd=ROOT, check=True)

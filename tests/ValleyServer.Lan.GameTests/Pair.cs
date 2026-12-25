@@ -677,15 +677,15 @@ internal sealed partial class Pair : IDisposable
     private T WorldField<T>(string name) => (T)typeof(NetWorldState).GetField(name,
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
 
-    private void CheckRosterDay(int day, int count, long? joiningSince = null)
+    private void CheckRosterDay(int day, int count, long? joiningSince = null, int startTime = 600)
     {
         // The host clock runs while the other slots are still being selected.
         // A freshly settled morning must still be exactly 06:00.
         int clock = WorldField<NetInt>("timeOfDay").Value;
         long minutes = joiningSince.HasValue ? (Environment.TickCount64 - joiningSince.Value) / 7000 * 10 : 0;
-        int elapsed = (clock / 100 - 6) * 60 + clock % 100;
-        Require(clock >= 600 && clock % 100 < 60 && clock % 10 == 0 && elapsed <= minutes,
-            $"unexpected clock {clock} on peer {id}, day {day}, at most {minutes} minutes since dawn");
+        int elapsed = (clock / 100 - startTime / 100) * 60 + clock % 100 - startTime % 100;
+        Require(clock >= startTime && clock < 2600 && clock % 100 < 60 && clock % 10 == 0 && elapsed <= minutes,
+            $"unexpected clock {clock} on peer {id}, day {day}, at most {minutes} minutes since {startTime}");
         Require(WorldField<NetInt>("year").Value == (day - 1) / 112 + 1 &&
             (int)WorldField<NetEnum<Season>>("season").Value == (day - 1) / 28 % 4 &&
             WorldField<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
@@ -703,13 +703,14 @@ internal sealed partial class Pair : IDisposable
     public static void Four(int port, int days, bool resume, IPAddress server = null) =>
         RunRoster(port, days, resume, 4, server, false);
 
-    public static void RunRoster(int port, int days, bool resume, int count, IPAddress server, bool testContention)
+    public static void RunRoster(int port, int days, bool resume, int count, IPAddress server, bool testContention,
+        int entryClock = 600)
     {
         if (count is not (4 or 8)) throw new ArgumentOutOfRangeException(nameof(count));
         var players = Enumerable.Range(0, count).Select(_ => new Pair(server)).ToArray();
         try
         {
-            PlayRoster(players, port, days, resume, server, testContention);
+            PlayRoster(players, port, days, resume, server, testContention, entryClock);
             if (testContention)
             {
                 foreach (var player in players) player.client.Disconnect("roster complete");
@@ -720,7 +721,8 @@ internal sealed partial class Pair : IDisposable
         finally { foreach (var player in players) player.Dispose(); }
     }
 
-    private static void PlayRoster(Pair[] players, int port, int days, bool resume, IPAddress server, bool testContention)
+    private static void PlayRoster(Pair[] players, int port, int days, bool resume, IPAddress server, bool testContention,
+        int entryClock)
     {
         int count = players.Length;
         long? joiningSince = testContention ? Environment.TickCount64 : null;
@@ -745,7 +747,11 @@ internal sealed partial class Pair : IDisposable
             else players[i].Join(port, resume ? count - i : i + 1);
             Introduce(i);
         }
-        foreach (var p in players) p.CheckRosterDay(resume ? days + 1 : 1, count, joiningSince);
+        // The first introduction carries the saved time. Subsequent ones
+        // may see a later tick if selecting and connecting takes a while.
+        for (int i = 0; i < count; i++)
+            players[i].CheckRosterDay(resume ? days + 1 : 1, count, i == 0 ? null : joiningSince,
+                resume ? entryClock : 600);
         if (testContention)
         {
             using var extra = new Pair(server);

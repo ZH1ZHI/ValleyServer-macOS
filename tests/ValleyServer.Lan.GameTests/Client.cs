@@ -36,9 +36,10 @@ sealed partial class Client : GameComponent
     private IEnumerator<int> script;
     private int wait;
 
-    private Client(Game game) : base(game) { }
+    private readonly bool keepInput;
+    private Client(Game game, bool keepInput = false) : base(game) => this.keepInput = keepInput;
 
-    public static void Main()
+    private static void ObserveConnection()
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         Console.WriteLine($"ASSEMBLY {typeof(Game1).Assembly.GetName().Version}");
@@ -48,6 +49,11 @@ sealed partial class Client : GameComponent
             if (stack?.Contains("processIncomingMessage") == true || stack?.Contains("readActiveLocation") == true)
                 Console.WriteLine("NETWORK_ERROR " + e.Exception);
         };
+    }
+
+    public static void Main()
+    {
+        ObserveConnection();
         using var game = new GameRunner();
         GameRunner.instance = game;
         game.Components.Add(new Client(game));
@@ -66,16 +72,18 @@ sealed partial class Client : GameComponent
             }
             return;
         }
-        if (++frames == 30)
+        frames++;
+        // A newly created profile can still be applying its display settings
+        // when the title screen first appears, especially under SMAPI.
+        if (TestingRoster && Game1.options != null) Game1.options.pauseWhenOutOfFocus = false;
+        if (menu == null && (TestingRoster
+                ? frames >= 120 && Game1.gameMode == 0 && Game1.activeClickableMenu is TitleMenu
+                : frames == 30))
         {
-            Game1.input = new Neutral();
+            if (!keepInput) Game1.input = new Neutral();
             string address = TestingRoster ? Environment.GetEnvironmentVariable("TEST_SERVER") : "127.0.0.1";
             TitleMenu.subMenu = menu = new FarmhandMenu(new LidgrenClient(address));
         }
-        // Two open selection menus share focus on one test Mac. The game
-        // recreates Options on entering load mode, before multiplayer starts.
-        if (TestingRoster && frames >= 30 && Game1.options != null)
-            Game1.options.pauseWhenOutOfFocus = false;
         if (!selected && menu != null && menu.MenuSlots.Count > 0)
         {
             if (TestingRoster && !ReadyToSelect()) return;
@@ -85,7 +93,7 @@ sealed partial class Client : GameComponent
         if (script == null)
         {
             if (frames % 600 == 0)
-                Console.WriteLine($"JOIN WAIT selected={selected} mode={Game1.gameMode} multiplayer={Game1.multiplayerMode} menu={Game1.activeClickableMenu?.GetType().Name}");
+                Console.WriteLine($"JOIN WAIT selected={selected} offer={menu?.MenuSlots.Count} current={menu != null && TitleMenu.subMenu == menu} mode={Game1.gameMode} multiplayer={Game1.multiplayerMode} menu={Game1.activeClickableMenu?.GetType().Name}");
             if (Game1.gameMode != 3 || Game1.multiplayerMode != 1) return;
             Console.WriteLine($"JOINED {Me.UniqueMultiplayerID} {Map.NameOrUniqueName} day={Game1.dayOfMonth}");
             Check(Me.UniqueMultiplayerID == (TestingRoster ? RoleNumber : First ? 1 : 2), "role");
