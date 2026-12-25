@@ -27,7 +27,7 @@
 
 两个人在选角页看到同一个空位时，先通过服务端校验的人会拿到这个角色。另一人可退出选角页再加入，选择其他空位。若已满员，需要等玩家离开。
 
-正常退回标题页通常很快就能重新选角。突然断网或退出通知丢失时，原角色可能仍显示在线。等约 25 秒再连接同一地址，选择原角色即可。若最后一人的连接意外中断，等待超时的这段时间里农场仍会走时。
+正常退回标题页时，服务端收到游戏退出通知或连接断开事件就会释放原角色。突然断网或两种通知都没送达时，原角色可能仍显示在线。等约 25 秒再连接同一地址，选择原角色即可。若最后一人的连接意外中断，等待超时的这段时间里农场仍会走时。
 
 ## 回退
 
@@ -45,6 +45,6 @@ Stop the host safely and wait for its final save. In **存档管理** select the
 
 Expansion adds characters and tools, repositions beds to keep the aisles open, and preserves existing inventory, balances and progress. New personal wallets start empty. The shared balance stays unchanged. No skipping, shrinking or reusing retired IDs. Finish the night and clear obstructions before upgrading. Resolve any lock or damaged snapshot before retrying.
 
-If two players see the same slot, the first valid claim wins. Reopen the selection screen to pick a different character, or wait for a vacancy. Returning to the title normally frees the slot quickly. A lost connection or exit notice may leave the character online for about 25 seconds. Reconnect to the same address and reclaim that character after the timeout. The farm clock can keep advancing during this interval even if the last player has lost connectivity.
+If two players see the same slot, the first valid claim wins. Reopen the selection screen to pick a different character, or wait for a vacancy. On return to title, the host frees the slot on either the game's leave message or a transport disconnect. An abrupt loss with neither notification may leave the character online for about 25 seconds. Reconnect to the same address and reclaim that character after the timeout. The farm clock can keep advancing during this interval even if the last player has lost connectivity.
 
 Each step first verifies an independent `ValleyBackup-…` directory beside the farm. It contains the exact latest committed snapshot and its manifest. Use the full-directory backup feature for extra files and older generations. Restore the desired backup into a **new** farm with the manager or copy the backup to a fresh directory and pass that copy to `--data`. Keep the original. The restored farm does not include later progress.

@@ -2,7 +2,7 @@
 
 [English](#english) · [Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) · [新建、扩容与回退](player-capacity.md)
 
-**2026-12-25，局域网验收通过。** 独立服 `8ccdf40` 的八个位置都能由玩家使用。新建默认四人，可选 1–8 人。打开旧档保留原人数。要给两人或四人档增加角色，先安全停服，再按 2 → 4 → 8 逐级备份扩容。
+**2026-12-25，局域网验收通过。** 独立服 [`01dfc1e`](https://github.com/ZH1ZHI/ValleyServer-macOS/commit/01dfc1e90bb69c3592dee5b0d16eaf41dca00d44) 的八个位置都能由玩家使用。新建默认四人，可选 1–8 人。打开旧档保留原人数。要给两人或四人档增加角色，先安全停服，再按 2 → 4 → 8 逐级备份扩容。
 
 ## 实测环境
 
@@ -14,16 +14,16 @@ Mac mini（Apple Silicon，32 GiB，macOS 15.8.3）运行解压包中的 arm64 �
 
 | 客户端 | 操作与观察 | 存档修订号（首次停服 → 重启复测后停服） |
 | --- | --- | --- |
-| 原版图形 4/4 | 成对选角，4 → 3 → 4，四人步行进床并确认睡觉，16 次醒来位置核对，返回农场，重进第 2 天 | 88 → 99 |
-| 原版图形 8/8 | 成对选角，8 → 7 → 8，八人各自步行进床并确认睡觉，64 次醒来位置核对，全部走回过道，返回农场，重进第 2 天 | 171 → 197 |
+| 原版图形 4/4 | 成对选角，4 → 3 → 4，四人步行进床并确认睡觉，16 次醒来位置核对，返回农场，重进第 2 天 | 87 → 98 |
+| 原版图形 8/8 | 成对选角，8 → 7 → 8，八人各自步行进床并确认睡觉，64 次醒来位置核对，全部走回过道，返回农场，重进第 2 天 | 172 → 198 |
 | 原版图形 4 + SMAPI 图形 4 | 偶数角色加载本地 HUD 模组，8 号退出再接回，全员过夜。核对 64 个醒来位置，重启后八人重进第 2 天 | 174 → 201 |
 | 无窗口 4/4 | 两人抢最后一位仅一人成功，拒绝第 5 个连接。释放并补位，过夜后核对 12 个同伴位置，重启逆序登录 | 29 → 37 |
 | 无窗口 8/8 | 同样的抢位与补位，拒绝第 9 个连接，原有玩家继续在线。过夜后核对 56 个同伴位置，重启逆序登录 | 53 → 69 |
-| 从旧版共享档扩至 8/8，原版图形 | 用管理器内置服务程序扩容。八个窗口补位、切图、过夜、走回过道、返回农场，重启后再次满员 | 173 → 202 |
-| 定向丢包 8/8，无窗口 | 首次拒绝、8 号退出和最终离开通知各丢一次。席位自动释放，补位后继续四夜。重启后逆序重连，回到第 5 天 | 115 → 132 |
+| 从旧版共享档扩至 8/8，原版图形 | 用管理器内置服务程序扩容。八个窗口补位、切图、过夜、走回过道、返回农场，重启后再次满员 | 172 → 198 |
+| 定向丢包 8/8，无窗口 | 分别丢弃一次抢位拒绝、8 号退出和最后一人离开的通知。席位自动释放，补位后继续四夜。重启后逆序重连，回到第 5 天 | 115 → 132 |
 | 从旧版分账档扩至 8/8，无窗口 | 每级备份都能用旧版打开副本。连续结算 112 夜，核对 6,272 个同伴位置，逆序登录时为第二年春 1 日 | 2053 → 2069 |
 
-表中八组测试都等到了在线数归零。逐组比较停服前的最后一条状态与重启后的就绪记录，除事件名称外所有字段均一致，包括修订号、日期、时间、角色和钱包。另行核对角色位置。图形窗口还各自检查了背包中的 10 个木材。扩容专项另行比较共享与分账档中的背包、日历、余额和世界进度。拒绝占用中、跳级、床位或通道受阻、当前快照损坏以及世界 ID 不符的请求。解压包的 `start.sh` 也已用含空格的路径验证新建与重启。
+每个测试档独立计数，修订号可以重复。表中八组测试都等到了在线数归零。逐组比较停服前的最后一条状态与重启后的就绪记录，除事件名称外的 22 个字段均一致，包括修订号、日期、时间、角色和钱包。另行核对角色位置。图形窗口还各自检查了背包中的 10 个木材。扩容专项另行比较共享与分账档中的背包、日历、余额和世界进度。拒绝占用中、跳级、床位或通道受阻、当前快照损坏以及世界 ID 不符的请求。解压包的 `start.sh` 也已用含空格的路径验证新建与重启。
 
 **实测发现的缺陷**　早期八人布局让 6、8 号床的角色无法走回过道。修复后，五至八人布局预留两条过道，还修正了缺少起床位置更新时靠西墙床位的落点。一至四人布局保持不变。若用过修复前的五至八人开发测试档，请新建测试档，或用原两人、四人备份的副本重新扩容。
 
@@ -35,17 +35,34 @@ Mac mini（Apple Silicon，32 GiB，macOS 15.8.3）运行解压包中的 arm64 �
 
 ### 同时抢位与意外断线
 
-在测试机上对与专用测试服之间的双向流量注入延迟、重复和丢包。两人同时抢最后一个角色时，旧版本只发一次拒绝提示。测试中第 13 个数据报正好被丢弃，落选方 6 秒内未收到提示。服务端现在对这种有效请求额外发一次拒绝提示。复测时第 13 个数据报丢失，第 14 个送达，获胜方保持在线。两份提示同时丢失时仍可能超时。
+测试机上的转发器只处理本轮专用测试服的流量，模拟双向延迟、重复和丢包。两人同时抢最后一个角色时，旧版本只发一次拒绝提示。测试中第 13 个数据报正好被丢弃，落选方 6 秒内未收到提示。服务端现在对这种有效请求额外发一次拒绝提示。复测时第 13 个数据报丢失，第 14 个送达，获胜方保持在线。两份提示同时丢失时仍可能超时。
 
-另一次定向丢包模拟 8 号突然断网。服务端沿用约 25 秒的连接超时，七名玩家都收到离线通知，8 号可重选原角色。这次专项把观察掉线的时间设为 30 秒，抢位提示的检查仍为 6 秒。最后一人的退出包丢失时，农场继续走时到 6 点 30 分才暂停。停服报告、重启后的服务端和首位重连客户端读数一致。首次运行与重启复测共丢弃 401 次、重复 528 次、延迟 693 次。此项使用专门的测试转发器，默认复测命令直接连接，不注入故障。
+另一次定向丢包模拟 8 号突然断网。服务端沿用约 25 秒的连接超时，七名玩家都收到离线通知，8 号可重选原角色。这次专项把观察掉线的时间设为 30 秒，抢位提示的检查仍为 6 秒。最后一人的退出包丢失时，农场继续走时到 6 点 30 分才暂停。停服报告、重启后的服务端和首位重连客户端读数一致。首次运行与重启复测共丢弃 393 次、重复 515 次、延迟 675 次。此项使用专门的测试转发器，默认复测命令直接连接，不注入故障。
 
-另有一次四人图形测试，四个窗口均回到标题页，但 15 秒后仍有两个角色在线。测试脚本在连接超时前安全停服，保存修订号 90。这次无法判定两个角色是否会自然释放。重启后四人均成功重进第 2 天，原世界、钱包、角色及位置一致，退出并停服后为修订号 101。表中列出的是另一个新档的完整复测，给足 30 秒观察时间，两轮均在窗口结束后一秒内观察到在线数归零。
+### 退回标题页与连接中断
 
-用独立诊断副本跟踪四个测试窗口退回标题页的过程。含补位在内，五次都收到了游戏的 19 号退出通知。该版本只在传输连接关闭时释放角色。提前停服的那一轮没有记录通知内容，无法据此判定当时哪些包送达。
+在修复前的 `8ccdf40` 上有一次四人图形测试，四个窗口均回到标题页，但 15 秒后仍有两个角色在线。测试脚本在连接超时前安全停服，保存修订号 90。这次无法判定两个角色是否会自然释放。重启后四人均成功重进第 2 天，原世界、钱包、角色及位置一致，退出并停服后为修订号 101。该次提前停服仅用于验证恢复，未计入表中八组。
 
-**资源采样**　八个原版图形窗口满员期间，按最近一次服务端在线状态筛选 Mac mini 上约每秒一次的 `ps` 读数，共 19 个样本。服务端进程 RSS 中位数 143.2 MiB，采样最高 148.3 MiB。CPU 中位数 7.2%，采样最高 47.8%。仅覆盖此次短时会话，未计客户端，也不能据此推算长时间运行的内存上限。
+另一次四人诊断含补位，共五次退回标题页，均收到游戏的 19 号退出通知。提前停服的那轮没有记录通知内容，无法断定当时哪些包送达。旧版仅在底层连接关闭时释放角色。新版也接收来自当前角色、格式完整且内容为空的可靠有序退出通知，两个事件只清理一次。写盘暂时受阻时也可离开，重试后只结算一次。
 
-**回归**　引擎 300/300、LAN 224/224、管理器 47/47、验收脚本 42/42。解压包在本机常规回环 30/30、模拟弱网 30/30、居民日程 2/2。弱网代理记录丢弃 536 次、重复 704 次、延迟 893 次。回环套件与八人跨机弱网专项分开运行。[SMAPI 专项](smapi-client.md)另有四个模拟 SMAPI 上下文与四个普通连接同服的测试。
+用相同的八人无窗口驱动在 Mac mini 对比新旧版本。8 号只发送游戏的退出通知，等其余七人看到离开后再关闭连接。旧版第一个观察者等了 6 秒仍未收到通知。新版这次实测 28 毫秒内七人都收到，8 号补位后八人顺利过夜。这个读数来自单次局域网对照。两种通知都未送达时仍需等待连接超时。新版四人与八人原版窗口各运行两轮，四轮均在客户端脚本结束后一秒内观察到在线人数归零。
+
+### 服务端占用与回归
+
+**资源采样**　八个原版图形窗口满员期间，按最近一次服务端在线状态筛选 Mac mini 上约每秒一次的 `ps` 读数，共 19 个样本。服务端进程 RSS 中位数 141.6 MiB，采样最高 142.8 MiB。CPU 中位数 6.0%，采样最高 39.0%。仅覆盖此次短时会话，未计客户端，也不能据此推算长时间运行的内存上限。
+
+**回归**　引擎 300/300、LAN 226/226、管理器 47/47、验收脚本 42/42。解压包在本机常规回环 30/30、模拟弱网 30/30、居民日程 2/2。弱网代理记录丢弃 533 次、重复 698 次、延迟 888 次。回环套件与八人跨机弱网专项分开运行。[SMAPI 专项](smapi-client.md)另有四个模拟 SMAPI 上下文与四个普通连接同服的测试。
+
+## 本地测试包 / Local packages tested
+
+以下摘要仅标识本轮使用的两个压缩包。管理器采用本地临时签名，未通过 Apple 公证。本轮未发布 GitHub Release。
+
+These SHA-256 values identify the local test archives only. The manager is ad hoc signed and has not been notarized. These packages have not been published as a GitHub Release.
+
+| 入口 / Package | SHA-256 |
+| --- | --- |
+| CLI · arm64 | `26575603966ea1b3c1e89d807c8be3d932641ac52894f79b74d5b24c149bc5e6` |
+| Valley Manager 0.4.0 · arm64 | `f02a12cb7aad47f4ad39ca1135a824b738c8a7384dced307a4c905bcebd37431` |
 
 ## 复测方法
 
@@ -62,13 +79,13 @@ python3 -B tests/ValleyServer.Lan.GameTests/capacity.py --address 192.168.1.20 -
 python3 -B tests/ValleyServer.Lan.GameTests/capacity.py --address 192.168.1.20 --port 24642 --players 8 --windowed --resume
 ```
 
-四人复测换一个空目录，把三条命令的人数都改为 4。无窗口复测再换一个空目录，去掉两条客户端命令中的 `--windowed`。长测时两条客户端命令都加 `--days 112`。无窗口重启测试默认从早上 6 点整开始。若停服报告中的 `Calendar.TimeOfDay` 为 630，在重连命令后加 `--resume-time 630`。图形模式固定一夜。旧档扩容长测从未游玩的第一天标准分账测试档开始。不要混用不同组的农场。
+四人复测换一个空目录，把三条命令的人数都改为 4。无窗口复测再换一个空目录，去掉两条客户端命令中的 `--windowed`。长测时两条客户端命令都加 `--days 112`。无窗口重启测试默认从早上 6 点整开始。若停服报告中的 `Calendar.TimeOfDay` 为 630，在重连命令后加 `--resume-time 630`。图形模式固定一夜。旧档扩容长测从未游玩的第一天标准分账测试档开始。不要混用不同组的农场。用 `dotnet run --project tests/ValleyServer.Lan.Tests -c Release -- --capacity` 单独复测退出通知、其他角色保护、抢位丢包和过夜保存重试。
 
 混合复测另开新档，给两条图形客户端命令都加上 `--smapi-installer ~/Downloads/SMAPI-4.5.2-installer.zip`。使用 [SMAPI 4.5.2 官方发布页](https://github.com/Pathoschild/SMAPI/releases/tag/4.5.2)的单层 ZIP 包。脚本核对 SHA-256 后只读取 macOS 组件，在临时目录编译测试模组。不会执行安装器、加载个人模组或更改本机游戏安装。隔离环境关闭在线更新并省略 Steam 平台库，因此 SMAPI 日志中只允许预期的 `Error connecting to Steam.` 错误。
 
 ## English
 
-**LAN acceptance passed on 2026-12-25.** All eight slots are playable on standalone build `8ccdf40`. New farms default to four and support 1–8 players. Existing farms retain their roster. See [offline expansion and recovery](player-capacity.md#english).
+**LAN acceptance passed on 2026-12-25.** All eight slots are playable on standalone build [`01dfc1e`](https://github.com/ZH1ZHI/ValleyServer-macOS/commit/01dfc1e90bb69c3592dee5b0d16eaf41dca00d44). New farms default to four and support 1–8 players. Existing farms retain their roster. See [offline expansion and recovery](player-capacity.md#english).
 
 An Apple Silicon Mac mini with 32 GiB running macOS 15.8.3 hosted the extracted arm64 package. A single M1 Pro MacBook Pro with 16 GiB ran the clients over UDP using game 1.6.15 build 24356. Each graphical process used a separate profile, window and vanilla game loop. A driver kept unfocused windows active, selected characters in pairs, changed maps and controlled movement and sleep through the game. The headless driver used the game's network libraries for controlled slot races and repeated nights.
 
@@ -76,15 +93,16 @@ An Apple Silicon Mac mini with 32 GiB running macOS 15.8.3 hosted the extracted 
 - **Four vanilla and four SMAPI windows** filled a separate farm. Slots 2, 4, 6 and 8 used SMAPI 4.5.2 with Roster Overlay 1.0.0. Nine sets of logs confirmed the mod loaded and drew a HUD marker across the first join, slot 8's return and four more joins after restart. All eight slept, checked 64 wake positions and rejoined on day 2. An earlier run timed out in window 4 before the host saw a connection. The driver now waits at least 120 frames and requires a ready title menu in each isolated working directory. The full rerun passed.
 - **Four and eight headless clients** raced two requests for the final slot. Exactly one succeeded. A further connection was refused without displacing anyone. After reclaiming a slot and sleeping, all peers verified each other's positions and rejoined in reverse order after restart.
 - **An older shared-wallet farm** expanded in two steps using the server bundled with Valley Manager. All eight vanilla windows completed the overnight cycle and rejoined on day 2. This run exercised the embedded executable over SSH. The manager UI was covered by the Swift tests.
-- **An impaired LAN run** dropped the first refusal of a contested slot. A redundant notice reached the losing client within six seconds. If both packets are lost the client can still time out. Dropping the eighth player's exit packet kept the slot busy until the normal transport timeout of about 25 seconds. Seven peers saw the departure and the player reclaimed the slot. The test allowed 30 seconds to observe this timeout. After four nights, a lost final exit advanced the game clock to 06:30 before it paused. The save, restarted host and first rejoining client agreed on that time. This separate test forwarder recorded 401 drops, 528 duplicates and 693 delays. The commands above use a direct link.
-- **An older split-wallet farm** expanded from two to four to eight players. The previous host opened copies of both backups. Eight headless clients completed 112 nights and 6,272 peer position checks, then rejoined in reverse order on Spring 1, year 2. In all eight completed scenarios the last status and the next ready event matched in every field except the event name, including the save revision, time, world ID, roster and wallet. The player positions matched. Each test waited for zero players online.
-- **An additional early shutdown** occurred with two slots still online 15 seconds after four windows returned to title. The driver stopped the host before the transport timeout, so this attempt could not establish whether both slots would clear naturally. The host saved revision 90. All four rejoined on day 2 and exited cleanly at revision 101. The world, wallet, players and positions matched. The fresh four-player rerun in the table allowed 30 seconds for release and observed zero online within one second of client exit on both visits.
-- **A separate diagnostic build** saw a game-level type 19 leave notice on all five returns to title in a four-window run including the replacement. This build releases slots on transport disconnect. The earlier interrupted run did not capture the notifications, so it cannot establish which packets arrived.
+- **An impaired LAN run** dropped the first refusal of a contested slot. A redundant notice reached the losing client within six seconds. If both packets are lost the client can still time out. Dropping the eighth player's exit packet kept the slot busy until the normal transport timeout of about 25 seconds. Seven peers saw the departure and the player reclaimed the slot. The test allowed 30 seconds to observe this timeout. After four nights, a lost final exit advanced the game clock to 06:30 before it paused. The save, restarted host and first rejoining client agreed on that time. This separate test forwarder recorded 393 drops, 515 duplicates and 675 delays. The commands above use a direct link.
+- **An older split-wallet farm** expanded from two to four to eight players. The previous host opened copies of both backups. Eight headless clients completed 112 nights and 6,272 peer position checks, then rejoined in reverse order on Spring 1, year 2. In all eight completed scenarios the last status and the next ready event matched in all 22 fields other than the event name, including the save revision, time, world ID, roster and wallet. The player positions matched. Each test waited for zero players online.
+- **An additional early shutdown on `8ccdf40`** occurred with two slots still online 15 seconds after four windows returned to title. The driver stopped the host before the transport timeout, so this attempt could not establish whether both slots would clear naturally. The host saved revision 90. All four rejoined on day 2 and exited cleanly at revision 101. The world, wallet, players and positions matched. This separate recovery case is excluded from the eight completed scenarios.
+- **A separate diagnostic build** saw a game-level type 19 leave notice on all five returns to title in a four-window run including the replacement. The earlier interrupted run did not record the messages. The new host handles a reliable ordered empty departure from its own player as well as transport disconnects, releasing the slot only once. A blocked overnight save can retry and settle once while a player exits.
+- **A controlled comparison** kept the eighth client's socket open after sending the game leave message. The first observer on the older host timed out after six seconds. On the updated host, all seven peers saw the departure within 28 ms in this run. The eighth player reclaimed the slot and everyone slept. This single LAN observation provides no latency guarantee. Losing both notices still requires the transport timeout. In both visits with four and eight vanilla windows, the host reported zero online within one second of the client driver completing.
 - **A blocked exit for beds 6 and 8** surfaced during graphical testing. The corrected layout for five to eight players keeps two aisles open and fixes the west-wall wake position when the client sends no landing update. Use a new farm or expand a copy of the earlier two- or four-player backup if you tested an intermediate build with the old five- to eight-bed layout.
-- **Host measurements** used 19 samples of the server process at roughly one-second intervals with eight vanilla windows online. Median RSS was 143.2 MiB and the highest sample was 148.3 MiB. Median CPU was 7.2% and the highest sample was 47.8%. These short observations exclude the clients and do not bound long-term usage.
-- **Regression** passed 300 engine, 224 LAN, 47 manager and 42 acceptance-driver tests. The package passed 30 ordinary and 30 impaired loopback cases plus two NPC schedule cases. Fault injection ran separately from the eight-player LAN sessions. [SMAPI tests](smapi-client.md#english) also exercised four simulated mod contexts alongside four regular clients.
+- **Host measurements** used 19 samples of the server process at roughly one-second intervals with eight vanilla windows online. Median RSS was 141.6 MiB and the highest sample was 142.8 MiB. Median CPU was 6.0% and the highest sample was 39.0%. These short observations exclude the clients and do not bound long-term usage.
+- **Regression** passed 300 engine, 226 LAN, 47 manager and 42 acceptance-driver tests. The package passed 30 ordinary and 30 impaired loopback cases plus two NPC schedule cases. The impaired loopback tests recorded 533 drops, 698 duplicates and 888 delays. Fault injection ran separately from the eight-player LAN sessions. [SMAPI tests](smapi-client.md#english) also exercised four simulated mod contexts alongside four regular clients.
 
-To reproduce, use a disposable day-one farm. The tests advance and save the world. Replace the example host IP in the commands above. Run the first line from the extracted package and the second from the repository on a Mac with the game, .NET 10 SDK, Clang and Rosetta for x64 game components. Wait for zero players online, then safely stop and restart the host using the same directory before the third command. For four players, use a fresh directory and set all three counts to 4. For headless tests, use another fresh directory and omit `--windowed` on both client runs. Add `--days 112` to both for a full year. A headless restart expects 06:00 by default. If the saved `Calendar.TimeOfDay` is 630, add `--resume-time 630` to the resume command. Graphical runs cover one night.
+To reproduce, use a disposable day-one farm. The tests advance and save the world. Replace the example host IP in the commands above. Run the first line from the extracted package and the second from the repository on a Mac with the game, .NET 10 SDK, Clang and Rosetta for x64 game components. Wait for zero players online, then safely stop and restart the host using the same directory before the third command. For four players, use a fresh directory and set all three counts to 4. For headless tests, use another fresh directory and omit `--windowed` on both client runs. Add `--days 112` to both for a full year. A headless restart expects 06:00 by default. If the saved `Calendar.TimeOfDay` is 630, add `--resume-time 630` to the resume command. Graphical runs cover one night. Use `dotnet run --project tests/ValleyServer.Lan.Tests -c Release -- --capacity` for isolated checks of departure messages, unaffected peers, lost slot refusals and retries during overnight saves.
 
 For a mixed run, use a fresh farm and add `--smapi-installer ~/Downloads/SMAPI-4.5.2-installer.zip` to both graphical client commands. Use the single ZIP from the [official SMAPI 4.5.2 release](https://github.com/Pathoschild/SMAPI/releases/tag/4.5.2). The driver verifies its SHA-256, reads the macOS payload and builds the HUD test mod in temporary directories. It leaves the original game and personal mods untouched and never runs the installer. These isolated profiles disable online updates and omit Steam platform libraries. The only permitted SMAPI log error is the expected `Error connecting to Steam.`.
 

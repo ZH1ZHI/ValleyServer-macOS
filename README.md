@@ -80,7 +80,7 @@
 
 | 截至 2026-12-25 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 300/300、LAN 224/224、管理器 47/47、验收脚本 42/42。解压包常规回环 30/30、模拟弱网 30/30、居民日程 2/2 |
+| 独立版自动化测试 | 引擎 300/300、LAN 226/226、管理器 47/47、验收脚本 42/42。解压包常规回环 30/30、模拟弱网 30/30、居民日程 2/2 |
 | [MP-1 四人与八人验收](docs/mp1-acceptance.md) | Mac mini 开服，另一台 Mac 分别运行 4 个和 8 个原版图形窗口，实测满员、补位、切图、过夜和重启。旧档扩至八人后，八个无窗口客户端连续过夜 112 次并逆序重连 |
 | 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | [Mac mini 验收报告](docs/lan-acceptance.md)记录了 11 项无窗口联机和 5 项图形联机。两份 #3 测试档分别正常启动、补图重启，存档字段均保持一致 |
@@ -164,7 +164,7 @@ At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe ret
 
 | As of 2026-12-25 | Verified |
 | --- | --- |
-| Standalone automated tests | 300/300 engine, 224/224 LAN, 47/47 manager and 42/42 acceptance-driver checks. The extracted package passed 30/30 loopback cases, 30/30 under simulated network faults and 2/2 NPC schedule cases. |
+| Standalone automated tests | 300/300 engine, 226/226 LAN, 47/47 manager and 42/42 acceptance-driver checks. The extracted package passed 30/30 loopback cases, 30/30 under simulated network faults and 2/2 NPC schedule cases. |
 | [MP-1 four- and eight-player tests](docs/mp1-acceptance.md#english) | A Mac mini hosted groups of four and eight scripted vanilla windows on another Mac. Both groups filled the farm, reclaimed a slot, changed maps, slept and rejoined after restart. Eight headless clients also played 112 nights on an expanded save and rejoined in reverse order. |
 | Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | The [Mac mini report](docs/lan-acceptance.md) covers 11 headless and five graphical cases. Two copied #3 saves retained all fields across regular startup and a restart with `--extend-maps`. |
