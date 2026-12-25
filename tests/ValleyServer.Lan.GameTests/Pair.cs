@@ -677,12 +677,19 @@ internal sealed partial class Pair : IDisposable
     private T WorldField<T>(string name) => (T)typeof(NetWorldState).GetField(name,
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
 
-    private void CheckRosterDay(int day, int count)
+    private void CheckRosterDay(int day, int count, long? joiningSince = null)
     {
+        // The host clock runs while the other slots are still being selected.
+        // A freshly settled morning must still be exactly 06:00.
+        int clock = WorldField<NetInt>("timeOfDay").Value;
+        long minutes = joiningSince.HasValue ? (Environment.TickCount64 - joiningSince.Value) / 7000 * 10 : 0;
+        int elapsed = (clock / 100 - 6) * 60 + clock % 100;
+        Require(clock >= 600 && clock % 100 < 60 && clock % 10 == 0 && elapsed <= minutes,
+            $"unexpected clock {clock} on peer {id}, day {day}, at most {minutes} minutes since dawn");
         Require(WorldField<NetInt>("year").Value == (day - 1) / 112 + 1 &&
             (int)WorldField<NetEnum<Season>>("season").Value == (day - 1) / 28 % 4 &&
             WorldField<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
-            WorldField<NetInt>("timeOfDay").Value == 600 && WorldField<NetInt>("daysPlayed").Value == day &&
+            WorldField<NetInt>("daysPlayed").Value == day &&
             host.Value.stats.DaysPlayed == day, $"calendar on peer {id} day {day}");
         Require(Actor.Items[0]?.Stack == 10 && Actor.craftingRecipes.Count() == 4 &&
             world.Value.CurrentPlayerLimit == count && world.Value.HighestPlayerLimit == count &&
@@ -716,6 +723,7 @@ internal sealed partial class Pair : IDisposable
     private static void PlayRoster(Pair[] players, int port, int days, bool resume, IPAddress server, bool testContention)
     {
         int count = players.Length;
+        long? joiningSince = testContention ? Environment.TickCount64 : null;
         string label = count == 8 ? "eight" : "four";
         string transport = server == null ? "loopback" : "LAN";
         void Introduce(int i)
@@ -737,7 +745,7 @@ internal sealed partial class Pair : IDisposable
             else players[i].Join(port, resume ? count - i : i + 1);
             Introduce(i);
         }
-        foreach (var p in players) p.CheckRosterDay(resume ? days + 1 : 1, count);
+        foreach (var p in players) p.CheckRosterDay(resume ? days + 1 : 1, count, joiningSince);
         if (testContention)
         {
             using var extra = new Pair(server);
@@ -758,7 +766,7 @@ internal sealed partial class Pair : IDisposable
                 players[^1] = new Pair(server);
                 players[^1].Join(port, count);
                 Introduce(count - 1);
-                foreach (var p in players) p.CheckRosterDay(1, count);
+                foreach (var p in players) p.CheckRosterDay(1, count, joiningSince);
                 Console.WriteLine($"CHECK slot {count} released, reclaimed and visible to all players");
             }
         }

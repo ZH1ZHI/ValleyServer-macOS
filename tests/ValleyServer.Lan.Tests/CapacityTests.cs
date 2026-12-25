@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Lidgren.Network;
 using ValleyServer.Lan;
 using ValleyServer.Standalone;
@@ -47,7 +48,73 @@ internal static class CapacityTests
         }
         Console.WriteLine("PASS actual capacity and all bed footprints for one to eight players");
         foreach (int count in new[] { 4, 8 }) await FullFarm(count);
+        await LostClaimNotice();
         await OvernightTests.FullRoster(8);
+    }
+
+    private static async Task LostClaimNotice()
+    {
+        // Both clients have a valid offer for slot eight. Drop the first
+        // refusal on the losing client's private loopback path.
+        const string reason = "Invalid or unavailable farmhand";
+        var bytes = System.Text.Encoding.UTF8.GetBytes(reason);
+        var world = LobbySnapshot.NewFarm(playerCount: 8);
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+        await using var lan = new LanFixture(engine);
+        for (int i = 1; i < 8; i++) await lan.Join(i);
+
+        using var relay = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        using var stop = new CancellationTokenSource();
+        int notices = 0;
+        var pipe = Relay();
+        var late = Client();
+        try
+        {
+            var roster = await Connect(late, ((IPEndPoint)relay.Client.LocalEndPoint!).Port);
+            Check(roster[25] == 1, "expected only the final role");
+            await lan.Join(8);
+            var winner = (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 8);
+            var p = world.Players[7];
+            var claim = late.CreateMessage();
+            claim.Write(SelectionTests.Request(new(p.Id, p.Name, p.HomeLocationId, p.Facing,
+                Resume: LobbySnapshot.Resume(p.ResumeLocationId, p.ResumePosition, world.Calendar))));
+            late.SendMessage(claim, NetDeliveryMethod.ReliableOrdered);
+            var refusal = await Receive(late, NetIncomingMessageType.StatusChanged);
+            Check(refusal.ReadByte() == (byte)NetConnectionStatus.Disconnected && refusal.ReadString() == reason,
+                "missing explicit refusal after dropping first notice");
+            var online = (await engine.InspectAsync()).OnlinePlayers;
+            Check(Volatile.Read(ref notices) == 2 && online.Length == 8 &&
+                online.Single(x => x.PlayerId == 8).SessionId == winner.SessionId, "winner displaced or missing refusal");
+        }
+        finally
+        {
+            late.Shutdown("done");
+            stop.Cancel();
+            try { await pipe; } catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+        Console.WriteLine("PASS stale eighth-slot claim refused despite losing first UDP notice, winner remains online");
+
+        async Task Relay()
+        {
+            var host = new IPEndPoint(IPAddress.Loopback, lan.Port);
+            IPEndPoint? client = null;
+            while (true)
+            {
+                var packet = await relay.ReceiveAsync(stop.Token);
+                if (packet.RemoteEndPoint.Equals(host))
+                {
+                    if (client == null) continue;
+                    if (packet.Buffer.AsSpan().EndsWith(bytes) &&
+                        Interlocked.Increment(ref notices) == 1) continue;
+                    await relay.SendAsync(packet.Buffer, client, stop.Token);
+                }
+                else
+                {
+                    client ??= packet.RemoteEndPoint;
+                    if (client.Equals(packet.RemoteEndPoint)) await relay.SendAsync(packet.Buffer, host, stop.Token);
+                }
+            }
+        }
     }
 
     private static async Task FullFarm(int count)

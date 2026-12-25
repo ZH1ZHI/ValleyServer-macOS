@@ -6,6 +6,7 @@ namespace ValleyServer.Lan;
 
 internal sealed partial class LobbyServer
 {
+    private const string UnavailableRole = "Invalid or unavailable farmhand";
     private readonly ServerEngine engine;
     private readonly NetServer peer;
     private readonly LanBinding binding;
@@ -97,7 +98,7 @@ internal sealed partial class LobbyServer
             case NetIncomingMessageType.Data:
                 if (!await HandleDataAsync(connection, message))
                 {
-                    connection.Disconnect("Invalid or unavailable farmhand");
+                    connection.Disconnect(UnavailableRole);
                     await CloseAsync(connection);
                 }
                 break;
@@ -357,7 +358,14 @@ internal sealed partial class LobbyServer
         var player = PlayerIntroduction.ReadUnpacked(packet, session.Offer);
         if (player == null || session.ContextPlayerId is long expected && player.Id != expected) return false;
         var result = await engine.ExecuteAsync(new ReservePlayer(session.Id, player.Id, player.ProfileVersion));
-        if (result.Kind != ResultKind.Applied) return false;
+        if (result.Kind != ResultKind.Applied)
+        {
+            // Lidgren sends the disconnect reason once over UDP. For a valid
+            // offer lost to another player, queue one extra notice via Deny.
+            // HandleAsync still disconnects and releases the session exactly once.
+            if (result.Error == ErrorCode.RoleUnavailable) connection.Deny(UnavailableRole);
+            return false;
+        }
 
         Console.WriteLine($"Lobby {session.Id} reserved farmhand {player.Id}");
         var snapshot = await engine.GetEntryMapsAsync(session.Id, player.Id);
