@@ -54,11 +54,12 @@ def stage(game, work, server, windowed, lan_only=False):
     refs = [f"-r:{dll}" for dll in game.glob("System*.dll")]
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
-    source = [HERE / "Client.cs", HERE / "Scenes.cs"] if windowed else [
+    source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
         HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
+    source.append(HERE / "ExpectedCabin.cs")
     if not windowed:
         refs.append(f"-r:{game / 'Lidgren.Network.dll'}")
     subprocess.run(["dotnet", compiler, "-nologo", "-out:client.dll", *refs, *source],
@@ -100,8 +101,9 @@ def network_client(work, log, env, port, options, timeout):
     print(f"Client startup {ready - start:.2f}s, session {time.monotonic() - ready:.2f}s", flush=True)
     # A whole season can have tens of thousands of movement acknowledgements.
     # Keep all packets in pair.log but limit the successful batch summaries.
-    if client.returncode == 0 and options and options[0] in ("income-start", "income"):
-        print("\n".join(line for line in transcript.splitlines() if line.startswith(("SHIPPED ", "PASS "))), flush=True)
+    if client.returncode == 0 and options and options[0] in ("income-start", "income", "capacity", "capacity-resume"):
+        summary = ("SHIPPED ", "PASS ", "ASSEMBLY ", "CHECK two claims", "CHECK slot", "CHECK 4/4", "CHECK 8/8")
+        print("\n".join(line for line in transcript.splitlines() if line.startswith(summary)), flush=True)
     else:
         print(transcript, end="", flush=True)
     check(client.returncode == 0, f"Network client exited with code {client.returncode}. See {log}")

@@ -69,12 +69,18 @@ sealed partial class Client : GameComponent
         if (++frames == 30)
         {
             Game1.input = new Neutral();
-            TitleMenu.subMenu = menu = new FarmhandMenu(new LidgrenClient("127.0.0.1"));
+            string address = TestingRoster ? Environment.GetEnvironmentVariable("TEST_SERVER") : "127.0.0.1";
+            TitleMenu.subMenu = menu = new FarmhandMenu(new LidgrenClient(address));
         }
+        // Two open selection menus share focus on one test Mac. The game
+        // recreates Options on entering load mode, before multiplayer starts.
+        if (TestingRoster && frames >= 30 && Game1.options != null)
+            Game1.options.pauseWhenOutOfFocus = false;
         if (!selected && menu != null && menu.MenuSlots.Count > 0)
         {
+            if (TestingRoster && !ReadyToSelect()) return;
             selected = true;
-            menu.MenuSlots[0].Activate();
+            menu.MenuSlots[TestingRoster && !Rejoining ? (RoleNumber - 1) % 2 : 0].Activate();
         }
         if (script == null)
         {
@@ -82,7 +88,7 @@ sealed partial class Client : GameComponent
                 Console.WriteLine($"JOIN WAIT selected={selected} mode={Game1.gameMode} multiplayer={Game1.multiplayerMode} menu={Game1.activeClickableMenu?.GetType().Name}");
             if (Game1.gameMode != 3 || Game1.multiplayerMode != 1) return;
             Console.WriteLine($"JOINED {Me.UniqueMultiplayerID} {Map.NameOrUniqueName} day={Game1.dayOfMonth}");
-            Check(Me.UniqueMultiplayerID == (First ? 1 : 2), "role");
+            Check(Me.UniqueMultiplayerID == (TestingRoster ? RoleNumber : First ? 1 : 2), "role");
             script = Run().GetEnumerator();
         }
         if (Scenario is "intro-probe" or "intro-complete") ObserveIntro();
@@ -112,6 +118,7 @@ sealed partial class Client : GameComponent
     {
         var solo = Scenario switch
         {
+            "capacity" or "capacity-resume" => CheckFullFarm(),
             "store" or "unavailable" or "demo" or "resident-gift" => EnterStore(Scenario == "unavailable"),
             "vault-menu" => PayAtVault(),
             "center-offer" or "center-build" or "center-return" => DonateAtCenter(),

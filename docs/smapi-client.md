@@ -25,6 +25,8 @@
 
 SMAPI 4.5.2 会在标准选人消息前[发送客户端信息](https://github.com/Pathoschild/SMAPI/blob/4.5.2/src/SMAPI/Framework/SMultiplayer.cs#L136-L147)。独立服接受一次可选的 [ModContext 消息](https://github.com/Pathoschild/SMAPI/blob/4.5.2/src/SMAPI/Framework/Networking/MessageType.cs#L10-L15)。服务端只记住本次连接选中的角色 ID，不保存或广播模组清单。只有随后的标准选人消息通过校验且 ID 一致，服务端才会预留角色。解压后的消息上限为 128 KiB。
 
+[MP-1 八人专项](mp1-acceptance.md)模拟四个 SMAPI 上下文和四个普通连接同时在线，验证压缩重连、聊天和模组消息隔离。
+
 专项测试覆盖两种客户端、压缩重连、聊天、模组消息隔离，以及重复、损坏或角色不匹配的请求。运行时需要 .NET 10 SDK 和本机 UDP 权限。
 
 ```sh
@@ -48,3 +50,5 @@ Run the command above with .NET 10 and local UDP access to check mixed joins, co
 **Tested on 2026-12-14.** All 215 LAN checks passed. An Apple Silicon Mac mini ran the extracted host package. A second Mac ran two isolated graphical clients with automated menu selection, both on 1.6.15 build 24356. One used the vanilla game assemblies and the other used SMAPI 4.5.2 with a local HUD test mod, Local Overlay 1.0.0.
 
 Both join orders reached the farm together. With vanilla still online, the SMAPI player left and reclaimed slot 2. Both runs ended with zero players online and clean server shutdowns. Reading the saves with `--farm-report` confirmed revisions 12 and 7 matched the shutdown records. This was direct LAN play without Steam. Steam invitations, third-party mod combinations and a full playthrough remain unverified.
+
+[MP-1](mp1-acceptance.md#english) adds an eight-slot protocol test with four simulated SMAPI contexts and four regular connections, including compressed rejoin, chat delivery and mod message isolation.

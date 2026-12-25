@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using StardewValley;
+using StardewValley.Menus;
+using StardewValley.Objects;
+
+// Each instance has its own game loop, profile and socket. Files only coordinate
+// when drivers act. Assertions read objects populated by the game's LAN client.
+sealed partial class Client
+{
+    private static bool TestingRoster => Scenario is "capacity" or "capacity-resume";
+    private static bool Rejoining => Environment.GetEnvironmentVariable("REJOIN") == "1";
+    private static int RoleNumber => int.Parse(Environment.GetEnvironmentVariable("ROLE"));
+    private static int Capacity => int.Parse(Environment.GetEnvironmentVariable("CAPACITY"));
+    private bool ReadyToSelect()
+    {
+        if (Rejoining) return true;
+        int other = (RoleNumber % 2 == 0) ? RoleNumber - 1 : RoleNumber + 1;
+        string prefix = Path.Combine(Sync, "offer.");
+        if (!File.Exists(prefix + RoleNumber))
+        {
+            Check(menu.MenuSlots.Count >= 2, "two simultaneous choices");
+            using (File.Create(prefix + RoleNumber)) { }
+        }
+        return File.Exists(prefix + other);
+    }
+
+    private static IEnumerable<int> Gather(string step)
+    {
+        string prefix = Path.Combine(Sync, step + ".");
+        using (File.Create(prefix + RoleNumber)) { }
+        Console.WriteLine($"WAIT {step} {RoleNumber}/{Capacity}");
+        while (Enumerable.Range(1, Capacity).Any(i => !File.Exists(prefix + i))) yield return 2;
+        yield return 12;
+    }
+
+    private static IEnumerable<int> SeeEveryone(string location, string step)
+    {
+        var expected = Enumerable.Range(1, Capacity).Select(i => (long)i).ToArray();
+        int attempts = 0;
+        while (Map?.NameOrUniqueName != location || !Me.CanMove || Game1.fadeToBlack ||
+               !Map.farmers.Select(f => f.UniqueMultiplayerID).OrderBy(i => i).SequenceEqual(expected))
+        {
+            if (++attempts % 180 == 0)
+                Console.WriteLine($"WAIT {location} from {Map?.NameOrUniqueName} visible {Map?.farmers.Count()} " +
+                    $"move {Me.CanMove} menu {Game1.activeClickableMenu?.GetType().Name} tile {Me.Tile}");
+            yield return 2;
+        }
+        Check(Game1.netWorldState.Value.CurrentPlayerLimit == Capacity &&
+              Game1.netWorldState.Value.HighestPlayerLimit == Capacity &&
+              Game1.netWorldState.Value.farmhandData.Count() == Capacity, $"roster {Capacity} on {location}");
+        foreach (var delay in Gather(step)) yield return delay;
+    }
+
+    private static IEnumerable<int> WalkToTile(int x, int y)
+    {
+        for (int frame = 0; frame < 200 && Game1.activeClickableMenu == null; frame++)
+        {
+            float dx = x * 64 - Me.Position.X;
+            float dy = (y + .25f) * 64 - Me.Position.Y;
+            if (Math.Abs(dx) <= 6 && Math.Abs(dy) <= 6) break;
+            Me.SetMovingLeft(dx < -6);
+            Me.SetMovingRight(dx > 6);
+            Me.SetMovingUp(Math.Abs(dx) <= 6 && dy < -6);
+            Me.SetMovingDown(Math.Abs(dx) <= 6 && dy > 6);
+            Me.MovePosition(Game1.currentGameTime, Game1.viewport, Map);
+            yield return 0;
+        }
+        Me.Halt();
+        Check(Me.Tile == new Vector2(x, y) && Game1.activeClickableMenu == null,
+            $"walk to ({x},{y}) from actual tile {Me.Tile}, pixel {Me.Position}");
+    }
+
+    private static IEnumerable<int> CheckFullFarm()
+    {
+        var resumed = Scenario == "capacity-resume";
+        // Joining the scene precedes the private inventory update.
+        Console.WriteLine($"ENTRY role {RoleNumber} wood {Quantity("(O)388")}");
+        foreach (var delay in SeeEveryone("Farm", Rejoining ? "rejoined" : "arrived")) yield return delay;
+        Check(Game1.dayOfMonth == (resumed ? 2 : 1) && Game1.MasterPlayer.stats.DaysPlayed == Game1.dayOfMonth,
+            "farm date " + Game1.dayOfMonth);
+        Check(Quantity("(O)388") == 10, "personal wood stack");
+        if (!resumed)
+        {
+            if (!Rejoining)
+            {
+                if (RoleNumber == Capacity)
+                {
+                    Console.WriteLine("CHECK leave while others stay");
+                    yield break;
+                }
+                while (Map.farmers.Any(f => f.UniqueMultiplayerID == Capacity)) yield return 2;
+                Check(Map.farmers.Count() == Capacity - 1, "only final slot left");
+                using (File.Create(Path.Combine(Sync, "left." + RoleNumber))) { }
+                foreach (var delay in SeeEveryone("Farm", "rejoined")) yield return delay;
+            }
+            foreach (var delay in GoHome()) yield return delay;
+            foreach (var delay in SeeEveryone("Cabin", "inside")) yield return delay;
+            var beds = Map.furniture.OfType<BedFurniture>().Select(b => b.GetBedSpot()).ToArray();
+            Check(beds.Length == Capacity && beds.ToHashSet().SetEquals(ExpectedCabin.Beds(Capacity)),
+                $"distinct beds {beds.Length}");
+            var spot = ExpectedCabin.Beds(Capacity)[RoleNumber - 1];
+            int aisle = spot.X switch { 2 or 5 => 3, 9 => 7, _ => 8 };
+            foreach (var delay in WalkToTile(3, 7)) yield return delay;
+            foreach (var delay in WalkToTile(aisle, 7)) yield return delay;
+            foreach (var delay in WalkToTile(aisle, spot.Y)) yield return delay;
+            for (int i = 0; i < 70 && Game1.activeClickableMenu == null; i++)
+            {
+                Me.SetMovingLeft(aisle > spot.X);
+                Me.SetMovingRight(aisle < spot.X);
+                Me.MovePosition(Game1.currentGameTime, Game1.viewport, Map);
+                yield return 0;
+            }
+            Me.Halt();
+            yield return 26;
+            Console.WriteLine($"BED {RoleNumber} {Me.Tile} {Me.Position} {Game1.activeClickableMenu} {Map.lastQuestionKey}");
+            // Walking in from the right triggers Sleep on the opposite half
+            // of this same two-column bed. Check the exact tile on each side.
+            int sleepX = aisle > spot.X ? spot.X - 1 : spot.X;
+            Check(Me.isInBed.Value && Me.Tile == new Vector2(sleepX, spot.Y), "in assigned bed");
+            Check(Game1.activeClickableMenu is DialogueBox && Map.lastQuestionKey == "Sleep", "sleep dialogue");
+            foreach (var delay in Gather("sleep")) yield return delay;
+            ((DialogueBox)Game1.activeClickableMenu).receiveKeyPress(Keys.Y);
+            while (Game1.dayOfMonth != 2 || Game1.newDay || Game1.fadeToBlack || !Me.CanMove ||
+                   Game1.activeClickableMenu != null || !Game1.netReady.IsReady("wakeup")) yield return 4;
+            foreach (var delay in SeeEveryone("Cabin", "awake")) yield return delay;
+            yield return 50;
+            Check(Game1.MasterPlayer.stats.DaysPlayed == 2 && Game1.timeOfDay >= 600 && Game1.timeOfDay < 700,
+                "single morning");
+            foreach (var player in Map.farmers)
+            {
+                Check(player.Position == ExpectedCabin.Wake(Capacity, player.UniqueMultiplayerID),
+                    $"wake position {player.UniqueMultiplayerID} {player.Position}");
+            }
+            foreach (var delay in Gather("checked")) yield return delay;
+            foreach (var delay in WalkToTile(aisle, 7)) yield return delay;
+            foreach (var delay in WalkToTile(3, 7)) yield return delay;
+            foreach (var delay in Gather("unblocked")) yield return delay;
+            Game1.warpFarmer("Farm", 59 + RoleNumber, 17, 2, false);
+            foreach (var delay in SeeEveryone("Farm", "returned")) yield return delay;
+        }
+        yield return 36;
+        foreach (var player in Map.farmers)
+            Check(player.Tile == new Vector2(59 + player.UniqueMultiplayerID, 17),
+                $"farm slot {player.UniqueMultiplayerID} {player.Tile}");
+        foreach (var delay in Gather("complete")) yield return delay;
+    }
+}
