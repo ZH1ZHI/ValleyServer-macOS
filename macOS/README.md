@@ -35,6 +35,8 @@
 
 在同一台 Mac 上用原版 1.6.15 客户端实测，默认 UDP 24642 只填 `127.0.0.1`，进入春 1 日的双人档。输入 `127.0.0.1:24643`（英文冒号）可进入春 2 日的四人档。两座农场同时运行，客户端依次加入。其他设备不能使用这个回环地址。跨机时请先选择局域网网卡，再复制对应农场的地址。
 
+安全停服后，打开「存档管理」查看实际角色数。两人档可扩至四人，四人档可扩至八人。确认后先备份再写入，详见[扩容与回退](../docs/player-capacity.md)。
+
 按 ⌘Q 会列出本次退出涉及的所有农场、端口和在线人数。取消后保持运行。确认后分别等待最终存档和退出结果，如有失败则保留管理器并选中异常农场。命令行或其他管理器启动的进程不受影响。
 
 ## 存档管理
@@ -102,6 +104,8 @@ Select a farm and choose **导出诊断…** in the sidebar. Review the complete
 The report includes version information, the managed process count and the selected host’s state, network and port categories, save indicators and error category. Live counts appear only while running with valid occupancy. It omits names, identifiers, paths, IP addresses, port numbers, raw logs, error messages and saved game data. The on-screen log still contains raw text.
 
 ### Save, back up and restore
+
+After a confirmed stop, **存档管理** offers the next supported roster size. See [offline expansion and recovery](../docs/player-capacity.md#english).
 
 Use **立即保存** to save without disconnecting players. Wait for **手动保存已确认**. The receipt must cover the progress known when you clicked. The revision may stay the same if nothing changed. Progress made while waiting may need another save. Always stop the server safely before quitting. The manager requires the final receipt to cover the highest revision seen during this run.
 

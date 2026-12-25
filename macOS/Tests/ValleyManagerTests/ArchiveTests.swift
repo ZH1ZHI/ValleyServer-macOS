@@ -85,6 +85,62 @@ final class ArchiveTests: XCTestCase {
         XCTAssertEqual(try files.contentsOfDirectory(atPath: farms.path).count, 2)
     }
 
+    func testOfflineExpansionAndRestoringBothBackups() async throws {
+        let suite = "test.expand.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = FarmSession(history: FarmHistory(defaults: defaults))
+        guard let exe = session.executable else { throw XCTSkip("Set VALLEY_SERVER_EXECUTABLE") }
+        let root = files.temporaryDirectory.appendingPathComponent("扩容 \(UUID())", isDirectory: true)
+        let farm = root.appendingPathComponent("农场 '2'")
+        let host = session.selected
+        let server = host.server
+        host.farm.directory = farm
+        defer {
+            server.stop()
+            if !server.isActive { try? files.removeItem(at: root) }
+        }
+        func start() throws {
+            let port = try FarmPort.suggest(bind: "127.0.0.1", excluding: [])
+            server.start(executable: exe, arguments: ["--data", farm.path, "--port", String(port),
+                                                       "--new-players", "2", "--manager-input"])
+        }
+        try start()
+        try await waitFor { server.state == .running }
+        let world = try XCTUnwrap(server.status?.worldId)
+        XCTAssertThrowsError(try FarmExpansion.inspect(farm, executable: exe))
+        server.stop()
+        try await waitFor { server.state == .stopped }
+        for count in [2, 4] {
+            let plan = try FarmExpansion.inspect(farm, executable: exe)
+            XCTAssertEqual(plan.world, UUID(uuidString: world))
+            XCTAssertEqual(plan.capacity, count)
+            let target = try XCTUnwrap(plan.target)
+            XCTAssertEqual(target, count * 2)
+            let wrong = FarmExpansion.Plan(world: UUID(), revision: plan.revision, capacity: count)
+            XCTAssertThrowsError(try FarmExpansion.expand(wrong, in: farm, executable: exe))
+            let backup = try FarmExpansion.expand(plan, in: farm, executable: exe)
+            session.recordExpansion(host, players: target, backup: backup)
+            XCTAssertEqual(host.lastBackup, backup)
+            XCTAssertEqual(FarmHistory(defaults: defaults).items.first?.players, target)
+            XCTAssertNil(server.status)
+            XCTAssertNil(server.finalRevision)
+            XCTAssertThrowsError(try FarmExpansion.expand(plan, in: farm, executable: exe))
+            let copy = try FarmArchive.copy(backup, into: root.appendingPathComponent("还原"),
+                                            mode: .restore, verifier: exe)
+            XCTAssertEqual(try FarmExpansion.inspect(copy, executable: exe), plan)
+            try start()
+            try await waitFor { server.state == .running }
+            XCTAssertEqual(server.status?.maxPlayers, target)
+            XCTAssertEqual(server.status?.worldId, world)
+            server.stop()
+            try await waitFor { server.state == .stopped }
+        }
+        let full = try FarmExpansion.inspect(farm, executable: exe)
+        XCTAssertNil(full.target)
+        XCTAssertThrowsError(try FarmExpansion.expand(full, in: farm, executable: exe))
+    }
+
     func testUnsafeSourcesCannotEscapeOrPublish() throws {
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let folder = root.appendingPathComponent("source")

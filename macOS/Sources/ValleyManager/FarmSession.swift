@@ -235,6 +235,14 @@ final class FarmSession: ObservableObject {
         }
     }
 
+    func recordExpansion(_ host: FarmInstance, players: Int, backup: URL) {
+        guard !host.server.isActive else { return }
+        host.server.clearOfflineStatus()
+        host.farm.players = players
+        host.lastBackup = backup
+        history.remember(&host.farm)
+    }
+
     func previewDiagnostics() {
         do {
             let snapshot = Diagnostics(host: selected, activeHosts: active.count)

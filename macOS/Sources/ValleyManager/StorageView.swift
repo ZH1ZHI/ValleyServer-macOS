@@ -12,6 +12,10 @@ struct StorageView: View {
     @State private var restored: URL?
     @State private var fallback: (URL, String)?
     @State private var askFallback = false
+    @State private var plan: FarmExpansion.Plan?
+    @State private var askExpansion = false
+    @State private var confirmation: String?
+    @State private var refreshID = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -23,7 +27,7 @@ struct StorageView: View {
                         Spacer()
                         Text("存档占用 · \(size)").monospacedDigit()
                         Button { refresh() } label: { Image(systemName: "arrow.clockwise") }
-                            .help("重新统计文件大小")
+                            .help("重新检查存档和人数")
                     }
                     HStack {
                         folder(host.farm.directory)
@@ -33,6 +37,23 @@ struct StorageView: View {
                     }
                     Text(server.isActive ? "请先安全停服，再备份整个目录。" : "备份保存在本机 ValleyServer/Backups 目录。")
                         .foregroundStyle(.secondary).font(.callout)
+                    if let plan, !server.isActive {
+                        Divider()
+                        HStack {
+                            Text("可加入人数 · \(plan.capacity) 人")
+                            Spacer()
+                            if let target = plan.target {
+                                Button("扩至 \(target) 人…") { askExpansion = true }
+                            } else {
+                                Text(plan.capacity == 8 ? "已达上限" : "仅支持 2 → 4 → 8")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if let confirmation {
+                        Label(confirmation, systemImage: "checkmark.circle")
+                            .foregroundStyle(.green).font(.callout)
+                    }
                 }.padding(14).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
             }
             VStack(alignment: .leading, spacing: 9) {
@@ -49,7 +70,7 @@ struct StorageView: View {
                 Button("从备份恢复…") { chooseBackup() }
             }
             if busy {
-                HStack { ProgressView().controlSize(.small); Text("正在复制并校验存档，请稍候…") }
+                HStack { ProgressView().controlSize(.small); Text("正在处理并校验存档，请稍候…") }
             } else if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -64,6 +85,13 @@ struct StorageView: View {
         .padding(24).frame(width: 510)
         .interactiveDismissDisabled(busy)
         .onAppear { backup = host.lastBackup; refresh() }
+        .onChange(of: server.state) { _ in refresh() }
+        .alert("扩容至 \(plan?.target ?? 0) 人？", isPresented: $askExpansion) {
+            Button("取消", role: .cancel) {}
+            Button("备份并扩容") { expand() }
+        } message: {
+            Text("先在原目录旁备份当前快照，再增加角色和床位。两人档会重新安排床位。无法直接缩容，恢复备份将创建扩容前的副本。")
+        }
         .alert("当前快照损坏，恢复上一代？", isPresented: $askFallback) {
             Button("取消", role: .cancel) { fallback = nil }
             Button("从上一代恢复") {
@@ -85,9 +113,45 @@ struct StorageView: View {
     private func refresh() {
         guard host.farm.existing else { return }
         let source = host.farm.directory
+        let token = UUID()
+        refreshID = token
+        plan = nil
+        if !busy { failure = nil }
+        let executable = server.isActive ? nil : session.executable
         Task {
             let bytes = await Task.detached { try? FarmArchive.usage(source) }.value
+            guard refreshID == token else { return }
             size = bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "无法读取"
+            guard let executable, !server.isActive else { return }
+            do {
+                let result = try await Task.detached {
+                    try FarmExpansion.inspect(source, executable: executable)
+                }.value
+                if refreshID == token && !server.isActive { plan = result }
+            } catch {
+                if refreshID == token && !server.isActive { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private func expand() {
+        guard !busy, !server.isActive, let plan, let target = plan.target,
+              let executable = session.executable else { return }
+        let source = host.farm.directory
+        busy = true
+        failure = nil
+        confirmation = nil
+        Task {
+            defer { busy = false }
+            do {
+                let copy = try await Task.detached {
+                    try FarmExpansion.expand(plan, in: source, executable: executable)
+                }.value
+                backup = copy
+                session.recordExpansion(host, players: target, backup: copy)
+                confirmation = "已扩至 \(target) 人。下方可打开扩容前的快照备份。"
+                refresh()
+            } catch { failure = error.localizedDescription }
         }
     }
 
@@ -116,6 +180,7 @@ struct StorageView: View {
                                          approvedPrevious: approval, name: name)
                 }.value
                 if mode == .backup {
+                    confirmation = nil
                     host.lastBackup = url
                     backup = url
                 } else {

@@ -43,6 +43,11 @@ if (args is ["--transport"])
     return;
 }
 
+if (args is ["--expand"])
+{
+    await ExpansionTests.Run();
+    return;
+}
 if (args is ["--capacity"])
 {
     await CapacityTests.Run();
@@ -58,6 +63,7 @@ if (args is ["--status"]) return;
 
 await SmapiJoinTests.Run();
 await CapacityTests.Run();
+await ExpansionTests.Run();
 await AnglingTests.Run();
 await CartTests.Run();
 const string name = "小雨 & <A>";

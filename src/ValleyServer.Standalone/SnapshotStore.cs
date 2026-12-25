@@ -62,6 +62,40 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
         throw new AggregateException("No valid committed snapshot could be loaded.", errors);
     }
 
+    // The caller holds the world's exclusive lock. Save the exact verified bytes,
+    // not a serialized projection. A self-contained manifest needs no older files.
+    public async Task<string> BackupCurrentAsync(Guid worldId, long revision)
+    {
+        var (load, entry) = await LoadGenerationAsync();
+        if (load.Recovered || load.World?.WorldId != worldId || load.World.Revision != revision || entry == null)
+            throw new InvalidDataException("The current snapshot changed or could not be verified.");
+        var snapshot = Path.Combine(_directory, entry.File);
+        if (new FileInfo(snapshot).LinkTarget != null)
+            throw new InvalidDataException("Cannot back up a linked snapshot.");
+        var parent = new DirectoryInfo(_directory).Parent ?? throw new IOException("Cannot back up the root directory.");
+        string id = Guid.NewGuid().ToString("N");
+        string stage = Path.Combine(parent.FullName, $".backup-{id}.partial");
+        string destination = Path.Combine(parent.FullName, $"ValleyBackup-{worldId:N}-r{revision}-{id[..12]}");
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(stage);
+        else Directory.CreateDirectory(stage, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        try
+        {
+            await WriteDurablyAsync(Path.Combine(stage, entry.File), await File.ReadAllBytesAsync(snapshot));
+            await WriteDurablyAsync(Path.Combine(stage, "current.json"),
+                JsonSerializer.SerializeToUtf8Bytes(new Manifest(entry, null), Json));
+            // Re-read from disk, including SHA-256 and model validation.
+            var copy = await new FileSnapshotStore(stage).LoadAsync();
+            if (copy?.WorldId != worldId || copy.Revision != revision)
+                throw new InvalidDataException("Backup verification failed.");
+            Directory.Move(stage, destination);
+            return destination;
+        }
+        finally
+        {
+            if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
+        }
+    }
+
     public async Task WriteAsync(Guid saveId, WorldSnapshot snapshot)
     {
         InitialWorld.Validate(snapshot);

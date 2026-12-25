@@ -30,9 +30,14 @@ internal readonly record struct FarmScene(Guid? CabinId = null)
         yield return ("Farm", Entrance);
         yield return ("Cabin", Landing);
         foreach (var bed in LobbyProtocol.VisibleBeds(snapshot))
-            for (int dx = -1; dx <= 0; dx++)
-                for (int dy = -1; dy <= 1; dy++)
-                    yield return ("Cabin", new(bed.X + dx, bed.Y + dy));
+            foreach (var tile in BedTiles(bed)) yield return ("Cabin", tile);
+    }
+
+    internal static IEnumerable<Position> BedTiles(Position bed)
+    {
+        for (int dx = -1; dx <= 0; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                yield return new(bed.X + dx, bed.Y + dy);
     }
 
     public string Location => CabinId.HasValue ? "Cabin" : "Farm";

@@ -45,7 +45,7 @@ Apple Silicon Mac 可以另行制作自带运行时的包。构建时只需要 S
 | `--manager-input` | 关闭 | 仅配合 `--status-json` 和已重定向的标准输入使用，接收本机管理器保存请求 |
 | `--status-json` | 关闭 | 仅在启用时向标准输出写入供本机管理应用读取的状态行 |
 
-人数和钱包只在首次创建存档时生效。可用以下命令单独创建四人分账世界。
+`--new-players` 和 `--new-wallet` 只在首次创建存档时生效。标准两人或四人档可停服后用独立命令 `--expand-players 4|8` 逐级[备份并扩容](../../docs/player-capacity.md)。可用以下命令单独创建四人分账世界。
 
 ```sh
 dotnet run --project src/ValleyServer.Lan -c Release -- --data ./lan-four --new-players 4 --new-wallet separate

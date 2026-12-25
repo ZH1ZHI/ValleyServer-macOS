@@ -68,6 +68,17 @@ final class ServerController: ObservableObject {
         self.timeout = timeout
     }
 
+    func clearOfflineStatus() {
+        guard !isActive else { return }
+        status = nil
+        finalRevision = nil
+        savedAt = nil
+        manualRevision = nil
+        manualError = nil
+        errorMessage = nil
+        state = .idle
+    }
+
     func start(executable: URL, arguments: [String]) {
         guard child == nil else { return }
         let process = Process()

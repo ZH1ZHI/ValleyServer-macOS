@@ -61,6 +61,8 @@
 
 用终端可在不同目录创建 1–8 人世界。下面的示例提供四个角色，分开记录各自的出货和收益。省略 `--new-wallet separate` 时共用钱包。已有存档保留原人数和钱包类型。
 
+扩容前请安全停服。两人档运行 `./start.sh --data ./farm --expand-players 4`，四人档运行 `./start.sh --data ./farm --expand-players 8`。将 `./farm` 换成实际存档目录。每步在原目录旁保存并验证一个 `ValleyBackup-…` 当前快照。若要回退，把该备份复制到新目录，再用 `--data` 打开副本。
+
 ```sh
 ./启动独立服.command --data "$HOME/ValleyServer-Worlds/demo" --new-players 4 --new-wallet separate
 ```
@@ -85,6 +87,8 @@
 ## New farms
 
 New farms default to four playable slots. Use `./start.sh --new-players 8 --data ./farm-eight` to create an eight-player farm. Valid counts are 1–8. The host takes no slot. Existing saves retain their original capacity.
+
+Stop safely. For a two-player farm run `./start.sh --data ./farm --expand-players 4`. For a four-player farm use `--expand-players 8`. Substitute the real farm path. Each step verifies a separate `ValleyBackup-…` snapshot beside the farm before updating it. To roll back, copy the desired backup into a fresh directory and open the copy with `--data`.
 
 **Client mods (experimental)** — Vanilla clients can join directly. SMAPI clients can try the same LAN address with local interface mods. The host requires no SMAPI installation and does not sync custom items, maps, or mod messages. If joining fails, retry with a vanilla client.
 
