@@ -8,7 +8,7 @@
 2. 两名玩家分别启动原版和 SMAPI，选择「合作 → 加入局域网游戏」，输入同一个服务器地址，选择不同角色。用同一台电脑开服兼游玩时，也可使用绑定的局域网地址。
 3. 一人保持在线，另一人退回标题页再连接，检查能否选回原角色。遇到问题时依次用原版、只装 SMAPI、逐个启用模组复测，记录游戏和模组版本及失败步骤。
 
-服务端不加载模组，不转发模组消息，也不提供自定义物品、地图或多人玩法同步。依赖房主安装的模组不在支持范围内。新农场仍为 1–4 人，默认两人。人数扩展另见 [#6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6)。
+服务端不加载模组，不转发模组消息，也不提供自定义物品、地图或多人玩法同步。依赖房主安装的模组不在支持范围内。新农场为 1–8 人，默认四人。混合联机的图形验证覆盖两名玩家。人数扩展另见 [#6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6)。
 
 ## 测试与实现
 
@@ -41,7 +41,7 @@ dotnet run --project tests/ValleyServer.Lan.Tests -c Release -- --smapi
 
 The host accepts one optional SMAPI context before the standard selection. It checks the offered character ID against the selection and discards the mod list. Only a valid selection can reserve a character. The decompressed packet limit is 128 KiB.
 
-The host does not run mods or relay mod messages. Custom items, maps and mods requiring host participation are outside this test. New farms still support 1–4 players, with two by default. See [#6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) for capacity work.
+The host does not run mods or relay mod messages. Custom items, maps and mods requiring host participation are outside this test. New farms support 1–8 players, with four by default. The mixed graphical test covered two players. See [#6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) for capacity work.
 
 Run the command above with .NET 10 and local UDP access to check mixed joins, compressed reconnects, chat, message isolation and rejection of invalid selections.
 

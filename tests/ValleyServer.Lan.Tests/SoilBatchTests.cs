@@ -82,7 +82,7 @@ internal static class SoilBatchTests
             "truncated frame advanced the clock or repeated charge");
         var maps = (await engine.GetActiveMapsAsync(session, 1))!;
         var blocked = FarmScene.Reserved(maps).ToHashSet();
-        Check(blocked.Count == 15 + 1 + 1 + 2 + 1 + 12 && blocked.Contains(("Farm", new(40, 20))) &&
+        Check(blocked.Count == 15 + 1 + 1 + 2 + 1 + 6 * view.World.Players.Length && blocked.Contains(("Farm", new(40, 20))) &&
             blocked.Contains(("Farm", new(44, 22))) && blocked.Contains(("Farm", new(42, 23))) &&
             blocked.Contains(("Farm", new(65, 18))) && blocked.Contains(("Farm", new(71, 28))) &&
             blocked.Contains(("Cabin", new(3, 11))) && !blocked.Contains(("Farm", new(41, 23))), "footprints");

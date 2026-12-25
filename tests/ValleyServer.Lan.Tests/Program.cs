@@ -43,6 +43,11 @@ if (args is ["--transport"])
     return;
 }
 
+if (args is ["--capacity"])
+{
+    await CapacityTests.Run();
+    return;
+}
 if (args is ["--smapi"])
 {
     await SmapiJoinTests.Run();
@@ -52,6 +57,7 @@ await StatusTests.Run();
 if (args is ["--status"]) return;
 
 await SmapiJoinTests.Run();
+await CapacityTests.Run();
 await AnglingTests.Run();
 await CartTests.Run();
 const string name = "小雨 & <A>";
@@ -124,7 +130,7 @@ await OvernightTests.Run();
 LocationDeltaTests.Decode();
 await SoilBatchTests.Run();
 await FieldTests.Run();
-var farm = LobbySnapshot.NewFarm();
+var farm = LobbySnapshot.NewFarm(playerCount: 2);
 await using (var moving = await ServerEngine.CreateAsync(new Store(), initialWorld: farm))
 {
     await moving.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Sunny, 1, 0));

@@ -10,7 +10,7 @@ if (args is ["validate-contracts", var input])
     return;
 }
 if (args.Length != 2 || Directory.Exists(args[1])) throw new ArgumentException("Expected CASE and a new data directory");
-var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared);
+var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared, playerCount: 2);
 // Farm starts dry, has rain on day 3, then wind. Town starts with rain.
 var id = Guid.Parse("00000000-0000-0000-0000-000000000140");
 world = world with

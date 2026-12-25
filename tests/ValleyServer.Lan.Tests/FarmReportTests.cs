@@ -38,7 +38,7 @@ internal static class FarmReportTests
         await RunCommand(data, 2, "--new-scenes");
         Check(!Directory.Exists(data), "report created a world");
 
-        var world = LobbySnapshot.NewFarm();
+        var world = LobbySnapshot.NewFarm(playerCount: 2);
         world = world with { Players = world.Players.SetItem(0, world.Players[0] with { Name = "PrivateFarmer" }) };
         var store = new FileSnapshotStore(data);
         await store.WriteAsync(Guid.NewGuid(), world);

@@ -223,7 +223,7 @@ internal static class PersistenceTests
     {
         string[][] invalid =
         [
-            ["--bind", "0.0.0.0"], ["--new-players", "5"], ["--new-wallet", "unknown"],
+            ["--bind", "0.0.0.0"], ["--new-players", "9"], ["--new-players", "0"], ["--new-wallet", "unknown"],
             ["--new-players", "--autosave-seconds", "0"], ["--port", "--autosave-seconds", "1"],
             ["--data", "--help"], ["--new-players"]
         ];

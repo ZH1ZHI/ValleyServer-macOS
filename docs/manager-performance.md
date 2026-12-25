@@ -61,7 +61,7 @@ clang -std=c11 -O2 -Wall -Wextra -Werror macOS/Tools/SampleUsage.c -o "$RUN/samp
 确认 UDP 24642 空闲。在新目录启动普通双人档，打印监听地址后按 Ctrl+C 安全停服，等待最终保存回执。
 
 ```sh
-"$VALLEY_SERVER_EXECUTABLE" --data "$RUN/seed" --bind 127.0.0.1 --port 24642
+"$VALLEY_SERVER_EXECUTABLE" --data "$RUN/seed" --new-players 2 --bind 127.0.0.1 --port 24642
 ```
 
 给临时档加上测试标记，复制成三份。请勿在游玩的农场内添加此标记。测试玩家会占用第一个角色位，推进游戏时间并触发存档。

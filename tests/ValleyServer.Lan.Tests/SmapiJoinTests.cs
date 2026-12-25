@@ -12,7 +12,7 @@ internal static class SmapiJoinTests
 
     public static async Task Run()
     {
-        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm());
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm(playerCount: 2));
         await using (var lan = new LanFixture(engine))
         {
             await lan.Join(1);
@@ -36,7 +36,7 @@ internal static class SmapiJoinTests
 
     private static async Task RejectInvalidJoins()
     {
-        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm());
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm(playerCount: 2));
         var before = await engine.InspectAsync();
         var player = before.World.Players.Single(p => p.Id == 1);
         var selection = SelectionTests.Request(new(1, player.Name, player.HomeLocationId, player.Facing,

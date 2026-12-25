@@ -226,7 +226,7 @@ final class ServerControllerTests: XCTestCase {
         let session = FarmSession(history: FarmHistory(defaults: defaults))
         let delegate = ApplicationDelegate(session: session)
         var first = Farm.fresh(in: FileManager.default.temporaryDirectory)
-        first.players = 4
+        first.players = 8
         first.port = String(Int.random(in: 49152...65535))
         session.select(first)
         let controller = session.server
@@ -236,9 +236,9 @@ final class ServerControllerTests: XCTestCase {
         XCTAssertEqual(delegate.trayState, .running)
         XCTAssertNil(delegate.window)
         let menu = MenuSummary(state: delegate.trayState, status: controller.status)
-        XCTAssertEqual(menu.occupancy, "0 / 4 人")
+        XCTAssertEqual(menu.occupancy, "0 / 8 人")
         XCTAssertEqual(menu.address, "127.0.0.1:\(first.port)")
-        XCTAssertEqual(controller.status?.players?.count, 4)
+        XCTAssertEqual(controller.status?.players?.count, 8)
         XCTAssertNotNil(controller.status?.sharedGold)
         XCTAssertNotNil(controller.status?.forecast)
         controller.stop()

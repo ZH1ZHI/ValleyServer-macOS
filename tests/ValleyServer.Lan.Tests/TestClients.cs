@@ -65,6 +65,7 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
     private readonly Dictionary<long, NetClient> clients = [];
     private Task? run;
     public ServerEngine Engine => engine;
+    public int Port => server.Port;
 
     public async Task Join(long id, Action<long, byte[]>? onPeer = null, int scenes = 1, byte[]? context = null)
     {

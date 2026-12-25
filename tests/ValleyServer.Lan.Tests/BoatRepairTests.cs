@@ -23,7 +23,7 @@ internal static class BoatRepairTests
 
         // A late-game farm with unspent supplies. Both farmhands stand at the
         // machine. A forged sender, a remote part and an early unlock do nothing.
-        var world = LobbySnapshot.NewFarm();
+        var world = LobbySnapshot.NewFarm(playerCount: 2);
         var slots = StandardBundles.All.ToImmutableDictionary(b => b.Id, b => Enumerable.Range(0, b.Needed).ToImmutableArray());
         var calendar = new Calendar(2, 0, 15, 1200);
         var bags = world.Entities!.Inventories.Select(b => b.Id.StartsWith("player:", StringComparison.Ordinal)

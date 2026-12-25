@@ -15,7 +15,7 @@ struct Diagnostics: Encodable {
         let saving, unsavedChanges: Bool
 
         init?(_ status: ServerStatus?, manualRevision: Int?) {
-            guard let status, (1...4).contains(status.maxPlayers),
+            guard let status, Farm.playerRange.contains(status.maxPlayers),
                   (0...status.maxPlayers).contains(status.online) else { return nil }
             phase = Phase(rawValue: status.phase) ?? .unknown
             online = status.online

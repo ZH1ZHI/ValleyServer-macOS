@@ -148,11 +148,11 @@ internal static class OvernightTests
     {
         ValidateProtocol();
         await CheckStageDeadlines();
-        await FourPlayers();
+        await FullRoster(4);
         await RetrySettlement(sleep: true);
         await RetrySettlement(sleep: false);
         await ForcedChest();
-        var initial = LobbySnapshot.NewFarm();
+        var initial = LobbySnapshot.NewFarm(playerCount: 2);
         initial = initial with { Entities = initial.Entities! with { Soil = [new("Farm", new(60, 18), 1, false, 0)] } };
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: initial);
         await engine.SetWeatherForecastAsync(new(WeatherRegion.Farm, WeatherKind.Rain, 1, 0));
@@ -221,10 +221,10 @@ internal static class OvernightTests
         Console.WriteLine("PASS all night barriers, save and wake votes, farmer refresh and subsequent warp");
     }
 
-    private static async Task FourPlayers()
+    internal static async Task FullRoster(int count)
     {
-        var world = LobbySnapshot.NewFarm(playerCount: 4);
-        await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
+        var world = LobbySnapshot.NewFarm(playerCount: count);
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
         await using var lan = new LanFixture(engine);
         foreach (var player in world.Players) await lan.Join(player.Id);
         foreach (var player in world.Players)
@@ -240,9 +240,9 @@ internal static class OvernightTests
         int token = 0;
         foreach (var player in world.Players)
         {
-            for (int ready = 1; ready <= 4; ready++)
-                Check((await lan.Expect(player.Id, 31, -2, true)).SequenceEqual(LobbyProtocol.ReadyAmounts("sleep", ready, 4)),
-                    "incorrect four-player count");
+            for (int ready = 1; ready <= count; ready++)
+                Check((await lan.Expect(player.Id, 31, -2, true)).SequenceEqual(LobbyProtocol.ReadyAmounts("sleep", ready, count)),
+                    "incorrect ready count");
             int received = CheckLock(await lan.Expect(player.Id, 31, -2), "sleep");
             if (token == 0) token = received;
             Check(token == received, "vote lock mismatch");
@@ -250,11 +250,11 @@ internal static class OvernightTests
         }
         foreach (var player in world.Players)
         {
-            Check((await lan.Expect(player.Id, 31)).SequenceEqual(LobbyProtocol.ReadyFinish("sleep")), "four-player vote");
+            Check((await lan.Expect(player.Id, 31)).SequenceEqual(LobbyProtocol.ReadyFinish("sleep")), "full roster vote");
             await lan.Expect(player.Id, 30);
             await lan.Expect(player.Id, 14);
         }
-        foreach (long id in new long[] { 4, 3, 2 })
+        for (long id = count; id >= 2; id--)
         {
             await lan.Drop(id);
             await lan.Expect(1, 19, id);
@@ -266,8 +266,8 @@ internal static class OvernightTests
         await FinishAlone(lan);
         await lan.Expect(1, 0, -2);
         Check((await engine.GetSleepRosterAsync()) is { DayId: 2, Players.Length: 1 } &&
-            (await engine.EventsAsync()).Count(e => e.Payload is DaySettlementCompleted) == 1, "four-player settlement");
-        Console.WriteLine("PASS four farmhands in separate beds, unanimous lock, one settlement and three orderly departures");
+            (await engine.EventsAsync()).Count(e => e.Payload is DaySettlementCompleted) == 1, "full roster settlement");
+        Console.WriteLine($"PASS {count} farmhands in separate beds, unanimous lock, one settlement and {count - 1} departures");
     }
 
     private static async Task ForcedChest()
@@ -337,7 +337,7 @@ internal static class OvernightTests
     private static async Task RetrySettlement(bool sleep)
     {
         var store = new InterruptedSave();
-        var world = LobbySnapshot.NewFarm();
+        var world = LobbySnapshot.NewFarm(playerCount: 2);
         if (!sleep) world = world with { Calendar = world.Calendar with { TimeOfDay = 2550 } };
         var options = sleep ? new ServerOptions() : new ServerOptions { TimePerTenMinutes = TimeSpan.FromMilliseconds(400) };
         await using var engine = await ServerEngine.CreateAsync(store, options, world);

@@ -3,14 +3,29 @@ import XCTest
 @testable import ValleyManager
 
 final class DashboardTests: XCTestCase {
-    private func snapshot(_ fields: String = "", wallet: String = "shared") throws -> ServerStatus {
+    private func snapshot(_ fields: String = "", wallet: String = "shared", capacity: Int = 2, online: Int = 1) throws -> ServerStatus {
         let json = """
         {"worldId":"123", "data":"/tmp/test", "bind":"127.0.0.1", "port":24642,
-         "wallet":"\(wallet)", "phase":"running", "online":1, "maxPlayers":2,
+         "wallet":"\(wallet)", "phase":"running", "online":\(online), "maxPlayers":\(capacity),
          "revision":10, "savedRevision":9, "year":2, "season":3, "day":28,
          "time":610, "saving":false, "practice":false \(fields)}
         """
         return try JSONDecoder().decode(ServerStatus.self, from: Data(json.utf8))
+    }
+
+    func testEightPlayerDashboardMenuAndDiagnostics() throws {
+        let status = try snapshot("""
+        , "players":[{"slot":8,"online":true,"name":"第八位","location":"Cabin"}]
+        """, capacity: 8, online: 8)
+        let dashboard = try XCTUnwrap(FarmDashboard(status, state: .running))
+        XCTAssertEqual(dashboard.slots.count, 8)
+        XCTAssertEqual(dashboard.slots.last?.name, "第八位")
+        XCTAssertEqual(MenuSummary(state: .running, status: status).occupancy, "8 / 8 人")
+        let live = try XCTUnwrap(Diagnostics.Live(status, manualRevision: nil))
+        XCTAssertEqual(live.capacity, 8)
+        XCTAssertEqual(live.online, 8)
+        XCTAssertNil(Diagnostics.Live(try snapshot(capacity: 9), manualRevision: nil))
+        XCTAssertNil(Diagnostics.Live(try snapshot(capacity: 8, online: 9), manualRevision: nil))
     }
 
     func testOnlyLiveSnapshotsArePresented() throws {

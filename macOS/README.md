@@ -1,4 +1,4 @@
-# Valley Manager · 0.3.5 预览版
+# Valley Manager · 0.4.0 预览版
 
 [Issue #6](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/6) 的原生管理窗口，适用于 Apple Silicon、macOS 13 或更高版本。同一窗口可并行管理多个独立联机版农场。只使用命令行或 SSH 时无需安装本应用。
 
@@ -10,7 +10,7 @@
 
 ## 本机试用
 
-1. 打开 `dist/ValleyManager.app`。首次使用选「新建农场」，设置本机显示名称、1–4 个角色位和钱包。默认仅本机，从 UDP 24642 起建议空闲端口。需要同一子网联机时再选择实际网卡。独立服没有 Steam 身份校验，仅在可信网络中启用。
+1. 打开 `dist/ValleyManager.app`。首次使用选「新建农场」，设置本机显示名称、1–8 个角色位（默认四人）和钱包。默认仅本机，从 UDP 24642 起建议空闲端口。需要同一子网联机时再选择实际网卡。独立服没有 Steam 身份校验，仅在可信网络中启用。
 2. 点击「创建并启动」。显示「运行中」后才可复制地址。在原版客户端选择「合作 → 加入局域网游戏」，输入管理器显示的完整地址。无人在线时世界时间暂停，服务器仍在监听。
 3. 关窗后农场继续运行，从菜单栏、程序坞或 ⌘1 重新打开主窗口。使用「安全停服」保留管理器，按 ⌘Q 则可选择保存停服后退出或取消。应用收到最终保存回执并确认进程正常退出后才显示「已安全停服」。失联或保存失败时请检查日志，避免强制退出。
 4. 续玩时从最近列表选择，或用「打开农场」选择包含 `current.json` 的独立服目录。角色位、钱包和场景预设仅新建时生效。应用内名称不改变客户端看到的农场名。
@@ -89,7 +89,7 @@ The optional SwiftUI manager can run multiple standalone LAN farms concurrently 
 
 See the [Mac mini deployment and reconnect report](../docs/manager-deployment.md). Stop the farm, quit and back up the entire save directory before upgrading. The separate CLI package uses `./start.sh` and defaults to its own `lan-data/`. To reuse a stopped farm, pass its absolute path with `--data`. Both ad hoc builds failed the Gatekeeper distribution assessment. First launch after a browser download remains unverified.
 
-Use **新建农场** to create a farm or **打开农场** to select a standalone save directory containing `current.json`. The default listener is loopback. Select a private network interface only on a trusted subnet. Use **安全停服** and wait for the confirmed save before switching to a copied CLI command. Closing the window keeps an active farm running. Reopen it from the menu bar or Dock, or press ⌘1 while the app is active. Quit with ⌘Q to save and stop or cancel. The manager only controls its own child processes. Existing CLI and SSH deployments remain independent.
+Use **新建农场** to create a farm or **打开农场** to select a standalone save directory containing `current.json`. New farms allow 1–8 players and default to four. The default listener is loopback. Select a private network interface only on a trusted subnet. Use **安全停服** and wait for the confirmed save before switching to a copied CLI command. Closing the window keeps an active farm running. Reopen it from the menu bar or Dock, or press ⌘1 while the app is active. Quit with ⌘Q to save and stop or cancel. The manager only controls its own child processes. Existing CLI and SSH deployments remain independent.
 
 In **Co-op → Join LAN Game**, enter the full address displayed by the manager. In a same-Mac test with the vanilla 1.6.15 client, `127.0.0.1` joined the two-slot farm on UDP 24642 (Spring 1). Entering `127.0.0.1:24643` joined the four-slot farm (Spring 2). Both farms were running concurrently. For players on other devices, select a LAN interface and share that farm’s LAN address. Loopback only works on the host Mac.
 

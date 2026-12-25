@@ -12,10 +12,10 @@ bool managerInput = false;
 bool serving = false;
 int autosaveSeconds = 60;
 var newWallet = WalletMode.Shared;
-int newPlayers = 2;
+int newPlayers = LobbySnapshot.DefaultPlayers;
 string bindAddress = "127.0.0.1";
-const string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
-    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes] [--status-json [--manager-input]]\n" +
+string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
+    $"[--new-wallet shared|separate] [--new-players 1..{LobbySnapshot.MaxPlayers}] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes] [--status-json [--manager-input]]\n" +
     "       ValleyServer.Lan --farm-report [--data DIRECTORY]";
 for (int i = 0; i < args.Length; i++)
 {
@@ -36,7 +36,7 @@ for (int i = 0; i < args.Length; i++)
         case "--bind" when !string.IsNullOrWhiteSpace(value):
             bindAddress = value;
             break;
-        case "--new-players" when int.TryParse(value, out int count) && count is >= 1 and <= 4:
+        case "--new-players" when int.TryParse(value, out int count) && count is >= 1 and <= LobbySnapshot.MaxPlayers:
             newPlayers = count;
             break;
         case "--new-wallet" when value is "shared" or "separate":

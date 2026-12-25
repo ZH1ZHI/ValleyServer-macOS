@@ -10,7 +10,7 @@
 
 | 选择版本 | 开服机需要什么 | 启动方式 | 默认存档 |
 | --- | --- | --- | --- |
-| [独立联机测试版](#独立联机测试版) | 无需安装游戏，适合新建 1–4 人示例农场 | 解压独立包，运行 `启动独立服.command` 或 `./start.sh` | `lan-data/` |
+| [独立联机测试版](#独立联机测试版) | 无需安装游戏，适合新建 1–8 人示例农场 | 解压独立包，运行 `启动独立服.command` 或 `./start.sh` | `lan-data/` |
 | [游戏依赖版](#游戏依赖版) | 自己持有的 Mac 版游戏文件，适合继续运行已有的 ValleyServer 农场 | [下载 3.1.1 ARM64 包](packages/ValleyServer-3.1.1-macos-arm64.zip)，解压后运行 `启动服务器.command` 或 `./start.sh` | `saves/` |
 
 **两版存档不互通。** 两版默认都使用 UDP 24642，切换版本前请先停服。IP 直连不验证 Steam 身份，请仅在可信网络中开放。
@@ -40,14 +40,14 @@
 
 **从解压目录启动**
 
-- **同机试玩**　双击 `启动独立服.command`。看到 `UDP 127.0.0.1:24642` 后，在同一台 Mac 的游戏里输入 `127.0.0.1`。新世界默认有两个角色，其他设备无法通过这个地址加入。
+- **同机试玩**　双击 `启动独立服.command`。看到 `UDP 127.0.0.1:24642` 后，在同一台 Mac 的游戏里输入 `127.0.0.1`。新世界默认有四个角色，其他设备无法通过这个地址加入。
 - **另一台 Mac 开服**　在解压目录打开终端，把下方示例地址换成开服 Mac 的私网 IPv4 地址。启动后，同一子网内的玩家在游戏里输入这个地址。
 
 ```sh
 ./启动独立服.command --bind 192.168.1.20 --new-players 4 --data ./lan-four
 ```
 
-这条命令把农场保存在 `lan-four/`。续玩时用同一条命令。新建世界时可用 `--new-players` 选择 1–4 人，默认共用钱包，添加 `--new-wallet separate` 可分账。已有世界沿用创建时的人数和钱包设置。
+这条命令把农场保存在 `lan-four/`。续玩时用同一条命令。新建世界时可用 `--new-players` 选择 1–8 人，默认四人共用钱包，添加 `--new-wallet separate` 可分账。已有世界沿用创建时的人数和钱包设置。
 
 **停服和备份**　按 Ctrl+C，等到出现 `Shutdown saved revision` 后再复制整个存档目录。请保留 `current.json` 及配套快照。如果只剩快照缺少清单，服务端会停止启动，请从同一份备份恢复。
 
@@ -93,7 +93,7 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 | Edition | Host requirements | Launcher in the extracted ZIP | Default saves |
 | --- | --- | --- | --- |
-| [Standalone LAN preview](#standalone-lan-preview) | No game installation. Start a sample farm for 1–4 players. | `启动独立服.command` or `./start.sh` | `lan-data/` |
+| [Standalone LAN preview](#standalone-lan-preview) | No game installation. Start a sample farm for 1–8 players. | `启动独立服.command` or `./start.sh` | `lan-data/` |
 | [Game-dependent server](#game-dependent-server) | Your own Mac game files. Choose this to continue an existing ValleyServer farm. | [Download 3.1.1 for ARM64](packages/ValleyServer-3.1.1-macos-arm64.zip) and run `启动服务器.command` or `./start.sh` | `saves/` |
 
 **The two editions use incompatible save formats.** Both default to UDP 24642. Stop one before starting the other on the same port. Direct IP connections do not verify Steam identities. Use a trusted network.
@@ -123,14 +123,14 @@ Copy `dist/ValleyServer-Lan-osx-arm64.zip` to the host and extract it fully. The
 
 **Launch from the extracted folder**
 
-- To **play on the host Mac**, double-click `启动独立服.command`. Wait for `UDP 127.0.0.1:24642`, then join at `127.0.0.1`. This starts a two-player world by default and accepts local connections only.
+- To **play on the host Mac**, double-click `启动独立服.command`. Wait for `UDP 127.0.0.1:24642`, then join at `127.0.0.1`. This starts a four-player world by default and accepts local connections only.
 - To **host on a separate Mac**, open Terminal in the extracted folder. Replace the example IP below with the host Mac’s private IPv4 address. Players on the same subnet join using that address.
 
 ```sh
 ./启动独立服.command --bind 192.168.1.20 --new-players 4 --data ./lan-four
 ```
 
-This example saves the farm in `lan-four/`. Run the same command to resume it. For a new world, choose 1–4 slots with `--new-players` and add `--new-wallet separate` for individual earnings. The default is a shared wallet. Existing worlds keep their original player count and wallet settings.
+This example saves the farm in `lan-four/`. Run the same command to resume it. For a new world, choose 1–8 slots (default 4) with `--new-players` and add `--new-wallet separate` for individual earnings. The default is a shared wallet. Existing worlds keep their original player count and wallet settings.
 
 To back up the farm, press Ctrl+C and wait for `Shutdown saved revision`. Copy the entire save directory, including `current.json` and its snapshots. If snapshots remain but the manifest is missing, startup stops. Restore the matching files from the same backup.
 

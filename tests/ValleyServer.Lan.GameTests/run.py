@@ -168,6 +168,8 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
     command = [executable] if executable else ["dotnet", work / "fixtures/ValleyServer.Lan.dll"]
     if case == "four":
         command.extend(["--new-players", "4", "--bind", "127.0.0.1"])
+    elif case in ("spring", "woods"):
+        command.extend(["--new-players", "2"])
     # A published server must run without the SDK, the original game or client loader paths.
     server_env = dict(HOME=str(output), PATH="/usr/bin:/bin") if executable else None
     with server_log.open("w") as stream:

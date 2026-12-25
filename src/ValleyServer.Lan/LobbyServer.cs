@@ -23,7 +23,9 @@ internal sealed partial class LobbyServer
             LocalAddress = this.binding.Address,
             Port = port,
             UseMessageRecycling = false,
-            MaximumConnections = 8
+            // Allow players at the selection screen to compete for a free
+            // slot without counting those connections as joined players.
+            MaximumConnections = LobbySnapshot.MaxPlayers * 2
         };
         config.EnableMessageType(NetIncomingMessageType.DiscoveryRequest | NetIncomingMessageType.ConnectionApproval);
         peer = new NetServer(config);
@@ -82,6 +84,7 @@ internal sealed partial class LobbyServer
         {
             case NetIncomingMessageType.ConnectionApproval:
                 if (settlement != null || overnight != null) { connection.Deny("Farm is waking up"); break; }
+                if (IsFull) { connection.Deny("Farm is full"); break; }
                 var hail = peer.CreateMessage();
                 hail.Write(LobbyProtocol.Version);
                 connection.Approve(hail);
@@ -101,9 +104,13 @@ internal sealed partial class LobbyServer
         }
     }
 
+    private bool IsFull => sessions.Values.Count(s => s.Actor != null) >= engine.PlayerLimit;
+
     private async Task OpenAsync(NetConnection connection)
     {
         if (sessions.ContainsKey(connection)) return;
+        // Other approved connections can finish selection before the handshake.
+        if (IsFull) { connection.Disconnect("Farm is full"); return; }
         var id = Guid.NewGuid();
         var result = await engine.ExecuteAsync(new OpenSession(id));
         if (result.Kind != ResultKind.Applied)
