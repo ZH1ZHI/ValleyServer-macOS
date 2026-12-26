@@ -29,6 +29,60 @@ internal static class SnapshotHistoryTests
     private static string[] Fingerprint(string directory) => Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
         .Order().Select(path => path + ":" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))).ToArray();
 
+    private static async Task Restores(string root, string data, string current, string previous, Guid worldId)
+    {
+        var target = Path.Combine(root, "restored copy");
+        byte[] good = await File.ReadAllBytesAsync(current);
+        byte[] older = await File.ReadAllBytesAsync(previous);
+        string[] flags = ["--restore-to", target];
+        await Command(data, 2, "--generation", "previous");
+        await Command(data, 2, [.. flags, "--new-scenes"]);
+        await Command(data, 2, [.. flags, "--snapshot-report"]);
+        await Command(data, 1, "--restore-to", Path.Combine(data, "nested"));
+        var alias = Path.Combine(root, "alias");
+        Directory.CreateSymbolicLink(alias, data);
+        await Command(data, 1, "--restore-to", Path.Combine(alias, "nested"));
+        string deep = Directory.CreateDirectory(Path.Combine(data, "sub")).FullName;
+        var subAlias = Path.Combine(root, "sub-alias");
+        Directory.CreateSymbolicLink(subAlias, deep);
+        await Command(data, 1, "--restore-to", Path.Combine(subAlias, "nested"));
+        Check(!Directory.Exists(Path.Combine(data, "nested")) && !Directory.Exists(Path.Combine(deep, "nested")),
+            "copied into source");
+        await Command(data, 1, [.. flags, "--expect-world", Guid.NewGuid().ToString()]);
+        using (LanDataDirectory.Acquire(data)) await Command(data, 1, flags);
+        Check(!Directory.Exists(target), "published partial destination");
+        var before = Fingerprint(data);
+        var report = (await Command(data, 0, [.. flags, "--expect-world", worldId.ToString()]))!;
+        Check(report["WorldId"]!.GetValue<Guid>() == worldId && report["Snapshots"]!.GetValue<int>() == 2 &&
+            report["Revision"]!.GetValue<long>() == 1 && Directory.GetFileSystemEntries(target).Length == 3 &&
+            File.ReadAllBytes(Path.Combine(target, Path.GetFileName(current))).SequenceEqual(good) &&
+            File.ReadAllBytes(Path.Combine(target, Path.GetFileName(previous))).SequenceEqual(older) &&
+            before.SequenceEqual(Fingerprint(data)), "copy lacks exact verified pair or modified the source");
+        var saved = Fingerprint(target);
+        await Command(data, 1, flags);
+        var empty = Directory.CreateDirectory(Path.Combine(root, "empty")).FullName;
+        await Command(data, 1, "--restore-to", empty);
+        Check(saved.SequenceEqual(Fingerprint(target)) && !Directory.EnumerateFileSystemEntries(empty).Any(),
+            "overwrote destination");
+        await File.WriteAllTextAsync(previous, "bad");
+        var single = Path.Combine(root, "single");
+        await Command(data, 1, "--restore-to", single);
+        await Command(data, 0, "--restore-to", single, "--generation", "current");
+        Check((await new FileSnapshotStore(single).LoadAsync())!.Revision == 1, "explicit current promotion");
+        await File.WriteAllBytesAsync(previous, older);
+        await File.WriteAllTextAsync(current, "bad");
+        string prior = Path.Combine(root, "prior");
+        await Command(data, 1, "--restore-to", prior);
+        var broken = Fingerprint(data);
+        var recovered = (await Command(data, 0, "--restore-to", prior, "--generation", "previous"))!;
+        var copy = await new FileSnapshotStore(prior).LoadWithMetadataAsync();
+        Check(recovered["PreviousRevision"] == null && copy.World?.WorldId == worldId && !copy.Recovered &&
+            File.ReadAllBytes(Path.Combine(prior, Path.GetFileName(previous))).SequenceEqual(older) &&
+            broken.SequenceEqual(Fingerprint(data)) && !Directory.EnumerateDirectories(root, "*.partial").Any(),
+            "implicit fallback or incomplete promotion");
+        Console.WriteLine("PASS verified pair, explicit generation, locks, nested paths, farm identity and no overwrite");
+    }
+
     public static async Task Run()
     {
         string root = Directory.CreateTempSubdirectory("valley-history-").FullName;
@@ -63,6 +117,7 @@ internal static class SnapshotHistoryTests
             File.CreateSymbolicLink(link, previous);
             await Command(data, 1, "--snapshot-report");
             File.Delete(link);
+            await Restores(root, data, current, previous, world.WorldId);
             await File.WriteAllTextAsync(current, "damaged");
             var damaged = Fingerprint(data);
             await Command(data, 1, "--snapshot-report");

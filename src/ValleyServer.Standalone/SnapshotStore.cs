@@ -68,8 +68,7 @@ public sealed partial class FileSnapshotStore(string directory, int retainNewGen
         string id = Guid.NewGuid().ToString("N");
         string stage = Path.Combine(parent.FullName, $".backup-{id}.partial");
         string destination = Path.Combine(parent.FullName, $"ValleyBackup-{worldId:N}-r{revision}-{id[..12]}");
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(stage);
-        else Directory.CreateDirectory(stage, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        CreatePrivateDirectory(stage);
         try
         {
             await WriteDurablyAsync(Path.Combine(stage, entry.File), await File.ReadAllBytesAsync(snapshot));

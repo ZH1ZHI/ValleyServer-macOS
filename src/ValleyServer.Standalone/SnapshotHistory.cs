@@ -58,7 +58,7 @@ public sealed partial class FileSnapshotStore
         if (manifest.Previous is { } previous)
         {
             var (older, copy) = await ReadVerifiedAsync(previous);
-            if (older.WorldId != world.WorldId || previous.File == manifest.Current.File)
+            if (older.WorldId != world.WorldId || older.Revision > world.Revision || previous.File == manifest.Current.File)
                 throw new InvalidDataException("Previous generation does not match this farm.");
             referenced += copy.Length;
             prior = older.Revision;
