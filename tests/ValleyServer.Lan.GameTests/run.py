@@ -38,7 +38,7 @@ LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 # Separate from generated P1 fixtures. Each step continues the same ordinary farm.
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
-NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
+NETWORK_CASES = ("pair", "separate", "gift", "resident", "tasks", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -72,7 +72,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
-        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Pasture.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Tasks.cs", HERE / "Pair.Pasture.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
@@ -169,11 +169,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
+        if case not in ("pair", "craft", "resident", "tasks", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
-        before = read_snapshot(saved) if case in ("four", "spring", "woods", *RANCH_RESTARTS) else None
+        before = read_snapshot(saved) if case in ("four", "spring", "woods", "tasks", *RANCH_RESTARTS) else None
         (output / resume).mkdir()
         restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
@@ -631,6 +631,12 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         nodes = permanent_piles()
         check(len(nodes) == 11 and all(n["CreatedDayId"] == 1 for n in nodes),
               "Untouched forage was duplicated or replaced")
+    elif case in ("tasks", "tasks-resume"):
+        check(count("wood") == [7, 4] and count("berry") == [1, 0] and count("ore") == [0, 2]
+              and len(players[1]["Quests"]) == 2 and not players[2]["Quests"] and len(world["Orders"]) == 1
+              and players[1]["Quests"][0]["Reward"]["PlayerId"] == 1 and world["Orders"][0]["Reward"]["PlayerId"] == 2
+              and sum(f["RuleReference"].startswith("quest:") for f in world["ItemFlows"]) == 4,
+              "task history, ownership, quest costs or prize count")
     elif case in ("resident", "resident-resume", "resident-gift", "resident-gift-resume"):
         bond, = world["Bonds"]
         key = "dialogue." + bond["Other"]["NpcId"].replace("-", "")

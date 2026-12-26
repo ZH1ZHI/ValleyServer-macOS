@@ -843,6 +843,8 @@ internal static class Contracts
                     case "pair": Pair.Test(port); break;
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;
+                    case "tasks": Pair.Tasks(port, false); break;
+                    case "tasks-resume": Pair.Tasks(port, true); break;
                     case "resident": Pair.Resident(port, false); break;
                     case "resident-resume": Pair.Resident(port, true); break;
                     case "gift": Pair.Gift(port); break;

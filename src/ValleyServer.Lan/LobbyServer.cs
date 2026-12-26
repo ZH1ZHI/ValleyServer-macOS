@@ -220,6 +220,7 @@ internal sealed partial class LobbyServer
             {
                 if (ChatInput.Read(packetData, actor.PlayerId) is { } chat)
                 {
+                    if (await ApplyTaskChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyEncounterChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyRanchChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyProductionChatAsync(connection, session, actor, chat)) return true;

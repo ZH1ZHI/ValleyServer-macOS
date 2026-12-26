@@ -23,6 +23,8 @@
 
 普通农场有 31 个常驻点、21 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。玩家可以在 27 个非矿层场景间移动，遇见 11 名[室内居民](docs/resident-schedule.md)，与居民[对话、赠礼并分别保存好感](docs/resident-interactions.md)，在[店铺和旅行货车](docs/retail.md)购买部分商品，用竹鱼竿钓 19 种鱼，以及共同耕作、出货和过夜。旧档保留已有采集点和箱子容量，暂不支持原版存档导入。
 
+**任务与订单（测试中）**　聊天框输入 `!quest` 查看个人任务，`!order` 查看团队订单。支持木材交付、作物收获、钓鱼和矿井战斗。限时和领奖规则见[任务指南](docs/task-board.md#zh)。
+
 **客户端模组（实验性）**　已实测四个原版窗口与四个 SMAPI 4.5.2 窗口同时加入独立服。仅限不改变联机数据的本地功能。服务端不加载模组，也不转发模组消息。见[混合联机测试和限制](docs/smapi-client.md)。
 
 **快速试场景**　解压后双击 `启动场景测试.command`，在游戏里连接 `127.0.0.1`。首次创建的独立测试档位于 `scene-test-data/`，春季第 2 天 12:30 从杂货店门外开始。四名玩家各有 100g。普通启动器仍使用 `lan-data/`。两个启动器默认共用一个端口，请先停服再切换。[测试路线与已知限制](docs/scene-testing.md)
@@ -111,6 +113,8 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 The standalone host uses its own world rules and save format. New farms include 50 planting profiles, eight fruit trees, the greenhouse, three tiers of coops and barns, nine animal types, plantable grass, daytime grazing and evening returns, 11 machines and 120 shared mine floors. See the [P1 guide](docs/p1-gameplay.md#en) for supplies, building costs, commands and upgrades. Use the vanilla menus for building materials, hay, the Milk Pail and Shears. Feed, pet, pick up eggs, milk and shear directly. Build and upgrade coops and barns at the carpenter’s counter. Buy, place and name animals at the ranch. Chat commands remain available. Qi's bean quest, animal breeding, enemy pursuit and the full story are still pending.
 
 New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md), 36-slot chests and 27 locations outside the mine floors. Players can [meet eleven indoor residents](docs/resident-schedule.md#english), [talk, give gifts and keep individual friendships](docs/resident-interactions.md#english), [shop for selected goods](docs/retail.md), catch 19 fish species with a Bamboo Pole, tend crops, ship goods and sleep together. Existing saves keep their sites and chest sizes. Vanilla save imports are unsupported.
+
+**Quests and orders (experimental)** — Use `!quest` for personal work or `!order` for team deliveries, harvesting, fishing and mine combat. See the [task guide](docs/task-board.md#en) for deadlines and rewards.
 
 **Client mods (experimental)** — Four vanilla and four SMAPI 4.5.2 windows joined the same standalone farm in testing. Support is limited to client-only changes that preserve the vanilla protocol. The host does not load mods or relay their messages. See [tested combinations and limits](docs/smapi-client.md#english).
 

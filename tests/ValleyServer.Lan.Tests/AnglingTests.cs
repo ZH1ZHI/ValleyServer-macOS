@@ -128,6 +128,9 @@ internal static class AnglingTests
         InitialWorld.Validate(bought);
         Console.WriteLine("PASS level zero Bamboo Pole, 500g, daily stock, unique instance and durable receipt");
         long beach = await Warp("Beach", new(38, 36));
+        foreach (bool team in new[] { false, true })
+            Check((await engine.ExecuteAsync(new UseTaskBoard(session, beach, (await World()).Calendar.DayId, team,
+                ObjectiveKind.Fishing, TaskAction.Take, bag.Version, 12))).Kind == ResultKind.Applied, "fishing tasks");
         var tile = new Position(38, 39);
         Check(await engine.CastRodAsync(session, beach, 9, bag.Version, tile) == null, "unselected pole");
         Check((await engine.ExecuteAsync(new SelectActiveItem(session, 9, bag.Version))).Kind == ResultKind.Applied,
@@ -165,6 +168,10 @@ internal static class AnglingTests
         Check(await engine.LandFishAsync(session, beach, cast, 131, 12, 3) &&
             (await engine.GetPrivatePlayerStateAsync(session, 1))?.Caught["cc-131"] is { Count: 2, BestFishSize: 12 },
             "a shorter catch overwrote the best record");
+        Check((await engine.GetTaskBoardAsync(session, false))!.Entries.Single(q => q.Kind == ObjectiveKind.Fishing)
+                is { Stage: QuestStage.Completed, Count: 2 } &&
+            (await engine.GetTaskBoardAsync(session, true))!.Entries.Single(q => q.Kind == ObjectiveKind.Fishing)
+                is { Stage: QuestStage.Active, Count: 2 }, "catch was lost or credited twice");
         version = Bag(await World()).Version;
         cast = await Cast(tile) ?? throw new Exception("second cast failed");
         await engine.ExecuteAsync(new ApplyPlayerMovement(session, new(39, 36), 2, 1, beach));

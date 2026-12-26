@@ -3,6 +3,68 @@ using static FarmFixture;
 
 static class ObjectiveTests
 {
+    public static async Task Boards()
+    {
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore());
+        var a = await JoinFarm(e);
+        var b = await JoinFarm(e, 2);
+        async Task<UseTaskBoard> Command(Guid session, TaskAction action, bool team = false)
+        {
+            var actor = await Actor(e, session);
+            var w = await Snapshot(e);
+            return new(session, actor.MovementEpoch, w.Calendar.DayId, team, ObjectiveKind.Delivery, action,
+                Backpack(w, actor.PlayerId).Version, 12);
+        }
+        async Task<TaskRow> Status(Guid session, bool team = false) =>
+            (await e.GetTaskBoardAsync(session, team))!.Entries.Single(row => row.Kind == ObjectiveKind.Delivery);
+
+        Require(await e.GetTaskBoardAsync(Guid.NewGuid(), true) == null, "no session should see the board");
+        var take = await Command(a, TaskAction.Take);
+        await RejectWith(e, take with { ExpectedDayId = 2 }, ErrorCode.StaleEntity);
+        await RejectWith(e, take with { ExpectedMovementEpoch = 99 }, ErrorCode.StaleUpdate);
+        await RejectWith(e, take with { Kind = (ObjectiveKind)44 }, ErrorCode.InvalidPayload);
+        await Apply(e, take);
+        await RejectWith(e, take, ErrorCode.ResourceBusy);
+        Require((await Status(a)).Stage == QuestStage.Active && (await Status(b)).Stage == QuestStage.Offered,
+            "private quest became visible to a second player");
+        var pay = await Command(a, TaskAction.Submit);
+        await RejectWith(e, pay with { ExpectedBackpackVersion = 13 }, ErrorCode.StaleInventory);
+        await RejectWith(e, pay with { Kind = ObjectiveKind.Harvest }, ErrorCode.InvalidPhase);
+        await Apply(e, pay);
+        await RejectWith(e, pay, ErrorCode.InvalidPhase);
+        var claim = await Command(a, TaskAction.Claim);
+        await RejectWith(e, claim with { VisibleSlots = 1 }, ErrorCode.InventoryFull);
+        await RejectWith(e, await Command(b, TaskAction.Claim), ErrorCode.InvalidPhase);
+        Require((await Status(a)).Stage == QuestStage.Completed, "no space lost reward");
+        await Apply(e, claim);
+        await RejectWith(e, claim, ErrorCode.InvalidPhase);
+        Require((await Status(a)).Stage == QuestStage.Claimed, "claim not shown");
+        await Apply(e, take with { Kind = ObjectiveKind.Harvest });
+        await Apply(e, take with { Kind = ObjectiveKind.Harvest, Action = TaskAction.Cancel });
+        await RejectWith(e, take with { Kind = ObjectiveKind.Harvest }, ErrorCode.ResourceBusy);
+
+        await Apply(e, take with { Team = true });
+        await RejectWith(e, await Command(b, TaskAction.Take, true), ErrorCode.ResourceBusy);
+        await RejectWith(e, await Command(b, TaskAction.Cancel, true), ErrorCode.InvalidPhase);
+        Require((await Status(b, true)) is { Target: 6, Count: 0, Stage: QuestStage.Active }, "missing team order");
+        await Apply(e, await Command(b, TaskAction.Submit, true));
+        Require((await Status(a, true)) is { Count: 6, Stage: QuestStage.Completed }, "team hand-in");
+        var first = await Command(a, TaskAction.Claim, true);
+        var second = await Command(b, TaskAction.Claim, true);
+        var results = await Task.WhenAll(e.ExecuteAsync(first), e.ExecuteAsync(second));
+        var done = await Snapshot(e);
+        Require(results.Count(t => t.Kind == ResultKind.Applied) == 1 &&
+            done.Orders.Single().Stage == QuestStage.Claimed && Backpack(done).Slots[0]!.Quantity == 7 &&
+            Backpack(done, 2).Slots[0]!.Quantity == 4 &&
+            done.ItemFlows!.Count(f => f.RuleReference.StartsWith("quest:", StringComparison.Ordinal)) == 4,
+            "team replay or lost delivery");
+        InitialWorld.Validate(done);
+        await Morning(e);
+        Require((await Status(a, true)).Stage == QuestStage.Offered && (await Status(a)).Stage == QuestStage.Offered,
+            "next-day availability");
+        await RejectWith(e, first, ErrorCode.StaleUpdate);
+    }
+
     public static async Task Personal()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore());

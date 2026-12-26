@@ -38,7 +38,9 @@ internal sealed class RewardAudit(WorldSnapshot world)
 public sealed record ObjectiveState(Guid Id, ObjectiveKind Kind, bool Team, long StartDay, long ThroughDay, QuestStage Stage,
     int Count, long Version, ImmutableSortedDictionary<long, long> LastCounters, Guid? Submission = null, RewardReceipt? Reward = null)
 {
-    public int Target => (Kind switch { ObjectiveKind.Delivery => 3, ObjectiveKind.Monsters => 1, _ => 2 }) * (Team ? 2 : 1);
+    public int Target => TargetFor(Kind, Team);
+    internal static int TargetFor(ObjectiveKind kind, bool team) =>
+        (kind switch { ObjectiveKind.Delivery => 3, ObjectiveKind.Monsters => 1, _ => 2 }) * (team ? 2 : 1);
     public ItemStack Prize => Team ? new("ore", 2) : new("berry", 1);
     internal string Source => $"quest:{Id:N}";
     internal PlayerStat? Stat => Kind switch

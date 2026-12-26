@@ -175,6 +175,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             ProposeRelationship c => Invite(c.SessionId, c.Other, c.ExpectedVersion, c.ExpectedMovementEpoch, InvitationKind.Dating),
             ProposeMarriage c => Invite(c.SessionId, c.Other, c.ExpectedVersion, c.ExpectedMovementEpoch, InvitationKind.Marriage),
             RespondToProposal c => Respond(c), RequestDivorce c => Divorce(c), ChooseFamilyOutcome c => ExpandFamily(c),
+            UseTaskBoard c => UseBoard(c),
             AcceptQuest c => AcceptPersonal(c), ObjectiveCommand c => HandleObjective(c),
             TalkToNpc c => Talk(c), ChooseDialogueOutcome c => Answer(c),
             BeginFishing c => Cast(c), ResolveFishingAttempt c => Reel(c), CancelFishing c => CancelCast(c),
