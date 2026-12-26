@@ -20,6 +20,29 @@ internal static class GrassStarterTests
         });
     }, actor);
 
+    private static byte[] Sweep(int density = 3, float x = 61f, int count = 1, byte field = 2) =>
+        LobbyProtocol.Frame(6, w =>
+        {
+            w.Write(false); w.Write("Farm");
+            w.Root(new(0, 2), farm =>
+            {
+                farm.Fields(NetSchema.Farm, 19);
+                farm.Write7BitEncodedInt(1);
+                farm.Write(true);
+                farm.Write(60f); farm.Write(18f); farm.Write((byte)0);
+                farm.Write7BitEncodedInt(count);
+                for (int i = 0; i < count; i++)
+                {
+                    farm.Write(x); farm.Write(18f); farm.Write((byte)0);
+                    farm.Block(item =>
+                    {
+                        item.Write(false);
+                        item.Block(g => { g.Fields(4, field); g.Write(density); });
+                    });
+                }
+            });
+        }, 1);
+
     public static async Task Run()
     {
         var input = Starter(1);
@@ -30,6 +53,18 @@ internal static class GrassStarterTests
             OrchardDelta.Read(input, 1) == null && LocationDelta.Read(input, 1) == null, "grass edit boundaries");
         for (int i = 0; i < input.Length; i++)
             Check(GrassStarterDelta.Read(input.AsSpan(0, i), 1) == null, "truncated starter accepted");
+
+        var sweep = Sweep();
+        Check(GrassSweepDelta.Read(sweep, 1)?.Cuts is [{ Remaining: 0 }, { Remaining: 3 }] &&
+            GrassSweepDelta.Read(sweep, 2) == null && GrassSweepDelta.Read(Sweep(0), 1) == null &&
+            GrassSweepDelta.Read(Sweep(4), 1) == null && GrassSweepDelta.Read(Sweep(x: 60), 1) == null &&
+            GrassSweepDelta.Read(Sweep(x: 80), 1) == null && GrassSweepDelta.Read(Sweep(x: 60.5f), 1) == null &&
+            GrassSweepDelta.Read(Sweep(count: 2), 1) == null && GrassSweepDelta.Read(Sweep(field: 1), 1) == null &&
+            GrassSweepDelta.Read(Sweep(count: FarmToolEdit.MaxTargets), 1) == null &&
+            GrassSweepDelta.Read(input, 1) == null && GrassStarterDelta.Read(sweep, 1) == null,
+            "grass sweep shape, sender, edits, bounds or density");
+        for (int i = 0; i < sweep.Length; i++)
+            Check(GrassSweepDelta.Read(sweep.AsSpan(0, i), 1) == null, "truncated sweep accepted");
 
         var seed = LobbySnapshot.NewFarm(playerCount: 2);
         seed = seed with { Entities = seed.Entities! with

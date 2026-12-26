@@ -165,12 +165,17 @@ internal static partial class LobbyProtocol
         });
     }
 
-    private static void WriteGrass(BinaryWriter w)
+    private static void WriteGrass(BinaryWriter w, ResourceNode patch)
     {
         Reference(w, "StardewValley.TerrainFeatures.Grass");
-        w.Write(0); w.Write((byte)1); w.Write(4); w.Write(0);
+        w.Write(0); w.Write((byte)1); w.Write(4 - patch.GrassCuts); w.Write(0);
     }
 
-    internal static byte[] GrassEdit(Position tile, NetEdit edit, NetVersion clock, NetVersion created) =>
-        FarmTerrain(clock.Host, clock.Client, tile, edit, created, edit == NetEdit.Add ? WriteGrass : null);
+    internal static byte[] GrassEdit(ResourceNode patch, NetEdit edit, NetVersion clock, NetVersion created) =>
+        FarmTerrain(clock.Host, clock.Client, patch.Position, edit, created, writer =>
+        {
+            if (edit == NetEdit.Add) { WriteGrass(writer, patch); return; }
+            writer.Write(false);
+            writer.Block(fields => { fields.Fields(4, 2); fields.Write(4 - patch.GrassCuts); });
+        });
 }

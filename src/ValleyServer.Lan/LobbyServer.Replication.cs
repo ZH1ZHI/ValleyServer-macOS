@@ -186,11 +186,11 @@ internal sealed partial class LobbyServer
             // Movement is already published on its own path. Walking out of range
             // emits ChestClosed, so walking alone never needs a whole map projection.
             if (update.Event.Payload is PlayerPositionChanged or PresentationEvent) continue;
-            if (update.Event.Payload is AnimalPositionChanged or AnimalGrazed or GrassCut or GrassSpread)
+            if (update.Event.Payload is AnimalPositionChanged or AnimalGrazed or GrassCut or GrassSpread or GrassTrimmed)
             {
                 checkRanches = true;
                 if (update.Event.Payload is AnimalGrazed) checkpoints?.Request("pasture meal");
-                if (update.Event.Payload is AnimalPositionChanged or AnimalGrazed) continue;
+                if (update.Event.Payload is AnimalPositionChanged or AnimalGrazed or GrassTrimmed) continue;
             }
             if (update.Event.Payload is not GameTimeAdvanced)
             {

@@ -110,7 +110,7 @@ internal static partial class LobbyProtocol
             foreach (var patch in snapshot.Grass)
             {
                 w.Write((float)patch.Position.X); w.Write((float)patch.Position.Y); w.Write((byte)0);
-                WriteGrass(w);
+                WriteGrass(w, patch);
             }
         foreach (var tile in tiles) WriteSoil(w, tile);
         foreach (var tree in trees)

@@ -261,6 +261,7 @@ internal sealed partial class Pair : IDisposable
             "barn-tools-resume" => BarnToolsResume,
             "ranch" => Ranch,
             "pasture" => Pasture,
+            "scythe" => Scythe,
             "grass-starter" or "grass-bag" => (s, x, y) => GrassStarter(s, x, y, scenario == "grass-bag"),
             "ranch-resume" => RanchResume,
             "animal-race" => LastStall,

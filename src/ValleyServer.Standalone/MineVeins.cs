@@ -68,19 +68,23 @@ public sealed partial class ServerEngine
     }
 
     public Task<CommandResult> IssuePickaxeAsync(Guid sessionId, long epoch, int visibleSlots) =>
-        IssueMineTool(sessionId, epoch, visibleSlots, "pickaxe", "mine:starter-tool");
+        IssueStarterTool(sessionId, epoch, visibleSlots, "pickaxe", "mine:starter-tool");
 
     public Task<CommandResult> IssueSwordAsync(Guid sessionId, long epoch, int visibleSlots) =>
-        IssueMineTool(sessionId, epoch, visibleSlots, "rusty-sword", "mine:starter-sword");
+        IssueStarterTool(sessionId, epoch, visibleSlots, "rusty-sword", "mine:starter-sword");
 
-    private Task<CommandResult> IssueMineTool(Guid sessionId, long epoch, int visibleSlots, string item,
+    public Task<CommandResult> IssueScytheAsync(Guid sessionId, long epoch, int visibleSlots) =>
+        IssueStarterTool(sessionId, epoch, visibleSlots, "scythe", "farm:scythe");
+
+    private Task<CommandResult> IssueStarterTool(Guid sessionId, long epoch, int visibleSlots, string item,
         string source) => InvokeAsync(() =>
     {
         var error = CheckActor(sessionId, epoch, out var actor);
         if (error != ErrorCode.None) return Reject(error);
-        if (actor.LocationId != "Mine" && MineSite.At(actor.LocationId) == null &&
-            !(item == "pickaxe" && actor.LocationId == "Blacksmith"))
-            return Reject(ErrorCode.InvalidLocation);
+        bool available = item == "scythe" ? actor.LocationId == "Farm" :
+            actor.LocationId == "Mine" || MineSite.At(actor.LocationId) != null ||
+            item == "pickaxe" && actor.LocationId == "Blacksmith";
+        if (!available) return Reject(ErrorCode.InvalidLocation);
         if (!_itemDefinitions.TryGetValue(item, out var definition) || !definition.IsInstance || definition.Equipment != null)
             return Reject(ErrorCode.InvalidTool);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];

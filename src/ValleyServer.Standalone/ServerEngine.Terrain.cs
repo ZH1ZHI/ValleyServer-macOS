@@ -49,6 +49,46 @@ public sealed partial class ServerEngine
 
     private static Position TileOf(Position p) => new(Math.Floor(p.X), Math.Floor(p.Y));
 
+    // One scythe sweep can hit multiple patches. Validate the full sweep
+    // against a single snapshot before changing density or releasing any tile.
+    private CommandResult Mow(TrimPasture request)
+    {
+        var error = CheckActor(request.SessionId, request.ExpectedMovementEpoch, out var actor);
+        if (error != ErrorCode.None) return Reject(error);
+        if (actor.LocationId != "Farm") return Reject(ErrorCode.InvalidLocation);
+        var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
+        if (request.ExpectedBackpackVersion != bag.Version) return Reject(ErrorCode.StaleInventory);
+        if (bag.ActiveSlot is not int index ||
+            bag.Slots[index] is not { DefinitionId: "scythe", Instance: { Durability: > 0 } tool })
+            return Reject(ErrorCode.InvalidTool);
+        if (request.Patches.IsDefaultOrEmpty || request.Patches.Length > FarmToolEdit.MaxTargets)
+            return Reject(ErrorCode.InvalidPayload);
+
+        var seen = new HashSet<Position>();
+        foreach (var cut in request.Patches)
+        {
+            if (!seen.Add(cut.Tile) || !_options.InPasture(cut.Tile)) return Reject(ErrorCode.InvalidPayload);
+            if (!CanReachPosition(actor, cut.Tile)) return Reject(ErrorCode.OutOfReach);
+            if (!_resources.TryGetValue(("Farm", cut.Tile), out var patch) || patch.Kind != ResourceNodeKind.Grass)
+                return Reject(ErrorCode.InvalidResource);
+            if (patch.Version != cut.Version) return Reject(ErrorCode.StaleEntity);
+            if (cut.Remaining != 3 - patch.GrassCuts) return Reject(ErrorCode.InvalidPayload);
+        }
+        _revision++;
+        foreach (var cut in request.Patches)
+        {
+            var key = ("Farm", cut.Tile);
+            if (cut.Remaining == 0)
+            {
+                _resources.Remove(key);
+                _occupancy.Remove(key);
+            }
+            else _resources[key] = _resources[key] with { GrassCuts = (byte)(4 - cut.Remaining), Version = _revision };
+        }
+        Broadcast(Emit(new GrassTrimmed(actor.PlayerId, tool.Id, request.Patches)));
+        return Applied();
+    }
+
     private ErrorCode CheckGrassTile(Position tile)
     {
         if (!_options.InPasture(tile) ||

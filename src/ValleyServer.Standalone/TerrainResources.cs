@@ -7,6 +7,10 @@ public enum ResourceNodeKind { Grass, Branch, Rock, Forage, ArtifactSpot }
 public sealed record ResourceNode(string LocationId, Position Position, [property: JsonRequired] ResourceNodeKind Kind,
     long CreatedDayId, long Version)
 {
+    // Older snapshots start at full density. Non-grass resources cannot carry a cut count.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public byte GrassCuts { get; init; }
+
     internal static readonly ItemDefinition Fiber = new("fiber", "Sample fiber", 99);
     internal static string Output(ResourceNodeKind kind) => kind switch
     {
@@ -42,6 +46,7 @@ public sealed record ResourceNode(string LocationId, Position Position, [propert
             if (node is null || string.IsNullOrWhiteSpace(node.LocationId) || !locations.TryGetValue(node.LocationId, out var land)
                 || !CanPlace(land, node.Position, node.Kind) || !occupied.Add((node.LocationId, node.Position))
                 || (world.SchemaVersion < 30 && node.Kind is ResourceNodeKind.Forage or ResourceNodeKind.ArtifactSpot)
+                || node.GrassCuts > (node.Kind == ResourceNodeKind.Grass ? 3 : 0)
                 || !Enum.IsDefined(node.Kind) || node.CreatedDayId < 1 || node.CreatedDayId > world.Calendar.DayId
                 || node.Version < 1 || node.Version > world.Revision || node.Expired(land, world.Calendar)
                 || !definitions.TryGetValue(Output(node.Kind), out var item) || !InventoryModel.SupportsResource(item, 1))
@@ -50,6 +55,10 @@ public sealed record ResourceNode(string LocationId, Position Position, [propert
 }
 
 // Host rules seed the first grass patch and place debris. Subsequent growth runs at dawn.
+public readonly record struct GrassStroke(Position Tile, long Version, byte Remaining);
+public sealed record TrimPasture(Guid SessionId, long ExpectedMovementEpoch, long ExpectedBackpackVersion,
+    ImmutableArray<GrassStroke> Patches) : AwakePlayerCommand(SessionId);
+public sealed record GrassTrimmed(long PlayerId, Guid ToolId, ImmutableArray<GrassStroke> Patches) : ServerEvent;
 public sealed record PlantGrassStarter(Guid SessionId, Position Target, int SourceSlot, long ExpectedBackpackVersion,
     long ExpectedMovementEpoch) : AwakePlayerCommand(SessionId);
 public sealed record SpreadGrass(string LocationId, Position Target, long ExpectedWorldRevision);

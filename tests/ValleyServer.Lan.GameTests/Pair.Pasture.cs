@@ -6,6 +6,53 @@ using StardewValley.TerrainFeatures;
 
 internal sealed partial class Pair
 {
+    private static string Scythe(int port, Pair a, Pair b)
+    {
+        Contracts.PrepareMining();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        a.Activate();
+        Game1.currentLocation = a.Actor.currentLocation = a.Map;
+        var left = new Vector2(60, 18);
+        var right = new Vector2(61, 18);
+        static int Size(Pair p, Vector2 tile) => p.Map.terrainFeatures.TryGetValue(tile, out var value)
+            ? ((Grass)value).numberOfWeeds.Value : 0;
+        Require(Size(a, left) == 4 && Size(b, right) == 2, "resumed grass density");
+        a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!scythe"); });
+        a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
+            r.ReadString().Contains("Issued"), "scythe command"));
+        a.ReceiveBag();
+        Require(a.Actor.Items[9]?.QualifiedItemId == "(W)47", "ordinary scythe");
+        (a.Actor.Items[10], a.Actor.Items[9]) = (a.Actor.Items[9], a.Actor.Items[10]);
+        a.SendBag();
+        a.ReceiveBag();
+        a.Actor.CurrentToolIndex = 10;
+        a.SendBag();
+        a.ReceiveBag();
+        b.PeerEdit(1);
+        var scythe = (StardewValley.Tools.MeleeWeapon)a.Actor.CurrentTool;
+        Require(scythe.QualifiedItemId == "(W)47" && scythe.Category == -99 && scythe.isScythe() &&
+            scythe.minDamage.Value == 1 && scythe.maxDamage.Value == 3, "scythe identity");
+        scythe.lastUser = a.Actor;
+        for (int i = 1; i <= 4; i++)
+        {
+            int hits = 0;
+            foreach (var tile in new[] { left, right })
+                if (a.Map.terrainFeatures.TryGetValue(tile, out var grass))
+                {
+                    if (grass.performToolAction(scythe, 0, tile)) a.Map.terrainFeatures.Remove(tile);
+                    hits++;
+                }
+            a.SendFarm();
+            for (int j = 0; j < hits; j++) b.ReceiveFarm();
+            foreach (var p in new[] { a, b })
+                Require(Size(p, left) == 4 - i && Size(p, right) == Math.Max(2 - i, 0), "sweep " + i);
+        }
+        return "issued and equipped scythe, two densities, mixed grass updates and removals";
+    }
+
     private static string GrassStarter(int port, Pair a, Pair b, bool bagFirst)
     {
         a.Join(port, 1, "SeedShop");

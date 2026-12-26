@@ -171,14 +171,17 @@ internal sealed partial class LobbyServer
         var current = maps.Grass.ToDictionary(p => p.Position);
         foreach (var (tile, old) in farm.Grass.Entries.ToArray())
         {
-            if (current.TryGetValue(tile, out var next) && next.Version == old.Revision) continue;
-            if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.GrassEdit(tile, NetEdit.Remove,
+            // A trim keeps the dictionary reference. Replacing a cleared
+            // patch starts a fresh lifetime even if it occupies the same tile.
+            if (current.TryGetValue(tile, out var next) && (next.Version == old.Revision ||
+                next.GrassCuts > old.State.GrassCuts && next.CreatedDayId == old.State.CreatedDayId)) continue;
+            if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.GrassEdit(old.State, NetEdit.Remove,
                 new(tick, farm.Clock.Received ?? 0), old.Creation)))) return false;
             farm.Grass.Forget(tile, old.Creation);
         }
         foreach (var patch in maps.Grass)
             if (!farm.Grass.Publish(farm.Clock, patch.Position,
-                patch.Version, patch, (op, tick, version) => Send(target, LobbyProtocol.GrassEdit(patch.Position,
+                patch.Version, patch, (op, tick, version) => Send(target, LobbyProtocol.GrassEdit(patch,
                     op, new(tick, farm.Clock.Received ?? 0), version)))) return false;
         return true;
     }

@@ -15,6 +15,21 @@ internal sealed partial class LobbyServer
         if (chat.Recipient != 0 || !chat.Text.StartsWith('!')) return false;
         string[] args = chat.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string verb = args[0].ToLowerInvariant();
+        if (verb == "!scythe" && args.Length == 1)
+        {
+            if (session.Private is not { } owner || !CanExchange(session) || session.Sale != null)
+                return Reply("Finish your current transaction first.");
+            var issued = await engine.IssueScytheAsync(session.Id, actor.MovementEpoch,
+                LobbyProtocol.SlotCount(owner.Backpack));
+            if (issued.Kind == ResultKind.Applied) checkpoints?.Request("farm tool");
+            return Reply(issued.Kind switch
+            {
+                ResultKind.Applied => "Issued scythe / 已领取镰刀",
+                ResultKind.NoChange => "Already issued / 已领取过镰刀",
+                _ when issued.Error == ErrorCode.InvalidLocation => "Visit the farm / 请前往农场",
+                _ => $"Scythe / 镰刀 · {issued.Error}"
+            });
+        }
         if (verb is "!plant" or "!tap" or "!untap")
             return await UseTreeAsync(connection, session, actor, args);
         if (verb is "!place" or "!load" or "!take" or "!machine" or "!pickup")

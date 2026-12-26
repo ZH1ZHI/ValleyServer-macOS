@@ -37,6 +37,18 @@ if (args[0] is "fish-counter" or "smith-counter")
         })
     };
 }
+if (args[0] == "scythe")
+{
+    world = world with
+    {
+        Entities = world.Entities! with
+        {
+            Resources = world.Entities.Resources
+                .Add(new("Farm", new(60, 18), ResourceNodeKind.Grass, 1, world.Revision))
+                .Add(new("Farm", new(61, 18), ResourceNodeKind.Grass, 1, world.Revision) { GrassCuts = 2 })
+        }
+    };
+}
 if (args[0] is "grass-starter" or "grass-bag")
 {
     world = world with

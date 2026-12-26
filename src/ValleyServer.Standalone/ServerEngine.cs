@@ -164,6 +164,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             BeginToolCharge c => BeginCharge(c), CancelToolCharge c => CancelCharge(c), TargetedToolCommand c => ResolveTool(c),
             RefillTool c => Refill(c),
             PlantGrassStarter c => PlantGrass(c),
+            TrimPasture c => Mow(c),
             PlantTree c => Plant(c), ShakeTree c => Shake(c), UseTapper c => Tap(c),
             GatherCommand c => Gather(c),
             EnterDungeonLevel c => EnterMine(c), DungeonCommand c => Explore(c),

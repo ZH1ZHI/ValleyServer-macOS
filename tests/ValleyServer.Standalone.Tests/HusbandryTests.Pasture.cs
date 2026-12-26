@@ -178,6 +178,77 @@ internal static partial class HusbandryTests
             saved.ItemFlows!.Count(row => row.RuleReference == "grass:plant") == 1, "growth beyond cap or another debit");
     });
 
+    public static Task Scythe() => WithDisk(async store =>
+    {
+        var left = new Position(9, 12);
+        var right = new Position(10, 12);
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: Meadow()))
+        {
+            var a = await JoinFarm(e);
+            var b = await JoinFarm(e, 2);
+            await Plant(e, left);
+            await Plant(e, right);
+            await Travel(e, a, "Farm", 9, 11);
+            await Travel(e, b, "Farm", 10, 11);
+            var actor = await Actor(e, a);
+            var other = await Actor(e, b);
+            var seed = await Snapshot(e);
+            var pair = seed.Entities!.Resources.OrderBy(g => g.Position.X)
+                .Select(g => new GrassStroke(g.Position, g.Version, 3)).ToImmutableArray();
+            Require(pair.Length == 2, "two grass patches");
+            var stroke = new TrimPasture(a, actor.MovementEpoch, Backpack(seed).Version, pair);
+            await RejectWith(e, stroke, ErrorCode.InvalidTool);
+            await Host(e.IssueScytheAsync(a, actor.MovementEpoch, 12));
+            Require((await e.IssueScytheAsync(a, actor.MovementEpoch, 12)).Kind == ResultKind.NoChange,
+                "second scythe issued");
+            await Host(e.IssueScytheAsync(b, other.MovementEpoch, 12));
+            foreach (var player in new[] { actor, other })
+            {
+                var bag = Backpack(await Snapshot(e), player.PlayerId);
+                int slot = Array.FindIndex(bag.Slots.ToArray(), s => s?.DefinitionId == "scythe");
+                await Apply(e, new SelectActiveItem(player.SessionId, slot, bag.Version));
+            }
+            await RejectWith(e, stroke, ErrorCode.StaleInventory);
+            stroke = stroke with { ExpectedBackpackVersion = Backpack(await Snapshot(e)).Version };
+            await RejectWith(e, stroke with { ExpectedMovementEpoch = actor.MovementEpoch + 1 }, ErrorCode.StaleUpdate);
+            await RejectWith(e, stroke with { Patches = [pair[0] with { Tile = new(69, 60) }] }, ErrorCode.OutOfReach);
+            await RejectWith(e, stroke with { Patches = [pair[0], pair[0]] }, ErrorCode.InvalidPayload);
+            await RejectWith(e, stroke with { Patches = [pair[0], pair[1] with { Remaining = 0 }] }, ErrorCode.InvalidPayload);
+            await RejectWith(e, stroke with { Patches = [pair[0], pair[1] with { Version = 0 }] }, ErrorCode.StaleEntity);
+            await Apply(e, stroke);
+            await RejectWith(e, stroke with { SessionId = b, ExpectedMovementEpoch = other.MovementEpoch,
+                ExpectedBackpackVersion = Backpack(await Snapshot(e), 2).Version }, ErrorCode.StaleEntity);
+            await e.CheckpointAsync("trimmed pasture");
+        }
+
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var mid = await Snapshot(restored);
+        Require(mid.Entities!.Resources.Length == 2 && mid.Entities.Resources.All(g => g.GrassCuts == 1),
+            "mid-cut density lost");
+        var bad = mid.Entities.Resources[0];
+        Invalid(mid with { Entities = mid.Entities with { Resources = [bad with { GrassCuts = 4 }] } });
+        Invalid(mid with { Entities = mid.Entities with { Resources = [bad with { Kind = ResourceNodeKind.Rock }] } });
+        var session = await JoinFarm(restored);
+        await Travel(restored, session, "Farm", 9, 11);
+        var epoch = (await Actor(restored, session)).MovementEpoch;
+        Require((await restored.IssueScytheAsync(session, epoch, 12)).Kind == ResultKind.NoChange, "issued twice after restart");
+        var held = Backpack(await Snapshot(restored));
+        int index = Array.FindIndex(held.Slots.ToArray(), s => s?.DefinitionId == "scythe");
+        if (held.ActiveSlot != index) await Apply(restored, new SelectActiveItem(session, index, held.Version));
+        for (byte next = 2; ; next--)
+        {
+            var before = await Snapshot(restored);
+            var cuts = before.Entities!.Resources.Select(g => new GrassStroke(g.Position, g.Version, next)).ToImmutableArray();
+            await Apply(restored, new TrimPasture(session, epoch, Backpack(before).Version, cuts));
+            if (next == 0) break;
+        }
+        var cleared = await Snapshot(restored);
+        Require(cleared.Entities!.Resources.IsEmpty && cleared.ItemFlows!.Count(f => f.RuleReference == "farm:scythe") == 2,
+            "lost stroke or duplicate tools");
+        await Plant(restored, left);
+        InitialWorld.Validate(await Snapshot(restored));
+    });
+
     public static Task Traffic() => WithDisk(async store =>
     {
         var seed = Meadow(12);
