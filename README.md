@@ -82,8 +82,9 @@
 
 | 截至 2026-12-26 | 已验证 |
 | --- | --- |
+| [牧场交互本机验收](docs/ranch-verification.md) | 同一台 Mac 通过引擎 329/329、LAN 252/252、Python 49/49。解压包常规和模拟弱网各 48/48。两个双人新档都在第 57 天收到首枚鸡蛋的货款。八人过夜 112 次后反序重连通过。此版待跨机和真人验证 |
 | [P1 玩法验收](docs/p1-verification.md) | 14 个专项分别通过常规回环、模拟弱网和 Mac mini 跨机复测。双人新档建成鸡舍并出售首枚鸡蛋。另一份[双人开荒档](docs/evidence/p1-island.json)完成六室、修船和姜岛往返。八个无窗口客户端连续过夜 112 次，逆序重连后仅修订号变化 |
-| 独立版自动化测试 | 两台 Mac 各通过引擎 326/326、LAN 245/245。管理器 47/47、验收脚本 48/48。解压包常规回环 42/42、模拟弱网 42/42、居民日程 2/2。Mac mini 跨机 44 项均有通过记录，含修船复测 |
+| P1 基线自动化测试 | 两台 Mac 各通过引擎 326/326、LAN 245/245。管理器 47/47、验收脚本 48/48。解压包常规回环 42/42、模拟弱网 42/42、居民日程 2/2。Mac mini 跨机 44 项均有通过记录，含修船复测 |
 | [MP-1 四人与八人验收](docs/mp1-acceptance.md) | Mac mini 开服，另一台 Mac 分别运行 4 个和 8 个原版图形窗口，实测满员、补位、切图、过夜和重启。旧档扩至八人后，八个无窗口客户端连续过夜 112 次并逆序重连 |
 | 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | [Mac mini 验收报告](docs/lan-acceptance.md)记录了 11 项无窗口联机和 5 项图形联机。两份 #3 测试档分别正常启动、补图重启，存档字段均保持一致 |
@@ -169,8 +170,9 @@ At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe ret
 
 | As of 2026-12-26 | Verified |
 | --- | --- |
+| [Local ranch tests](docs/ranch-verification.md#english) | One Mac passed 329/329 engine, 252/252 LAN and 49/49 Python checks. The extracted host passed 48/48 cases in each network mode. Two new farms earned their first egg payment on day 57. Eight clients rejoined after 112 nights. Two-Mac and human play tests remain open for this build. |
 | [P1 gameplay tests](docs/p1-verification.md#english) | 14 cases passed on loopback, with simulated network faults and on a Mac mini LAN host. Two players built a coop and shipped the first egg. A [separate new farm](docs/evidence/p1-island.json) completed all six rooms, repaired the boat and returned from the island. Eight headless clients completed 112 nights. Only the revision changed on reverse-order rejoin. |
-| Standalone automated tests | Each Mac passed 326/326 engine and 245/245 LAN tests. The manager passed 47/47 and the test tools passed 48/48. The extracted package passed 42/42 loopback cases, 42/42 with network faults and 2/2 NPC cases. All 44 LAN cases passed, including the dock retest. |
+| P1 baseline tests | Each Mac passed 326/326 engine and 245/245 LAN tests. The manager passed 47/47 and the test tools passed 48/48. The extracted package passed 42/42 loopback cases, 42/42 with network faults and 2/2 NPC cases. All 44 LAN cases passed, including the dock retest. |
 | [MP-1 four- and eight-player tests](docs/mp1-acceptance.md#english) | A Mac mini hosted groups of four and eight scripted vanilla windows on another Mac. Both groups filled the farm, reclaimed a slot, changed maps, slept and rejoined after restart. Eight headless clients also played 112 nights on an expanded save and rejoined in reverse order. |
 | Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | The [Mac mini report](docs/lan-acceptance.md) covers 11 headless and five graphical cases. Two copied #3 saves retained all fields across regular startup and a restart with `--extend-maps`. |
