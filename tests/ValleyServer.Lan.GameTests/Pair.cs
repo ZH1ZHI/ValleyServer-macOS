@@ -252,6 +252,7 @@ internal sealed partial class Pair : IDisposable
             "woodlot" => Woodlot,
             "greenhouse" => Greenhouse,
             "ranch" => Ranch,
+            "ranch-resume" => RanchResume,
             "buy-animal" => RanchShop,
             "workshop" => Workshop,
             "smelting" => Smelting,

@@ -102,6 +102,8 @@ internal sealed partial class LobbyServer
             if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.HouseEdit(old.State, maps,
                 NetEdit.Remove, new(tick, farm.Clock.Received ?? 0), old.Creation)))) return false;
             farm.Houses.Forget(id, old.Creation);
+            foreach (var entry in farm.RoomItems.Entries.Where(e => e.Key.Home == id).ToArray())
+                farm.RoomItems.Forget(entry.Key, entry.Value.Creation);
             foreach (var resident in farm.Herd.Entries.Where(e => e.Value.State.HomeId == id).ToArray())
                 farm.Herd.Forget(resident.Key, resident.Value.Creation);
         }
@@ -115,8 +117,11 @@ internal sealed partial class LobbyServer
                 return false;
             if (added)
                 foreach (var animal in maps.Herd.Where(a => a.HomeId == house.Id))
+                {
                     farm.Herd.Remember(animal.Id, default, animal.Version, animal);
+                    foreach (var item in RanchItem.For(animal)) farm.RoomItems.Remember(item.Key, default, 1, item);
+                }
         }
-        return SyncHerd(target, farm, maps);
+        return SyncHerd(target, farm, maps) && SyncRanchItems(target, farm, maps);
     }
 }

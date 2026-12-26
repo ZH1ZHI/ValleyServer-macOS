@@ -37,7 +37,7 @@ internal static partial class LobbyProtocol
         ClientMap map;
         if (ranch != null && ranch.RoomId == location.Id && ranch.Id == location.BuildingId && ranch.IsRanch)
             map = new(location.Id, location.Width, location.Height, "StardewValley.AnimalHouse",
-                WeatherRegion.Farm, 46, Ranch.Interior(ranch.Kind, ranch.Level), Indoors: true);
+                WeatherRegion.Farm, NetSchema.AnimalHouse, Ranch.Interior(ranch.Kind, ranch.Level), Indoors: true);
         else if (location.InstanceId != null || location.BuildingId != null ||
             !ClientMap.Supported.TryGetValue(location.Id, out map!)) throw new InvalidDataException("Unknown client map");
         bool Fits(Position pos) => location.Contains(pos) && map.Contains(pos)
@@ -69,7 +69,15 @@ internal static partial class LobbyProtocol
             VisibleForage(f)).ToArray();
         var tappers = snapshot.Trees.Where(t => t.LocationId == location.Id && t.Tap != null && Fits(t.Position))
             .Select(t => TapperView.At(t, snapshot.State.Calendar.DayId)).ToArray();
-        w.Write(chests.Length + objects.Length + forage.Length + tappers.Length);
+        AnimalState[] herd = ranch == null ? [] : snapshot.Herd.Where(a => a.HomeId == ranch.Id).ToArray();
+        var roomItems = herd.SelectMany(RanchItem.For).ToArray();
+        w.Write(chests.Length + objects.Length + forage.Length + tappers.Length + roomItems.Length);
+        foreach (var item in roomItems)
+        {
+            w.Write((float)item.Tile.X); w.Write((float)item.Tile.Y);
+            w.Write((byte)0);
+            WriteRanchItem(w, item.Item, item.Tile);
+        }
         foreach (var tap in tappers)
         {
             w.Write((float)tap.Tile.X); w.Write((float)tap.Tile.Y);
@@ -135,7 +143,6 @@ internal static partial class LobbyProtocol
             }
         }
         else w.Write(0);
-        AnimalState[] herd = ranch == null ? [] : snapshot.Herd.Where(a => a.HomeId == ranch.Id).ToArray();
         WriteHerd(w, herd);
         w.Write(0); // silo
         ObjectList(w, "StardewValley.MapSeat");

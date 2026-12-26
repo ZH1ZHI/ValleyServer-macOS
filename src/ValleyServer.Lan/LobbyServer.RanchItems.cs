@@ -1,0 +1,72 @@
+using Lidgren.Network;
+using ValleyServer.Standalone;
+
+namespace ValleyServer.Lan;
+
+internal sealed partial class LobbyServer
+{
+    private async Task<bool> ApplyTroughAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
+        RanchItemDelta input)
+    {
+        var farm = session.Farm;
+        var target = input.Target;
+        if (!farm.Houses.TryGet(target.Home, out var home) || home.Creation != target.Creation ||
+            !farm.Clock.Accept(target.Clock.Client, target.Clock.Host)) return true;
+
+        // The game adds a hay object locally before sending the inventory
+        // delta. Only the engine consumes hay, whichever packet arrives first.
+        var key = (target.Home, input.Tile);
+        int index = (int)(input.Tile.X - Ranch.TroughPosition(home.State.Kind, 0).X);
+        session.CorrectPlayer = true;
+        if (actor.LocationId == home.State.RoomId && index >= 0 && index < home.State.Capacity &&
+            !farm.RoomItems.TryGet(key, out _) && CanExchange(session) && session.Sale == null &&
+            await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is { Backpack: var bag })
+        {
+            int sourceSlot = FindInputSlot(bag, "cc-178");
+            // Any empty trough in this room is usable, even when some stalls
+            // are vacant. Resolve the animal from the client's known roster.
+            var candidate = farm.Herd.Entries.Select(kv => kv.Value)
+                .Where(e => e.State.HomeId == target.Home && !e.State.Fed && e.LastSent <= target.Clock.Host)
+                .OrderBy(e => e.State.Stall != index).ThenBy(e => e.State.Stall).FirstOrDefault();
+            if (sourceSlot >= 0 && candidate.State is { } animal &&
+                (await engine.ExecuteAsync(new FeedAnimal(session.Id, animal.Id, candidate.Revision,
+                    actor.MovementEpoch, sourceSlot, bag.Version) { TroughSlot = index })).Kind == ResultKind.Applied)
+            {
+                farm.RoomItems.Remember(key, input.Creation, 1, new(target.Home, animal.Id, input.Tile, RanchItem.Hay));
+                checkpoints?.Request("trough");
+                return true;
+            }
+        }
+
+        // Leave existing portions intact on a race. The client can have
+        // predicted a different dictionary version at exactly that tile.
+        if (!farm.Clock.Send(tick => Send(source, LobbyProtocol.RanchItemEdit(
+                target with { Clock = new(tick, target.Clock.Client) }, input.Tile, input.Creation, null)))) return false;
+        if (!farm.RoomItems.TryGet(key, out var previous)) return true;
+        farm.RoomItems.Forget(key, previous.Creation);
+        return PublishRanchItem(source, farm, previous.State);
+    }
+
+    private bool PublishRanchItem(NetConnection target, FarmSync farm, RanchItem item) =>
+        farm.Houses.TryGet(item.Home, out var house) &&
+        farm.RoomItems.Publish(farm.Clock, item.Key, 1, item, (_, tick, creation) =>
+            Send(target, LobbyProtocol.RanchItemEdit(new(new(tick, farm.Clock.Received ?? 0), item.Home,
+                house.Creation), item.Tile, creation, item.Item)));
+
+    private bool SyncRanchItems(NetConnection target, FarmSync farm, EntryMapSnapshot maps)
+    {
+        var current = maps.Herd.SelectMany(RanchItem.For).ToDictionary(item => item.Key);
+        foreach (var (key, old) in farm.RoomItems.Entries.ToArray())
+        {
+            if (current.TryGetValue(key, out var item) && old.State == item) continue;
+            if (farm.Houses.TryGet(key.Home, out var house) &&
+                !farm.Clock.Send(tick => Send(target, LobbyProtocol.RanchItemEdit(
+                    new(new(tick, farm.Clock.Received ?? 0), key.Home, house.Creation),
+                    key.Tile, old.Creation, null)))) return false;
+            farm.RoomItems.Forget(key, old.Creation);
+        }
+        foreach (var item in current.Values)
+            if (!PublishRanchItem(target, farm, item)) return false;
+        return true;
+    }
+}

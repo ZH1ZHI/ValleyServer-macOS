@@ -6,6 +6,19 @@ namespace ValleyServer.Lan;
 // may edit an existing building, never introduce or replace one.
 internal readonly record struct RanchTarget(NetVersion Clock, Guid Home, NetVersion Creation)
 {
+    public static bool ReadRoom(ReadOnlySpan<byte> data, long player, out RanchTarget target,
+        out NetReader room, out NetMask mask)
+    {
+        room = default;
+        mask = default;
+        if (!Read(data, player, out target, out var house)) return false;
+        var fields = house.Fields(NetSchema.Building);
+        if (!fields.Has(1) || !fields.Only(1) || house.Boolean()) return false;
+        room = house.Block();
+        mask = room.Fields(NetSchema.AnimalHouse);
+        return house.End && room.Valid;
+    }
+
     public static bool Read(ReadOnlySpan<byte> data, long player, out RanchTarget target, out NetReader house)
     {
         target = default;
@@ -44,12 +57,8 @@ internal sealed record RanchPetDelta(RanchTarget Target, long Resident, NetVersi
 {
     public static RanchPetDelta? Read(ReadOnlySpan<byte> data, long player)
     {
-        if (!RanchTarget.Read(data, player, out var target, out var house)) return null;
-        var fields = house.Fields(NetSchema.Building);
-        if (!fields.Has(1) || !fields.Only(1) || house.Boolean()) return null;
-        var room = house.Block();
-        var mask = room.Fields(NetSchema.AnimalHouse);
-        if (!house.End || !mask.Has(40) || !mask.Only(22, 40) ||
+        if (!RanchTarget.ReadRoom(data, player, out var target, out var room, out var mask) ||
+            !mask.Has(40) || !mask.Only(22, 40) ||
             mask.Has(22) && !LocationDelta.SkipAudio(ref room) ||
             !NetDictionary.Single(ref room, out var op) || op != NetEdit.Update) return null;
         long id = room.Int64();

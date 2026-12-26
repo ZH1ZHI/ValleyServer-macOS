@@ -50,6 +50,38 @@ internal static class RanchInputTests
         });
     }, sender: player);
 
+    private static void TroughShape(Guid home)
+    {
+        var tick = new NetVersion(1, 15);
+        var position = new Position(6, 3);
+        byte[] Place(ItemStack? item = null, bool flip = false, int row = 3, bool extra = false,
+            NetVersion? created = null) => Edit(home, tick, house =>
+        {
+            house.Fields(NetSchema.Building, 1);
+            house.Write(false);
+            house.Block(room =>
+            {
+                room.Fields(NetSchema.AnimalHouse, 16);
+                room.Edit(NetEdit.Add, created ?? tick, k => { k.Write(6f); k.Write((float)row); },
+                    w => LobbyProtocol.WriteRanchItem(w, item ?? RanchItem.Hay, position, flip));
+                if (extra) room.Write(0);
+            });
+        });
+        var expected = new RanchItemDelta(new(tick, home, default), position, tick, NetEdit.Add);
+        var first = Place();
+        Check(RanchItemDelta.Read(first, 1) == expected && RanchItemDelta.Read(Place(flip: true), 1) == expected,
+            "hay and mirrored hay");
+        for (int i = 0; i < first.Length; i++)
+            Check(RanchItemDelta.Read(first.AsSpan(0, i), 1) == null, "truncated hay");
+        Check(RanchItemDelta.Read(Place(new("cc-178", 2)), 1) == null &&
+            RanchItemDelta.Read(Place(new("cc-178", 1, ItemQuality.Silver)), 1) == null &&
+            RanchItemDelta.Read(Place(new("cc-176", 1)), 1) == null &&
+            RanchItemDelta.Read(Place(created: new(1, 16)), 1) == null &&
+            RanchItemDelta.Read(Place(row: 4), 1) == null && RanchItemDelta.Read(Place(extra: true), 1) == null,
+            "forged portion, wrong tile, future creation or extra data");
+        Console.WriteLine("PASS native trough variants, exact quantity, tile, version and shape");
+    }
+
     private static async Task SharedPet(BuildingState coop)
     {
         var initial = HerdTests.Setup(coop);
@@ -96,6 +128,7 @@ internal static class RanchInputTests
     public static async Task Run()
     {
         var coop = new BuildingState(Guid.NewGuid(), BuildingKind.Coop, new(60, 40), 1, 1, null);
+        TroughShape(coop.Id);
         await SharedPet(coop);
         var home = coop.Id;
         var first = Door(home, new(0, 1), true);

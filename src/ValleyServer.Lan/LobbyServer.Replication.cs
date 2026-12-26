@@ -348,6 +348,7 @@ internal sealed partial class LobbyServer
             location == "Farm" && Travel.IsFarmArrival(tile);
         public ReplicaMap<(string Location, Position Tile), WorldObjectState> Objects { get; } = new();
         public ReplicaMap<Guid, BuildingState> Houses { get; } = new();
+        public ReplicaMap<(Guid Home, Position Tile), RanchItem> RoomItems { get; } = new();
         public ReplicaMap<Guid, AnimalState> Herd { get; } = new();
         public ReplicaMap<Position, TreeState> Trees { get; } = new();
         public ReplicaMap<Position, TapperView> Tappers { get; } = new();
@@ -363,6 +364,9 @@ internal sealed partial class LobbyServer
             cabin = new(FarmScene.BuildingId(snapshot.WorldId, true));
             Houses.Reset();
             Herd.Reset();
+            RoomItems.Reset();
+            foreach (var item in snapshot.Herd.SelectMany(RanchItem.For))
+                RoomItems.Remember(item.Key, default, 1, item);
             foreach (var animal in snapshot.Herd) Herd.Remember(animal.Id, default, animal.Version, animal);
             foreach (var house in snapshot.Ranches) Houses.Remember(house.Id, default, house.Version, house);
             reserved.Clear();

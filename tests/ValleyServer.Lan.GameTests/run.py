@@ -146,11 +146,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods"):
+        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods", "ranch"):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
-        before = read_snapshot(saved) if case in ("four", "spring", "woods") else None
+        before = read_snapshot(saved) if case in ("four", "spring", "woods", "ranch") else None
         (output / resume).mkdir()
         restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
@@ -442,12 +442,12 @@ def validate_world(case, save, logs, initial=None, *, days=1):
     elif case == "buy-animal":
         check(len(entities["Animals"]) == 2 and {a["Stall"] for a in entities["Animals"]} == {0, 1}
               and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
-    elif case == "ranch":
+    elif case in ("ranch", "ranch-resume"):
         check(len(entities["Buildings"]) == 2 and players[1]["ResumeLocationId"] == "Farm"
               and players[1]["ResumePosition"]["Y"] == 43.25 and count("cc-176") == [1, 0]
               and count("cc-178") == [0, 0] and entities["Animals"][0]["Fed"] and entities["Animals"][0]["Petted"]
-              and entities["Animals"][0]["Produce"] is None
-              and any(h["AnimalDoorOpen"] and h["Version"] == 3 for h in entities["Buildings"]),
+              and entities["Animals"][0]["Produce"] is None and entities["Animals"][0]["TroughSlot"] == 0
+              and entities["Animals"][0]["Friendship"] == 5 and any(h["AnimalDoorOpen"] and h["Version"] == 3 for h in entities["Buildings"]),
               "ranch construction, animal door, care, egg or warp")
     elif case == "greenhouse":
         check(len(entities["Soil"]) == 1 and entities["Soil"][0]["LocationId"] == "Greenhouse"

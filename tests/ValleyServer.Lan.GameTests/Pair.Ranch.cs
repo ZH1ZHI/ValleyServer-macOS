@@ -30,6 +30,28 @@ internal sealed partial class Pair
         return "purchase into an existing coop and synchronize resident IDs and shared gold";
     }
 
+    private static string RanchResume(int port, Pair a, Pair b)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        b.Join(port, 2);
+        a.Join(port, 1);
+        b.Peer(1);
+        a.Peer(2);
+        foreach (var p in new[] { a, b })
+        {
+            var house = p.Map.buildings.Single(h => h.buildingType.Value == "Coop");
+            var room = (AnimalHouse)house.indoors.Value;
+            var hen = room.animals.Pairs.Single().Value;
+            Require(!house.magical.Value && house.animalDoorOpen.Value && house.animalDoorOpenAmount.Value == 1f &&
+                hen.wasPet.Value && hen.fullness.Value == 255 && hen.friendshipTowardFarmer.Value == 50 &&
+                hen.currentProduce.Value == null && room.objects.Pairs.Single().Key == new Vector2(6, 3) &&
+                room.objects[new Vector2(6, 3)].ItemId == "178", "reloaded door, animal or trough");
+        }
+        Require(a.Actor.Items.Count(i => i?.ItemId == "176") == 1 &&
+            a.Actor.Items.All(i => i?.ItemId != "178"), "collection or hay replayed on rejoin");
+        return "reverse rejoin with the same occupied trough, door, friendship and egg";
+    }
+
     private static string Ranch(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
@@ -92,7 +114,34 @@ internal sealed partial class Pair
             b.ReceiveFarm();
             a.ReceiveBag();
         }
-        Tend("!feed", "Fed");
+        {
+            a.Activate();
+            var room = (AnimalHouse)Coop(a).indoors.Value;
+            Game1.currentLocation = a.Actor.currentLocation = room;
+            a.Actor.Position = new Vector2(3, 8.25f) * 64;
+            Game1.timeOfDay = 900;
+            a.Actor.CurrentToolIndex = 10;
+            a.owner.MarkClean();
+            a.owner.TickTree();
+            a.Actor.Position = new Vector2(6, 4.25f) * 64;
+            a.SendBag();
+            var tile = new Vector2(6, 3);
+            Require(room.checkAction(new xTile.Dimensions.Location(6, 3), Game1.viewport, a.Actor) &&
+                room.objects.ContainsKey(tile) && a.Actor.Items[10] == null, "native hay placement");
+            // Force a host tick between roots. A predicted withdrawal by itself must be reversed.
+            a.SendBag();
+            a.ReceiveBag();
+            Require(a.Actor.Items[10]?.ItemId == "178", "a backpack edit alone fed the hen");
+            a.SendFarm();
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            b.ReceiveFarm();
+            a.ReceiveBag();
+            Require(((AnimalHouse)Coop(b).indoors.Value).objects[tile].ItemId == "178" &&
+                room.objects[tile].ItemId == "178", "shared trough");
+            a.Actor.Position = new Vector2(3, 8.25f) * 64;
+            a.SendBag();
+        }
         Require(Hen(b).fullness.Value == 255 && a.Actor.Items[10] == null, "feed synchronization");
         {
             a.Activate();
