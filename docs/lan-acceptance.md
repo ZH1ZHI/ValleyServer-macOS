@@ -268,7 +268,11 @@ printf '%s\n' "$trial/field"
 python3 -B tests/ValleyServer.Lan.GameTests/run.py --lan-p1 192.168.1.20:24761 --network-case field
 ```
 
-两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。对于已经跑完并停服保存的牧场用例，重开同一目录后可单独指定 `ranch-resume`、`barn-tools-resume` 或 `ranch-supplies-resume`。它不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
+两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。对于已经跑完并停服保存的牧场用例，重开同一目录后可单独指定 `ranch-resume`、`barn-tools-resume` 或 `ranch-supplies-resume`。
+
+要验证玛妮次日的工具限购，请依次运行 `ranch-supplies`、`ranch-supplies-resume`、`ranch-supplies-dawn`。每段结束后正常停服保存，再用**同一测试档**重新开服。最后一段推进到第 5 天，核对限购已清空、工具仍在、余额为 4,850g。本机 `--network-case ranch-supplies` 已自动串起这三段。
+
+`--lan-p1` 不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
 
 ### 本机模拟延迟、丢包和重复包
 

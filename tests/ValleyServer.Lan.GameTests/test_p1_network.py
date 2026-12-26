@@ -31,6 +31,19 @@ class P1NetworkTests(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 run.parse_options(options)
 
+    def test_ranch_dawn_targets_only_a_saved_lan_fixture(self):
+        case = "ranch-supplies-dawn"
+        option = ["--network-case", case]
+        args = run.parse_options(["--lan-p1", "10.0.0.10:24761", *option])
+        self.assertEqual(args.network_case, [case])
+        with patch("run.network_client", return_value=f"PASS LAN {case} refreshed") as client:
+            run.lan_p1(Path("build"), Path("results"), {}, args.lan_p1, case)
+            self.assertEqual(client.call_args.args[4], ["lan-p1", case, "10.0.0.10"])
+        self.assertNotIn(case, run.NETWORK_CASES)
+        for local in (option, ["--network-case", "ranch-controls", *option]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                run.parse_options(local)
+
     def test_lan_uses_one_explicit_case_and_the_requested_endpoint(self):
         for ip in ("10.0.0.10", "172.16.1.20", "192.168.10.1"):
             options = run.parse_options(["--lan-p1", ip + ":24761", "--network-case", "greenhouse"])

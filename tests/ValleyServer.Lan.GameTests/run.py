@@ -26,8 +26,11 @@ P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", 
 RANCH_EXTRA = ("barn-tools", "ranch-supplies")
 RANCH_CASES = ("ranch", "buy-animal", *RANCH_EXTRA)
 RANCH_RESTARTS = ("ranch", *RANCH_EXTRA)
-LAN_RESUME = tuple(case + "-resume" for case in RANCH_RESTARTS)
-LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_RESUME))
+# These stages require the saved world from their base case. Only LAN
+# callers select them directly. Local runs schedule them automatically.
+RANCH_DAWN = "ranch-supplies-dawn"
+LAN_FOLLOWUPS = tuple(case + "-resume" for case in RANCH_RESTARTS) + (RANCH_DAWN,)
+LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS))
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
@@ -168,7 +171,7 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
                              if key not in before or key not in after or before[key] != after[key])
             check(not changed, f"{case} restart changed saved data: {changed}")
         if case == "ranch-supplies":
-            morning = output / "ranch-supplies-dawn"
+            morning = output / RANCH_DAWN
             morning.mkdir()
             refreshed = network_pair(work, morning, fixtures, server, env, morning.name, saved, impaired=impaired)
             check(refreshed == created, "Next-day stock used another farm")
@@ -452,7 +455,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
     elif case == "buy-animal":
         check(len(entities["Animals"]) == 2 and {a["Stall"] for a in entities["Animals"]} == {0, 1}
               and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
-    elif case == "ranch-supplies-dawn":
+    elif case == RANCH_DAWN:
         check(world["Calendar"]["DayId"] == 5 and world["Shop"]["DayId"] == 5 and
               not world["Shop"]["Purchases"] and count("milk-pail") == count("shears") == [0, 1] and
               count("cc-178") == [0, 5] and len(world["ItemFlows"]) == 9 and world["Wallet"]["Gold"] == {"0": 4850},
@@ -844,7 +847,7 @@ def parse_options(argv=None):
                         help="Join one disposable LAN test fixture selected by --network-case. Modifies that farm.")
     parser.add_argument("--lan-four", type=private_address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
-    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, *LAN_RESUME, "p1", "ranch-controls"),
+    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, *LAN_FOLLOWUPS, "p1", "ranch-controls"),
                         help="Select headless cases and their restart checks. Use p1 or ranch-controls for local groups.")
     parser.add_argument("--impaired", action="store_true",
                         help="Inject per-player delay, loss and duplicates on loopback only. Implies --network")
@@ -863,8 +866,8 @@ def parse_options(argv=None):
             parser.error("--lan-p1 requires one P1 --network-case and accepts only --game in addition")
     elif args.network_case:
         selected = set(args.network_case)
-        if selected.intersection(LAN_RESUME):
-            parser.error("Local restart cases run with the corresponding base case")
+        if selected.intersection(LAN_FOLLOWUPS):
+            parser.error("Local follow-up cases run with the corresponding base case")
         if "p1" in selected:
             selected.update(P1_CASES)
         if "ranch-controls" in selected:
