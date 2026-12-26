@@ -24,20 +24,29 @@ public static class ResidentSchedule
         ["HaleyHouse"] = new(new("Haley", 1, 20, new("1bbac98d-341d-41ff-8a91-5dae5a6bd69a"), Female: true), (2, 20), (2, 19), (3, 20)),
     };
 
-    // The AnimalShop action checks for the shopkeeper behind the counter.
-    // Shane has his own schedule, identity and friendship record in this room.
+    // Each counter needs its own shopkeeper. Keep the other resident's
+    // route and identity stable even when the counter closes.
     private static readonly StationaryCharacter Rancher =
         new("Marnie", 12, 14, new("78839356-e3f4-493a-8b4f-5633732317cf"), Female: true);
 
-    public static string? NameOf(Guid id) => id == Rancher.Key ? Rancher.Name :
+    private static readonly StationaryCharacter Carpenter =
+        new("Robin", 8, 18, new("ab890794-9f67-4e84-91e6-fad0ed937265"), Female: true);
+
+    public static string? NameOf(Guid id) => id == Rancher.Key ? Rancher.Name : id == Carpenter.Key ? Carpenter.Name :
         Residents.Values.FirstOrDefault(route => route.Daytime.Key == id)?.Daytime.Name;
 
     public static ImmutableArray<StationaryCharacter> ResidentsAt(string location, Calendar date, DailyConditions conditions)
     {
         if (ResidentAt(location, date, conditions) is not { } resident) return [];
-        if (location != "AnimalShop") return [resident];
-        bool onDuty = RetailCatalog.RanchDay(date.DayId) && RetailCatalog.WithinHours(location, date.TimeOfDay);
-        return [resident, onDuty ? Rancher : Rancher with { X = 16, Y = 17 }];
+        bool open = RetailCatalog.WithinHours(location, date.TimeOfDay);
+        return location switch
+        {
+            "AnimalShop" => [resident, open && RetailCatalog.RanchDay(date.DayId)
+                ? Rancher : Rancher with { X = 16, Y = 17 }],
+            "ScienceHouse" => [resident, open && RetailCatalog.CarpenterDay(date.DayId)
+                ? Carpenter : Carpenter with { X = 12, Y = 21 }],
+            _ => [resident]
+        };
     }
 
     public static StationaryCharacter? ResidentAt(string location, Calendar date, DailyConditions conditions)

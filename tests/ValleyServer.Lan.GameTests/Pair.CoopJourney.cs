@@ -32,11 +32,9 @@ internal sealed partial class Pair
         {
             void BuyMaterial(string id, int count, int total, int gold)
             {
-                RanchRequest(a, $"!buy {id} {count}");
-                a.ReceiveBag();
-                a.ReceiveTeam();
-                a.Notice($"Purchased {count} x {id}.");
-                b.ReceiveTeam();
+                int slot = Enumerable.Range(0, a.Actor.Items.Count).First(i =>
+                    id == "390" ? a.Actor.Items[i]?.ItemId == id : a.Actor.Items[i] == null);
+                Buy(a, slot, id, id == "388" ? 10 : 20, count);
                 Require(Held(a, "(O)" + id) == total && a.team.Value.money.Value == gold &&
                     b.team.Value.money.Value == gold, "construction materials " + id);
             }

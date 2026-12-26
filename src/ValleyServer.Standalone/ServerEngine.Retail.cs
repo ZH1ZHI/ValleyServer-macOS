@@ -71,12 +71,22 @@ public sealed partial class ServerEngine
         var slots = order.Slots;
         bool Matches(ItemStack? stack) => stack != null && stack.DefinitionId == order.ItemId &&
             stack.Quality == order.Quality && stack.Instance == null;
-        if (slots.IsEmpty)
+        // The carpenter's client can put up to 999 materials in one
+        // slot. Only split a valid one-slot purchase that would overflow
+        // our stack limit. A bad slot, sale or mixed edit stays invalid.
+        int preferred = -1;
+        if (actor.LocationId == "ScienceHouse" && !order.Selling && order.ItemId is "wood" or "stone" &&
+            slots is [var target] && target.Quantity == order.Quantity && target.Index >= 0 && target.Index < limit &&
+            (bag.Slots[target.Index] is not { } previous || Matches(previous)) &&
+            target.Quantity > def.MaxStack - (bag.Slots[target.Index]?.Quantity ?? 0))
+            preferred = target.Index;
+        if (slots.IsEmpty || preferred >= 0)
         {
-            // Chat has no layout prediction. Top up matching stacks before opening new ones.
+            // Honor the clicked slot, then top up matching stacks before
+            // opening new ones. Chat orders have no preferred slot.
             var plan = ImmutableArray.CreateBuilder<RetailSlot>();
             int remaining = order.Quantity;
-            foreach (int i in Enumerable.Range(0, limit).OrderBy(i => bag.Slots[i] == null))
+            foreach (int i in Enumerable.Range(0, limit).OrderBy(i => i != preferred).ThenBy(i => bag.Slots[i] == null))
             {
                 var stack = bag.Slots[i];
                 if (stack != null && !Matches(stack)) continue;
