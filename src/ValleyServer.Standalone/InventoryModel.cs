@@ -46,7 +46,7 @@ public sealed record InventoryVersion(string InventoryId, long Before, long Afte
 public static class InventoryModel
 {
     internal static bool SupportsResource(ItemDefinition item, int count) => item.MaxStack >= count && !item.IsInstance
-        && !item.PlaceableObject && item.ChestCapacity is null && item.Crop is null && item.Tree is null
+        && !item.PlaceableObject && item.ChestCapacity is null && (item.Crop is null || item.Id == "seed-433" && item.Crop.Id == item.Id) && item.Tree is null
         && item.Fertilizer is null;
 
     public static string BackpackId(long playerId) => $"player:{playerId}";

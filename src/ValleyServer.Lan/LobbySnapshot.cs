@@ -31,7 +31,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
 
     // Caller holds the LAN directory lock. Preserve existing definitions and all
     // player and world state. The store validates and retains the previous snapshot.
-    public static async Task ExtendMapsAsync(ISnapshotStore store)
+    public static async Task ExtendMapsAsync(ISnapshotStore store, bool supplies = false)
     {
         var load = await store.LoadWithMetadataAsync();
         if (load.Recovered) throw new InvalidDataException("Restore a verified backup before extending this world.");
@@ -39,14 +39,30 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
         var upgraded = StandardBundles.WithDefinitions(world);
         var additions = ClientMap.Supported.Values.OrderBy(m => m.Id, StringComparer.Ordinal)
             .Where(m => !world.Locations.Any(l => l.Id == m.Id)).ToArray();
-        if (additions.Length == 0 && ReferenceEquals(upgraded, world)) return;
+        var locations = world.Locations.AddRange(additions.Select(m =>
+            new LocationDefinition(m.Id, m.Width, m.Height, false, Region: m.Region)));
+        bool changed = false;
+        if (supplies)
+        {
+            for (int i = 0; i < locations.Length; i++)
+            {
+                var l = locations[i];
+                var sites = l.ForageSites.IsDefault ? ImmutableArray<ForageSite>.Empty : l.ForageSites;
+                var extra = ClientMap.FarmSupplies(l.Id).Where(site => l.Contains(site.Tile) &&
+                    !sites.Any(existing => existing.Tile == site.Tile) && l.WaterSource != site.Tile &&
+                    !world.Entities!.Resources.Any(r => r.LocationId == l.Id && r.Position == site.Tile)).ToArray();
+                if (extra.Length == 0) continue;
+                locations = locations.SetItem(i, l with { ForageSites = sites.AddRange(extra) });
+                changed = true;
+            }
+        }
+        if (!changed && additions.Length == 0 && ReferenceEquals(upgraded, world)) return;
         if (!world.Locations.Any(l => l.Id == "Farm") || !world.Locations.Any(l => l.Id == "Cabin"))
             throw new InvalidDataException("Expected a LAN world with a farm and cabin.");
         var expanded = upgraded with
         {
             Revision = checked(world.Revision + 1),
-            Locations = world.Locations.AddRange(additions.Select(m =>
-                new LocationDefinition(m.Id, m.Width, m.Height, false, Region: m.Region)))
+            Locations = locations
         };
         await store.WriteAsync(Guid.NewGuid(), expanded);
         Console.WriteLine($"Added {additions.Length} maps to {world.WorldId} at revision {expanded.Revision}.");

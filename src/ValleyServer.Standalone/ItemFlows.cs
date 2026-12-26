@@ -150,7 +150,7 @@ internal static class ItemFlowModel
             }
             else
             {
-                if (produced != 0 || !recipe.Ingredients.Any(i => i.DefinitionId == item.DefinitionId && i.Quality == item.Quality))
+                if (produced != 0 || !recipe.Ingredients.Any(i => recipe.Matches(i, item)))
                     throw new InvalidDataException("Invalid crafting ingredient.");
                 costs[item.DefinitionId] = costs.GetValueOrDefault(item.DefinitionId) + item.Quantity;
             }

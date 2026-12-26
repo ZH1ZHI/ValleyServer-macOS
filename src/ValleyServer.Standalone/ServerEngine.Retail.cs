@@ -8,6 +8,8 @@ public sealed partial class ServerEngine
     {
         bool atCounter = actor.LocationId switch
         {
+            "SandyHouse" => CanReachPosition(actor, new(2, 6)),
+            "Town" => CanReachPosition(actor, new(43, 57)),
             "SeedShop" => CanReachPosition(actor, new(4, 18)) || CanReachPosition(actor, new(5, 18)),
             "Blacksmith" => CanReachPosition(actor, new(3, 14)),
             "FishShop" => CanReachPosition(actor, new(4, 5)) || CanReachPosition(actor, new(6, 5)),
@@ -47,7 +49,7 @@ public sealed partial class ServerEngine
         if (!order.Selling)
         {
             if (offer == null || !offer.Available(_itemDefinitions)) return Reject(ErrorCode.InvalidPayload);
-            if (actor.LocationId == "Forest")
+            if (actor.LocationId == "Forest" && order.ItemId != "seed-347")
             {
                 var selected = TravelingCart.Offers(_worldId, _shop.DayId).Single(o => o.ItemId == order.ItemId);
                 int taken = _shop.Purchases.Where(p => p.ItemId == order.ItemId).Sum(p => p.Quantity);

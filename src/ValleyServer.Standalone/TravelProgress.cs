@@ -20,6 +20,9 @@ public sealed partial class ServerEngine
     private ErrorCode CheckTravel(string from, string destination, long playerId)
     {
         if (destination == from) return ErrorCode.None;
+        if (destination == "SandyHouse")
+            return from == "Desert" ? ErrorCode.None : ErrorCode.AccessDenied;
+        if (from == "SandyHouse" && destination == "Desert") return ErrorCode.None;
         if (destination == "WizardHouse")
         {
             if (from != "Forest") return ErrorCode.AccessDenied;

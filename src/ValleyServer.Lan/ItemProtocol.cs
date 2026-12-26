@@ -8,7 +8,10 @@ internal static partial class LobbyProtocol
     // The engine owns item identities, instance attributes and quantities. Only explicitly
     // mapped entries can be displayed or selected. Omitted slots keep their original index.
     private sealed record ObjectInfo(int Index, string Name, int Category, int Price,
-        string Type = "Basic", int Edibility = -300);
+        string Type = "Basic", int Edibility = -300, string? Key = null)
+    {
+        public string WireId => Key ?? Index.ToString(CultureInfo.InvariantCulture);
+    }
 
     private static readonly Dictionary<string, ObjectInfo> Objects = new(StringComparer.Ordinal)
     {
@@ -112,6 +115,13 @@ internal static partial class LobbyProtocol
             Objects.Add(crop.SeedId, new(crop.SeedNumber, seed, -74, crop.SeedNumber == 431 ? 20 : crop.Cost / 2, "Seeds"));
             Objects.Add(crop.ProductId, new(crop.ProductNumber, name, category, crop.SalePrice));
         }
+        Objects.Add("cc-770", new(770, "Mixed Seeds", -74, 0, "Seeds"));
+        Objects.Add("cc-92", new(92, "Sap", -81, 2));
+        Objects.Add("cc-330", new(330, "Clay", -16, 20));
+        Objects.Add("cc-881", new(881, "Bone Fragment", -28, 12));
+        Objects.Add("cc-851", new(851, "Magma Cap", -81, 400));
+        Objects.Add("cc-852", new(852, "Dragon Tooth", -28, 500));
+        AddSpecialCrops();
         // The installed client localizes these IDs. Use the same base price as
         // the shipping ledger. Quality is transmitted separately.
         foreach (int number in StandardBundles.ObjectIds)
@@ -198,7 +208,7 @@ internal static partial class LobbyProtocol
     private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null)
     {
         ObjectInfo obj = Objects[item.DefinitionId];
-        ItemHeader(w, item, "Object", obj.Category, obj.Name, obj.Index, obj.Index.ToString(CultureInfo.InvariantCulture));
+        ItemHeader(w, item, "Object", obj.Category, obj.Name, obj.Index, obj.WireId);
         w.Write((float)(forage?.X ?? 0)); w.Write((float)(forage?.Y ?? 0));
         w.Write(0L);
         Text(w, obj.Type);

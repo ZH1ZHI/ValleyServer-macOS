@@ -127,6 +127,9 @@ var tests = new (string Name, Func<Task> Run)[]
     ("planting guards and seed consumption", CropTests.Plant),
     ("field batches, split stacks, rollback, harvest race and quest credit", CropTests.Field),
     ("planting race and seasonal gates", CropTests.Race),
+    ("seasonal, forage, island and perennial seeds through harvest and restart", SpecialCropTests.Grow),
+    ("foraging level, quality, recipe costs and replay", SpecialCropTests.WildSeeds),
+    ("desert stock, festival date and spring or summer traveling sales", SpecialCropTests.Sources),
     ("orchard calendar, shared harvest, three-fruit cap and restart", OrchardTests.Fruit),
     ("orchard growth stops when a crop occupies the ring", OrchardTests.Clearance),
     ("market seed seasons, second-year stock and vendor restrictions", MarketCropTests.Offers),
@@ -310,7 +313,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("persisted claim deadlines and v4 migration", DropTests.ClaimPersistence)
 };
 if (args is ["--p1"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(OrchardTests) ||
-    t.Run.Method.DeclaringType == typeof(MarketCropTests)).ToArray();
+    t.Run.Method.DeclaringType == typeof(SpecialCropTests) || t.Run.Method.DeclaringType == typeof(MarketCropTests)).ToArray();
 if (args is ["--restoration"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(RestorationTests)).ToArray();
 if (tests.Length == 0) throw new InvalidOperationException("No tests selected.");
 int failed = 0;

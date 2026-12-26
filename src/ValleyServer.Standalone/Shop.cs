@@ -18,6 +18,9 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
         [new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("fishing-rod", 4, 1, 500),
             new("quality-fertilizer", 10, 6, 150), new("cc-178", 40, 20, 50),
             .. TravelingCart.Products.Select(p => new ShopOffer(p.ItemId, 5, 5, p.BasePrice)),
+            new("seed-745", 999, 999, 100), new("seed-347", 1, 1, 1000),
+            new("seed-478", 999, 999, 100), new("seed-486", 999, 999, 400),
+            new("seed-494", 999, 999, 20), new("seed-802", 999, 999, 150),
             .. Orchard.All.Where(t => t.Price > 0).Select(t => new ShopOffer(t.SeedId, 20, 12, t.Price)),
             .. MarketCrop.All.Select(c => new ShopOffer(c.SeedId, 20, 12, c.Cost))];
     public static ShopOffer? Find(string id) => Catalog.FirstOrDefault(o => o.ItemId == id)

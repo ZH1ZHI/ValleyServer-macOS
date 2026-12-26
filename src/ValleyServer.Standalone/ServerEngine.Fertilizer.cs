@@ -62,7 +62,8 @@ public sealed partial class ServerEngine
             if (definition.Crop is not { } crop) return Reject(ErrorCode.InvalidSeed);
             if (!crop.InSeason(_calendar.DayId)) return Reject(ErrorCode.OutOfSeason);
             next = tile with { Version = version + 1,
-                Crop = new(stack.DefinitionId, crop.Id, actor.PlayerId, id, _calendar.DayId, 0, 0, 0, null) };
+                Crop = new(stack.DefinitionId, SpecialCrop.Pick(stack.DefinitionId, crop.Id, id),
+                    actor.PlayerId, id, _calendar.DayId, 0, 0, 0, null) };
             destination = CropState.Destination(tile);
         }
         else if (apply is ApplyFertilizer)

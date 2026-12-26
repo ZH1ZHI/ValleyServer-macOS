@@ -199,6 +199,7 @@ internal sealed partial class LobbyServer
             "472" => "turnip-seed", "473" => "bean-seed", "368" => "fertilizer",
             "369" => "quality-fertilizer", "370" => "retaining-soil",
             "24" => "turnip", "188" => "bean", "378" => "ore", "685" => "bait",
+            var code when SpecialCrop.Seeds.ContainsKey("seed-" + code) => "seed-" + code,
             var tree when Orchard.Seeds.ContainsKey("sapling-" + tree) => "sapling-" + tree,
             var fruit when Orchard.Products.ContainsKey("cc-" + fruit) => "cc-" + fruit,
             var code when code.Length == 3 && int.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture, out int number)

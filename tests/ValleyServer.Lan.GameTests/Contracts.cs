@@ -195,6 +195,20 @@ internal static class Contracts
         var map = (Farm)farm.Value;
         Check(map.Name == "Farm" && map.buildings.Any(b => b.indoors.Value?.NameOrUniqueName == "Cabin"), "cabin");
         Game1.locations.Add(map);
+        using (var output = new BinaryWriter(File.Create("data/plantings")))
+        {
+            foreach (var (seed, data) in Game1.cropData)
+            {
+                if (!Game1.objectData.ContainsKey(seed) || !Game1.objectData.ContainsKey(data.HarvestItemId)) continue;
+                var crop = new Crop(seed, 60, 18, map);
+                using var bytes = new MemoryStream();
+                using var fields = new BinaryWriter(bytes);
+                crop.NetFields.WriteFull(fields);
+                output.Write(seed);
+                output.Write((int)bytes.Length);
+                output.Write(bytes.ToArray());
+            }
+        }
         // Reproduce the order on a community center reconnect. The concrete
         // CommunityCenter constructor needs Game1.serverHost to already exist.
         var preloaded = new NetRoot<GameLocation>();

@@ -37,6 +37,7 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         new("Mine", 77, 20, "StardewValley.Locations.Mine", WeatherRegion.Town, 44, Indoors: true),
         new("UndergroundMine1", 20, 20, "StardewValley.Locations.MineShaft", WeatherRegion.Town, 66, @"Mines\1", true),
         new("UndergroundMine2", 35, 35, "StardewValley.Locations.MineShaft", WeatherRegion.Town, 66, @"Mines\2", true),
+        new("SandyHouse", 20, 10, "StardewValley.GameLocation", WeatherRegion.Farm, 44, Indoors: true),
         new("Desert", 50, 60, "StardewValley.Locations.Desert", WeatherRegion.Farm, 44),
         new("IslandSouth", 43, 60, "StardewValley.Locations.IslandSouth", WeatherRegion.Town, 52, "Island_S")
     }.ToFrozenDictionary(map => map.Id, StringComparer.Ordinal);
@@ -58,10 +59,27 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         }).ToImmutableArray();
     }
 
+    // Separate positions are stable across seasons and upgrades. An older
+    // save may already use a tile, in which case its original site wins.
+    internal static ImmutableArray<ForageSite> FarmSupplies(string location) => location switch
+    {
+        "Railroad" => [
+            new(new(27, 58), new("seed-CarrotSeeds", 2)) { Season = 0 },
+            new(new(28, 58), new("seed-SummerSquashSeeds", 2)) { Season = 1 },
+            new(new(30, 58), new("seed-BroccoliSeeds", 2)) { Season = 2 },
+            new(new(31, 58), new("seed-PowdermelonSeeds", 2)) { Season = 3 },
+            new(new(29, 56), new("cc-330", 2))],
+        "Forest" => [new(new(72, 4), new("cc-770", 1)), new(new(70, 5), new("cc-92", 5))],
+        "IslandSouth" => [
+            new(new(19, 29), new("cc-881", 2)), new(new(22, 29), new("cc-851", 1)),
+            new(new(24, 27), new("cc-852", 1)), new(new(18, 27), new("cc-719", 5))],
+        _ => []
+    };
+
     private static ImmutableArray<ForageSite> Sites(string location)
     {
         var sites = PermanentSites(location);
-        var extra = BundleForage.All.Where(s => s.Location == location).Select(s => s.Site).ToImmutableArray();
+        var extra = BundleForage.All.Where(s => s.Location == location).Select(s => s.Site).Concat(FarmSupplies(location)).ToImmutableArray();
         if (extra.IsEmpty) return sites;
         return sites.IsDefault ? extra : sites.AddRange(extra);
     }
@@ -175,7 +193,8 @@ internal static class Travel
         "Woods" => [..Vertical(60, 15, 16, "Forest", 2, 7)],
         "Mine" => [new(18, 14, "Mountain", 54, 5), new(67, 18, "Mountain", 103, 17)],
         // Test-world round trips do not depend on vehicle unlocks, fares or cutscenes.
-        "Desert" => [new(33, 27, "BusStop", 29, 16)],
+        "Desert" => [new(33, 27, "BusStop", 29, 16), new(6, 51, "SandyHouse", 4, 9)],
+        "SandyHouse" => [new(4, 10, "Desert", 6, 52)],
         "IslandSouth" => [new(21, 43, "Beach", 12, 37)],
         _ => []
     };

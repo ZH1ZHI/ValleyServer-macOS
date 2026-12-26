@@ -64,13 +64,16 @@ public static partial class StandardBundles
     public static ImmutableArray<ItemDefinition> Definitions { get; } = ObjectIds.Where(x => x is not (24 or 188 or 388 or 390))
         .Select(x => new ItemDefinition(ItemId(x), $"Offering {x}", 999)).ToImmutableArray();
 
+    private static readonly ImmutableArray<ItemDefinition> FarmMaterials =
+        [.. new[] { 881, 851, 852, 719, 770, 92, 330 }.Select(id => new ItemDefinition(ItemId(id), ItemId(id), 999))];
+
     public static WorldSnapshot WithDefinitions(WorldSnapshot world)
     {
         var entities = world.Entities!;
         var known = entities.ItemDefinitions.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         var extra = Definitions.Concat(MarketCrop.All.Select(c => c.Definition))
             .Concat(MarketCrop.All.Select(c => new ItemDefinition(c.ProductId, c.ProductId, 999)))
-            .Concat(Orchard.Definitions).Append(FertilizerState.Quality)
+            .Concat(FarmMaterials).Concat(SpecialCrop.Definitions).Concat(Orchard.Definitions).Append(FertilizerState.Quality)
             .Where(d => known.Add(d.Id)).ToArray();
         return extra.Length == 0 ? world : world with { Entities = entities with
             { ItemDefinitions = entities.ItemDefinitions.AddRange(extra) } };

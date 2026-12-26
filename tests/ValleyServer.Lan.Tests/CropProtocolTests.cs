@@ -29,7 +29,7 @@ internal static class CropProtocolTests
             w.Write(true);
             w.Block(b => LobbyProtocol.WriteCrop(b,
                 new(seed, seed switch { "turnip-seed" => "turnip", "bean-seed" => "bean",
-                    _ => MarketCrop.Seeds[seed].ProductId }, id, Guid.Empty, 1, 0, 0, 0, null), clock));
+                    _ => MarketCrop.Seeds.TryGetValue(seed, out var variety) ? variety.ProductId : SpecialCrop.Seeds[seed].ProductId }, id, Guid.Empty, 1, 0, 0, 0, null), clock));
             w.Write(-1);
         });
 
@@ -78,6 +78,16 @@ internal static class CropProtocolTests
                 corrupt[offset] ^= 1;
                 Check(LocationDelta.Read(corrupt, 1) == null, $"crop mismatch {variety.SeedId}/{offset}");
             }
+        }
+        foreach (var variety in SpecialCrop.All)
+        {
+            var packet = Plant(1, new(1, 650), Creation, variety.SeedId);
+            Check(LocationDelta.Read(packet, 1) is { Action: FarmAction.Plant } action &&
+                action.Input == variety.SeedId, $"wrong special seed {variety.SeedId}");
+            if (!variety.Wild) continue;
+            int start = packet.AsSpan().IndexOf("(O)"u8);
+            packet[start + 3] = (byte)'9';
+            Check(LocationDelta.Read(packet, 1) == null, "invalid wild prediction accepted");
         }
         Console.WriteLine("PASS seasonal crop wire profiles and rejection of mixed rows, stages and product IDs");
         for (int length = 0; length < planting.Length; length++)

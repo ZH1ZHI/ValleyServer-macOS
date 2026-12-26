@@ -214,6 +214,7 @@ internal sealed partial class LobbyServer
                 if (ChatInput.Read(packetData, actor.PlayerId) is { } chat)
                 {
                     if (await ApplyEncounterChatAsync(connection, session, actor, chat)) return true;
+                    if (await ApplyProductionChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyShopChatAsync(connection, session, actor, chat)) return true;
                     long? target = chat.Recipient == 0 ? null : chat.Recipient;
                     await engine.ExecuteAsync(new SendChat(session.Id, ++session.ChatSequence,

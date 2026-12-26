@@ -14,7 +14,7 @@ public sealed record CropDefinition(string Id, ImmutableArray<int> Seasons, Immu
     ];
 
     internal bool CanProduce(ItemDefinition item) => item.Id == Id && item.MaxStack >= Math.Max(Yield, GiantYield)
-        && !item.IsInstance && item.Crop is null && !item.PlaceableObject && item.ChestCapacity is null
+        && !item.IsInstance && (item.Crop is null || item.Id == "seed-433" && item.Crop.Id == Id) && !item.PlaceableObject && item.ChestCapacity is null
         && item.Tree is null && item.Fertilizer is null && item.Equipment is null && item.WaterCapacity is null;
 
     internal bool Valid() => ItemFlowModel.ValidReference(Id) && Yield > 0 && RegrowDays >= 0
@@ -69,7 +69,7 @@ public sealed record CropState(string SeedId, string CropId, long PlayerId, Guid
     {
         if (IsWithered) return this;
         if (!definition.InSeason(morning)) return this with { WitheredDayId = morning };
-        if (IsMature || !tile.IsWet || !definition.InSeason(morning - 1)) return this;
+        if (IsMature || !tile.IsWet && SeedId != "seed-885" || !definition.InSeason(morning - 1)) return this;
         int days = GrowthDays + 1;
         int stage = definition.StageAt(days, LastHarvestDayId.HasValue);
         return this with
@@ -90,7 +90,7 @@ public sealed record CropState(string SeedId, string CropId, long PlayerId, Guid
         {
             if (tile.Crop is not { } c) continue;
             if (world.SchemaVersion < 26 || tile.Version <= c.GrowthDays || string.IsNullOrWhiteSpace(c.SeedId)
-                || !definitions.TryGetValue(c.SeedId, out var seed) || seed.Crop is not { } def || def.Id != c.CropId
+                || !definitions.TryGetValue(c.SeedId, out var seed) || seed.Crop is not { } def || SpecialCrop.Pick(c.SeedId, def.Id, c.ConsumptionId) != c.CropId
                 || c.PlantedDayId < tile.TilledDayId || c.PlantedDayId > world.Calendar.DayId || !def.InSeason(c.PlantedDayId)
                 || c.GrowthDays < 0 || c.GrowthDays > (c.LastHarvestDayId.HasValue ? def.RegrowDays : def.StageDays.Sum())
                 || c.Stage != def.StageAt(c.GrowthDays, c.LastHarvestDayId.HasValue)

@@ -139,7 +139,7 @@ internal static partial class LobbyProtocol
             ("StardewValley.Objects.Boots", "504") when length == 62 => "boots",
             ("StardewValley.Objects.Ring", "516") when length == 52 => "ring",
             ("StardewValley.Object", _) => Objects.FirstOrDefault(x =>
-                x.Value.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) == id &&
+                x.Value.WireId == id &&
                 x.Value.Category == category && x.Value.Name == name && x.Value.Type.Length + 80 == suffix).Key,
             _ => null
         };
