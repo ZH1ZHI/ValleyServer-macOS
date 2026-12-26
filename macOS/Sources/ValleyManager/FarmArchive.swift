@@ -28,6 +28,7 @@ enum FarmArchive {
     private struct Manifest: Codable {
         let Current: Entry
         let Previous: Entry?
+        var Automatic: Bool? = nil
     }
 
     static func usage(_ source: URL) throws -> Int64 {
@@ -122,6 +123,17 @@ enum FarmArchive {
                 throw Farm.Problem("两代快照均不可用。请改选其他备份。")
             }
             guard approvedPrevious == previous.Sha256 else { throw Fallback(digest: previous.Sha256) }
+        } else if mode == .restore && manifest.Automatic == true {
+            // A restored copy is a new live farm. Never import the archive's
+            // read-only flag or deletion history, or edit the original backup.
+            guard manifest.Previous?.matches(in: stage) != false else {
+                throw Farm.Problem("上一代自动备份损坏。请先保留原档，再单独恢复当前代。")
+            }
+            let fresh = Manifest(Current: manifest.Current, Previous: manifest.Previous)
+            try JSONEncoder().encode(fresh).write(to: stagedPointer, options: .atomic)
+            guard try validModel(stage, verifier: verifier) else {
+                throw Farm.Problem("恢复副本校验失败，原备份未改动。")
+            }
         }
         let tag = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.prefix(20).map(Character.init))
         let date = Date().ISO8601Format().replacingOccurrences(of: ":", with: "")
