@@ -36,7 +36,11 @@ public static partial class Workshop
         new("keg", 12, "Keg", MachineKind.Keg, SkillKind.Farming, 8,
             [new("wood", 30), new("cc-334", 1), new("cc-335", 1), new("cc-725", 1)]),
         new("seed-maker", 25, "Seed Maker", MachineKind.SeedMaker, SkillKind.Farming, 9,
-            [new("wood", 25), new("cc-382", 10), new("cc-336", 1)])
+            [new("wood", 25), new("cc-382", 10), new("cc-336", 1)]),
+        new("bee-house", 10, "Bee House", MachineKind.BeeHouse, SkillKind.Farming, 3,
+            [new("wood", 40), new("cc-382", 8), new("cc-335", 1), new("cc-724", 1)]),
+        new("lightning-rod", 9, "Lightning Rod", MachineKind.LightningRod, SkillKind.Foraging, 6,
+            [new("cc-335", 1), new("cc-338", 1), new("cc-767", 5)])
     ];
 
     public static readonly ImmutableDictionary<string, MachinePlan> ByItem = Machines.ToImmutableDictionary(m => m.ItemId);
@@ -52,7 +56,7 @@ public static partial class Workshop
         new(395, "Coffee", 0, 150, 1, "Crafting"), new(724, "Maple Syrup", -27, 200, 20),
         new(725, "Oak Resin", -27, 150), new(726, "Pine Tar", -27, 100), new(787, "Battery Pack", -16, 500),
         new(684, "Bug Meat", -28, 8), new(766, "Slime", -28, 5), new(767, "Bat Wing", -28, 15), new(768, "Solar Essence", -28, 40),
-        new(769, "Void Essence", -28, 50)
+        new(769, "Void Essence", -28, 50), new(340, "Honey", -26, 100)
     }.ToImmutableDictionary(x => x.ItemId);
 
     internal static IEnumerable<RecipeDefinition> Schematics => Machines.Select(m =>

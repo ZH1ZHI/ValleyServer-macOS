@@ -2,7 +2,7 @@ using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
 
-internal enum ObjectAction { Place, Remove, Insert, Collect, OpenGate, CloseGate, Repair, Display }
+internal enum ObjectAction { Place, Remove, Insert, Collect, HarvestHive, OpenGate, CloseGate, Repair, Display }
 
 internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersion Creation,
     ObjectAction Action, string? Item = null, LocationDelta? Dirt = null, DropDelta? Debris = null)
@@ -78,9 +78,13 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
             if (item == null) return null;
             using var buffer = new MemoryStream();
             using var w = new BinaryWriter(buffer);
-            LobbyProtocol.WriteObjectAt(w, new("", location, tile, new(item, 1)), player);
+            var placed = new WorldObjectState("", location, tile, new(item, 1));
+            LobbyProtocol.WriteObjectAt(w, placed, player);
             int length = checked((int)buffer.Length);
-            if (!r.Take(length).SequenceEqual(buffer.GetBuffer().AsSpan(0, length)) || r.Count(0) != 0) return null;
+            var empty = r;
+            if (empty.Take(length).SequenceEqual(buffer.GetBuffer().AsSpan(0, length))) r = empty;
+            else if (item != "bee-house" || location != "Farm" || !LobbyProtocol.ReadNewHive(ref r, placed, player)) return null;
+            if (r.Count(0) != 0) return null;
             action = ObjectAction.Place;
         }
         else if (operation == NetEdit.Remove)
@@ -129,6 +133,15 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
                 if (mask.Has(26) && body.Boolean() || mask.Has(27) && body.Boolean() ||
                     !InventoryDelta.ReadRef(ref body, clock, out var empty) || empty != null) return null;
                 action = ObjectAction.Collect;
+            }
+            else if (mask.Only(26, 27, 30, 32, 33) && mask.Has(26) && mask.Has(27) && mask.Has(32) && mask.Has(33))
+            {
+                // The vanilla harvest immediately starts its next batch. Ignore
+                // its duration and use the server's season-aware day counter.
+                if (body.Boolean() || body.Boolean() || !InventoryDelta.ReadRef(ref body, clock, out var honey) ||
+                    honey is not { Id: "cc-340", Quantity: 1, Quality: ItemQuality.Normal } ||
+                    !body.Boolean() || body.String(16) != "Default" || body.Int32() <= 0) return null;
+                action = ObjectAction.HarvestHive;
             }
             else if (mask.Only(30, 31, 32, 33) && mask.Has(31) && mask.Has(32) && mask.Has(33))
             {
@@ -180,18 +193,29 @@ internal static partial class LobbyProtocol
 
     private static int Minutes(ProcessingBatch? batch) => batch?.MinutesLeft ?? 0;
 
-    internal static void WriteObjectAt(BinaryWriter w, WorldObjectState obj, long player = 0, TapperView? tap = null)
+    // In season the client creates a pending batch directly in the initial
+    // placement, without an enclosing length. Validate it but never import it.
+    internal static bool ReadNewHive(ref NetReader r, WorldObjectState obj, long player)
     {
-        if (obj.Fixture is { Kind: FixtureKind.Gate or FixtureKind.Fence } fixture)
-        {
-            WriteFence(w, obj, fixture);
-            return;
-        }
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        WritePlacedHeader(writer, obj, player, false);
+        int size = checked((int)buffer.Length);
+        if (!r.Take(size).SequenceEqual(buffer.GetBuffer().AsSpan(0, size))) return false;
+        const int wildHoneyLength = 155; // 1.6.15 unqualified parent "-1", no flower
+        var predicted = new NetReader(r.Take(wildHoneyLength));
+        return ReadHint(ref predicted, default, out var honey) &&
+            honey is { Id: "cc-340", Quantity: 1, Quality: ItemQuality.Normal } && r.Int16() == 0 &&
+            r.Boolean() && r.String(16) == "Default" && r.Int32() > 0 &&
+            r.Int32() == (int)obj.Position.X * 64 && r.Int32() == (int)obj.Position.Y * 64 &&
+            r.Int32() == 64 && r.Int32() == 64 && r.Int64() == 0 && r.Valid;
+    }
+
+    private static void WritePlacedHeader(BinaryWriter w, WorldObjectState obj, long player, bool ready)
+    {
         bool sign = obj.ReturnItem.DefinitionId == "sign";
         var info = Objects[obj.ReturnItem.DefinitionId];
         var tile = obj.Position;
-        var batch = obj.Machine?.Batch;
-        bool ready = tap?.Ready ?? batch?.Ready == true;
         w.Write((byte)0);
         ItemHeader(w, obj.ReturnItem, sign ? "Objects.Sign" : "Object", info.Category, info.Name,
             info.Index, info.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -201,14 +225,27 @@ internal static partial class LobbyProtocol
         w.Write(0); w.Write(info.Price); w.Write(info.Edibility); w.Write(0);
         w.Write(true); w.Write(true); w.Write(true);
         w.Write(ready); w.Write(ready); Zeros(w, 2);
-        WriteItem(w, tap?.Output ?? batch?.Output, default);
+    }
+
+    internal static void WriteObjectAt(BinaryWriter w, WorldObjectState obj, long player = 0, TapperView? tap = null)
+    {
+        if (obj.Fixture is { Kind: FixtureKind.Gate or FixtureKind.Fence } fixture)
+        {
+            WriteFence(w, obj, fixture);
+            return;
+        }
+        var batch = obj.Machine?.Batch;
+        bool ready = tap?.Ready ?? (obj.Machine?.ReadyOutput != null);
+        WritePlacedHeader(w, obj, player, ready);
+        var tile = obj.Position;
+        WriteItem(w, tap?.Output ?? batch?.Output ?? obj.Machine?.Cycle?.Output, default);
         WriteItem(w, batch?.Input, default);
         if (batch == null) w.Write(false);
         else Text(w, MachineRecipe.ById[batch.RecipeId].Rule ?? "Default_Pickled");
         w.Write(tap?.Minutes ?? Minutes(batch));
         w.Write((int)tile.X * 64); w.Write((int)tile.Y * 64); w.Write(64); w.Write(64);
         Zeros(w, 8);
-        if (sign)
+        if (obj.ReturnItem.DefinitionId == "sign")
         {
             var icon = SignItem(obj.Display);
             WriteItem(w, icon, default);

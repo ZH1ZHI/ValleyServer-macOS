@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "woodlot", "ranch", "buy-animal", "smelting", "preserves", "elevator", "combat", "sword", "mining", "greenhouse", "rebase", "outdoors", "spring", "woods",
+                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "woodlot", "ranch", "buy-animal", "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining", "greenhouse", "rebase", "outdoors", "spring", "woods",
                  "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -411,6 +411,13 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         check(all(p["ResumeLocationId"] == "Mine" and p["Mine"]["ShaftDepth"] == 101
                   and p["Mine"]["Deepest"] <= 2 for p in players.values()) and not world["Dungeon"]["Bridge"],
               "elevator visit or generated dungeon leak")
+    elif case == "passive":
+        devices = entities["Objects"]
+        check(len(devices) == 4 and all(x["Machine"]["Cycle"]["Progress"] == 0 for x in devices)
+              and count("bee-house") == [0, 0] and count("lightning-rod") == [0, 0]
+              and count("cc-340") == [1, 0] and count("cc-787") == [0, 1]
+              and sum(1 for f in world["ItemFlows"] if f["RuleReference"].startswith("outdoor:")) == 2,
+              "honey, charge, machine cycle or duplicate claim")
     elif case == "preserves":
         check(len(entities["Objects"]) == 2 and all(x["Machine"]["Batch"] is None for x in entities["Objects"])
               and count("wine-454") == [0, 1] and count("jelly-613") == [1, 0] and count("juice-Broccoli") == [1, 0]

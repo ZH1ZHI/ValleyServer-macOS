@@ -89,6 +89,7 @@ public sealed partial class ServerEngine
             Players = world.Players.Select(p => Recover(p, overnight: true) with { Searches = null }).ToImmutableArray(),
             Revision = checked(world.Revision + 1)
         }),
+        new(DayStage.Overnight, OutdoorCycle.Advance),
         new(DayStage.Overnight, (world, _) => world with
         {
             Shop = ShopState.Fresh(world.Calendar.DayId),
@@ -188,6 +189,7 @@ public sealed partial class ServerEngine
         PublishRestoration(draft);
         PublishConstruction(draft);
         PublishWeathering(draft);
+        PublishOutdoorProduction(draft);
         PublishLivestock(draft);
         PublishCrabPots(draft);
         PublishFamily(draft);

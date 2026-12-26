@@ -20,7 +20,8 @@ internal sealed partial class LobbyServer
             // progress within the same batch uses relative NetIntDelta ticks.
             if (current.TryGetValue(tile, out var obj) && old.State.Id == obj.Id &&
                 old.State.Machine?.Enabled == obj.Machine?.Enabled &&
-                old.State.Machine?.Batch?.Id == obj.Machine?.Batch?.Id) continue;
+                old.State.Machine?.Batch?.Id == obj.Machine?.Batch?.Id &&
+                old.State.Machine?.Cycle == obj.Machine?.Cycle) continue;
             if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.FarmObjectUpdate(old.State, NetEdit.Remove,
                     new(tick, farm.Clock.Received ?? 0), old.Creation, scene: farm.Scene(old.State.LocationId))))) return false;
             farm.Objects.Forget(tile, old.Creation);
@@ -129,9 +130,11 @@ internal sealed partial class LobbyServer
                     accepted = ingredient >= 0 && (await engine.ExecuteAsync(new InsertMachineInput(session.Id,
                         seen.State.Id, ingredient, bag.Version, seen.Revision) { VisibleSlots = visible })).Kind == ResultKind.Applied;
                     break;
-                case ObjectAction.Collect when seen.State.Machine?.Batch is { Ready: true } batch:
+                case ObjectAction.Collect or ObjectAction.HarvestHive when
+                    seen.State.Machine is { ReadyOutput: not null, ProductionId: { } batchId } machine:
+                    if (input.Action == ObjectAction.HarvestHive && machine.Cycle?.Kind != MachineKind.BeeHouse) break;
                     accepted = await engine.CollectFarmOutputAsync(session.Id, actor.MovementEpoch,
-                        seen.State.Id, seen.Revision, batch.Id, visible);
+                        seen.State.Id, seen.Revision, batchId, visible);
                     break;
             }
         }

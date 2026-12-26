@@ -5,6 +5,18 @@ namespace ValleyServer.Lan;
 
 internal static partial class LobbyProtocol
 {
+    // Unflavored honey placed in a new cycle by the original client has
+    // PreserveType.Honey with no flower. Reject a different parent or type.
+    private static bool WildHoney(ref NetReader item)
+    {
+        item.Take(16);
+        if (!item.Boolean() || item.String(5) != "Basic") return false;
+        item.Take(54);
+        if (!item.Boolean() || item.Int16() != 6 || !item.Boolean() || item.String(2) != "-1") return false;
+        item.Take(6);
+        return item.End;
+    }
+
     private static void AddArtisanGoods()
     {
         foreach (var good in Workshop.Flavors.Values)

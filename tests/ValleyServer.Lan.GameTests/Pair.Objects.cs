@@ -6,6 +6,58 @@ using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
+    public static void OutdoorMachines(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        foreach (var (player, x, device, id, price) in new[]
+        {
+            (a, 60, "(BC)10", "(O)340", 100), (b, 61, "(BC)9", "(O)787", 500)
+        })
+        {
+            var tile = new Vector2(x, 18);
+            foreach (var peer in new[] { a, b })
+            {
+                var obj = peer.Map.objects[tile];
+                Require(obj.QualifiedItemId == device && obj.readyForHarvest.Value && obj.heldObject.Value?.QualifiedItemId == id
+                    && obj.heldObject.Value.Price == price, "outdoor production missing " + id);
+            }
+            player.Activate();
+            var machine = player.Map.objects[tile];
+            player.Actor.currentLocation = player.Map;
+            Game1.currentLocation = player.Map;
+            Require(machine.checkForAction(player.Actor, false), "outdoor harvest " + id);
+            player.SendFarm();
+            foreach (var peer in new[] { a, b })
+            {
+                peer.ReceiveFarm();
+                peer.ReceiveFarm();
+                var current = peer.Map.objects[tile];
+                Require(!current.readyForHarvest.Value && current.heldObject.Value == null, "ready after collection");
+            }
+            player.ReceiveBag();
+            Require(player.Actor.Items.Count(i => i?.QualifiedItemId == id && i.Stack == 1) == 1, "lost product " + id);
+        }
+        a.Activate();
+        Game1.currentLocation = a.Actor.currentLocation = a.Map;
+        foreach (var (slot, y) in new[] { (9, 18), (10, 17) })
+        {
+            var tile = new Vector2(59, y);
+            var item = (StardewValley.Object)a.Actor.Items[slot];
+            Require(item.placementAction(a.Map, 59 * 64 + 32, y * 64 + 32, a.Actor), "outdoor placement " + item.QualifiedItemId);
+            a.SendFarm();
+            b.ReceiveFarm();
+            a.ReceiveBag();
+            Require(a.Actor.Items[slot] == null && b.Map.objects[tile].QualifiedItemId == item.QualifiedItemId &&
+                !b.Map.objects[tile].readyForHarvest.Value, "paid placement in both views");
+        }
+        Console.WriteLine("PASS loopback hive and lightning rod, direct placement, shared collection and private inventory");
+    }
+
     public static void Preserves(int port)
     {
         using var a = new Pair();

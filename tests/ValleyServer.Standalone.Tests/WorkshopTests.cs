@@ -27,12 +27,153 @@ internal static class WorkshopTests
         throw new Exception("machine never ready");
     }
 
+    public static Task Bees() => WithDisk(async store =>
+    {
+        var initial = StandardBundles.WithDefinitions(InitialWorld.Create(new(1, 2, 27, 600)));
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: initial))
+        {
+            var p = await JoinFarm(e);
+            await Travel(e, p, "Farm");
+            await Grant(e, 2, "bee-house");
+            await Apply(e, new PlaceObject(p, 2, new(2, 1), 1));
+            for (int day = 1; day <= 30; day++)
+            {
+                await e.DrainOutboundAsync(p);
+                await Morning(e);
+                var w = await Snapshot(e);
+                Require(Machine(w).Machine!.Cycle is { Ready: false } cycle && cycle.Progress == Math.Min(day, 2),
+                    $"honey winter progress {day}");
+            }
+        }
+        await using var r = await ServerEngine.CreateAsync(store);
+        var a = await JoinFarm(r);
+        var b = await JoinFarm(r, 2);
+        await Morning(r);
+        await Travel(r, a, "Farm");
+        var almost = Machine(await Snapshot(r));
+        var id = almost.Machine!.Cycle!.Id;
+        await RejectWith(r, new CollectMachineOutput(a, almost.Id, 2, 2, almost.Version, id), ErrorCode.InvalidPhase);
+        await Morning(r);
+        await Morning(r);
+        await Travel(r, a, "Farm");
+        await Travel(r, b, "Farm", 3, 1);
+        var saved = await Snapshot(r);
+        var full = Machine(saved);
+        var machine = full.Machine!;
+        Require(machine.ReadyOutput == new ItemStack("cc-340", 1) && full.Version == 4, "uncollected honey");
+        Invalid(saved with { Entities = saved.Entities! with { Objects = [full with
+            { Machine = machine with { Cycle = machine.Cycle! with { Progress = 3 } } }] } });
+        Invalid(saved with { Entities = saved.Entities! with { Objects = [full with
+            { Machine = machine with { Cycle = null } }] } });
+        var epoch = (await Actor(r, a)).MovementEpoch;
+        Require(!(await r.RecoverFarmObjectAsync(a, epoch, full.Id, full.Version, 12, false)).Recovered,
+            "discarded full bee house");
+        Require(!await r.CollectFarmOutputAsync(a, epoch, full.Id, full.Version, id, 1), "granted into hidden slots");
+        var second = await Actor(r, b);
+        var wins = await Task.WhenAll(r.CollectFarmOutputAsync(a, epoch, full.Id, full.Version, id, 12),
+            r.CollectFarmOutputAsync(b, second.MovementEpoch, full.Id, full.Version, id, 12));
+        var claimed = await Snapshot(r);
+        Require(wins.Count(x => x) == 1 && claimed.ItemFlows!.Single(f => f.OperationId == id).Item == machine.ReadyOutput &&
+            Machine(claimed).Machine!.Cycle is { Progress: 0 } next && next.Id != id, "replayed honey");
+        InitialWorld.Validate(claimed);
+        for (int i = 0; i < 4; i++) await Morning(r);
+        await Travel(r, a, "Farm");
+        var again = Machine(await Snapshot(r));
+        Require(again.Machine!.ReadyOutput != null, "second honey did not mature");
+        await RejectWith(r, new CollectMachineOutput(a, again.Id, 3, 3, again.Version, id), ErrorCode.StaleEntity);
+    });
+
+    public static async Task Rods()
+    {
+        var store = new MemoryStore();
+        await using var e = await ServerEngine.CreateAsync(store, initialWorld: World());
+        var p = await JoinFarm(e);
+        await Travel(e, p, "Farm");
+        await Grant(e, 2, "lightning-rod", 2);
+        await Apply(e, new PlaceObject(p, 2, new(3, 1), 1));
+        await Apply(e, new PlaceObject(p, 2, new(2, 1), 2));
+        async Task Weather(WeatherKind kind)
+        {
+            var weather = (await Snapshot(e)).Conditions.Regions[WeatherRegion.Farm].Today;
+            if (weather.Kind != kind)
+                await Host(e.SetLocationWeatherAsync(new(WeatherRegion.Farm, kind, weather.DayId, weather.Version)));
+        }
+        static WorldObjectState[] Charged(WorldSnapshot w) =>
+            w.Entities!.Objects.Where(o => o.Machine!.ReadyOutput == new ItemStack("cc-787", 1)).ToArray();
+        await Weather(WeatherKind.Rain);
+        await Morning(e);
+        Require(Charged(await Snapshot(e)).Length == 0, "charging on rain");
+        await Weather(WeatherKind.Storm);
+        store.Fail = true;
+        await e.BeginDayTransitionAsync(new(2));
+        var transition = (await e.InspectAsync()).Transition!;
+        Require(Charged(await Snapshot(e)).Length == 0, "published a failed storm");
+        store.Fail = false;
+        await Host(e.RetryDayTransitionAsync(new(transition.TransitionId)));
+        var first = Charged(await Snapshot(e)).Single();
+        Require(first.Position == new Position(2, 1) && (await e.EventsAsync()).Count(x => x.Payload is MachineOutputReady) == 1,
+            "storm charged multiple rods or in random order");
+        await Weather(WeatherKind.Storm);
+        await Morning(e);
+        var w = await Snapshot(e);
+        Require(Charged(w).Length == 2 && Charged(w).Contains(first), "full rod replaced");
+        InitialWorld.Validate(w);
+        var both = w.Entities!.Objects;
+        Invalid(w with { Entities = w.Entities with { Objects = [both[0], both[1] with { Machine = both[0].Machine }] } });
+        await Travel(e, p, "Farm");
+        await Apply(e, new CollectMachineOutput(p, first.Id, 2, 3, first.Version, first.Machine!.Cycle!.Id));
+        Require(Charged(await Snapshot(e)).Length == 1 && Backpack(await Snapshot(e)).Slots[2] == new ItemStack("cc-787", 1),
+            "missing battery");
+        InitialWorld.Validate(await Snapshot(e));
+
+        await using var field = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
+        var farmer = await CropTests.Setup(field, weather: WeatherKind.Storm);
+        await Apply(field, new PlantCrop(farmer, CropTests.Tile, 5, 5, 1, 0));
+        var plant = (await Snapshot(field)).Entities!.Soil.Single();
+        await Host(field.ResolveLightningAsync(new(1, plant.Position, plant.Crop!.ConsumptionId, plant.Version)));
+        await Grant(field, 5, "lightning-rod");
+        await Apply(field, new PlaceObject(farmer, 5, new(2, 1), Backpack(await Snapshot(field)).Version));
+        await Morning(field);
+        Require(Charged(await Snapshot(field)).Length == 0, "already spent strike charged a new rod");
+    }
+
+    public static async Task OutdoorRecipes()
+    {
+        foreach (var (name, skill, xp, bill) in new[]
+        {
+            ("bee-house", SkillKind.Farming, 770, new ItemStack[] { new("wood", 40), new("cc-382", 8), new("cc-335", 1), new("cc-724", 1) }),
+            ("lightning-rod", SkillKind.Foraging, 3300, new ItemStack[] { new("cc-335", 1), new("cc-338", 1), new("cc-767", 5) })
+        })
+        {
+            await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
+            var p = await JoinFarm(e);
+            for (int i = 0; i < bill.Length; i++) await Grant(e, i + 5, bill[i].DefinitionId, bill[i].Quantity);
+            var craft = new CraftItem(p, name, 1, bill.Length);
+            await RejectWith(e, craft, ErrorCode.SkillLevelTooLow);
+            await Host(e.GrantSkillExperienceAsync(new(1, skill, xp, 0, "fixture")));
+            await Apply(e, craft);
+            var bag = Backpack(await Snapshot(e));
+            int slot = Array.IndexOf(bag.Slots.ToArray(), new ItemStack(name, 1));
+            Require(slot >= 0 && bill.All(i =>
+                bag.Slots.Where(x => x?.DefinitionId == i.DefinitionId).Sum(x => x!.Quantity) == (i.DefinitionId == "wood" ? 10 : 0)), name + " materials");
+            var place = new PlaceObject(p, slot, new(2, 1), bag.Version);
+            await RejectWith(e, place, ErrorCode.InvalidLocation);
+            await Travel(e, p, "Farm");
+            await Apply(e, place);
+            var obj = Machine(await Snapshot(e));
+            await RejectWith(e, new InsertMachineInput(p, obj.Id, 0, bag.Version + 1, 0), ErrorCode.InvalidRecipe);
+            await RejectWith(e, new SetMachineEnabled(p, obj.Id, false, 0), ErrorCode.ResourceBusy);
+            InitialWorld.Validate(await Snapshot(e));
+        }
+    }
+
     public static async Task MoveMachines()
     {
         foreach (var plan in Workshop.Machines)
         {
             await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
             var p = await JoinFarm(e);
+            await Travel(e, p, "Farm");
             await Grant(e, 2, plan.ItemId);
             await Apply(e, new PlaceObject(p, 2, new(2, 1), 1));
             var placed = Machine(await Snapshot(e));

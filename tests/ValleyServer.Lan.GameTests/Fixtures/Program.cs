@@ -398,6 +398,34 @@ if (args[0] == "elevator")
         }).ToImmutableArray()
     };
 }
+if (args[0] == "passive")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    world = world with { Entities = world.Entities with
+    {
+        Inventories = world.Entities.Inventories.Replace(bag, bag with
+            { Slots = bag.Slots.SetItem(0, null).SetItem(9, new("bee-house", 2)).SetItem(10, new("lightning-rod", 2)) })
+    }};
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-cycles"), initialWorld: world);
+    var p = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(p));
+    await e.ExecuteAsync(new JoinPlayer(p, 1));
+    for (int i = 0; i < 2; ++i)
+        if ((await e.ExecuteAsync(new PlaceObject(p, i + 9, new(60 + i, 18), bag.Version + i))).Kind != ResultKind.Applied)
+            throw new Exception("fixture outdoor machine");
+    var today = world.Conditions.Regions[WeatherRegion.Farm].Today;
+    if ((await e.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Storm, today.DayId, today.Version))).Kind == ResultKind.Rejected)
+        throw new Exception("fixture storm");
+    for (int day = 1; day <= 4; day++)
+    {
+        await e.DrainOutboundAsync(p);
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture production");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
 if (args[0] == "preserves")
 {
     var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");

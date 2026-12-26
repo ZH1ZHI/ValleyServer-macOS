@@ -37,6 +37,10 @@ internal sealed partial class LobbyServer
             var obj = maps?.Objects.FirstOrDefault(o => o.LocationId == actor.LocationId && o.Position == tile);
             if (obj?.Machine is not { } machine || !Workshop.ByItem.ContainsKey(obj.ReturnItem.DefinitionId))
                 return Reply("No machine on that tile.");
+            if (verb == "!machine" && machine.Cycle is { } cycle)
+                return Reply(cycle.Ready ? $"Ready. Use !take {x} {y}."
+                    : cycle.Kind == MachineKind.BeeHouse ? $"Wild honey {cycle.Progress}/4 nights. Paused during winter."
+                    : "Waiting for a storm.");
             if (verb == "!machine") return Reply(machine.Batch is { } current
                 ? $"{current.RecipeId} / {current.Output.Quantity} x {current.Output.DefinitionId}, {current.MinutesLeft} min left."
                 : "Idle. Use !load X Y SLOT.");
@@ -49,12 +53,13 @@ internal sealed partial class LobbyServer
             }
             if (verb == "!take")
             {
-                if (machine.Batch is not { Ready: true } batch) return Reply("No output ready.");
-                if (!await engine.CollectFarmOutputAsync(session.Id, actor.MovementEpoch, obj.Id, obj.Version, batch.Id, limit))
+                if (machine.ReadyOutput is not { } output || machine.ProductionId is not { } id) return Reply("No output ready.");
+                if (!await engine.CollectFarmOutputAsync(session.Id, actor.MovementEpoch, obj.Id, obj.Version, id, limit))
                     return Reply("Check distance and backpack space, or try !machine X Y.");
                 checkpoints?.Request("machine output");
-                return Reply($"Collected {batch.Output.Quantity} x {batch.Output.DefinitionId}.");
+                return Reply($"Collected {output.Quantity} x {output.DefinitionId}.");
             }
+            if (machine.Cycle != null) return Reply("Production is automatic. Use !machine X Y.");
             if (machine.Batch != null) return Reply("Machine busy.");
             if (!Number(args[3], out int input) || input < 1 || input > Math.Min(limit, bag.Slots.Length))
                 return Reply("Choose a backpack slot starting at 1.");

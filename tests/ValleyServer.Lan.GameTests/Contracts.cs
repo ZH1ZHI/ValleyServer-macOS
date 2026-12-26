@@ -675,6 +675,7 @@ internal static class Contracts
                     case "sword": Pair.Sword(port); break;
                     case "combat": Pair.Combat(port); break;
                     case "elevator": Pair.Elevator(port); break;
+                    case "passive": Pair.OutdoorMachines(port); break;
                     case "preserves": Pair.Preserves(port); break;
                     case "smelting": Pair.Smelting(port); break;
                     case "buy-animal": Pair.RanchShop(port); break;

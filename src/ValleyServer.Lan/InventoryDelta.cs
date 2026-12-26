@@ -146,6 +146,8 @@ internal static partial class LobbyProtocol
             ("StardewValley.Objects.Hat", "0") when length == 47 => "hat",
             ("StardewValley.Objects.Boots", "504") when length == 62 => "boots",
             ("StardewValley.Objects.Ring", "516") when length == 52 => "ring",
+            ("StardewValley.Object", "340") when category == -26 && name == "Wild Honey" &&
+                suffix == 90 && WildHoney(ref item) => "cc-340",
             ("StardewValley.Objects.ColoredObject", _) => ReadPreserve(ref item, category, name, id),
             ("StardewValley.Object", _) => Objects.FirstOrDefault(x =>
                 x.Value.WireId == id && !Workshop.Flavors.ContainsKey(x.Key) &&

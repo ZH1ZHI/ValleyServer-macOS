@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
-public enum MachineKind { Preserver, Furnace, Kiln, Mayonnaise, CheesePress, Loom, OilMaker, Keg, SeedMaker }
+public enum MachineKind { Preserver, Furnace, Kiln, Mayonnaise, CheesePress, Loom, OilMaker, Keg, SeedMaker, BeeHouse, LightningRod }
 public sealed record MachineRecipe(string Id, MachineKind Kind, string InputId, int InputCount, string OutputId, int Steps)
 {
     public string? Rule { get; init; }
@@ -83,10 +83,16 @@ public sealed record ProcessingBatch(Guid Id, long PlayerId, string RecipeId, It
 
 public sealed record MachineState([property: JsonRequired] bool Enabled, ProcessingBatch? Batch = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OutdoorCycle? Cycle { get; init; }
+    [JsonIgnore] public Guid? ProductionId => Batch?.Id ?? Cycle?.Id;
+    [JsonIgnore] public ItemStack? ReadyOutput => Batch is { Ready: true } batch ? batch.Output : Cycle?.Output;
+
     internal static void Validate(WorldSnapshot world, Dictionary<string, ItemDefinition> definitions)
     {
         if (world.Entities!.Objects.IsDefaultOrEmpty) return;
         var pending = new Dictionary<Guid, WorldObjectState>();
+        var cycles = new HashSet<Guid>();
         foreach (var obj in world.Entities.Objects)
         {
             var kind = definitions[obj.ReturnItem.DefinitionId].Machine;
@@ -97,6 +103,15 @@ public sealed record MachineState([property: JsonRequired] bool Enabled, Process
             }
             if (world.SchemaVersion < 31 || !kind.HasValue || obj.Version > world.Revision)
                 throw new InvalidDataException("Invalid machine object.");
+            if (OutdoorCycle.Supports(kind.Value))
+            {
+                if (machine.Cycle is not { } cycle || !machine.Enabled || machine.Batch != null ||
+                    obj.LocationId != "Farm" || !cycle.Valid(kind.Value, world.Calendar.DayId, obj.Version) ||
+                    !cycles.Add(cycle.Id) || !definitions.TryGetValue(cycle.ProductId, out var product) ||
+                    product.PlaceableObject || product.IsInstance || product.ChestCapacity != null)
+                    throw new InvalidDataException("Invalid outdoor production cycle.");
+            }
+            else if (machine.Cycle != null) throw new InvalidDataException("Unexpected outdoor production cycle.");
             if (machine.Batch is not { } batch) continue;
             if (!machine.Enabled || !pending.TryAdd(batch.Id, obj) || obj.Version < 1
                 || !world.Players.Any(p => p.Id == batch.PlayerId) || batch.Input is null
@@ -108,6 +123,8 @@ public sealed record MachineState([property: JsonRequired] bool Enabled, Process
                 || batch.CompletedSteps != Math.Min(batch.FinishStep - batch.StartedStep, world.Calendar.Step - batch.StartedStep))
                 throw new InvalidDataException("Invalid machine batch.");
         }
+        if (cycles.Count > 0 && world.ItemFlows!.Any(f => cycles.Contains(f.OperationId)))
+            throw new InvalidDataException("Reused outdoor production cycle.");
         if (pending.Count == 0) return;
         if (world.ItemFlows!.Any(f => f.ClosedOperationId is Guid id && pending.ContainsKey(id)))
             throw new InvalidDataException("Completed machine batch still listed.");
