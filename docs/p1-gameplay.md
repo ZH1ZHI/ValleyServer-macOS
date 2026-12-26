@@ -24,11 +24,23 @@
 
 ### 2. 建造和照料
 
-木匠店柜台 (8, 19) 除周二外 09:00–17:00 营业。例子使用左上角 (60, 40)，请先确认农场有足够空地。输入 `!build coop 60 40` 或 `!build barn 60 40`。用 `!ranch` 查看坐标、容量和还需几晚，再到柜台用 `!upgrade 60 40` 升级。缺木石可用 `!buy 388 10` 或 `!buy 390 10`。
+**建造和购买动物仍用聊天框。** 以下假设鸡舍左上角是 (60, 40)，请先确认场地空闲。
 
-完工后周三至周日 09:00–16:00 到牧场柜台 (12, 15)。用 `!animal chicken 60 40` 买鸡，`!buy 178 5` 买五份干草。牛和山羊需要背包里有奶桶，绵羊需要剪刀，可用 `!buy pail 1` 或 `!buy shears 1`。
+1. 除周二外，09:00 至 17:00 前到木匠店 (8, 19)。在罗宾的商店菜单买齐木材和石头。每格最多 99 个，服务端会把大额订单分到多格。背包放不下整笔订单时不扣款。也可用 `!buy 388 10` 或 `!buy 390 10`。
+2. 在柜台输入 `!build coop 60 40` 建鸡舍，建畜棚则用 `!build barn 60 40`。用 `!ranch` 查看建筑位置、容量和工期。升级时到柜台用 `!upgrade 60 40`。
+3. 完工后，周三至周日 09:00 至 16:00 前到牧场 (12, 15)。输入 `!animal chicken 60 40` 买鸡。在玛妮的物资菜单买干草（50g）、奶桶或剪刀（各 1,000g）。两种工具每人每天各限购一件，重登不重置。也可用 `!buy 178 5`、`!buy pail 1`、`!buy shears 1`。
 
-进鸡舍或畜棚后用 `!animals` 查编号和栏位。在动物旁依次用 `!feed ID`、`!pet ID`、`!collect ID`，把 ID 换成列表里的编号。每天每只动物吃一份干草。产出受成熟度、间隔、心情和喂食影响，未领取的产物会保留。猪产松露还需要打开动物门、非冬季，且天气为晴或有风。用 `!door 60 40 open` 或 `!door 60 40 close`。当前使用固定栏位和聊天操作，不模拟自由放牧、繁殖和完整寻路。
+**日常照料可以直接操作。** 走近目标，在原版客户端按下表操作。想用指令时，先在舍内输入 `!animals` 查看编号与栏位，再将 ID 换成动物编号。
+
+| 目标 | 原版操作 | 备用指令 |
+| --- | --- | --- |
+| 动物门 | 站在建筑外，右键点击动物进出的小门 | `!door 60 40 open` 或 `!door 60 40 close` |
+| 喂食 | 手持干草点击舍内食槽的空格，每次放一份 | `!feed ID` |
+| 抚摸 | 靠近并点击动物，每只每天计一次 | `!pet ID` |
+| 鸡蛋等地面产物 | 点击栏位旁的产物，背包留出空间 | `!collect ID` |
+| 牛奶、羊奶和绵羊毛 | 选中奶桶对牛或山羊使用，选中剪刀对绵羊使用 | `!collect ID`，背包里需有对应工具 |
+
+一份干草会分给舍内一只尚未喂食的动物，食槽占用保留至次日。动物成熟度、心情、喂食和生产间隔都会影响产出。未收的产物会保留，多人同时拾取时只有一人获得物品和采集奖励。猪产松露还需开动物门，并且是非冬季的晴天或有风天气。当前使用固定栏位，尚无自由放牧、繁殖或完整寻路。
 
 ### 3. 采矿、冶炼和加工
 
@@ -126,11 +138,23 @@ Enter commands beginning with `!` in **in-game chat**. X and Y are map tile coor
 
 ### 2. Buildings and animals
 
-Visit the carpenter at (8, 19), 09:00–17:00 except Tuesdays. Choose a clear site on the farm. For a top-left corner of (60, 40), order `!build coop 60 40` or `!build barn 60 40`. Use `!ranch` to check locations, capacity and nights remaining. Order upgrades with `!upgrade 60 40`. Buy extra wood or stone at the counter with `!buy 388 10` or `!buy 390 10`.
+**Use chat for construction, upgrades and livestock orders.** The example uses a clear building site with its upper-left corner at (60, 40).
 
-Once built, visit Marnie's counter at (12, 15), Wednesday through Sunday, 09:00–16:00. Use `!animal chicken 60 40` to buy a chicken for the coop and `!buy 178 5` for five hay. For cows and goats carry a milk pail. For sheep carry shears. Buy them with `!buy pail 1` and `!buy shears 1`.
+1. Visit Robin at (8, 19) from 09:00 until 17:00, except Tuesdays. Buy wood and stone from the shop menu. The host splits large orders into stacks of up to 99 and declines the whole order without charging if it will not fit. Chat alternatives include `!buy 388 10` and `!buy 390 10`.
+2. At the counter, send `!build coop 60 40` for a coop or `!build barn 60 40` for a barn. Use `!ranch` to check sites, capacity and nights left. Return to the counter for `!upgrade 60 40`.
+3. Once construction finishes, visit Marnie at (12, 15) Wednesday through Sunday from 09:00 until 16:00. Use `!animal chicken 60 40` for a chicken. Open Supplies for hay (50g), a Milk Pail or Shears (1,000g each). Each player can buy one of each tool per day. Reconnecting preserves that limit. The commands `!buy 178 5`, `!buy pail 1` and `!buy shears 1` also work.
 
-Inside the building, `!animals` lists animal IDs and stall coordinates. Stand nearby and use `!feed ID`, `!pet ID` and `!collect ID`. Each animal eats one hay per day. Maturity, mood, feeding and production intervals affect output. Uncollected produce stays available. Pigs also require an open animal door and a sunny or windy day outside winter. Use `!door 60 40 open` or `!door 60 40 close`. This preview uses fixed stalls and chat controls. Free grazing, breeding and full movement simulation are outside this build.
+**Use the vanilla controls for daily care.** Stand near the target. For chat alternatives, run `!animals` indoors to find the animal ID and stall.
+
+| Task | Vanilla controls | Chat alternative |
+| --- | --- | --- |
+| Animal door | Right-click the small door from outside | `!door 60 40 open` or `!door 60 40 close` |
+| Feed | Hold hay and click an empty space on the trough | `!feed ID` |
+| Pet | Click the animal up close, once per day | `!pet ID` |
+| Eggs and other ground produce | Click the item beside the stall with room in your bag | `!collect ID` |
+| Milk and sheep wool | Select the Milk Pail for a cow or goat, or Shears for a sheep, then use the tool | `!collect ID` with the required tool in your bag |
+
+Each portion feeds one unfed animal in that room. The trough slot stays occupied until morning. Maturity, mood, feeding and production intervals affect output. Uncollected produce stays available. When players claim the same item together, only one gets the item and experience. Pigs also require an open animal door and a sunny or windy day outside winter. Animals occupy fixed stalls. Roaming, breeding and full pathfinding remain out of scope.
 
 ### 3. Mining and processing
 

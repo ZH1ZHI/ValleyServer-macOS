@@ -223,6 +223,25 @@ python3 -B "$runner" --server "$server" --network-case p1 --impaired
 
 `--network-case p1` 会去除重复选择。完整的 `--network` 也包含这些用例。另见[普通双人开荒](fresh-farm.md)，其中 `--forage-journey coop` 从第 1 天开始，不预置鸡舍或资金。
 
+### 本机牧场回归
+
+`ranch-controls` 运行四个双人场景及相应的重连和过夜检查，共八次运行。它与 `p1` 共用前两个场景，两组可以一起选，重复的用例只跑一次。完整的 `--network` 包含这四个场景。
+
+| 场景 | 检查内容 | 后续运行 |
+| --- | --- | --- |
+| `ranch` | 原版动物门、干草、抚摸、两人争抢一枚鸡蛋及经验归属 | 反序重登 |
+| `buy-animal` | 用 `!animal` 买鸡、同步住户和共享余额 | 无 |
+| `barn-tools` | 奶桶、剪刀、三种品质和三笔唯一产物 | 反序重登 |
+| `ranch-supplies` | 罗宾和玛妮的原版菜单、建材分格、两人共用钱包、个人工具限购 | 反序重登，再过一夜 |
+
+```sh
+python3 -B "$runner" --server "$server" --network-case ranch-controls
+python3 -B "$runner" --server "$server" --network-case ranch-controls --impaired
+python3 -B "$runner" --server "$server" --forage-journey coop --impaired
+```
+
+前两条使用专用存档。最后一条从普通农场第 1 天开始。三条命令都在本机用临时端口运行，不会打开游戏窗口。游戏库只参与客户端测试。
+
 ### 在另一台 Mac 上复测 P1 用例
 
 先在开发机生成要测的专用存档。以下以 `field` 为例。这套测试会实际改动世界和角色，请使用一次性目录。不要指向日常游玩的服务器。
@@ -245,7 +264,7 @@ printf '%s\n' "$trial/field"
 python3 -B tests/ValleyServer.Lan.GameTests/run.py --lan-p1 192.168.1.20:24761 --network-case field
 ```
 
-两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。它不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
+两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。对于已经跑完并停服保存的牧场用例，重开同一目录后可单独指定 `ranch-resume`、`barn-tools-resume` 或 `ranch-supplies-resume`。它不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
 
 ### 本机模拟延迟、丢包和重复包
 
