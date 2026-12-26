@@ -39,8 +39,8 @@ internal sealed record AnimalPurchase(RanchTarget Target, NetVersion Creation, l
             r.Int64() != id || r.Int64() != player || r.Int64() != -1 || !Location(ref r, home) ||
             !Zero(ref r, 14) || r.Int32() != -1 || r.Int16() != 0) return null;
 
-        // The initial keyed edit repeats the local position and the two
-        // references to the house. Neither may target another animal or map.
+        // 1.6.15 only repeats the position when the field is dirty.
+        // Require both home references and compare any repeated coordinates.
         if (r.Count(1) == 1)
         {
             if (r.Int64() != id || r.Version() != created) return null;
@@ -48,9 +48,10 @@ internal sealed record AnimalPurchase(RanchTarget Target, NetVersion Creation, l
             if (update.Boolean()) return null;
             var member = update.Block();
             var mask = member.Fields(NetSchema.FarmAnimal);
-            if (!update.End || !mask.Only(1, 7, 37) || !mask.Has(1) || !mask.Has(7) || !mask.Has(37) ||
-                member.Byte() != 3 || member.Byte() != 1 || member.Single() != x || member.Single() != y ||
-                !Reference(ref member, home) || !Reference(ref member, home) || !member.End) return null;
+            if (!update.End || !mask.Only(1, 7, 37) || !mask.Has(7) || !mask.Has(37)) return null;
+            if (mask.Has(1) && (member.Byte() != 3 || member.Byte() != 1 ||
+                member.Single() != x || member.Single() != y)) return null;
+            if (!Reference(ref member, home) || !Reference(ref member, home) || !member.End) return null;
         }
 
         int count = r.Int32();

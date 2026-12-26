@@ -6,7 +6,8 @@ using static RetailTests;
 internal static class AnimalShopTests
 {
     private static byte[] Proposal(Guid home, uint tick = 1, int count = 1, long player = 1, long temporary = 91,
-        long? owner = null, long? roster = null, string name = "Pip", int age = 0)
+        long? owner = null, long? roster = null, string name = "Pip", int age = 0,
+        bool? repeatPosition = null, bool wrongHome = false, bool wrongTile = false)
     {
         var clock = new NetVersion(0, tick);
         void Text(BinaryWriter w, string value) { w.Write(true); w.Write(value); }
@@ -42,7 +43,31 @@ internal static class AnimalShopTests
                         building.Block(room =>
                         {
                             room.Fields(NetSchema.AnimalHouse, 40, 45);
-                            room.Edit(NetEdit.Add, clock, key => key.Write(temporary), Animal);
+                            // The optional edit after insertion repeats the two home
+                            // references. Only a dirty position is serialized again.
+                            room.Write7BitEncodedInt(1);
+                            room.Write(false); room.Write(temporary); clock.Write(room); Animal(room);
+                            room.Write7BitEncodedInt(repeatPosition.HasValue ? 1 : 0);
+                            if (repeatPosition.HasValue)
+                            {
+                                room.Write(temporary); clock.Write(room);
+                                room.Block(change =>
+                                {
+                                    change.Write(false);
+                                    change.Block(pet =>
+                                    {
+                                        pet.Fields(NetSchema.FarmAnimal, repeatPosition.Value ? [1, 7, 37] : [7, 37]);
+                                        if (repeatPosition.Value)
+                                        {
+                                            pet.Fields(3, 0); pet.Write(192f); pet.Write(wrongTile ? 256f : 192f);
+                                        }
+                                        pet.Fields(2, 0, 1); Location(pet);
+                                        pet.Fields(2, 0, 1);
+                                        if (wrongHome) { Text(pet, "Farm"); pet.Write(false); }
+                                        else Location(pet);
+                                    });
+                                });
+                            }
                             room.Write(count); room.Write(false);
                             room.Block(list =>
                             {
@@ -112,6 +137,17 @@ internal static class AnimalShopTests
         Check(AnimalPurchase.Read(packet, 2) == null && AnimalPurchase.Read(Proposal(house, owner: 2), 1) == null &&
             AnimalPurchase.Read(Proposal(house, age: 3), 1) == null &&
             AnimalPurchase.Read(Proposal(house, roster: 9), 1) == null, "inconsistent animal metadata");
+        foreach (bool repeats in new[] { true, false })
+        {
+            var edit = Proposal(house, repeatPosition: repeats);
+            Check(AnimalPurchase.Read(edit, 1)?.TemporaryId == 91, $"keyed edit, repeated position={repeats}");
+            Check(AnimalPurchase.Read(Proposal(house, repeatPosition: repeats, wrongHome: true), 1) == null,
+                "invalid home reference");
+            for (int n = 0; n < edit.Length; n++)
+                Check(AnimalPurchase.Read(edit.AsSpan(0, n), 1) == null, "truncated keyed edit");
+        }
+        Check(AnimalPurchase.Read(Proposal(house, repeatPosition: true, wrongTile: true), 1) == null,
+            "contradictory tile");
         await ValidateBilling();
         Console.WriteLine("PASS livestock proposal, authority, cost, peer isolation, stale list, disconnect and replay");
     }
