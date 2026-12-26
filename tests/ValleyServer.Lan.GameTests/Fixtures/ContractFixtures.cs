@@ -151,6 +151,17 @@ internal static class ContractFixtures
             var edit = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read(name)); }, 1);
             return FarmerDelta.ReadFrame(edit, 1, 1)?.Items;
         }
+        using (var checks = new BinaryReader(new MemoryStream(Read("smith-offers"))))
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                var plan = SmithUpgrade.At(checks.ReadInt32());
+                if (plan == null || plan.BarId != "cc-" + checks.ReadString() ||
+                    SmithUpgrade.BarCount != checks.ReadInt32() || plan.Gold != checks.ReadInt32())
+                    throw new InvalidDataException("Tool upgrade price or material mismatch");
+            }
+            Console.WriteLine("PASS eight smith prices and materials from the installed shop");
+        }
         var graded = Inventory("tool-replacements");
         for (int i = 0; i < 4; i++)
         {

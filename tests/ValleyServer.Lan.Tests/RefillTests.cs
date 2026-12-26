@@ -43,13 +43,46 @@ internal static class RefillTests
             FarmerDelta.ReadFrame(raw, 2, 2) == null && FarmerDelta.ReadFrame(raw, 1, 1) == null, "refill frame");
         for (int n = 0; n < raw.Length; n++)
             Check(FarmerDelta.ReadFrame(raw.AsSpan(0, n), 1, 2) == null, "short refill");
-        foreach (int q in new[] { -1, 0, 6, 39, 41, int.MaxValue })
+        foreach (int q in new[] { 40, 55, 70, 85, 100 })
+            Check(FarmerDelta.ReadFrame(Refill(4, 1, q), 1, 1) is { RefillSlot: 3, RefillCapacity: var c } &&
+                c == q, "recognized refill profile");
+        foreach (int q in new[] { -1, 0, 6, 39, 41, 54, 56, 69, 71, 84, 86, 99, 101, int.MaxValue })
             Check(FarmerDelta.ReadFrame(Refill(5, 1, q), 1, 1) is { RefillSlot: null, CheckState: true },
                 "client charge was accepted");
         Console.WriteLine("PASS refill detection, frame bounds and rejection of arbitrary water edits");
 
         await CheckCapacity(fresh, 40);
+        foreach (int tier in new[] { 1, 2, 3, 4 }) await CheckTier(fresh, tier);
         await CheckCapacity(FarmToolTests.LegacyCan(fresh), 6);
+    }
+
+    private static async Task CheckTier(WorldSnapshot world, int tier)
+    {
+        var pack = RetailTests.Bag(world);
+        var initial = pack.Slots[3]!;
+        var tool = initial with { Instance = initial.Instance! with { UpgradeLevel = tier, Charge = 3 } };
+        var sample = RetailTests.WithBag(world, pack with { Slots = pack.Slots.SetItem(3, tool), ActiveSlot = 3 });
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), sample);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        lan.Send(1, WorldProtocolTests.Warp(1, "Farm", 71, 27, 32));
+        await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Single().Position.X == 71);
+        lan.Send(1, Refill(100, 1, 40));
+        await lan.Expect(1, 0, -2, true);
+        Check(RetailTests.Bag((await engine.InspectAsync()).World) == RetailTests.Bag(sample),
+            "wrong tier changed the tool");
+        int capacity = 40 + 15 * tier;
+        lan.Send(1, Refill(101, 2, capacity));
+        await lan.Expect(1, 0, -2, true);
+        var final = (await engine.InspectAsync()).World;
+        Check(RetailTests.Bag(final).Slots[3]!.Instance == tool.Instance! with { Charge = capacity } &&
+            (await engine.EventsAsync()).Any(e => e.Payload is ToolChargeChanged { Before: 3 } refill &&
+                refill.After == capacity && refill.Capacity == capacity), "wrong upgraded capacity " + tier);
+        InitialWorld.Validate(final);
+        var downgrade = new ChangeItemAttributes(pack.Id, 3, RetailTests.Bag(final).Version, ItemQuality.Normal, 0);
+        Check((await engine.ChangeItemAttributesAsync(downgrade)).Kind == ResultKind.Rejected,
+            "downgrade left more water than the tool can hold");
+        Console.WriteLine($"PASS watering can tier {tier}, exact refill to {capacity}, wrong tier and invalid downgrade rejected");
     }
 
     private static async Task CheckCapacity(WorldSnapshot world, int capacity)

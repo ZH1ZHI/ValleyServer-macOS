@@ -22,6 +22,8 @@ public sealed partial class ServerEngine
             instance = instance with { UpgradeLevel = command.UpgradeLevel ?? instance.UpgradeLevel,
                 Durability = command.Durability ?? instance.Durability };
         }
+        if (instance != null && !instance.ValidCharge(_itemDefinitions[before.DefinitionId]))
+            return Reject(ErrorCode.InvalidPayload);
         var after = before with { Quality = command.Quality, Instance = instance };
         if (after == before) return NoChange();
         if (_revision == long.MaxValue || inventory.Version == long.MaxValue) return Reject(ErrorCode.InvalidPhase);

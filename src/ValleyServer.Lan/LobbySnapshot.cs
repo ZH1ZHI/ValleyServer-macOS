@@ -88,7 +88,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
     // Existing saves keep their resume positions. These outdoor spawns are for new LAN worlds only.
     // The unmodified client fills an ordinary can to 40. Installed farms
     // continue to use their own item definitions until explicitly extended.
-    internal const int StarterWaterCapacity = 40;
+    internal const int StarterWaterCapacity = SmithUpgrade.BaseWater;
 
     public static WorldSnapshot NewFarm(WalletMode mode = WalletMode.Shared, int playerCount = DefaultPlayers)
     {

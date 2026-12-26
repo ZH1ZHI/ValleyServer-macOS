@@ -44,6 +44,11 @@ if (args is ["--cut"])
     await DropProtocolTests.Run();
     return;
 }
+if (args is ["--smith"])
+{
+    await BlacksmithTests.Run();
+    return;
+}
 if (args is ["--farm-tools"])
 {
     await RefillTests.Run();
@@ -96,6 +101,7 @@ if (args is ["--menus"])
 }
 if (args is ["--p1"])
 {
+    await BlacksmithTests.Run();
     CropSweepTests.Decode();
     await CropProtocolTests.Run();
     await OrchardTests.Run();
@@ -222,6 +228,7 @@ await GiftTests.Run();
 await TaskBoardTests.Run();
 await ResidentInteractionTests.Run();
 await RefillTests.Run();
+await BlacksmithTests.Run();
 await MealTests.Run();
 await ShippingTests.Run();
 await CompoundTests.Run();

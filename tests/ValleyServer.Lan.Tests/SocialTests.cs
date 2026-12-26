@@ -20,8 +20,8 @@ internal static class SocialTests
         Check(Guide("!help", to: 2) == null && Guide("!where", to: 2) == null &&
             Guide("!helper") == null && Guide("hello") == null && Guide("!quest") == null,
             "guide intercepted a message");
-        string[] examples = ["!shops", "!harvest", "!animal", "!load", "!mine", "!buy", "!quest", "!mail", "!friends"];
-        string[] topics = ["day", "farm", "ranch", "machines", "mine", "shop", "tasks", "mail", "friends"];
+        string[] examples = ["!shops", "!harvest", "!animal", "!load", "!mine", "!buy", "!smith", "!quest", "!mail", "!friends"];
+        string[] topics = ["day", "farm", "ranch", "machines", "mine", "shop", "smith", "tasks", "mail", "friends"];
         foreach (string language in new[] { "en", "zh", "ja" })
         {
             var menu = Guide("!HELP", language)!;

@@ -91,7 +91,7 @@ public sealed partial class ServerEngine
             out var online, out var bag, out var tool);
         if (error != ErrorCode.None) return Reject(error);
         if (online.MovementEpoch != command.ExpectedMovementEpoch) return Reject(ErrorCode.StaleUpdate);
-        if (_itemDefinitions[tool.DefinitionId].WaterCapacity is not int capacity) return Reject(ErrorCode.InvalidTool);
+        if (tool.Instance!.Capacity(_itemDefinitions[tool.DefinitionId]) is not int capacity) return Reject(ErrorCode.InvalidTool);
         if (online.Power is not null) return Reject(ErrorCode.InvalidPhase);
         var targetError = CheckTargetTile(online, command.Source);
         if (targetError != ErrorCode.None) return Reject(targetError);
@@ -117,7 +117,7 @@ public sealed partial class ServerEngine
         Broadcast(Emit(new ItemAttributesChanged(new(bag.Id, slot, before, after), version)));
         if (before.Instance!.Charge is int previous && after.Instance!.Charge is int current && previous != current)
             Broadcast(Emit(new ToolChargeChanged(online.PlayerId, before.Instance.Id, previous, current,
-                _itemDefinitions[before.DefinitionId].WaterCapacity!.Value, reason, online.LocationId, target, version)));
+                before.Instance.Capacity(_itemDefinitions[before.DefinitionId])!.Value, reason, online.LocationId, target, version)));
     }
 
     private CommandResult ResolveTool(TargetedToolCommand command)

@@ -34,6 +34,9 @@ internal static partial class LobbyProtocol
                 " · !craft furnace · !place furnace X Y · !load X Y 1 · !machine X Y · !take X Y · !pickup X Y",
             "mine" => (zh ? "矿井里领工具，下层后查看目标和矿点" : "Get tools at the mine, check targets and ore below") +
                 " · !sword · !pickaxe · !mine · !attack · !mine X Y",
+            "smith" => zh
+                ? "铁匠铺 09:00–16:00 · !smith 4 查看背包第 4 格报价 · !smith 4 copper 确认 · 两晚后 !smith take 取回"
+                : "Smith 09:00–16:00 · !smith 4 for a quote on slot 4 · !smith 4 copper to order · !smith take after two nights",
             "shop" => (zh ? "在柜台输入物品号和数量" : "At the counter, use an item number and quantity") +
                 " · !buy 472 1 · !sell 24 1 · " + (zh ? "姜岛南部" : "Island South") + " · !trade 831 1",
             "tasks" => (zh ? "个人 !quest · 团队 !order" : "Personal !quest · Team !order") +
@@ -45,7 +48,7 @@ internal static partial class LobbyProtocol
                 : "!friends for birthdays · !friends list for names · !friends Pierre for hearts and a gift idea. One gift a day, usually two a week.",
             _ => (zh ? "帮助 · !where 查坐标 · 输入 !help farm 或替换最后一词" :
                 "Guide · !where shows your tile · Try !help farm or pick a topic") +
-                " · day / farm / ranch / machines / mine / shop / tasks / mail / friends"
+                " · day / farm / ranch / machines / mine / shop / smith / tasks / mail / friends"
         };
     }
 }

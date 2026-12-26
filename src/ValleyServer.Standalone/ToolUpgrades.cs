@@ -8,17 +8,22 @@ public sealed record ToolUpgradeOrder(Guid Id, ItemStack Tool, long StartDayId, 
     [property: JsonRequired] bool Ready)
 {
     public long ReadyDayId => StartDayId + 2;
-    public long Price => 50L * TargetLevel;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AtBlacksmith { get; init; }
+    public long Price => AtBlacksmith ? SmithUpgrade.At(TargetLevel)?.Gold ?? 0 : 50L * TargetLevel;
 
     internal static bool Supports(ItemDefinition d) => d.IsInstance && (d.Id == "tool" || d.WaterCapacity.HasValue)
         && d.Equipment == null && d.Food == null;
 
-    internal bool Valid(WorldSnapshot world, Dictionary<string, ItemDefinition> definitions) =>
+    internal bool Valid(WorldSnapshot world, long playerId, Dictionary<string, ItemDefinition> definitions) =>
         world.SchemaVersion >= 35 && Id != Guid.Empty && StartDayId >= 1 && StartDayId <= world.Calendar.DayId
         && Ready == (ReadyDayId <= world.Calendar.DayId) && TargetLevel is >= 1 and <= 10
         && Tool is { Instance: { } instance, Quantity: 1, DefinitionId: not null }
         && Enum.IsDefined(Tool.Quality) && definitions.TryGetValue(Tool.DefinitionId, out var d) && Supports(d)
-        && instance.UpgradeLevel == TargetLevel - (Ready ? 0 : 1);
+        && instance.UpgradeLevel == TargetLevel - (Ready ? 0 : 1)
+        && (!AtBlacksmith || world.SchemaVersion >= 56 && (d.Id == "tool" ||
+            d is { Id: "watering-can", WaterCapacity: SmithUpgrade.BaseWater }) &&
+            SmithUpgrade.At(TargetLevel)?.Paid(world, playerId, Id) == true);
 
     internal static WorldSnapshot Complete(WorldSnapshot world, Guid _) => world with
     {
@@ -33,7 +38,11 @@ public sealed record ToolUpgradeOrder(Guid Id, ItemStack Tool, long StartDayId, 
 
 public sealed record StartToolUpgrade(Guid SessionId, int SourceSlot, long ExpectedBackpackVersion,
     long ExpectedMovementEpoch, long ExpectedWalletVersion)
-    : TownCommand(SessionId, ExpectedBackpackVersion, ExpectedMovementEpoch);
+    : TownCommand(SessionId, ExpectedBackpackVersion, ExpectedMovementEpoch)
+{
+    public int? SmithTier { get; init; }
+    public int VisibleSlots { get; init; }
+}
 public sealed record CollectToolUpgrade(Guid SessionId, Guid OrderId, int TargetSlot, long ExpectedBackpackVersion,
     long ExpectedMovementEpoch) : TownCommand(SessionId, ExpectedBackpackVersion, ExpectedMovementEpoch);
 

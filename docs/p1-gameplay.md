@@ -34,6 +34,21 @@
 - 茶水间修复后从农场 (30, 16) 附近进入温室。温室作物能跨季生长，室外降雨不会浇到室内。仙人掌种在温室，果树种在农场。
 - 从森林 (68, 6)、(70, 6)、(72, 6) 取得橡实、枫树种子、松果。用原版操作或 `!plant oak X Y` 种植，另可选 `maple`、`pine`。采集 4 级后用 40 木材和 2 铜锭 `!craft tapper`，在成熟树旁用 `!tap X Y` 安装、查询或收取，`!untap X Y` 拆下。松焦油、橡树树脂、枫糖浆分别需 5、7、9 晚。
 
+### 铁匠铺升级农具
+
+支持锄头和水壶。用公共聊天指令送修，升级后的实体工具可以直接装备。当前未接入铁匠的原版升级菜单。
+
+1. 背包格从 1 开始数。输入 `!smith 4` 查看第 4 格农具的下一级报价。查看报价不扣款。新档的锄头在第 3 格，水壶在第 4 格。
+2. 09:00 至 16:00 前站到铁匠铺柜台 (3, 15)，关闭其他交易界面。带齐五个相应的金属锭，按报价中的指令确认。例如 `!smith 4 copper` 将第 4 格的普通水壶升级为铜水壶。金属锭可分放多格。
+3. 服务端同时收走原工具、金属锭和金币。共享钱包从团队扣款，独立钱包从个人扣款。每人限一件在修，可用 `!smith` 查询取件日。两晚后回到柜台输入 `!smith take` 取回。背包已满可腾出空间再取，工具保留原有水量。
+
+| 确认用词 | 所需材料 | 费用 | 升级后的满水量 |
+| --- | --- | ---: | ---: |
+| `copper` | 5 铜锭 | 2,000g | 55 |
+| `steel` | 5 铁锭 | 5,000g | 70 |
+| `gold` | 5 金锭 | 10,000g | 85 |
+| `iridium` | 5 铱锭 | 25,000g | 100 |
+
 ### 2. 建造和照料
 
 **可在木匠柜台新建和升级鸡舍、畜棚。** 以下示例使用左上角为 (60, 40) 的空地。
@@ -169,6 +184,21 @@ Stand near the target or the open shop counter. Finish inventory or shop transac
 - Buy a sapling at the general store, for example `!buy 633 1` for apple. Plant on the farm and leave the eight surrounding tiles clear. Space fruit trees at least three tiles apart on one axis. After 28 unobstructed nights, trees bear fruit in season and hold up to three fruit each. Shake to collect. Cherry, apricot, orange, peach, pomegranate, apple, banana and mango are supported.
 - After the Pantry is restored, enter the greenhouse near (30, 16) on the farm. Crops survive season changes. Rain does not water them. Grow cactus inside and fruit trees outside on the farm.
 - Pick up acorns, maple seeds and pine cones in the Forest at (68, 6), (70, 6) and (72, 6). Plant normally or use `!plant oak X Y`, substituting `maple` or `pine` as needed. At Foraging 4, use `!craft tapper` with 40 wood and two copper bars. At the mature tree use `!tap X Y` to attach, inspect or collect and `!untap X Y` to detach. Pine tar, oak resin and maple syrup take five, seven and nine nights respectively.
+
+### Upgrading farm tools
+
+Send hoes and watering cans to the smith through public chat. You can equip the upgraded tools directly. The vanilla upgrade menu is still pending.
+
+1. Slots start at 1. Use `!smith 4` for a free quote on slot 4. New farmers start with the hoe in slot 3 and the can in slot 4.
+2. Visit the smith counter at (3, 15) from 09:00 to before 16:00. Close other transactions. Carry five matching bars, split across stacks if needed. Confirm with the command shown in the quote. For example, `!smith 4 copper` orders a copper upgrade on a basic can in slot 4.
+3. The server holds the tool, consumes the bars and debits your shared or personal wallet together. Each player can have one pending order. Check the due day with `!smith`. After two nights, use `!smith take` at the counter. Make room and retry if your bag is full. The can keeps its remaining water.
+
+| Confirmation word | Materials | Price | New can capacity |
+| --- | --- | ---: | ---: |
+| `copper` | 5 copper bars | 2,000g | 55 |
+| `steel` | 5 iron bars | 5,000g | 70 |
+| `gold` | 5 gold bars | 10,000g | 85 |
+| `iridium` | 5 iridium bars | 25,000g | 100 |
 
 ### 2. Buildings and animals
 

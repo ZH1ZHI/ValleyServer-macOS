@@ -17,6 +17,7 @@ internal sealed class InventoryDelta
 {
     public RodDelta? Rod { get; private set; }
     public int? RefillSlot { get; private set; }
+    public int? RefillCapacity { get; private set; }
     public int? Size { get; private set; }
     public Dictionary<int, ItemHint?> Replaced { get; } = [];
     public Dictionary<int, int> Counts { get; } = [];
@@ -70,7 +71,10 @@ internal sealed class InventoryDelta
             else if (backpack && type == 23 && attributes is [0 or 16, 0, 64])
             {
                 if (attributes[0] != 0) body.Boolean();
-                if (body.Int32() != LobbySnapshot.StarterWaterCapacity || RefillSlot.HasValue) return false;
+                int capacity = body.Int32();
+                if (RefillSlot.HasValue || capacity != SmithUpgrade.BaseWater &&
+                    !SmithUpgrade.Tiers.Any(tier => SmithUpgrade.CanCapacity(tier.Tier) == capacity)) return false;
+                RefillCapacity = capacity;
                 RefillSlot = slot;
             }
             else return false;

@@ -361,6 +361,9 @@ internal static class Contracts
         tools.MarkClean();
         tools.TickTree();
         string[] metals = { "Copper", "Steel", "Gold", "Iridium" };
+        var buyer = new Farmer();
+        buyer.Items.Add(null);
+        using var offers = new BinaryWriter(File.Create("data/smith-offers"));
         for (int i = 0; i < 8; i++)
         {
             var item = (Tool)tools.Value.Items[i];
@@ -372,6 +375,14 @@ internal static class Contracts
             if (item is WateringCan received)
                 Check(received.WaterLeft == 7 && received.waterCanMax == ((WateringCan)model).waterCanMax,
                     "upgraded watering can capacity " + item.ItemId);
+            var recipe = Game1.toolData[model.ItemId];
+            buyer.Items[0] = ItemRegistry.Create(recipe.ConventionalUpgradeFrom);
+            var price = StardewValley.Internal.ShopBuilder.GetToolUpgradeData(recipe, buyer);
+            Check(price != null, "missing smith price " + model.ItemId);
+            offers.Write(model.UpgradeLevel);
+            offers.Write(price.TradeItemId);
+            offers.Write(price.TradeItemAmount);
+            offers.Write(price.Price);
             tools.Value.Items[i] = model;
         }
         using (var file = new BinaryWriter(File.Create("data/tool-replacements"))) tools.Write(file);
@@ -886,6 +897,8 @@ internal static class Contracts
                     case "pair": Pair.Test(port); break;
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;
+                    case "smith": Pair.Smith(port, false); break;
+                    case "smith-resume": Pair.Smith(port, true); break;
                     case "parcels": Pair.Parcels(port, false); break;
                     case "parcels-resume": Pair.Parcels(port, true); break;
                     case "tasks": Pair.Tasks(port, false); break;

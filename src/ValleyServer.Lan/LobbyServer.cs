@@ -240,6 +240,7 @@ internal sealed partial class LobbyServer
                     if (await ApplyMailChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyTaskChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyEncounterChatAsync(connection, session, actor, chat)) return true;
+                    if (await ApplySmithChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyRanchChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyProductionChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyShopChatAsync(connection, session, actor, chat)) return true;

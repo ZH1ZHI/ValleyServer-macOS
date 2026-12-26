@@ -19,6 +19,19 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+if (args[0] == "smith")
+{
+    var supplies = world.Entities!.Inventories.Select(b => b.Id.StartsWith("player:", StringComparison.Ordinal)
+        ? b with { Slots = b.Slots.SetItem(8, new("cc-334", 3)).SetItem(9, new("cc-334", 2)) } : b);
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 930 }, Revision = 25,
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 4000) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Blacksmith", ResumePosition = new(2 + p.Id, 15.25) }).ToImmutableArray(),
+        Entities = world.Entities with { Inventories = supplies.ToImmutableArray() }
+    };
+}
 if (args[0] is "fish-counter" or "smith-counter")
 {
     bool fish = args[0] == "fish-counter";

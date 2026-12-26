@@ -22,7 +22,14 @@ public sealed partial class ServerEngine
         // The LAN shop uses a physical counter with its own opening hours and retail
         // prices. Town retains its independent demonstration catalog and services.
         int? retailPrice = null;
-        if (actor.LocationId == "SeedShop" && command is BuyItem seed)
+        if (command is StartToolUpgrade { SmithTier: not null } ||
+            command is CollectToolUpgrade && (actor.LocationId == "Blacksmith" || _players[actor.PlayerId].Upgrade?.AtBlacksmith == true))
+        {
+            if (actor.LocationId != "Blacksmith" || !CanReachPosition(actor, SmithCounter))
+                return Reject(ErrorCode.OutOfReach);
+            if (!RetailCatalog.WithinHours(actor.LocationId, _calendar.TimeOfDay)) return Reject(ErrorCode.InvalidPhase);
+        }
+        else if (actor.LocationId == "SeedShop" && command is BuyItem seed)
         {
             if (!CanReachPosition(actor, new(4, 18)) && !CanReachPosition(actor, new(5, 18)))
                 return Reject(ErrorCode.OutOfReach);

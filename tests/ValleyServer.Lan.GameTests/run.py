@@ -39,7 +39,7 @@ LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 # Separate from generated P1 fixtures. Each step continues the same ordinary farm.
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
-NETWORK_CASES = ("pair", "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
+NETWORK_CASES = ("pair", "smith", "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -73,7 +73,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
-        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Tasks.cs", HERE / "Pair.Pasture.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Smith.cs", HERE / "Pair.Tasks.cs", HERE / "Pair.Pasture.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
@@ -170,7 +170,7 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "birthday", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
+        if case not in ("pair", "smith", "craft", "resident", "birthday", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
@@ -237,7 +237,7 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
             timeout += 120
         if case == "construction":
             timeout += 900 if impaired else 300
-        if case in ("dock-repair", "embark", "coop-store", "coop-ready"):
+        if case in ("dock-repair", "embark", "coop-store", "coop-ready", "smith-resume"):
             timeout += 180  # The shop opens at 09:00.
         if case in ("bus-trip", "desert-harvest"):
             timeout += 210  # Wait until 10:00 on an ordinary service day.
@@ -647,6 +647,23 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         nodes = permanent_piles()
         check(len(nodes) == 11 and all(n["CreatedDayId"] == 1 for n in nodes),
               "Untouched forage was duplicated or replaced")
+    elif case in ("smith", "smith-resume"):
+        pending = case == "smith"
+        check(world["Calendar"]["DayId"] == (1 if pending else 3) and
+              not any(world["Wallet"]["Gold"].values()) and count("cc-334") == [0, 0],
+              "smith date, money or bars")
+        paid = [f for f in world["ItemFlows"] if f["RuleReference"].startswith("smith:")]
+        check(len(paid) == 4 and sum(f["Item"]["Quantity"] for f in paid) == 10, "smith payment records")
+        for n, tool in ((1, "watering-can"), (2, "tool")):
+            order = players[n].get("Upgrade")
+            kept = [s for s in bags[f"player:{n}"] if s and s["DefinitionId"] == tool]
+            if pending:
+                check(not kept and order["AtBlacksmith"] and not order["Ready"] and
+                      order["Tool"]["DefinitionId"] == tool and order["TargetLevel"] == 1,
+                      "tool not in escrow")
+            else:
+                check(not order and len(kept) == 1 and kept[0]["Instance"]["UpgradeLevel"] == 1,
+                      "missing or repeated collection")
     elif case in ("parcels", "parcels-resume"):
         mail = players[2]["Mail"]
         check(world["Calendar"]["DayId"] == 2 and len(mail) == 1 and not players[1]["Mail"]
