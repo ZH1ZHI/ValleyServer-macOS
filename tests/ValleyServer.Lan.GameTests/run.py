@@ -39,7 +39,8 @@ LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 # Separate from generated P1 fixtures. Each step continues the same ordinary farm.
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
-NETWORK_CASES = ("pair", "smith", "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
+POWER = {"power-copper": (1, 3), "power-steel": (2, 5), "power-gold": (3, 9), "power-iridium": (4, 18)}
+NETWORK_CASES = ("pair", "smith", *POWER, "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -647,6 +648,16 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         nodes = permanent_piles()
         check(len(nodes) == 11 and all(n["CreatedDayId"] == 1 for n in nodes),
               "Untouched forage was duplicated or replaced")
+    elif case in POWER:
+        grade, length = POWER[case]
+        tool = bags["player:1"][2]["Instance"]
+        can = bags["player:2"][3]["Instance"]
+        check(tool["UpgradeLevel"] == can["UpgradeLevel"] == grade and
+              can["Charge"] == 40 + 15 * grade - (grade + 1) and not entities["Drops"] and
+              players[1]["Vitals"]["Stamina"] == 270 - 2 * grade and
+              players[2]["Vitals"]["Stamina"] == 270 - 2 * (grade + 1) and
+              len(entities["Soil"]) == length and all(t["IsWet"] for t in entities["Soil"]),
+              "charged tool area, level, water or drops")
     elif case in ("smith", "smith-resume"):
         pending = case == "smith"
         check(world["Calendar"]["DayId"] == (1 if pending else 3) and

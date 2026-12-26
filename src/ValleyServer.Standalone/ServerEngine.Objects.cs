@@ -25,12 +25,13 @@ public sealed partial class ServerEngine
         return CheckVacant(player, destination);
     }
 
-    private ErrorCode CheckVacant(OnlinePlayer player, Position destination)
+    private ErrorCode CheckVacant(OnlinePlayer player, Position destination, bool standingTiles = false)
     {
         if (_occupancy.Contains((player.LocationId, destination)))
             return ErrorCode.PositionBlocked;
-        if (_members[player.LocationId].Any(id => Math.Floor(_online[id].Position.X) == destination.X
-            && Math.Floor(_online[id].Position.Y) == destination.Y)) return ErrorCode.PositionBlocked;
+        if (_members[player.LocationId].Any(id => standingTiles
+            ? _online[id].StandingTile() == destination
+            : Math.Floor(_online[id].Position.X) == destination.X && Math.Floor(_online[id].Position.Y) == destination.Y)) return ErrorCode.PositionBlocked;
         return ErrorCode.None;
     }
 

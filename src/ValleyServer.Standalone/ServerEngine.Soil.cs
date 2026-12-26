@@ -12,7 +12,7 @@ public sealed partial class ServerEngine
         .ThenBy(t => t.Position.Y).ThenBy(t => t.Position.X).ToImmutableArray();
 
     // Runs after reach and inventory checks, before any tool costs are committed.
-    private ErrorCode PlanSoil(TargetedToolCommand command, OnlinePlayer actor, ItemStack tool, out SoilTile? next)
+    private ErrorCode PlanSoil(TargetedToolCommand command, OnlinePlayer actor, ItemStack tool, out SoilTile? next, bool sweep)
     {
         next = null;
         if (command is UseTool) return ErrorCode.None;
@@ -23,7 +23,9 @@ public sealed partial class ServerEngine
         {
             if (canWater || tool.DefinitionId != "tool") return ErrorCode.InvalidTool;
             if (!SoilTile.CanTill(location, command.Target)) return ErrorCode.PositionBlocked;
-            var error = CheckPlacement(actor, command.Target);
+            // PlanToolUse already checked tile geometry and reach, including a
+            // verified charged row. Preserve occupancy checks for every tile.
+            var error = CheckVacant(actor, command.Target, standingTiles: sweep);
             if (error != ErrorCode.None) return error;
             var weather = _conditions.ForLocation(location)!.Today.Kind;
             next = new(actor.LocationId, command.Target, _calendar.DayId, actor.LocationId != "Greenhouse" &&

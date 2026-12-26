@@ -12,10 +12,7 @@ internal static partial class LobbyProtocol
         bool zh = chat.Language == "zh";
         if (chat.Text.Equals("!where", StringComparison.OrdinalIgnoreCase))
         {
-            // The standing pixel is 32px right and 16px below the transmitted
-            // position. Coordinates are in tiles of 64px.
-            int x = (int)Math.Floor(actor.Position.X + .5);
-            int y = (int)Math.Floor(actor.Position.Y + .25);
+            var (x, y) = actor.StandingTile();
             string axes = zh ? "向右 X 增大，向下 Y 增大" : "X grows right, Y grows down";
             return $"{actor.LocationId} · {x} {y} · {axes} · !help";
         }

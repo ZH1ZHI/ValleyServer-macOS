@@ -142,13 +142,14 @@ public sealed partial class ServerEngine
     // Shared by normal commands and grouped farm edits. No events or live changes
     // until every target and the cost of the final tool use have been checked.
     private ErrorCode PlanToolUse(TargetedToolCommand command, OnlinePlayer online, InventoryState bag,
-        ItemStack tool, PlayerRecord player, long revision, out ToolUsePlan? use)
+        ItemStack tool, PlayerRecord player, long revision, out ToolUsePlan? use, int sweep = 0)
     {
         use = null;
         var before = player.Vitals!;
         var targetError = CheckTargetTile(online, command.Target);
-        if (targetError != ErrorCode.None) return targetError;
-        int level = online.Power?.Level ?? 0;
+        if (targetError != ErrorCode.None &&
+            !(sweep > 0 && targetError == ErrorCode.OutOfReach && command is TillSoil or WaterSoil)) return targetError;
+        int level = sweep > 0 ? sweep : online.Power?.Level ?? 0;
         TreeHit? hit = null;
         SoilTile? soil = null;
         ResourceNode? node = null;
@@ -156,13 +157,13 @@ public sealed partial class ServerEngine
         {
             ChopTree chop => PlanChop(chop, online, tool, level, out hit),
             CutGrass or BreakResourceNode or DigArtifactSpot => PlanResource(command, online, tool, out node),
-            _ => PlanSoil(command, online, tool, out soil)
+            _ => PlanSoil(command, online, tool, out soil, sweep > 0)
         };
         if (actionError != ErrorCode.None) return actionError;
         var instance = tool.Instance!;
         int waterCost = 1 + level;
         if (instance.Charge < waterCost) return ErrorCode.InsufficientToolCharge;
-        decimal cost = 2 + level;
+        decimal cost = sweep > 0 ? 2 * (command is WaterSoil ? level + 1 : level) : 2 + level;
         if (before.Stamina < cost) return ErrorCode.InsufficientStamina;
         if (revision == long.MaxValue || bag.Version == long.MaxValue || before.Version == long.MaxValue)
             return ErrorCode.InvalidPhase;

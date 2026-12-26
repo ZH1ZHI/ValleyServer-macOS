@@ -51,6 +51,7 @@ if (args is ["--smith"])
 }
 if (args is ["--farm-tools"])
 {
+    await CompoundTests.Run();
     await RefillTests.Run();
     await ExpansionTests.Run();
     return;

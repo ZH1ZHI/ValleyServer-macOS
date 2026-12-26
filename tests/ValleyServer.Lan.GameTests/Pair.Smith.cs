@@ -1,10 +1,60 @@
 using System;
 using System.Linq;
 using StardewValley;
+using StardewValley.TerrainFeatures;
 using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
+    public static void PowerTools(int port, int tier)
+    {
+        Contracts.PrepareMining();
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        a.Peer(2);
+        b.Peer(1);
+        void Use(Pair who)
+        {
+            who.Activate();
+            Game1.currentLocation = who.Actor.currentLocation = who.Map;
+            var tool = who.Actor.CurrentTool;
+            Require(tool?.UpgradeLevel == tier, "equipped tier " + tier);
+            who.Actor.Position = new Microsoft.Xna.Framework.Vector2(60, 17.25f) * 64;
+            who.Actor.FacingDirection = 2;
+            who.Actor.toolPower.Value = tier;
+            tool.DoFunction(who.Map, 60 * 64 + 32, 18 * 64 + 32, tier, who.Actor);
+            Console.WriteLine("CHECK used " + tool.ItemId + " stamina " + who.Actor.Stamina +
+                " water " + (tool is WateringCan can ? can.WaterLeft : 0) + " by " + who.Actor.Tile + " with " + who.Map.debris.Count +
+                " effects on " + string.Join(" ", who.Map.terrainFeatures.Pairs.Where(t => t.Value is HoeDirt).Select(t => t.Key)));
+            bool effects = who.Map.debris.Count > 0;
+            who.SendFarm();
+            if (effects)
+            {
+                who.ReceiveFarm();
+                Require(who.Map.debris.Count == 0, "no predicted dig loot");
+            }
+        }
+        Use(a);
+        var tiles = a.Map.terrainFeatures.Pairs.Where(t => t.Value is HoeDirt).Select(t => t.Key).ToArray();
+        Require(tiles.Length == new[] {0, 3, 5, 9, 18}[tier], "client's charged shape");
+        var hoeEnergy = a.Actor.Stamina;
+        a.ReceiveBag();
+        Require(a.Actor.Stamina == hoeEnergy, "hoe charged per swing");
+        foreach (var tile in tiles) b.ReceiveFarm();
+        Use(b);
+        var canEnergy = b.Actor.Stamina;
+        var remaining = ((WateringCan)b.Actor.CurrentTool).WaterLeft;
+        b.ReceiveBag();
+        Require(b.Actor.Stamina == canEnergy && ((WateringCan)b.Actor.CurrentTool).WaterLeft == remaining,
+            "can charged per swing");
+        foreach (var tile in tiles) a.ReceiveFarm();
+        foreach (var who in new[] { a, b })
+            Require(tiles.All(t => who.Map.terrainFeatures[t] is HoeDirt dirt && dirt.state.Value == 1), "dry tile after sweep");
+        Console.WriteLine("PASS loopback charged hoe and watering can " + tier);
+    }
+
     public static void Smith(int port, bool resume)
     {
         using var a = new Pair();

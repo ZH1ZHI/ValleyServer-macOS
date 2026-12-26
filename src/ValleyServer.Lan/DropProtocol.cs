@@ -2,7 +2,7 @@ using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
 
-internal readonly record struct CropEffect(Guid Key, NetVersion Creation);
+internal readonly record struct DebrisEffect(Guid Key, NetVersion Creation);
 
 internal sealed record DropDelta(NetVersion Clock, Guid Key, NetVersion Creation, ItemHint? Item)
 {
@@ -15,19 +15,18 @@ internal sealed record DropDelta(NetVersion Clock, Guid Key, NetVersion Creation
         return r.End ? change : null;
     }
 
-    internal static DropDelta? ReadDebris(ref NetReader r, long playerId, NetVersion clock, Position? dug = null)
+    internal static DropDelta? ReadDebris(ref NetReader r, long playerId, NetVersion clock)
     {
         if (!NetDictionary.Single(ref r, out var operation) ||
             operation == NetEdit.Update || r.Take(16) is not { Length: 16 } bytes) return null;
         var key = new Guid(bytes);
         var created = r.Version();
-        if (key == Guid.Empty || !r.Valid || created.Client > clock.Client || created.Host > clock.Host ||
-            dug.HasValue && operation != NetEdit.Add) return null;
+        if (key == Guid.Empty || !r.Valid || created.Client > clock.Client || created.Host > clock.Host) return null;
         ItemHint? hint = null;
         if (operation == NetEdit.Add)
         {
             if (created.Client == 0 ||
-                !LobbyProtocol.ReadDrop(ref r, playerId, out hint, dug)) return null;
+                !LobbyProtocol.ReadDrop(ref r, playerId, out hint)) return null;
         }
         // A newly thrown item can also include a chunk animation for the same key.
         if (r.Count(1) != 0)
@@ -50,14 +49,14 @@ internal sealed record DropDelta(NetVersion Clock, Guid Key, NetVersion Creation
         return r.Valid;
     }
 
-    // A local scythe can predict several falling objects per plant. Only
-    // their temporary keys are needed to retire the animations. They do not
-    // create drops or determine yield, inventory, quality or experience.
-    internal static CropEffect[]? ReadHarvest(ref NetReader r, long player, NetVersion clock, int plants)
+    // A charged hoe can predict debris anywhere in its row. Scythes can
+    // predict multiple items per crop. Retire the temporary keys only.
+    internal static DebrisEffect[]? ReadEffects(ref NetReader r, long player, NetVersion clock,
+        int tiles, LocationDelta[]? dug = null)
     {
-        int count = r.Count(plants * 8);
+        int count = r.Count(dug?.Length ?? tiles * 8);
         if (!r.Valid || count == 0) return null;
-        var effects = new CropEffect[count];
+        var effects = new DebrisEffect[count];
         var keys = new Dictionary<Guid, NetVersion>();
         for (int i = 0; i < count; i++)
         {
@@ -66,8 +65,8 @@ internal sealed record DropDelta(NetVersion Clock, Guid Key, NetVersion Creation
             var version = r.Version();
             if (!r.Valid || key == Guid.Empty || version.Client == 0 ||
                 version.Client > clock.Client || version.Host > clock.Host || !keys.TryAdd(key, version) ||
-                !LobbyProtocol.ReadDrop(ref r, player, out var item) ||
-                item?.Id is not ("cc-250" or "cc-262" or "cc-271" or "fiber" or "cc-178" or "cc-770"))
+                !LobbyProtocol.ReadDrop(ref r, player, out var item, dug) ||
+                dug == null && item?.Id is not ("cc-250" or "cc-262" or "cc-271" or "fiber" or "cc-178" or "cc-770"))
                 return null;
             effects[i] = new(key, version);
         }
@@ -119,13 +118,14 @@ internal static partial class LobbyProtocol
         Text(w, Qualified(Objects[drop.Item.DefinitionId]));
     }
 
-    internal static bool ReadDrop(ref NetReader r, long playerId, out ItemHint? hint, Position? dug = null)
+    internal static bool ReadDrop(ref NetReader r, long playerId, out ItemHint? hint, LocationDelta[]? dug = null)
     {
         hint = null;
         if (r.Version() != default || !r.Match("StardewValley.Debris"u8) ||
             r.Int32() != 1 || r.Version() != default || !r.Match("StardewValley.Chunk"u8)) return false;
         float x = r.Single(), y = r.Single();
-        if (dug is { } tile && (Math.Abs(x / 64d - tile.X) > 1 || Math.Abs(y / 64d - tile.Y) > 1)) return false;
+        if (dug != null && !dug.Any(edit =>
+            Math.Abs(x / 64d - edit.Tile.X) <= 1 && Math.Abs(y / 64d - edit.Tile.Y) <= 1)) return false;
         r.Boolean();
         r.Single(); r.Single(); r.Int32(); r.Int32(); r.Int32(); r.Int32();
         r.Single(); r.Single(); r.Boolean();
@@ -133,7 +133,7 @@ internal static partial class LobbyProtocol
         if (r.Boolean() || r.Int16() != 4 || r.Boolean() || !r.Boolean() || r.String(0).Length != 0) return false;
         r.UInt32(); r.UInt32();
         if (r.Boolean()) return false;
-        if (dug.HasValue)
+        if (dug != null)
         {
             // Incidental dig effects use a null item reference and a qualified
             // object ID. This is only enough to remove the local prediction.
@@ -175,7 +175,7 @@ internal static partial class LobbyProtocol
         return ReadHint(ref item, default, out hint) && hint != null && r.Valid;
     }
 
-    internal static byte[] ClearHarvestEffects(string location, CropEffect[] effects, NetVersion clock) =>
+    internal static byte[] ClearEffects(string location, DebrisEffect[] effects, NetVersion clock) =>
         Frame(6, w =>
         {
             w.Write(false);

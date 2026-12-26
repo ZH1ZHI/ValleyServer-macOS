@@ -49,6 +49,10 @@
 | `gold` | 5 金锭 | 10,000g | 85 |
 | `iridium` | 5 铱锭 | 25,000g | 100 |
 
+装备升级后的工具，面向田地，按住使用键蓄力后放开。铜、钢、金、铱的最大范围依次为正前方 3 格、5 格、3×3 和 3×6。完整蓄力浇水分别消耗 2、3、4、5 份水。站位可用 `!where` 查看。
+
+服务端根据实际变化的地块推断档位。超出近身范围时，整组地块必须落在同一方向、同一档位内，按能覆盖它们的最低档位结算一次。仅收到近身地块时沿用逐格结算。客户端临时显示的挖掘掉落物不计入背包。
+
 ### 2. 建造和照料
 
 **可在木匠柜台新建和升级鸡舍、畜棚。** 以下示例使用左上角为 (60, 40) 的空地。
@@ -199,6 +203,10 @@ Send hoes and watering cans to the smith through public chat. You can equip the 
 | `steel` | 5 iron bars | 5,000g | 70 |
 | `gold` | 5 gold bars | 10,000g | 85 |
 | `iridium` | 5 iridium bars | 25,000g | 100 |
+
+Equip the upgraded tool, face the field, hold the use button and release it. Copper reaches three tiles ahead, steel five, gold a 3×3 area and iridium a 3×6 area. A full watering sweep uses 2, 3, 4 or 5 units respectively. Use `!where` to check your standing tile.
+
+The server receives changed tiles. If any extend beyond ordinary reach, all must fit one pattern in the direction you face. The lowest matching charge level determines the cost of the swing. Changes entirely within ordinary reach still cost per tile. Temporary dig effects do not add items to the inventory.
 
 ### 2. Buildings and animals
 

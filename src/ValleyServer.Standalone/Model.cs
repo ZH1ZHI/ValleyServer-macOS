@@ -86,6 +86,9 @@ public sealed record PlayerRecord(long Id, string Name, string HomeLocationId, s
 public sealed record OnlinePlayer(long PlayerId, Guid SessionId, string LocationId, Position Position,
     int Facing, long MovementEpoch, long LastMovementSequence)
 {
+    // The LAN position is 32px left and 16px above the standing pixel.
+    public Position StandingTile() => new(Math.Floor(Position.X + .5), Math.Floor(Position.Y + .25));
+
     public MinigameRun? Minigame { get; init; }
     public Guid? ReadyFestival { get; init; }
     public DialogueContext? Dialogue { get; init; }

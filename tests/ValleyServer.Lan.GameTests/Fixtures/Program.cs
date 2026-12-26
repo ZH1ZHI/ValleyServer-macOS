@@ -19,6 +19,30 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+if (args[0] is "power-copper" or "power-steel" or "power-gold" or "power-iridium")
+{
+    var tier = SmithUpgrade.Tiers.Single(t => args[0] == "power-" + t.Metal).Tier;
+    var inventories = world.Entities!.Inventories.Select(b =>
+    {
+        if (!b.Id.StartsWith("player:", StringComparison.Ordinal)) return b;
+        bool water = b.Id == "player:2";
+        int slot = water ? 3 : 2;
+        var tool = b.Slots[slot]!;
+        return b with { ActiveSlot = slot, Slots = b.Slots.SetItem(slot, tool with
+        {
+            Instance = tool.Instance! with
+            {
+                UpgradeLevel = tier, Charge = water ? SmithUpgrade.CanCapacity(tier) : null
+            }
+        }) };
+    });
+    world = world with
+    {
+        Revision = 25,
+        Players = world.Players.Select(p => p with { ResumePosition = new(60, 17.25), Facing = 2 }).ToImmutableArray(),
+        Entities = world.Entities with { Inventories = inventories.ToImmutableArray() }
+    };
+}
 if (args[0] == "smith")
 {
     var supplies = world.Entities!.Inventories.Select(b => b.Id.StartsWith("player:", StringComparison.Ordinal)

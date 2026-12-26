@@ -179,7 +179,7 @@ internal static class ContractFixtures
             throw new InvalidDataException("Retail decreases");
         Console.WriteLine("PASS independent reader accepts original ore, bait, partial and full stack changes");
         var mixed = LobbyProtocol.Frame(6, w => { w.Write(false); w.Write("Farm"); w.Write(Read("dig")); }, 1);
-        if (LocationDelta.Read(mixed, 1) is not { Add: true, Tile: { X: 62, Y: 19 }, DigPrediction: not null })
+        if (LocationDelta.Read(mixed, 1) is not { Add: true, Tile: { X: 62, Y: 19 }, Effects.Length: 1 })
             throw new InvalidDataException("Combined till and local debris request");
         Console.WriteLine("PASS independent reader accepts combined client till and dig prediction");
         ShippingDelta? Shipment(string name)

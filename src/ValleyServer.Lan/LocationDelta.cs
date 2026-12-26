@@ -8,8 +8,7 @@ internal enum FarmAction { Till, Water, Plant, Fertilize, ClearFertilizer, Harve
 internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVersion Version,
     FarmAction Action, bool Wet = false, string? Input = null)
 {
-    public DropDelta? DigPrediction { get; init; }
-    public CropEffect[] HarvestEffects { get; init; } = [];
+    public DebrisEffect[] Effects { get; init; } = [];
     public bool Add => Action == FarmAction.Till;
 
     public static LocationDelta? Read(ReadOnlySpan<byte> data, long player) =>
@@ -26,13 +25,11 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
             return null;
         if (fields.Has(21))
         {
-            if (location == "Farm" && changes is [{ Action: FarmAction.Till } change] &&
-                DropDelta.ReadDebris(ref r, player, clock, change.Tile) is { } prediction)
-                changes[0] = change with { DigPrediction = prediction };
-            else if (changes[0].Action == FarmAction.Harvest &&
-                DropDelta.ReadHarvest(ref r, player, clock, changes.Length) is { } effects)
-                changes[0] = changes[0] with { HarvestEffects = effects };
-            else return null;
+            bool dig = location == "Farm" && changes[0].Action == FarmAction.Till;
+            if (!dig && changes[0].Action != FarmAction.Harvest) return null;
+            var effects = DropDelta.ReadEffects(ref r, player, clock, changes.Length, dig ? changes : null);
+            if (effects == null) return null;
+            changes[0] = changes[0] with { Effects = effects };
         }
         if (fields.Has(22) && !SkipAudio(ref r)) return null;
         return r.End ? changes : null;
@@ -45,8 +42,8 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
     // dictionary, including rain cache fields, before accepting its root clock.
     private static LocationDelta[]? ReadEntries(ref NetReader r, NetVersion clock)
     {
-        int structural = r.Count(FarmToolEdit.MaxTargets);
-        int count = structural > 0 ? structural : r.Count(FarmToolEdit.MaxTargets);
+        int structural = r.Count(FarmToolEdit.MaxChargedTargets);
+        int count = structural > 0 ? structural : r.Count(FarmToolEdit.MaxChargedTargets);
         if (!r.Valid || count == 0) return null;
         var edits = new LocationDelta[count];
         for (int i = 0; i < count; i++)
@@ -65,6 +62,13 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
             edits = Array.FindAll(edits, e => e.Action != FarmAction.CacheOnly);
         if (edits.Length == 0 || edits.Any(e => e.Action != edits[0].Action || e.Input != edits[0].Input))
             return null;
+        if (edits.Length > FarmToolEdit.MaxTargets)
+        {
+            if (edits[0].Action is not (FarmAction.Till or FarmAction.Water)) return null;
+            double width = edits.Max(e => e.Tile.X) - edits.Min(e => e.Tile.X) + 1;
+            double height = edits.Max(e => e.Tile.Y) - edits.Min(e => e.Tile.Y) + 1;
+            if (Math.Min(width, height) > 3 || Math.Max(width, height) > 6) return null;
+        }
         if (structural == 0) return edits;
         // After a rain correction the next till can carry field 5 for
         // the four adjacent, already-present keys as well as its own key.

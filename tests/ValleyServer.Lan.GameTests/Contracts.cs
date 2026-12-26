@@ -897,6 +897,10 @@ internal static class Contracts
                     case "pair": Pair.Test(port); break;
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;
+                    case "power-copper": Pair.PowerTools(port, 1); break;
+                    case "power-steel": Pair.PowerTools(port, 2); break;
+                    case "power-gold": Pair.PowerTools(port, 3); break;
+                    case "power-iridium": Pair.PowerTools(port, 4); break;
                     case "smith": Pair.Smith(port, false); break;
                     case "smith-resume": Pair.Smith(port, true); break;
                     case "parcels": Pair.Parcels(port, false); break;

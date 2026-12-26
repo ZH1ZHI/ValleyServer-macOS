@@ -42,10 +42,10 @@ internal sealed partial class LobbyServer
             farm.Tiles.Forget(tile.Position, seen.Creation);
     }
 
-    private bool ClearPredictions(NetConnection source, PeerSession session, OutdoorSync farm, CropEffect[] effects) =>
+    private bool ClearPredictions(NetConnection source, PeerSession session, OutdoorSync farm, DebrisEffect[] effects) =>
         effects.Length == 0 ||
         (farm.Location != "Farm" || !effects.Any(effect => session.Farm.Drops.TryGet(effect.Key, out _))) &&
-        farm.Clock.Send(tick => Send(source, LobbyProtocol.ClearHarvestEffects(farm.Location,
+        farm.Clock.Send(tick => Send(source, LobbyProtocol.ClearEffects(farm.Location,
             effects, new(tick, farm.Clock.Received ?? 0))));
 
     private async Task<bool> ApplySoilAsync(NetConnection source, PeerSession session, OnlinePlayer actor, LocationDelta[] changes)
@@ -53,7 +53,7 @@ internal sealed partial class LobbyServer
         if (session.Field(actor.LocationId) is not { } farm) return true;
         var change = changes[0];
         if (!farm.Clock.Accept(change.Tick, change.Host)) return true;
-        if (!ClearPredictions(source, session, farm, change.HarvestEffects))
+        if (!ClearPredictions(source, session, farm, change.Effects))
             return await RefreshFarmAsync(source, session, actor);
         // Match both the lifetime of the dictionary reference and the latest
         // content sent on that key. A stale clear must not erase newer fertilizer.
@@ -63,25 +63,19 @@ internal sealed partial class LobbyServer
             {
                 bool matches = farm.Tiles.TryGet(entry.Tile, out var known) && known.Creation == entry.Version;
                 if (matches && entry.Host >= known.LastSent) continue;
-                if (!matches && changes.Length == 1 && change.HarvestEffects.Length == 0) return true;
+                if (!matches && changes.Length == 1 && change.Effects.Length == 0) return true;
                 session.CorrectPlayer = true;
                 return await RefreshFarmAsync(source, session, actor);
             }
         }
         bool accepted = session.Drag == null && session.Private != null &&
-            (change.DigPrediction == null || !session.Farm.Drops.TryGet(change.DigPrediction.Key, out _)) &&
             await ApplyFieldAsync(session, farm, actor.MovementEpoch, changes, LobbyProtocol.SlotCount(session.Private.Backpack));
         if (!accepted)
         {
             session.CorrectPlayer = true;
             return await RefreshFarmAsync(source, session, actor);
         }
-        if (change.DigPrediction is { } dig)
-        {
-            session.CorrectPlayer = true;
-            if (!farm.Clock.Send(tick => Send(source,
-                LobbyProtocol.DropUpdate(dig.Key, null, dig.Creation, new(tick, farm.Clock.Received ?? 0))))) return false;
-        }
+        if (change.Add && change.Effects.Length > 0) session.CorrectPlayer = true;
         foreach (var entry in changes)
             Console.WriteLine($"{actor.LocationId} {actor.PlayerId} {entry.Action} ({entry.Tile.X}, {entry.Tile.Y}) {entry.Input}");
         return true;
@@ -94,7 +88,7 @@ internal sealed partial class LobbyServer
         {
             var operation = first.Action switch
             {
-                FarmAction.Harvest when first.HarvestEffects.Length != 0 => FarmOperation.Scythe,
+                FarmAction.Harvest when first.Effects.Length != 0 => FarmOperation.Scythe,
                 FarmAction.Harvest => FarmOperation.Harvest,
                 FarmAction.ClearFertilizer => FarmOperation.RemoveFertilizer,
                 _ => FarmOperation.ApplyItem

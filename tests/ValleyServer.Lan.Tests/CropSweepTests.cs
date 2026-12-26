@@ -49,10 +49,10 @@ internal static class CropSweepTests
     {
         var id = Guid.NewGuid();
         var data = Sweep([id]);
-        Check(LocationDelta.ReadBatch(data, 1) is [{ Action: FarmAction.Harvest, HarvestEffects: [{ Key: var key }] }]
+        Check(LocationDelta.ReadBatch(data, 1) is [{ Action: FarmAction.Harvest, Effects: [{ Key: var key }] }]
             && key == id, "scythe predictions");
         Check(LocationDelta.ReadBatch(Sweep([id, Guid.NewGuid()], location: "Greenhouse"), 1, "Greenhouse")
-            is [{ HarvestEffects.Length: 2 }], "indoor scythe predictions");
+            is [{ Effects.Length: 2 }], "indoor scythe predictions");
         foreach (var bad in new[] { Sweep([]), Sweep([Guid.Empty]), Sweep([id, id]), Sweep([id], created: 2),
             Sweep([id], created: 0), Sweep([id], remove: true), Sweep([id], item: "wood"),
             Sweep(Enumerable.Range(1, 9).Select(_ => Guid.NewGuid()).ToArray()) })

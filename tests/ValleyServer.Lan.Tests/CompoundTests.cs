@@ -5,27 +5,47 @@ using static TestClients;
 internal static class CompoundTests
 {
     private static byte[] Dig(Guid key, string id = "(O)330", int x = 60, long owner = 1, bool till = true,
-        bool full = false, bool remove = false) => LobbyProtocol.Frame(6, w =>
+        bool full = false, bool remove = false, int tiles = 1, Guid? second = null) => LobbyProtocol.Frame(6, w =>
     {
         w.Write(false); w.Write("Farm");
         w.Root(new(0, 500), f =>
         {
             f.Fields(51, till ? [19, 21, 22] : [21, 22]);
             var soil = LocationDeltaTests.Till();
-            if (till) f.Write(soil.AsSpan(41, 78));
-            f.Edit(remove ? NetEdit.Remove : NetEdit.Add, new(0, 498), b => b.Write(key.ToByteArray()), b =>
+            if (till)
             {
+                // Repeat just the known 1.6.15 creation, varying the tile.
+                f.Write7BitEncodedInt(tiles);
+                for (int i = 0; i < tiles; i++)
+                {
+                    f.Write(false);
+                    f.Write(60f + i);
+                    f.Write(soil.AsSpan(47, 71));
+                }
+                f.Write7BitEncodedInt(0);
+            }
+            f.Write7BitEncodedInt(second.HasValue ? 2 : 1);
+            Prediction(key, x);
+            if (second.HasValue) Prediction(second.Value, x + tiles - 1);
+            f.Write7BitEncodedInt(0);
+
+            void Prediction(Guid effect, int left)
+            {
+                f.Write(remove);
+                f.Write(effect.ToByteArray());
+                new NetVersion(0, 498).Write(f);
+                if (remove) return;
                 using var stream = new MemoryStream();
                 using var writer = new BinaryWriter(stream);
-                LobbyProtocol.WriteDrop(writer, new(key.ToString("N"), "Farm", new(x, 18), new("wood", 1), owner));
+                LobbyProtocol.WriteDrop(writer, new(effect.ToString("N"), "Farm", new(left, 18), new("wood", 1), owner));
                 var data = stream.ToArray();
-                if (full) { b.Write(data); return; }
+                if (full) { f.Write(data); return; }
                 int start = data.AsSpan().IndexOf("StardewValley.Object"u8) - 2;
-                b.Write(data.AsSpan(0, start));
-                b.Write((short)0); // No item instance accompanies an incidental dig.
-                b.Write(false); b.Write(0L); b.Write(owner); b.Write(false);
-                b.Write(true); b.Write(id);
-            });
+                f.Write(data.AsSpan(0, start));
+                f.Write((short)0); // No item instance accompanies an incidental dig.
+                f.Write(false); f.Write(0L); f.Write(owner); f.Write(false);
+                f.Write(true); f.Write(id);
+            }
             f.Write(soil.AsSpan(119));
         });
     }, 1);
@@ -34,8 +54,14 @@ internal static class CompoundTests
     {
         var key = Guid.NewGuid();
         var frame = Dig(key);
-        Check(LocationDelta.Read(frame, 1)?.DigPrediction is { Item: null } prediction && prediction.Key == key &&
+        Check(LocationDelta.Read(frame, 1)?.Effects is [var prediction] && prediction.Key == key &&
             DropDelta.Read(frame, 1) == null && DropDelta.Read(Dig(key, till: false), 1) == null, "dig isolation");
+        var second = Guid.NewGuid();
+        Check(LocationDelta.ReadBatch(Dig(key, tiles: 5, second: second), 1) is
+            [{ Effects: [var near, var far] }, ..] && near.Key == key && far.Key == second, "charged row predictions");
+        Check(LocationDelta.ReadBatch(Dig(key, tiles: 5, second: key), 1) == null &&
+            LocationDelta.ReadBatch(Dig(key, x: 67, tiles: 5), 1) == null &&
+            LocationDelta.ReadBatch(Dig(key, second: second), 1) == null, "duplicate, distant or excessive predictions");
         foreach (var invalid in new[] { Dig(Guid.Empty), Dig(key, "330"), Dig(key, "(O)"), Dig(key, "(O)abc"),
             Dig(key, x: 62), Dig(key, owner: 2), Dig(key, full: true), Dig(key, remove: true) })
             Check(LocationDelta.Read(invalid, 1) == null, "forged dig drop");

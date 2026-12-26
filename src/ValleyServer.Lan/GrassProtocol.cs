@@ -30,7 +30,7 @@ internal readonly record struct GrassCutEdit(Position Tile, NetVersion Creation,
 internal sealed record GrassSweepDelta(NetVersion Clock, ImmutableArray<GrassCutEdit> Cuts)
 {
     public ImmutableArray<LocationDelta> Harvests { get; init; } = [];
-    public CropEffect[] Effects { get; init; } = [];
+    public DebrisEffect[] Effects { get; init; } = [];
 
     public static GrassSweepDelta? Read(ReadOnlySpan<byte> frame, long player)
     {
@@ -84,7 +84,7 @@ internal sealed record GrassSweepDelta(NetVersion Clock, ImmutableArray<GrassCut
             }
         }
         if (cuts.Count == 0 || mask.Has(21) != (crops.Count > 0)) return null;
-        CropEffect[]? effects = crops.Count == 0 ? [] : DropDelta.ReadHarvest(ref r, player, clock, crops.Count);
+        DebrisEffect[]? effects = crops.Count == 0 ? [] : DropDelta.ReadEffects(ref r, player, clock, crops.Count);
         if (effects == null || mask.Has(22) && !LocationDelta.SkipAudio(ref r)) return null;
         return r.End ? new(clock, cuts.ToImmutable()) { Harvests = crops.ToImmutable(), Effects = effects } : null;
     }
