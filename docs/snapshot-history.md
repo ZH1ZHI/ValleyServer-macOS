@@ -81,3 +81,30 @@ After shutdown, use `./start.sh --data ./lan-data/auto-backup --restore-to ./far
 After a clean shutdown, run `./start.sh --data ./lan-data --restore-to ./farm-copy`. The parent must exist and the destination must be new and outside existing farms. Use `--expect-world UUID` to guard against selecting the wrong farm. The host copies the manifest's one or two snapshots byte for byte, verifies them again and publishes a new directory. The source keeps its history, metadata and unrelated files. Back up the whole directory separately if you need them. Inspect the copy and explicitly switch to `./start.sh --data ./farm-copy`.
 
 If either generation is damaged, the default operation fails. Add `--generation current` or `--generation previous` to copy only that generation. Selecting the previous one rolls back progress **in the copy**. A missing manifest or two damaged generations require another backup.
+
+
+## 无窗口验收记录 / Headless checks
+
+服务端构建 `89c52c6`，管理器恢复修正 `3353aca`。独立服压缩包 SHA-256 为 `cbb56a216843d10893686cbbc0e4d88af5598c43c141c94bde8241964c4a5bd0`。测试使用自建隔离农场。人工图形操作留待实测。
+
+- 本机和另一台 Apple Silicon Mac 上的发行版分别通过 329 项引擎、258 项 LAN 检查，两端通过项逐条相同。两端均通过 30 次进出与强制结束测试进程后重连、22 次正常进程启停。另有本机 39 项无窗口管理器测试、53 项 Python 测试和 48 个使用已安装客户端程序集的本机联机场景。
+- 旧版第 2,499 天的测试档有 1,459 个顶层快照，共 3,186,333,146 字节。在新目录中恢复两代只需 5,916,480 字节快照。两代逐字节相同，农场报告一致。原目录不变。126 个阶段的独立压缩证据共 19,122,243 字节，离线复核结果与[原报告](evidence/p1-island.json)一致。
+- Mac mini 主持普通双人农场，另一台 Mac 上的两名无窗口协议测试玩家使用 1.6.15.24356 客户端程序集。每阶段均正常停服并校验备份。各阶段的日期、余额、过夜次数和物品流水均与[此前的双人农场](evidence/ranch-local.json)一致。使用当时已有的建造和购买动物指令。未验证真人菜单。
+- 最后分别从主目录、自动备份恢复到新目录。两份 `--farm-report` 各自与其来源一致。此例两种来源恰好同为修订号 13,209。自动备份在其他阶段可以落后于当前修订号。
+
+The same ARM64 release passed 22 clean process restarts on each Mac plus interruption and reconnect checks. A pair of headless peers on a separate Mac ran the 12 stages below against the Mac mini. All stages verified the backup. Both final restores matched the source farm reports. These checks use the existing construction and livestock commands and leave human UI testing open.
+
+| 阶段 / Stage | 天 / Day | 金币 / Gold | 修订 / Revision | 主快照数 / Live files | 最新备份修订 / Backup revision |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| spring | 1 | 0 | 220 | 2 | 1 |
+| spring-resume | 1 | 0 | 224 | 3 | 1 |
+| spring-market | 2 | 195 | 342 | 5 | 1 |
+| ranch-funds | 4 | 585 | 950 | 8 | 1 |
+| income-0 | 29 | 5460 | 7940 | 16 | 7347 |
+| income-1 | 50 | 10290 | 12448 | 16 | 11987 |
+| coop-store | 50 | 10290 | 12582 | 16 | 11987 |
+| coop-build | 50 | 1390 | 12674 | 16 | 12586 |
+| coop-ready | 53 | 1390 | 12804 | 16 | 12804 |
+| coop-stock | 53 | 340 | 12892 | 16 | 12804 |
+| coop-care | 57 | 390 | 13205 | 16 | 13003 |
+| coop-confirm | 57 | 390 | 13209 | 16 | 13209 |
