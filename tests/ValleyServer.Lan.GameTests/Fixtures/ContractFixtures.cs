@@ -52,6 +52,12 @@ internal static class ContractFixtures
             Write("ranch-" + hour, LobbyProtocol.ResidentMove("AnimalShop", ranch.Single(r => r.Name == "Marnie"),
                 hour == 900 ? 2u : 3u));
         }
+        foreach (int hour in new[] { 900, 1700 })
+        {
+            var workers = ResidentSchedule.ResidentsAt("ScienceHouse", new Calendar(1, 0, 3, hour), maps.State.Conditions);
+            Write("carpenter-" + hour, LobbyProtocol.ResidentMove("ScienceHouse", workers.Single(r => r.Name == "Robin"),
+                hour == 900 ? 2u : 3u));
+        }
         var shaft = maps.StaticLocations.Single(l => l.Id == "UndergroundMine1");
         Write("open-shaft", LobbyProtocol.ActivateMap(maps with
         {

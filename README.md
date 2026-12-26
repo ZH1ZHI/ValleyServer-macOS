@@ -19,9 +19,9 @@
 
 **可选图形界面**　[Valley Manager 本机预览版](macOS/README.md)可从菜单栏启停农场、复制地址，关窗后仍能联机。主窗口展示角色位置、钱包、日期、天气与存档进度。可同时管理多个独立服农场，批量停服时可逐个核对保存结果。支持在线立即保存、查看存档占用、停服后备份和恢复到新目录。可在仓库根目录执行 `./macOS/build-app.sh` 构建。命令行与 SSH 部署保持独立。
 
-独立服使用自己的世界规则和存档。新农场支持 50 种播种配置、8 种果树、温室、三级鸡舍和畜棚、9 类动物、11 种机器和 120 层共享矿井。参见 [P1 玩法与指令](docs/p1-gameplay.md#zh)，包括各类材料来源、建造费用和旧档升级步骤。齐豆任务、动物自由活动、敌人追击和完整剧情仍未开放。
+独立服使用自己的世界规则和存档。新农场支持 50 种播种配置、8 种果树、温室、三级鸡舍和畜棚、9 类动物、11 种机器和 120 层共享矿井。参见 [P1 玩法与指令](docs/p1-gameplay.md#zh)，包括各类材料来源、建造费用和旧档升级步骤。可用原版菜单购买木石、干草、奶桶和剪刀，在舍内直接喂食、抚摸、拾蛋、挤奶和剪毛。建造、升级和买动物仍用游戏内聊天指令。齐豆任务、动物自由活动、敌人追击和完整剧情仍未开放。
 
-普通农场有 31 个常驻点、21 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。玩家可以在 27 个非矿层场景间移动，遇见 10 名[室内居民](docs/resident-schedule.md)，与居民[对话、赠礼并分别保存好感](docs/resident-interactions.md)，在[店铺和旅行货车](docs/retail.md)购买部分商品，用竹鱼竿钓 19 种鱼，以及共同耕作、出货和过夜。旧档保留已有采集点和箱子容量，暂不支持原版存档导入。
+普通农场有 31 个常驻点、21 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。玩家可以在 27 个非矿层场景间移动，遇见 11 名[室内居民](docs/resident-schedule.md)，与居民[对话、赠礼并分别保存好感](docs/resident-interactions.md)，在[店铺和旅行货车](docs/retail.md)购买部分商品，用竹鱼竿钓 19 种鱼，以及共同耕作、出货和过夜。旧档保留已有采集点和箱子容量，暂不支持原版存档导入。
 
 **客户端模组（实验性）**　已实测四个原版窗口与四个 SMAPI 4.5.2 窗口同时加入独立服。仅限不改变联机数据的本地功能。服务端不加载模组，也不转发模组消息。见[混合联机测试和限制](docs/smapi-client.md)。
 
@@ -82,8 +82,10 @@
 
 | 截至 2026-12-26 | 已验证 |
 | --- | --- |
+| [牧场交互双机验收](docs/ranch-lan-verification.md) | 两台 Mac 各通过引擎 329/329、LAN 252/252。跨机 48/48，居民日程 2/2。双人普通新档第 57 天收到首枚鸡蛋的货款，八人两轮各 112 晚。真人与外网待验收 |
+| [牧场交互本机验收](docs/ranch-verification.md) | 普通回环与模拟弱网各 48/48。最新版 Python 验收工具 52/52，含[双人开荒分段命令](docs/lan-acceptance.md#双机从零建鸡舍) |
 | [P1 玩法验收](docs/p1-verification.md) | 14 个专项分别通过常规回环、模拟弱网和 Mac mini 跨机复测。双人新档建成鸡舍并出售首枚鸡蛋。另一份[双人开荒档](docs/evidence/p1-island.json)完成六室、修船和姜岛往返。八个无窗口客户端连续过夜 112 次，逆序重连后仅修订号变化 |
-| 独立版自动化测试 | 两台 Mac 各通过引擎 326/326、LAN 245/245。管理器 47/47、验收脚本 48/48。解压包常规回环 42/42、模拟弱网 42/42、居民日程 2/2。Mac mini 跨机 44 项均有通过记录，含修船复测 |
+| P1 基线自动化测试 | 两台 Mac 各通过引擎 326/326、LAN 245/245。管理器 47/47、验收脚本 48/48。解压包常规回环 42/42、模拟弱网 42/42、居民日程 2/2。Mac mini 跨机 44 项均有通过记录，含修船复测 |
 | [MP-1 四人与八人验收](docs/mp1-acceptance.md) | Mac mini 开服，另一台 Mac 分别运行 4 个和 8 个原版图形窗口，实测满员、补位、切图、过夜和重启。旧档扩至八人后，八个无窗口客户端连续过夜 112 次并逆序重连 |
 | 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | [Mac mini 验收报告](docs/lan-acceptance.md)记录了 11 项无窗口联机和 5 项图形联机。两份 #3 测试档分别正常启动、补图重启，存档字段均保持一致 |
@@ -106,9 +108,9 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 **Optional desktop manager**　[Valley Manager](macOS/README.md#english) is a local SwiftUI preview. Run multiple standalone farms concurrently and check each save when stopping them together. Save while players are online, check storage usage, back up stopped farms and restore to new folders. Start or stop each farm and copy its address from the menu bar. Close the window to keep hosting, then reopen it to see players, locations, balances, weather and save progress. Run `./macOS/build-app.sh` from the repository root to build it. Existing CLI and SSH deployments work independently.
 
-The standalone host uses its own world rules and save format. New farms include 50 planting profiles, eight fruit trees, the greenhouse, three tiers of coops and barns, nine animal types, 11 machines and 120 shared mine floors. See the [P1 guide](docs/p1-gameplay.md#en) for supplies, building costs, commands and upgrades. Qi's bean quest, animal roaming, enemy pursuit and the full story are still pending.
+The standalone host uses its own world rules and save format. New farms include 50 planting profiles, eight fruit trees, the greenhouse, three tiers of coops and barns, nine animal types, 11 machines and 120 shared mine floors. See the [P1 guide](docs/p1-gameplay.md#en) for supplies, building costs, commands and upgrades. Use the vanilla menus for building materials, hay, the Milk Pail and Shears. Feed, pet, pick up eggs, milk and shear directly. Construction, upgrades and livestock orders still use in-game chat. Qi's bean quest, animal roaming, enemy pursuit and the full story are still pending.
 
-New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md), 36-slot chests and 27 locations outside the mine floors. Players can [meet ten indoor residents](docs/resident-schedule.md#english), [talk, give gifts and keep individual friendships](docs/resident-interactions.md#english), [shop for selected goods](docs/retail.md), catch 19 fish species with a Bamboo Pole, tend crops, ship goods and sleep together. Existing saves keep their sites and chest sizes. Vanilla save imports are unsupported.
+New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md), 36-slot chests and 27 locations outside the mine floors. Players can [meet eleven indoor residents](docs/resident-schedule.md#english), [talk, give gifts and keep individual friendships](docs/resident-interactions.md#english), [shop for selected goods](docs/retail.md), catch 19 fish species with a Bamboo Pole, tend crops, ship goods and sleep together. Existing saves keep their sites and chest sizes. Vanilla save imports are unsupported.
 
 **Client mods (experimental)** — Four vanilla and four SMAPI 4.5.2 windows joined the same standalone farm in testing. Support is limited to client-only changes that preserve the vanilla protocol. The host does not load mods or relay their messages. See [tested combinations and limits](docs/smapi-client.md#english).
 
@@ -169,8 +171,10 @@ At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe ret
 
 | As of 2026-12-26 | Verified |
 | --- | --- |
+| [Two-Mac ranch tests](docs/ranch-lan-verification.md#english) | Each Mac passed 329/329 engine and 252/252 LAN tests. The private network passed 48/48 cases and 2/2 NPC schedule checks. Two players earned their first egg payment on day 57. Eight players completed 112 nights twice. Human and WAN tests remain open. |
+| [Local ranch tests](docs/ranch-verification.md#english) | Loopback passed 48/48 cases with and without simulated faults. The current driver passed 52/52 Python tests, including the [step-by-step LAN coop test](docs/lan-acceptance.md#双机从零建鸡舍). |
 | [P1 gameplay tests](docs/p1-verification.md#english) | 14 cases passed on loopback, with simulated network faults and on a Mac mini LAN host. Two players built a coop and shipped the first egg. A [separate new farm](docs/evidence/p1-island.json) completed all six rooms, repaired the boat and returned from the island. Eight headless clients completed 112 nights. Only the revision changed on reverse-order rejoin. |
-| Standalone automated tests | Each Mac passed 326/326 engine and 245/245 LAN tests. The manager passed 47/47 and the test tools passed 48/48. The extracted package passed 42/42 loopback cases, 42/42 with network faults and 2/2 NPC cases. All 44 LAN cases passed, including the dock retest. |
+| P1 baseline tests | Each Mac passed 326/326 engine and 245/245 LAN tests. The manager passed 47/47 and the test tools passed 48/48. The extracted package passed 42/42 loopback cases, 42/42 with network faults and 2/2 NPC cases. All 44 LAN cases passed, including the dock retest. |
 | [MP-1 four- and eight-player tests](docs/mp1-acceptance.md#english) | A Mac mini hosted groups of four and eight scripted vanilla windows on another Mac. Both groups filled the farm, reclaimed a slot, changed maps, slept and rejoined after restart. Eight headless clients also played 112 nights on an expanded save and rejoined in reverse order. |
 | Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | The [Mac mini report](docs/lan-acceptance.md) covers 11 headless and five graphical cases. Two copied #3 saves retained all fields across regular startup and a restart with `--extend-maps`. |

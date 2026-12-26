@@ -23,8 +23,19 @@ ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
+RANCH_EXTRA = ("barn-tools", "ranch-supplies")
+RANCH_CASES = ("ranch", "buy-animal", *RANCH_EXTRA)
+RANCH_RESTARTS = ("ranch", *RANCH_EXTRA)
+# These stages require the saved world from their base case. Only LAN
+# callers select them directly. Local runs schedule them automatically.
+RANCH_DAWN = "ranch-supplies-dawn"
+LAN_FOLLOWUPS = tuple(case + "-resume" for case in RANCH_RESTARTS) + (RANCH_DAWN,)
+LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS))
+# Separate from generated P1 fixtures. Each step continues the same ordinary farm.
+COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
+              "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
-                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, "rebase", "outdoors",
+                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -103,7 +114,8 @@ def network_client(work, log, env, port, options, timeout):
     print(f"Client startup {ready - start:.2f}s, session {time.monotonic() - ready:.2f}s", flush=True)
     # A whole season can have tens of thousands of movement acknowledgements.
     # Keep all packets in pair.log but limit the successful batch summaries.
-    if client.returncode == 0 and options and options[0] in ("income-start", "income", "capacity", "capacity-resume"):
+    if client.returncode == 0 and options and options[0] in (
+            "income-start", "income", "capacity", "capacity-resume", "lan-coop"):
         summary = ("SHIPPED ", "PASS ", "ASSEMBLY ", "CHECK two claims", "CHECK slot", "CHECK 4/4", "CHECK 8/8")
         print("\n".join(line for line in transcript.splitlines() if line.startswith(summary)), flush=True)
     else:
@@ -112,10 +124,17 @@ def network_client(work, log, env, port, options, timeout):
     return transcript
 
 
-def lan_p1(work, output, env, endpoint, case):
+def lan_p1(work, output, env, endpoint, case, *, coop=False):
     address, port = endpoint
-    check(case in P1_CASES, "Expected one P1 test fixture")
-    transcript = network_client(work, output / "pair.log", env, port, ["lan-p1", case, str(address)], 90)
+    check(case in (COOP_STEPS if coop else LAN_CASES), "Expected one LAN test step")
+    # Income batches span a season. Shop visits wait for the 09:00 opening.
+    timeout = 90
+    if case in ("income-0", "income-1"):
+        timeout += 60 * (25 if case == "income-0" else 21)
+    elif case in ("coop-store", "coop-ready"):
+        timeout += 240
+    options = ["lan-coop" if coop else "lan-p1", case, str(address)]
+    transcript = network_client(work, output / "pair.log", env, port, options, timeout)
     check(any(line.split()[:3] == ["PASS", "LAN", case] for line in transcript.splitlines()),
           f"{case} did not report its LAN result")
     return transcript
@@ -146,11 +165,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods"):
+        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
-        before = read_snapshot(saved) if case in ("four", "spring", "woods") else None
+        before = read_snapshot(saved) if case in ("four", "spring", "woods", *RANCH_RESTARTS) else None
         (output / resume).mkdir()
         restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
@@ -162,6 +181,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
             changed = sorted(key for key in before.keys() | after.keys()
                              if key not in before or key not in after or before[key] != after[key])
             check(not changed, f"{case} restart changed saved data: {changed}")
+        if case == "ranch-supplies":
+            morning = output / RANCH_DAWN
+            morning.mkdir()
+            refreshed = network_pair(work, morning, fixtures, server, env, morning.name, saved, impaired=impaired)
+            check(refreshed == created, "Next-day stock used another farm")
         if case == "spring":
             market = output / "spring-market"
             market.mkdir()
@@ -442,11 +466,43 @@ def validate_world(case, save, logs, initial=None, *, days=1):
     elif case == "buy-animal":
         check(len(entities["Animals"]) == 2 and {a["Stall"] for a in entities["Animals"]} == {0, 1}
               and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
-    elif case == "ranch":
+    elif case == RANCH_DAWN:
+        check(world["Calendar"]["DayId"] == 5 and world["Shop"]["DayId"] == 5 and
+              not world["Shop"]["Purchases"] and count("milk-pail") == count("shears") == [0, 1] and
+              count("cc-178") == [0, 5] and len(world["ItemFlows"]) == 9 and world["Wallet"]["Gold"] == {"0": 4850},
+              "tool limits, inventory or wallet after overnight settlement")
+    elif case in ("ranch-supplies", "ranch-supplies-resume"):
+        purchases = [(p["PlayerId"], p["ItemId"], p["Quantity"]) for p in world["Shop"]["Purchases"]]
+        check(purchases == [(1, "wood", 300), (1, "stone", 95), (2, "milk-pail", 1), (2, "shears", 1),
+                            (2, "cc-178", 5)] and world["Wallet"]["Gold"] == {"0": 4850}
+              and world["Wallet"]["Version"] == 6 and count("wood") == [310, 10] and count("stone") == [100, 5]
+              and count("milk-pail") == count("shears") == [0, 1] and count("cc-178") == [0, 5]
+              and all(p["ResumeLocationId"] == "AnimalShop" for p in players.values()),
+              "carpenter or ranch counter, buyer, quantity, balance or extra purchase")
+        flows = world["ItemFlows"]
+        check(len(flows) == 9 and len({f["Retail"]["Id"] for f in flows}) == 5 and
+              sum(f["Retail"]["UnitPrice"] * f["Item"]["Quantity"] for f in flows) == 7150,
+              "purchase split, duplicate receipt or total")
+    elif case in ("barn-tools", "barn-tools-resume"):
+        expected = {"cc-186": 2, "cc-440": 1, "cc-436": 3}
+        check(len(entities["Animals"]) == 3 and all(a["OwnerId"] == 2 and a["Produce"] is None
+              for a in entities["Animals"]) and not world["Wallet"]["Gold"]
+              and all(count(name) == [1, 0] for name in (*expected, "milk-pail", "shears"))
+              and {s["DefinitionId"]: s["Quality"] for s in bags["player:1"]
+                   if s and s["DefinitionId"] in expected} == expected
+              and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [30, 0]
+              and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 3,
+              "barn harvest, ownership, experience, quality, tools or ledger")
+    elif case in ("ranch", "ranch-resume"):
         check(len(entities["Buildings"]) == 2 and players[1]["ResumeLocationId"] == "Farm"
-              and players[1]["ResumePosition"]["Y"] == 43.25 and count("cc-176") == [1, 0]
+              and players[1]["ResumePosition"]["Y"] == 43.25 and sorted(count("cc-176")) == [0, 1]
+              and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)]
+              == [5 + count("cc-176")[0] * 10, count("cc-176")[1] * 10]
+              and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 1
               and count("cc-178") == [0, 0] and entities["Animals"][0]["Fed"] and entities["Animals"][0]["Petted"]
-              and entities["Animals"][0]["Produce"] is None, "ranch construction, care, egg or warp")
+              and entities["Animals"][0]["Produce"] is None and entities["Animals"][0]["TroughSlot"] == 0
+              and entities["Animals"][0]["Friendship"] == 5 and any(h["AnimalDoorOpen"] and h["Version"] == 3 for h in entities["Buildings"]),
+              "ranch construction, animal door, care, egg or warp")
     elif case == "greenhouse":
         check(len(entities["Soil"]) == 1 and entities["Soil"][0]["LocationId"] == "Greenhouse"
               and entities["Soil"][0]["Crop"]["SeedId"] == "seed-802" and count("seed-802") == [0, 0],
@@ -799,11 +855,13 @@ def parse_options(argv=None):
     parser.add_argument("--network", action="store_true",
                         help="Also test two and four headless loopback sessions on temporary ports")
     parser.add_argument("--lan-p1", type=lan_endpoint, metavar="PRIVATE_IP:PORT",
-                        help="Join one disposable LAN test fixture selected by --network-case. Modifies that farm.")
+                        help="Join a disposable LAN farm for one --network-case or --coop-step. Modifies that farm.")
+    parser.add_argument("--coop-step", action="append", choices=COOP_STEPS,
+                        help="One stage on the same two-player LAN test farm. Requires --lan-p1.")
     parser.add_argument("--lan-four", type=private_address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
-    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, "p1"),
-                        help="Select headless cases and their restart checks. Use p1 for all 14 local gameplay cases.")
+    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, *LAN_FOLLOWUPS, "p1", "ranch-controls"),
+                        help="Select headless cases and their restart checks. Use p1 or ranch-controls for local groups.")
     parser.add_argument("--impaired", action="store_true",
                         help="Inject per-player delay, loss and duplicates on loopback only. Implies --network")
     parser.add_argument("--days", type=int, help="Run 1 to 1120 nights in the four-player case. Implies --network")
@@ -817,10 +875,20 @@ def parse_options(argv=None):
     if args.lan_p1:
         if (args.lan_four or args.forage_journey or args.npc_network or args.network or args.impaired or
                 args.windowed or args.server or args.case or args.days is not None or
-                len(args.network_case or []) != 1 or args.network_case[0] not in P1_CASES):
-            parser.error("--lan-p1 requires one P1 --network-case and accepts only --game in addition")
-    elif "p1" in (args.network_case or []):
-        args.network_case = [case for case in NETWORK_CASES if case in P1_CASES or case in args.network_case]
+                len(args.network_case or []) + len(args.coop_step or []) != 1 or
+                (args.network_case and args.network_case[0] not in LAN_CASES)):
+            parser.error("--lan-p1 requires one P1 --network-case or --coop-step, plus optional --game")
+    elif args.coop_step:
+        parser.error("--coop-step requires --lan-p1 and a disposable LAN farm")
+    elif args.network_case:
+        selected = set(args.network_case)
+        if selected.intersection(LAN_FOLLOWUPS):
+            parser.error("Local follow-up cases run with the corresponding base case")
+        if "p1" in selected:
+            selected.update(P1_CASES)
+        if "ranch-controls" in selected:
+            selected.update(RANCH_CASES)
+        args.network_case = [case for case in NETWORK_CASES if case in selected]
     if args.continue_journey and args.forage_journey not in forage_journey.EXTENSIONS:
         parser.error("--continue-journey requires a longer --forage-journey route")
     if args.forage_journey and (args.npc_network or args.lan_four or args.windowed or args.case or args.network or
@@ -885,7 +953,8 @@ def main():
         stage(args.game.expanduser().resolve(), work, server, args.windowed, lan_only=bool(
             args.lan_four or args.lan_p1 or args.forage_journey and server))
         if args.lan_p1:
-            lan_p1(work, output, client_environment(work), args.lan_p1, args.network_case[0])
+            step = (args.coop_step or args.network_case)[0]
+            lan_p1(work, output, client_environment(work), args.lan_p1, step, coop=bool(args.coop_step))
             return
         if args.forage_journey:
             env = client_environment(work)

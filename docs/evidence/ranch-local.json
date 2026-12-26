@@ -1,0 +1,853 @@
+{
+  "tested": "2026-12-26",
+  "platform": "macOS arm64",
+  "mode": "local UDP loopback, scripted headless clients",
+  "host_commit": "8ad455a8caa9a1721cee228431f7a582b1c8799d",
+  "client_assembly": "1.6.15.24356",
+  "package": {
+    "bytes": 30397458,
+    "files": 203,
+    "sha256": "e1a721f5847a0d6c7e39e3235713298b8e71813e088d5152ef228c375fd68848",
+    "assemblies_sha256": {
+      "ValleyServer.Lan.dll": "a05c448cd8c67e8ac5a36b33879ca4571baf75e29c43a8c87d6205d9f6b3b111",
+      "ValleyServer.Standalone.dll": "6b811e1558058852e2a9981d205184d3b6852befd5276fa9abf2642d12257106"
+    },
+    "checks": [
+      "zip integrity and extracted file comparison",
+      "Chinese and spaces in directory name",
+      "ordinary .command then start.sh",
+      "separate scene .command",
+      "read-only farm report"
+    ]
+  },
+  "checks_passed": {
+    "engine": 329,
+    "lan": 252,
+    "python": 49,
+    "package": 12,
+    "stability": 2
+  },
+  "included_subsets": {
+    "lan_p1": 37,
+    "loopback_ranch_per_mode": 8
+  },
+  "stability": {
+    "join_warp_disconnects": 30,
+    "interrupted_host_same_port_recovery": true
+  },
+  "loopback": {
+    "ordinary": {
+      "passed": 48,
+      "four_player_nights": 112,
+      "contract_pass_lines": 31
+    },
+    "impaired": {
+      "passed": 48,
+      "datagrams": {
+        "received": 21623,
+        "dropped": 720,
+        "forwarded": 20903,
+        "duplicates": 949,
+        "delayed": 1200
+      },
+      "four_player_nights": 1,
+      "contract_pass_lines": 31
+    },
+    "npc_day_and_restart": {
+      "passed": 2
+    },
+    "npc_dialogue": [
+      "Clint",
+      "Demetrius",
+      "Emily",
+      "Haley",
+      "Harvey",
+      "Marnie",
+      "Pierre",
+      "Robin",
+      "Sam",
+      "Shane",
+      "Willy"
+    ],
+    "revision_columns": [
+      "ordinary",
+      "impaired"
+    ],
+    "saved_revisions": {
+      "pair": [
+        23,
+        23
+      ],
+      "resume": [
+        27,
+        27
+      ],
+      "separate": [
+        18,
+        18
+      ],
+      "gift": [
+        7,
+        7
+      ],
+      "resident": [
+        10,
+        10
+      ],
+      "resident-resume": [
+        12,
+        12
+      ],
+      "four": [
+        1137,
+        27
+      ],
+      "four-resume": [
+        1145,
+        35
+      ],
+      "cabin": [
+        17,
+        17
+      ],
+      "craft": [
+        10,
+        10
+      ],
+      "craft-resume": [
+        12,
+        12
+      ],
+      "barriers": [
+        22,
+        22
+      ],
+      "rows": [
+        18,
+        18
+      ],
+      "forage": [
+        18,
+        18
+      ],
+      "storage": [
+        16,
+        16
+      ],
+      "legacy": [
+        15,
+        15
+      ],
+      "sign": [
+        12,
+        12
+      ],
+      "sign-resume": [
+        16,
+        16
+      ],
+      "field": [
+        43,
+        43
+      ],
+      "orchard": [
+        70,
+        70
+      ],
+      "woodlot": [
+        50,
+        66
+      ],
+      "greenhouse": [
+        205,
+        205
+      ],
+      "ranch": [
+        215,
+        215
+      ],
+      "ranch-resume": [
+        219,
+        219
+      ],
+      "buy-animal": [
+        205,
+        205
+      ],
+      "workshop": [
+        16,
+        16
+      ],
+      "smelting": [
+        13,
+        13
+      ],
+      "preserves": [
+        27,
+        27
+      ],
+      "passive": [
+        21,
+        21
+      ],
+      "elevator": [
+        18,
+        18
+      ],
+      "combat": [
+        10,
+        10
+      ],
+      "sword": [
+        10,
+        10
+      ],
+      "mining": [
+        12,
+        12
+      ],
+      "barn-tools": [
+        214,
+        214
+      ],
+      "barn-tools-resume": [
+        218,
+        218
+      ],
+      "ranch-supplies": [
+        368,
+        369
+      ],
+      "ranch-supplies-resume": [
+        372,
+        373
+      ],
+      "ranch-supplies-dawn": [
+        461,
+        462
+      ],
+      "rebase": [
+        9,
+        9
+      ],
+      "outdoors": [
+        28,
+        28
+      ],
+      "outdoors-resume": [
+        43,
+        43
+      ],
+      "spring": [
+        220,
+        221
+      ],
+      "spring-resume": [
+        224,
+        225
+      ],
+      "spring-market": [
+        342,
+        344
+      ],
+      "woods": [
+        641,
+        644
+      ],
+      "woods-resume": [
+        645,
+        648
+      ],
+      "dock-pair": [
+        394,
+        395
+      ],
+      "sail-pair": [
+        220,
+        220
+      ]
+    },
+    "npc_revisions": {
+      "npc-day": 19,
+      "npc-resume": 23
+    }
+  },
+  "counter_test": {
+    "opening_gold": 12000,
+    "orders": [
+      {
+        "player": 1,
+        "item": "wood",
+        "price": 10,
+        "quantity": 300
+      },
+      {
+        "player": 1,
+        "item": "stone",
+        "price": 20,
+        "quantity": 95
+      },
+      {
+        "player": 2,
+        "item": "milk-pail",
+        "price": 1000,
+        "quantity": 1
+      },
+      {
+        "player": 2,
+        "item": "shears",
+        "price": 1000,
+        "quantity": 1
+      },
+      {
+        "player": 2,
+        "item": "cc-178",
+        "price": 50,
+        "quantity": 5
+      }
+    ],
+    "spent": 7150,
+    "closing_gold": 4850,
+    "stock_reset_day": 5
+  },
+  "capacity": {
+    "players": 8,
+    "nights": 112,
+    "day": 113,
+    "peer_roots": 56,
+    "slot_8_winners": 1,
+    "extra_peer_denied": true,
+    "slot_reclaimed": true,
+    "reverse_rejoin": true,
+    "state_changes": [
+      "Revision"
+    ],
+    "pre_restart_files_preserved": 16,
+    "checkpoints": [
+      {
+        "at": "new",
+        "revision": 2051,
+        "snapshots": 16
+      },
+      {
+        "at": "rejoin",
+        "revision": 2067,
+        "snapshots": 18
+      }
+    ]
+  },
+  "ordinary_farms": {
+    "coop": {
+      "passed": 12,
+      "game_nights": 56,
+      "checkpoints": [
+        {
+          "case": "spring",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 220
+        },
+        {
+          "case": "spring-resume",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 224
+        },
+        {
+          "case": "spring-market",
+          "day": 2,
+          "nights": 1,
+          "gold": 195,
+          "flows": 8,
+          "bin_clicks": 4,
+          "revision": 342
+        },
+        {
+          "case": "ranch-funds",
+          "day": 4,
+          "nights": 2,
+          "gold": 585,
+          "flows": 20,
+          "bin_clicks": 4,
+          "revision": 948
+        },
+        {
+          "case": "income-0",
+          "day": 29,
+          "nights": 25,
+          "gold": 5460,
+          "flows": 124,
+          "bin_clicks": 4,
+          "revision": 7934
+        },
+        {
+          "case": "income-1",
+          "day": 50,
+          "nights": 21,
+          "gold": 10290,
+          "flows": 190,
+          "bin_clicks": 3,
+          "revision": 12442
+        },
+        {
+          "case": "coop-store",
+          "day": 50,
+          "nights": 0,
+          "gold": 10290,
+          "flows": 190,
+          "bin_clicks": 0,
+          "revision": 12576
+        },
+        {
+          "case": "coop-build",
+          "day": 50,
+          "nights": 0,
+          "gold": 1390,
+          "flows": 202,
+          "bin_clicks": 0,
+          "revision": 12668
+        },
+        {
+          "case": "coop-ready",
+          "day": 53,
+          "nights": 3,
+          "gold": 1390,
+          "flows": 202,
+          "bin_clicks": 0,
+          "revision": 12798
+        },
+        {
+          "case": "coop-stock",
+          "day": 53,
+          "nights": 0,
+          "gold": 340,
+          "flows": 203,
+          "bin_clicks": 0,
+          "revision": 12886
+        },
+        {
+          "case": "coop-care",
+          "day": 57,
+          "nights": 4,
+          "gold": 390,
+          "flows": 208,
+          "bin_clicks": 1,
+          "revision": 13199
+        },
+        {
+          "case": "coop-confirm",
+          "day": 57,
+          "nights": 0,
+          "gold": 390,
+          "flows": 208,
+          "bin_clicks": 0,
+          "revision": 13203
+        }
+      ]
+    },
+    "coop_impaired": {
+      "passed": 12,
+      "datagrams": {
+        "received": 79341,
+        "dropped": 2565,
+        "forwarded": 76776,
+        "duplicates": 3351,
+        "delayed": 4505
+      },
+      "game_nights": 56,
+      "checkpoints": [
+        {
+          "case": "spring",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 221
+        },
+        {
+          "case": "spring-resume",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 225
+        },
+        {
+          "case": "spring-market",
+          "day": 2,
+          "nights": 1,
+          "gold": 195,
+          "flows": 8,
+          "bin_clicks": 4,
+          "revision": 344
+        },
+        {
+          "case": "ranch-funds",
+          "day": 4,
+          "nights": 2,
+          "gold": 585,
+          "flows": 20,
+          "bin_clicks": 4,
+          "revision": 954
+        },
+        {
+          "case": "income-0",
+          "day": 29,
+          "nights": 25,
+          "gold": 5460,
+          "flows": 124,
+          "bin_clicks": 4,
+          "revision": 7976
+        },
+        {
+          "case": "income-1",
+          "day": 50,
+          "nights": 21,
+          "gold": 10290,
+          "flows": 190,
+          "bin_clicks": 3,
+          "revision": 12505
+        },
+        {
+          "case": "coop-store",
+          "day": 50,
+          "nights": 0,
+          "gold": 10290,
+          "flows": 190,
+          "bin_clicks": 0,
+          "revision": 12639
+        },
+        {
+          "case": "coop-build",
+          "day": 50,
+          "nights": 0,
+          "gold": 1390,
+          "flows": 202,
+          "bin_clicks": 0,
+          "revision": 12731
+        },
+        {
+          "case": "coop-ready",
+          "day": 53,
+          "nights": 3,
+          "gold": 1390,
+          "flows": 202,
+          "bin_clicks": 0,
+          "revision": 12861
+        },
+        {
+          "case": "coop-stock",
+          "day": 53,
+          "nights": 0,
+          "gold": 340,
+          "flows": 203,
+          "bin_clicks": 0,
+          "revision": 12949
+        },
+        {
+          "case": "coop-care",
+          "day": 57,
+          "nights": 4,
+          "gold": 390,
+          "flows": 208,
+          "bin_clicks": 1,
+          "revision": 13262
+        },
+        {
+          "case": "coop-confirm",
+          "day": 57,
+          "nights": 0,
+          "gold": 390,
+          "flows": 208,
+          "bin_clicks": 0,
+          "revision": 13266
+        }
+      ]
+    },
+    "hay": {
+      "passed": 6,
+      "game_nights": 3,
+      "checkpoints": [
+        {
+          "case": "spring",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 220
+        },
+        {
+          "case": "spring-resume",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 224
+        },
+        {
+          "case": "spring-market",
+          "day": 2,
+          "nights": 1,
+          "gold": 195,
+          "flows": 8,
+          "bin_clicks": 4,
+          "revision": 342
+        },
+        {
+          "case": "ranch-funds",
+          "day": 4,
+          "nights": 2,
+          "gold": 585,
+          "flows": 20,
+          "bin_clicks": 4,
+          "revision": 948
+        },
+        {
+          "case": "ranch-shop",
+          "day": 4,
+          "nights": 0,
+          "gold": 85,
+          "flows": 21,
+          "bin_clicks": 0,
+          "revision": 1059
+        },
+        {
+          "case": "ranch-confirm",
+          "day": 4,
+          "nights": 0,
+          "gold": 85,
+          "flows": 21,
+          "bin_clicks": 0,
+          "revision": 1063
+        }
+      ]
+    },
+    "cart": {
+      "passed": 7,
+      "game_nights": 5,
+      "checkpoints": [
+        {
+          "case": "spring",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 220
+        },
+        {
+          "case": "spring-resume",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 224
+        },
+        {
+          "case": "spring-market",
+          "day": 2,
+          "nights": 1,
+          "gold": 195,
+          "flows": 8,
+          "bin_clicks": 4,
+          "revision": 342
+        },
+        {
+          "case": "cart-funds",
+          "day": 5,
+          "nights": 3,
+          "gold": 780,
+          "flows": 24,
+          "bin_clicks": 4,
+          "revision": 1226
+        },
+        {
+          "case": "cart-buy",
+          "day": 5,
+          "nights": 0,
+          "gold": 580,
+          "flows": 25,
+          "bin_clicks": 0,
+          "revision": 1288
+        },
+        {
+          "case": "cart-confirm",
+          "day": 5,
+          "nights": 0,
+          "gold": 580,
+          "flows": 25,
+          "bin_clicks": 0,
+          "revision": 1292
+        },
+        {
+          "case": "cart-reset",
+          "day": 6,
+          "nights": 1,
+          "gold": 580,
+          "flows": 25,
+          "bin_clicks": 0,
+          "revision": 1368
+        }
+      ]
+    },
+    "cart_impaired": {
+      "passed": 7,
+      "datagrams": {
+        "received": 8963,
+        "dropped": 291,
+        "forwarded": 8672,
+        "duplicates": 386,
+        "delayed": 502
+      },
+      "game_nights": 5,
+      "checkpoints": [
+        {
+          "case": "spring",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 221
+        },
+        {
+          "case": "spring-resume",
+          "day": 1,
+          "nights": 0,
+          "gold": 0,
+          "flows": 4,
+          "bin_clicks": 0,
+          "revision": 225
+        },
+        {
+          "case": "spring-market",
+          "day": 2,
+          "nights": 1,
+          "gold": 195,
+          "flows": 8,
+          "bin_clicks": 4,
+          "revision": 344
+        },
+        {
+          "case": "cart-funds",
+          "day": 5,
+          "nights": 3,
+          "gold": 780,
+          "flows": 24,
+          "bin_clicks": 4,
+          "revision": 1233
+        },
+        {
+          "case": "cart-buy",
+          "day": 5,
+          "nights": 0,
+          "gold": 555,
+          "flows": 25,
+          "bin_clicks": 0,
+          "revision": 1295
+        },
+        {
+          "case": "cart-confirm",
+          "day": 5,
+          "nights": 0,
+          "gold": 555,
+          "flows": 25,
+          "bin_clicks": 0,
+          "revision": 1299
+        },
+        {
+          "case": "cart-reset",
+          "day": 6,
+          "nights": 1,
+          "gold": 555,
+          "flows": 25,
+          "bin_clicks": 0,
+          "revision": 1375
+        }
+      ]
+    }
+  },
+  "copied_farm_impaired": {
+    "passed": 5,
+    "datagrams": {
+      "received": 5607,
+      "dropped": 184,
+      "forwarded": 5423,
+      "duplicates": 242,
+      "delayed": 314
+    },
+    "from_day": 50,
+    "original_files_unchanged": true,
+    "compared_with_earlier_build": [
+      "Calendar",
+      "Wallet",
+      "Players",
+      "Entities.Inventories"
+    ],
+    "checkpoints": [
+      {
+        "case": "coop-build",
+        "day": 50,
+        "nights": 0,
+        "gold": 1390,
+        "flows": 202,
+        "bin_clicks": 0,
+        "revision": 12668
+      },
+      {
+        "case": "coop-ready",
+        "day": 53,
+        "nights": 3,
+        "gold": 1390,
+        "flows": 202,
+        "bin_clicks": 0,
+        "revision": 12798
+      },
+      {
+        "case": "coop-stock",
+        "day": 53,
+        "nights": 0,
+        "gold": 340,
+        "flows": 203,
+        "bin_clicks": 0,
+        "revision": 12886
+      },
+      {
+        "case": "coop-care",
+        "day": 57,
+        "nights": 4,
+        "gold": 390,
+        "flows": 208,
+        "bin_clicks": 1,
+        "revision": 13199
+      },
+      {
+        "case": "coop-confirm",
+        "day": 57,
+        "nights": 0,
+        "gold": 390,
+        "flows": 208,
+        "bin_clicks": 0,
+        "revision": 13203
+      }
+    ]
+  },
+  "not_run": [
+    "second Mac",
+    "human or graphical clients",
+    "Finder launch prompts",
+    "FRP or WAN",
+    "SMAPI combinations"
+  ]
+}

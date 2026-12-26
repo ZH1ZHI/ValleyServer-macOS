@@ -86,13 +86,13 @@ internal static class CartTests
         w.Fields(1, 0);
         w.Write7BitEncodedInt(1);
         w.Write(false);
-        w.Write(CartDelta.Key(6));
+        w.Write(ShopStockDelta.CartKey(6));
         new NetVersion(0, 1).Write(w);
         w.Write(left);
         w.Write7BitEncodedInt(updates);
         for (int i = 0; i < updates; i++)
         {
-            w.Write(CartDelta.Key(shelf));
+            w.Write(ShopStockDelta.CartKey(shelf));
             new NetVersion(0, tick).Write(w);
             w.Block(value =>
             {
@@ -113,16 +113,16 @@ internal static class CartTests
             return stream.ToArray();
         }
 
-        static CartDelta? Read(ReadOnlySpan<byte> data)
+        static ShopStockDelta? Read(ReadOnlySpan<byte> data)
         {
             var reader = new NetReader(data);
-            var result = CartDelta.Read(ref reader, new(0, 2));
+            var result = ShopStockDelta.Read(ref reader, new(0, 2), "Forest", 1);
             return reader.End ? result : null;
         }
 
         for (int left = 0; left <= 4; left++)
         {
-            var expected = new CartDelta(new(6, left), NetEdit.Add, new(0, 1));
+            var expected = new ShopStockDelta(ShopStockDelta.CartKey(6), NetEdit.Add, new(0, 1), new(6, left));
             Check(Read(Edit(left)) == expected && Read(Edit(left, 0)) == expected, "one shelf edit");
         }
         foreach (var bad in new[] { Edit(shelf: 7), Edit(tick: 2), Edit(repeated: 0), Edit(updates: 2),

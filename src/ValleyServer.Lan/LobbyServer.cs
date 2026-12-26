@@ -245,6 +245,14 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 6)
             {
+                if (RanchDoorDelta.Read(packetData, actor.PlayerId) is { } door)
+                    return await ApplyAnimalDoorAsync(connection, session, actor, door);
+                if (RanchItemDelta.Read(packetData, actor.PlayerId) is { } item)
+                    return item.Edit == NetEdit.Remove
+                        ? await ApplyRanchPickupAsync(connection, session, actor, item)
+                        : await ApplyTroughAsync(connection, session, actor, item);
+                if (RanchCareDelta.Read(packetData, actor.PlayerId) is { } care)
+                    return await ApplyAnimalCareAsync(connection, session, actor, care);
                 if (actor.LocationId == "CommunityCenter" && CenterLock.Read(packetData, actor.PlayerId) is { } action)
                     return HandleNoteLock(connection, session, actor, action);
                 // Object removals, encounter updates and debris share
@@ -415,7 +423,7 @@ internal sealed partial class LobbyServer
         session.Conditions = snapshot.State.Conditions;
         session.Date = snapshot.State.Calendar;
         session.WorldId = snapshot.WorldId;
-        session.Cart.Install(snapshot.State.Cart);
+        session.Stock.Install(snapshot.State);
         session.Farm.Reset(snapshot);
         if (!Ranch.FarmRoot(viewer.LocationId))
         {

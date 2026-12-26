@@ -106,15 +106,15 @@ internal static partial class LobbyProtocol
                     house.Write(false);
                     house.Block(room =>
                     {
-                        if (edit == NetEdit.Update) room.Fields(46, 40);
-                        else room.Fields(46, 40, 45);
+                        if (edit == NetEdit.Update) room.Fields(NetSchema.AnimalHouse, 40);
+                        else room.Fields(NetSchema.AnimalHouse, 40, 45);
                         room.Edit(edit, created, k => k.Write(Ranch.NetworkId(a.Id)), member =>
                         {
                             if (edit == NetEdit.Add) { WriteAnimal(member, a); return; }
                             member.Write(false);
                             member.Block(animal =>
                             {
-                                animal.Fields(47, 0, 21, 22, 23, 24, 25, 26, 27, 28, 29, 44);
+                                animal.Fields(NetSchema.FarmAnimal, 0, 21, 22, 23, 24, 25, 26, 27, 28, 29, 44);
                                 animal.Write(false);
                                 animal.Block(sprite => WriteAnimalSprite(sprite, a, delta: true));
                                 WriteCare(animal, a);

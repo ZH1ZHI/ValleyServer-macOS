@@ -7,17 +7,17 @@ using StardewValley.Menus;
 
 internal sealed partial class Pair
 {
+    // Building actions check the right button even inside checkAction.
+    // Only this managed call sees the press. No desktop input is used.
+    private sealed class RightClickInput : InputState
+    {
+        public override MouseState GetMouseState() => new MouseState(0, 0, 0,
+            ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
+        public override KeyboardState GetKeyboardState() => default;
+    }
+
     private sealed partial class ForageWalk
     {
-        // The shipping bin checks the right button even inside checkAction.
-        // Only this managed call sees the press. No desktop input is used.
-        private sealed class BinInput : InputState
-        {
-            public override MouseState GetMouseState() => new MouseState(0, 0, 0,
-                ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
-            public override KeyboardState GetKeyboardState() => default;
-        }
-
         private static void ClickBin(Pair who, Stop stop, int units)
         {
             var farm = who.Map;
@@ -36,7 +36,7 @@ internal sealed partial class Pair
                 Require(Game1.getFarm() == farm, "wrong shipping farm");
                 building.resetLocalState();
                 building.Update(Game1.currentGameTime);
-                Game1.input = new BinInput();
+                Game1.input = new RightClickInput();
                 bool opened = farm.checkAction(new xTile.Dimensions.Location(64, 18), Game1.viewport, who.Actor);
                 Game1.input = previousInput;
                 Require(opened && Game1.activeClickableMenu is ItemGrabMenu, "inaccessible shipping bin");

@@ -10,13 +10,16 @@ using StardewValley.Internal;
 
 internal sealed partial class Pair
 {
-    private static int CartRows(Pair who)
+    private static StardewValley.Network.NetStringDictionary<int, NetInt> StockRows(Pair who)
     {
         var stock = who.team.Value.synchronizedShopStock;
         var entries = (StardewValley.Network.NetStringDictionary<int, NetInt>)stock.GetType()
             .GetField("stockDictionary", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(stock);
-        return entries.Count();
+        return entries;
     }
+
+    private static int CartRows(Pair who) =>
+        StockRows(who).Pairs.Count(p => p.Key.StartsWith("Traveler/Global/", StringComparison.Ordinal));
 
     private sealed partial class ForageWalk
     {

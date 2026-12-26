@@ -15,7 +15,7 @@ internal sealed partial class LobbyServer
     // Store debits can precede inventory updates by the time the item spends
     // on the cursor. Other predictions should arrive together in either order.
     private sealed record SalePair(long Epoch, long BagVersion, long Started, int? Prediction, RetailOrder? Order,
-        CartSelection? Cart = null)
+        ShopStockDelta? Stock = null)
     {
         public bool Expired(OnlinePlayer player, PrivatePlayerState? state, long now) => player.MovementEpoch != Epoch ||
             state?.Backpack.Version != BagVersion || now - Started > (Prediction < 0 ? 30_000 : 500);
@@ -59,9 +59,9 @@ internal sealed partial class LobbyServer
             amount = value.Int32();
             if (!entry.End || !value.End) return false;
         }
-        CartDelta? stock = null;
-        if (fields.Has(35) && (actor.LocationId != "Forest" || amount > 0 ||
-            (stock = CartDelta.Read(ref r, clock)) == null)) return false;
+        ShopStockDelta? stock = null;
+        if (fields.Has(35) && (amount > 0 ||
+            (stock = ShopStockDelta.Read(ref r, clock, actor.LocationId, actor.PlayerId)) == null)) return false;
         if (!r.End || !stockOnly && amount == 0 || amount == int.MinValue ||
             earnings.HasValue && (amount <= 0 || earnings != amount)) return false;
         if (!session.Team.Accept(clock.Client, clock.Host)) return true;
@@ -72,7 +72,7 @@ internal sealed partial class LobbyServer
             session.Team.Send(tick => Send(connection,
                 LobbyProtocol.MoneyUpdate(local, undo, new(tick, clock.Client), session.PersonalWallet)));
         }
-        if (stock != null && !session.Cart.Observe(stock))
+        if (stock != null && !session.Stock.Observe(stock))
         {
             CancelSale(session);
             session.CorrectPlayer = true;
@@ -92,19 +92,19 @@ internal sealed partial class LobbyServer
                 session.Note.VaultDebit = (-amount, tradeClock.ElapsedMilliseconds);
             return true;
         }
-        if (CanExchange(session)) sale = MatchSale(session, actor, state, stockOnly ? null : amount, null, stock?.Selection);
+        if (CanExchange(session)) sale = MatchSale(session, actor, state, stockOnly ? null : amount, null, stock);
         else CancelSale(session);
         return true;
     }
 
     private static void CancelSale(PeerSession session)
     {
-        if (session.Sale?.Order != null || session.Sale?.Cart != null) session.CorrectPlayer = true;
+        if (session.Sale?.Order != null || session.Sale?.Stock != null) session.CorrectPlayer = true;
         session.Sale = null;
     }
 
     private RetailOrder? MatchSale(PeerSession session, OnlinePlayer actor, PrivatePlayerState state,
-        int? prediction, RetailOrder? order, CartSelection? cart = null)
+        int? prediction, RetailOrder? order, ShopStockDelta? stock = null)
     {
         long now = tradeClock.ElapsedMilliseconds;
         var pair = session.Sale ?? new(actor.MovementEpoch, state.Backpack.Version, now, null, null);
@@ -113,7 +113,8 @@ internal sealed partial class LobbyServer
         bool accumulate = pair.Prediction is < 0 && prediction is < 0 &&
             (long)pair.Prediction + prediction > int.MinValue;
         if (pair.Expired(actor, state, now) || pair.Prediction.HasValue && prediction.HasValue && !accumulate ||
-            pair.Order != null && order != null || cart != null && pair.Cart?.Shelf != null && pair.Cart.Shelf != cart.Shelf)
+            pair.Order != null && order != null ||
+            stock != null && pair.Stock != null && stock.Key != pair.Stock.Key)
         {
             CancelSale(session);
             if (order != null) session.CorrectPlayer = true;
@@ -123,20 +124,27 @@ internal sealed partial class LobbyServer
         {
             Prediction = accumulate ? pair.Prediction + prediction : pair.Prediction ?? prediction,
             Order = pair.Order ?? order,
-            Cart = cart ?? pair.Cart
+            Stock = stock ?? pair.Stock
         };
         if (pair.Prediction is not int amount || pair.Order is not { } request ||
-            actor.LocationId == "Forest" && pair.Cart == null)
+            (actor.LocationId == "Forest" || request.ItemId is "milk-pail" or "shears") && pair.Stock == null)
         {
             session.Sale = pair;
             return null;
         }
         session.Sale = null;
+        // Both tools cost the same. Pair by the buyer's exact stock key,
+        // never by price alone, even if the backpack arrived first.
+        if (pair.Stock?.Tool is string tool && (request.ItemId != tool || request.Selling || request.Quantity != 1))
+        {
+            session.CorrectPlayer = true;
+            return null;
+        }
         // The engine also checks the actual inventory, day, hours, stock and funds.
         int price = RetailCatalog.UnitPrice(actor.LocationId, request.ItemId, request.Selling, request.Quality,
             session.Farm.DayId, session.WorldId);
         if (price > 0 && (long)price * request.Quantity == (request.Selling ? amount : -amount))
-            return request with { Cart = pair.Cart };
+            return request with { Cart = pair.Stock?.Cart };
         session.CorrectPlayer = true;
         return null;
     }

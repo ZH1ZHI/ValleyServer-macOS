@@ -120,7 +120,7 @@ internal static class RetailTests
             });
         }, 1);
 
-    private static byte[] Credit(int amount, uint sequence) => LobbyProtocol.Frame(13, w =>
+    internal static byte[] Credit(int amount, uint sequence) => LobbyProtocol.Frame(13, w =>
         w.Root(new(0, sequence), f => { f.Fields(NetSchema.Team, 0); f.Write(amount); }), 1);
 
     private static async Task PurchasePairing()

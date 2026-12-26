@@ -35,7 +35,7 @@ internal sealed partial class Pair
             var map = who.outside.Value;
             var (x, y) = map.Name switch
             {
-                "SeedShop" => (4, 18), "FishShop" => (4, 5), "AnimalShop" => (12, 15), "Forest" => (27, 11),
+                "ScienceHouse" => (8, 19), "SeedShop" => (4, 18), "FishShop" => (4, 5), "AnimalShop" => (12, 15), "Forest" => (27, 11),
                 _ => throw new InvalidOperationException("no counter in " + map.Name)
             };
             Contracts.PrepareCounter(who.Map);
@@ -49,17 +49,19 @@ internal sealed partial class Pair
                 string context = $"{map.Name} {x},{y} day {day} item {qualified}";
                 Require(map.checkAction(new xTile.Dimensions.Location(x, y), Game1.viewport, who.Actor),
                     "no counter action " + context);
-                if (map.Name == "AnimalShop")
+                if (map.Name is "AnimalShop" or "ScienceHouse")
                 {
-                    Require(map.lastQuestionKey == "Marnie" && Game1.activeClickableMenu is DialogueBox,
-                        "no supplies prompt " + context);
+                    bool ranch = map.Name == "AnimalShop";
+                    Require(map.lastQuestionKey == (ranch ? "Marnie" : "carpenter") &&
+                        Game1.activeClickableMenu is DialogueBox, "no supplies prompt " + context);
                     var dialogue = (DialogueBox)Game1.activeClickableMenu;
-                    var supplies = dialogue.responses.Single(r => r.responseKey == "Supplies");
+                    var supplies = dialogue.responses.Single(r => r.responseKey == (ranch ? "Supplies" : "Shop"));
                     Game1.activeClickableMenu = null;
-                    Require(map.answerDialogue(supplies), "ranch supplies " + context);
+                    Require(map.answerDialogue(supplies), "supplies " + context);
                 }
                 var store = Game1.activeClickableMenu as ShopMenu;
-                Require(store?.ShopId == (map.Name == "Forest" ? "Traveler" : map.Name), "no merchandise " + context);
+                string shop = map.Name switch { "Forest" => "Traveler", "ScienceHouse" => "Carpenter", _ => map.Name };
+                Require(store?.ShopId == shop, "no merchandise " + context);
                 var (item, offer) = store.itemPriceAndStock.Single(s => s.Key is Item i && i.QualifiedItemId == qualified);
                 Require(offer.Price == price && offer.Stock >= count, "stock or price " + context);
                 if (map.Name != "Forest") Console.WriteLine($"COUNTER {context} unit {price} buyer {who.id}");
@@ -109,6 +111,7 @@ internal sealed partial class Pair
         private void Buy(Pair who, int slot, string product, int cost, int count = 1)
         {
             if (here.Name == "Forest") Approach(who, 27, 12, 0);
+            else if (here.Name == "ScienceHouse") Approach(who, 8, 20, 0);
             else if (here.Name == "AnimalShop") Approach(who, 12, 16, 0);
             else Approach(who, 4, here.Name == "FishShop" ? 6 : 19, 0);
             who.Activate();
@@ -123,7 +126,8 @@ internal sealed partial class Pair
             Purchase(who, qualified, cost, count, slot);
             who.SendBag();
             who.ReceiveBag();
-            Require(who.Actor.Items[slot]?.QualifiedItemId == qualified && who.Actor.Items[slot].Stack == owned + count,
+            int stack = here.Name == "ScienceHouse" ? Math.Min(99, owned + count) : owned + count;
+            Require(who.Actor.Items[slot]?.QualifiedItemId == qualified && who.Actor.Items[slot].Stack == stack,
                 "missing purchase " + product);
             foreach (var viewer in new[] { a, b })
             {

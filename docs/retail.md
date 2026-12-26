@@ -19,7 +19,11 @@ server rules, refreshed daily. A sale does not replenish stock.
 | Blacksmith | Copper Ore / 铜矿石 | 378 | 75 (150 from year 2 / 第 2 年起 150) | 5 | 20, 12 |
 | FishShop | Bait / 鱼饵 | 685 | 5 (Fishing 2+ / 钓鱼 2 级起) | 1 | 20, 12 |
 | FishShop | Bamboo Pole / 竹鱼竿 | `(T)BambooPole` | 500 | — | 4, 1 |
-| AnimalShop | Hay / 干草 | 178 | 50 | — | 40, 20 |
+| ScienceHouse | Wood / 木材 | 388 | 10 (50 from year 2 / 第 2 年起 50) | — | 9999, 999 |
+| ScienceHouse | Stone / 石头 | 390 | 20 (100 from year 2 / 第 2 年起 100) | — | 9999, 999 |
+| AnimalShop | Hay / 干草 | 178 | 50 | — | 999, 999 |
+| AnimalShop | Milk Pail / 奶桶 | `(T)MilkPail` | 1,000 | — | 8, 1 |
+| AnimalShop | Shears / 剪刀 | `(T)Shears` | 1,000 | — | 8, 1 |
 
 ### 季节种子 / Seasonal seeds
 
@@ -53,13 +57,17 @@ The SeedShop sells up to 20 packs of each seasonal seed per day, with a limit of
 
 On Friday and Sunday the cart opens at Forest (27, 11) from 06:00 until 20:00. The host supports 73 possible items. Prices and stock depend on the world and day. Shelf limits of one or five units are shared across players and survive reconnects until the next day.
 
-The ranch sells hay Wednesday through Sunday. The ranch and smith take orders from 09:00 until 16:00.
+Robin sells wood and stone from 09:00 until 17:00 except Tuesdays. A large purchase fills the selected slot, matching stacks and then empty slots, up to 99 per stack. The entire order must fit before you pay.
+
+The ranch sells hay and tools Wednesday through Sunday. One farmer buying a tool leaves the other farmers’ limits intact. Limits survive a reconnect and reset at dawn. The ranch and smith take orders from 09:00 until 16:00.
 The general store and fish shop accept orders from 09:00 until 17:00. The closing minute is excluded. Entering a building, the
 shopkeeper's schedule, events, season-specific menus, professions and
 special prices can differ in the original client. Only the listed trades
 are supported. The client may display additional products.
 
-服务端检查玩家与柜台的距离。牧场周三至周日售卖干草。站在 (12, 16) 面向柜台，选择玛妮的物资选项。布告栏一次需要 10 份，共 500g。牧场和铁匠铺 09:00 开始交易，16:00 起拒单。杂货店和鱼店从 09:00 到 17:00 前可交易。店铺入口、店主日程、事件、季节菜单、职业
+除周二外 09:00 至 17:00 前，罗宾出售木材和石头。批量购买时先填选中的格子，再补同类物品，最后用空格，每格最多 99 个。放不下整笔订单时不会扣款。
+
+服务端检查玩家与柜台的距离。牧场周三至周日售卖干草、奶桶和剪刀。每人每天可买一个奶桶和一把剪刀，重登保留限购记录，次日刷新。站在 (12, 16) 面向柜台，选择玛妮的物资选项。布告栏一次需要 10 份，共 500g。牧场和铁匠铺 09:00 开始交易，16:00 起拒单。杂货店和鱼店从 09:00 到 17:00 前可交易。店铺入口、店主日程、事件、季节菜单、职业
 加成和特殊售价尚未全量对齐。客户端可能显示表格以外的商品。
 
 At the counter, try `!buy 472 4` or `!sell 24 2` in public chat.

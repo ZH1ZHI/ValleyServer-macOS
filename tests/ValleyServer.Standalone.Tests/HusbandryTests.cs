@@ -40,6 +40,57 @@ internal static class HusbandryTests
         await Travel(e, p, home.RoomId!, (int)tile.X, (int)tile.Y + 1);
     }
 
+    public static Task Troughs() => WithDisk(async store =>
+    {
+        var initial = Ready(1);
+        var home = initial.Entities!.Buildings.Single(b => b.Id == Coop);
+        var hen = new AnimalState(Guid.NewGuid(), AnimalKind.WhiteChicken, Coop, 2, 3, 1) { OwnerId = 1, Stall = 0 };
+        var chick = hen with { Id = Guid.NewGuid(), Stall = 1 };
+        var seed = initial with { Entities = initial.Entities with { Animals = [hen, chick] } };
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: seed))
+        {
+            var p = await JoinFarm(e);
+            var q = await JoinFarm(e, 2);
+            await Grant(e, 5, "cc-178", 3);
+            await Grant(e, 5, "cc-178", 1, id: 2);
+            async Task<FeedAnimal> Feed(Guid player, AnimalState a, int slot)
+            {
+                var actor = await Actor(e, player);
+                return new FeedAnimal(player, a.Id, a.Version, actor.MovementEpoch, 5,
+                    Backpack(await Snapshot(e), actor.PlayerId).Version) { TroughSlot = slot };
+            }
+            await Visit(e, p, hen);
+            await RejectWith(e, await Feed(p, hen, 0), ErrorCode.OutOfReach);
+            await Travel(e, p, home.RoomId!, 9, 4);
+            await RejectWith(e, await Feed(p, hen, 4), ErrorCode.InvalidPayload);
+            await RejectWith(e, await Feed(p, hen, -1), ErrorCode.InvalidPayload);
+            await Visit(e, q, chick);
+            await Travel(e, q, home.RoomId!, 9, 4);
+            var order = await Feed(p, hen, 3);
+            await Apply(e, order);
+            await RejectWith(e, order, ErrorCode.StaleEntity);
+            await RejectWith(e, await Feed(q, chick, 3), ErrorCode.ResourceBusy);
+            var after = await Snapshot(e);
+            var fed = after.Entities!.Animals.Single(a => a.Id == hen.Id);
+            Require(fed.Fed && fed.TroughSlot == 3 && Backpack(after).Slots[5]?.Quantity == 2 &&
+                Backpack(after, 2).Slots[5]?.Quantity == 1, "one trough, one portion");
+            foreach (var invalid in new[] { chick with { TroughSlot = 1 }, chick with { Fed = true, TroughSlot = 3 },
+                chick with { Fed = true, TroughSlot = 4 } })
+                Invalid(after with { Entities = after.Entities with { Animals = [fed, invalid] } });
+            await e.CheckpointAsync("trough before restart");
+        }
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var saved = await Snapshot(restored);
+        Require(saved.Entities!.Animals.Single(a => a.Id == hen.Id) is { Fed: true, TroughSlot: 3 },
+            "lost the occupied trough on restart");
+        await JoinFarm(restored);
+        await Morning(restored);
+        var next = await Snapshot(restored);
+        Require(next.Entities!.Animals.All(a => !a.Fed && a.TroughSlot == null) &&
+            next.Entities.Animals.Single(a => a.Id == hen.Id).Mood == 56 &&
+            Backpack(next).Slots[5]?.Quantity == 2, "dawn should clear slots without charging again");
+    });
+
     public static async Task Purchases()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: Ready(1));
@@ -77,6 +128,87 @@ internal static class HusbandryTests
         await Travel(e, p, "AnimalShop", 12, 16);
         await Apply(e, new RetailOrder(p, key, false, 1, ItemQuality.Normal, [],
             Backpack(await Snapshot(e)).Version, (await Actor(e, p)).MovementEpoch));
+    }
+
+    public static async Task ActiveTools()
+    {
+        var w = Ready(3, new(1, 0, 14, 1200)); // Sunday, while the ranch counter is open
+        var day = w.Calendar.DayId;
+        var wool = new ItemStack("cc-440", 1, ItemQuality.Silver);
+        var sheep = new AnimalState(Guid.NewGuid(), AnimalKind.Sheep, Barn, 1, day, 15,
+            Produce: new(day, wool)) { OwnerId = 1, Stall = 0, LastProducedDayId = day };
+        w = w with { Entities = w.Entities! with { Animals = [sheep] } };
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: w);
+        var p = await JoinFarm(e);
+        await Credit(e, 4000);
+        await Supply(e, p, "milk-pail");
+        await Supply(e, p, "shears");
+        async Task Equip(string tool)
+        {
+            var bag = Backpack(await Snapshot(e));
+            int slot = Array.FindIndex(bag.Slots.ToArray(), i => i?.DefinitionId == tool);
+            await Apply(e, new SelectActiveItem(p, slot, bag.Version));
+        }
+        async Task<CommandResult> Gather(AnimalCollection method = AnimalCollection.Tool, int visible = 12) =>
+            await e.GatherProduceAsync(p, (await Actor(e, p)).MovementEpoch, sheep.Id, 15,
+                Backpack(await Snapshot(e)).Version, visible, method);
+        await Equip("shears");
+        Require((await Gather()).Error == ErrorCode.OutOfReach, "harvest from outside the barn");
+        await Visit(e, p, sheep);
+        await Equip("milk-pail");
+        Require((await Gather()).Error == ErrorCode.InvalidTool, "shears in backpack but pail selected");
+        await Equip("shears");
+        Require((await Gather(AnimalCollection.Ground)).Error == ErrorCode.OutOfReach &&
+            (await Gather((AnimalCollection)999)).Error == ErrorCode.InvalidPayload &&
+            (await Gather(visible: 0)).Error == ErrorCode.InventoryFull, "wrong method or no space");
+        Require((await Snapshot(e)).Entities!.Animals.Single() == sheep, "failed request consumed wool");
+        Require((await Gather()).Kind == ResultKind.Applied && (await Gather()).Error == ErrorCode.StaleEntity,
+            "tool collection and replay");
+        var saved = await Snapshot(e);
+        Require(saved.Entities!.Animals.Single().Produce == null && Backpack(saved).Slots.Count(i => i == wool) == 1 &&
+            saved.ItemFlows!.Count(f => f.RuleReference == "animal:produce") == 1, "wrong wool quality or grant");
+    }
+
+    public static async Task Ground()
+    {
+        var initial = Ready(3, new(1, 0, 15, 1200));
+        var day = initial.Calendar.DayId;
+        foreach (var home in initial.Entities!.Buildings)
+        {
+            var room = initial.Locations.Single(m => m.Id == home.RoomId);
+            var taken = new HashSet<Position>();
+            var kinds = Ranch.Species.Where(s => s.House == home.Kind).ToArray();
+            foreach (int i in Enumerable.Range(0, home.Capacity))
+            {
+                var species = kinds[i % kinds.Length];
+                var a = new AnimalState(Guid.NewGuid(), species.Kind, home.Id, 1, day, 15,
+                    Produce: new(day, new($"cc-{species.Product}", 1))) { OwnerId = 1, Stall = i, LastProducedDayId = day };
+                Require(taken.Add(Ranch.StallPosition(home.Kind, i)) &&
+                    taken.Add(Ranch.TroughPosition(home.Kind, i)), "overlapping stalls");
+                if (Ranch.GroundTile(a) is { } tile)
+                    Require(species.Tool == null && room.Contains(tile) && taken.Add(tile), "overlapping ground item");
+                else Require(species.Tool != null, "missing ground item");
+            }
+        }
+        var egg = new ItemStack("cc-182", 1, ItemQuality.Iridium);
+        var bird = new AnimalState(Guid.NewGuid(), AnimalKind.BrownChicken, Coop, 1, day, 15,
+            Produce: new(day, egg)) { OwnerId = 1, Stall = 0, LastProducedDayId = day };
+        var w = initial with { Entities = initial.Entities with { Animals = [bird] } };
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: w);
+        var p = await JoinFarm(e);
+        await Visit(e, p, bird);
+        var roomName = (await Actor(e, p)).LocationId;
+        var bag = Backpack(w);
+        async Task<CommandResult> Gather(int visible) => await e.GatherProduceAsync(p,
+            (await Actor(e, p)).MovementEpoch, bird.Id, 15, bag.Version, visible, AnimalCollection.Ground);
+        await Travel(e, p, roomName, 2, 7); // next to the bird, too far from its egg
+        Require((await Gather(12)).Error == ErrorCode.OutOfReach, "pickup checked the stall instead of its product");
+        await Travel(e, p, roomName, 5, 7);
+        Require((await Gather(0)).Error == ErrorCode.InventoryFull && (await Gather(12)).Kind == ResultKind.Applied &&
+            (await Gather(12)).Error == ErrorCode.StaleEntity, "pickup capacity, position or replay");
+        var saved = await Snapshot(e);
+        Require(saved.Entities!.Animals.Single().Produce == null && Backpack(saved).Slots.Count(i => i == egg) == 1,
+            "pickup changed quality or duplicated a claim");
     }
 
     public static async Task Conflicts()

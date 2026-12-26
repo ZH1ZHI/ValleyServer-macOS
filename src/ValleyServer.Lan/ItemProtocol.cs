@@ -236,7 +236,8 @@ internal static partial class LobbyProtocol
         }
     }
 
-    private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null, ObjectInfo? rock = null)
+    private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null, ObjectInfo? rock = null,
+        bool spawned = true, bool flipped = false)
     {
         ObjectInfo obj = rock ?? Objects[item.DefinitionId];
         bool flavored = Workshop.Flavors.TryGetValue(item.DefinitionId, out var good);
@@ -244,11 +245,11 @@ internal static partial class LobbyProtocol
         w.Write((float)(forage?.X ?? 0)); w.Write((float)(forage?.Y ?? 0));
         w.Write(0L);
         Text(w, obj.Type);
-        w.Write(true); w.Write(true); w.Write(forage.HasValue && rock == null); Zeros(w, 2); w.Write(true);
+        w.Write(true); w.Write(true); w.Write(spawned && forage.HasValue && rock == null); Zeros(w, 2); w.Write(true);
         w.Write(0); w.Write(obj.Price); w.Write(obj.Edibility); w.Write(0);
         bool big = obj.Category == -9;
         w.Write(big); w.Write(big); w.Write(big);
-        Zeros(w, 9);
+        Zeros(w, 2); w.Write(flipped); Zeros(w, 6);
         w.Write(rock == null ? 0 : 1); // remaining hits on a breakable rock
         if (forage is { } tile)
         {

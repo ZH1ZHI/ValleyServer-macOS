@@ -19,6 +19,61 @@ class P1NetworkTests(unittest.TestCase):
         self.assertEqual(len(run.NETWORK_CASES), len(set(run.NETWORK_CASES)))
         self.assertEqual(run.parse_options(["--network-case", "field"]).network_case, ["field"])
 
+    def test_ranch_selection_and_lan_restart_are_explicit(self):
+        selected = run.parse_options(["--network-case", "ranch-controls", "--network-case", "ranch"])
+        self.assertEqual(selected.network_case, ["ranch", "buy-animal", "barn-tools", "ranch-supplies"])
+        combined = run.parse_options(["--network-case", "ranch-controls", "--network-case", "p1"])
+        self.assertCountEqual(combined.network_case, (*run.P1_CASES, "barn-tools", "ranch-supplies"))
+        endpoint = ["--lan-p1", "10.0.0.10:24761", "--network-case"]
+        for case in ("ranch-resume", "barn-tools", "barn-tools-resume", "ranch-supplies", "ranch-supplies-resume"):
+            self.assertEqual(run.parse_options([*endpoint, case]).network_case, [case])
+        for options in (["--network-case", "barn-tools-resume"], [*endpoint, "ranch-controls"]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                run.parse_options(options)
+
+    def test_ranch_dawn_targets_only_a_saved_lan_fixture(self):
+        case = "ranch-supplies-dawn"
+        option = ["--network-case", case]
+        args = run.parse_options(["--lan-p1", "10.0.0.10:24761", *option])
+        self.assertEqual(args.network_case, [case])
+        with patch("run.network_client", return_value=f"PASS LAN {case} refreshed") as client:
+            run.lan_p1(Path("build"), Path("results"), {}, args.lan_p1, case)
+            self.assertEqual(client.call_args.args[4], ["lan-p1", case, "10.0.0.10"])
+        self.assertNotIn(case, run.NETWORK_CASES)
+        for local in (option, ["--network-case", "ranch-controls", *option]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                run.parse_options(local)
+
+    def test_lan_coop_steps_target_one_private_host_and_match_the_reply(self):
+        stages = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
+                  "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
+        for step in stages:
+            with self.subTest(step=step):
+                args = run.parse_options(["--lan-p1", "10.0.0.10:24767", "--coop-step", step])
+                self.assertEqual(args.coop_step, [step])
+                self.assertIsNone(args.network_case)
+                with patch("run.network_client", return_value=f"PASS LAN {step} day") as client:
+                    run.lan_p1(Path("work"), Path("trial"), {}, args.lan_p1, step, coop=True)
+                    self.assertEqual(client.call_args.args[3:5], (24767, ["lan-coop", step, "10.0.0.10"]))
+                    if step in ("coop-store", "coop-ready", "income-0", "income-1"):
+                        self.assertGreater(client.call_args.args[5], 180)
+        for wrong in ("PASS loopback coop-build", "PASS LAN coop-ready", "PASS LAN coop-build-extra"):
+            with patch("run.network_client", return_value=wrong), self.assertRaisesRegex(RuntimeError, "LAN"):
+                run.lan_p1(Path("work"), Path("trial"), {}, args.lan_p1, "coop-build", coop=True)
+
+    def test_lan_coop_cannot_mix_steps_or_fall_back_to_loopback(self):
+        target = ["--lan-p1", "192.168.1.20:24767"]
+        visit = ["--coop-step", "coop-build"]
+        invalid = [visit, [*target, "--coop-step", "cart-buy"],
+                   ["--lan-p1", "203.0.113.2:24767", *visit], ["--lan-p1", "127.0.0.1:24767", *visit]]
+        for extra in (["--coop-step", "coop-ready"], ["--network-case", "ranch"], ["--network"],
+                      ["--server", "unused"], ["--days", "21"], ["--impaired"], ["--npc-network"],
+                      ["--forage-journey", "coop"], ["--windowed"], ["--lan-four", "10.1.2.3"]):
+            invalid.append([*target, *visit, *extra])
+        for argv in invalid:
+            with self.subTest(argv=argv), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                run.parse_options(argv)
+
     def test_lan_uses_one_explicit_case_and_the_requested_endpoint(self):
         for ip in ("10.0.0.10", "172.16.1.20", "192.168.10.1"):
             options = run.parse_options(["--lan-p1", ip + ":24761", "--network-case", "greenhouse"])

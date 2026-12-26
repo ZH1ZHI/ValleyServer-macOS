@@ -5,7 +5,7 @@ using static TestClients;
 
 internal static class HerdTests
 {
-    private static WorldSnapshot Setup(BuildingState coop)
+    internal static WorldSnapshot Setup(BuildingState coop)
     {
         var farm = RanchBuildTests.Carpenter();
         var date = new Calendar(1, 0, 3, 1200);

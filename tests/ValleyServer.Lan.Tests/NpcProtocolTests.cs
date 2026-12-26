@@ -46,18 +46,27 @@ internal static class NpcProtocolTests
         var ranch = ResidentSchedule.ResidentsAt("AnimalShop", new(1, 0, 3, 900), weather);
         var keeper = ranch.Single(r => r.Name == "Marnie");
         Check(ranch.Length == 2 && known.Add(keeper.Key) && keeper.Female &&
-            ResidentSchedule.NameOf(keeper.Key) == "Marnie" && known.Count == 10 &&
+            ResidentSchedule.NameOf(keeper.Key) == "Marnie", "ranch roster");
+        var shop = ResidentSchedule.ResidentsAt("ScienceHouse", new(1, 0, 3, 900), weather);
+        var robin = shop.Single(r => r.Name == "Robin");
+        Check(shop.Length == 2 && known.Add(robin.Key) && robin.Female &&
+            ResidentSchedule.NameOf(robin.Key) == "Robin" && known.Count == 11 &&
             ResidentSchedule.NameOf(Guid.Empty) == null, "resident roster");
         foreach (int day in Enumerable.Range(1, 14))
-            foreach (int hour in new[] { 850, 900, 1550, 1600, 1700 })
+            foreach (int hour in new[] { 850, 900, 1550, 1600, 1650, 1700 })
             {
                 var pair = ResidentSchedule.ResidentsAt("AnimalShop", new(1, 0, day, hour), weather);
                 var vendor = pair.Single(n => n.Key == keeper.Key);
                 bool open = hour is >= 900 and < 1600 && day % 7 is not (1 or 2);
                 Check(pair.Single(n => n.Name == "Shane").Key == ranch.Single(n => n.Name == "Shane").Key &&
                     (vendor.X, vendor.Y) == (open ? (12, 14) : (16, 17)), "ranch roster or opening hours");
+                var workers = ResidentSchedule.ResidentsAt("ScienceHouse", new(1, 0, day, hour), weather);
+                var carpenter = workers.Single(n => n.Key == robin.Key);
+                bool selling = hour is >= 900 and < 1700 && day % 7 != 2;
+                Check(workers.Single(n => n.Name == "Demetrius").Key == shop.Single(n => n.Name == "Demetrius").Key &&
+                    (carpenter.X, carpenter.Y) == (selling ? (8, 18) : (12, 21)), "carpenter hours or Tuesday closure");
             }
-        Console.WriteLine("PASS daily, work-hour and regional weather routes for ten stable resident IDs");
+        Console.WriteLine("PASS daily, work-hour and regional weather routes for eleven stable resident IDs");
     }
 
     private static void CheckPosition(byte[] frame, uint tick, int x, int y = 17, string npc = "Pierre",

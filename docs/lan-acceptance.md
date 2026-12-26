@@ -4,6 +4,14 @@
 
 ## 验收结果
 
+### 2026-12-26 · 牧场交互双机验收
+
+[双机报告](ranch-lan-verification.md)和[脱敏数据](evidence/ranch-mini.json)记录了同一个解压包在 Mac mini 上的 48 项联机回归、2 项居民日程、两轮八人过夜、两人普通开荒、旧档和进程占用。见[双机从零建鸡舍](#双机从零建鸡舍)复测步骤。
+
+### 2026-12-26 · 牧场交互本机验收
+
+[牧场报告](ranch-verification.md)与[脱敏记录](evidence/ranch-local.json)覆盖解压包常规和模拟弱网各 48 项、原版商店和动物交互、双人第 1 至 57 天、旧档副本、八人连续 112 晚与异常退出恢复。该阶段只用一台 Mac。同一包的跨机结果见上方双机报告。
+
 ### 2026-12-26 · P1 玩法验收
 
 [完整报告](p1-verification.md)记录了 14 个专项在三种环境中的结果、八人连续 112 晚、双人普通新档、旧档升级和首轮失败原因。[分组回归](#p1-分组回归)可以单测一个场景，也可以批量运行全部 P1 玩法。以下早期记录保留当时的版本和数字。
@@ -223,6 +231,25 @@ python3 -B "$runner" --server "$server" --network-case p1 --impaired
 
 `--network-case p1` 会去除重复选择。完整的 `--network` 也包含这些用例。另见[普通双人开荒](fresh-farm.md)，其中 `--forage-journey coop` 从第 1 天开始，不预置鸡舍或资金。
 
+### 本机牧场回归
+
+`ranch-controls` 运行四个双人场景及相应的重连和过夜检查，共八次运行。它与 `p1` 共用前两个场景，两组可以一起选，重复的用例只跑一次。完整的 `--network` 包含这四个场景。
+
+| 场景 | 检查内容 | 后续运行 |
+| --- | --- | --- |
+| `ranch` | 原版动物门、干草、抚摸、两人争抢一枚鸡蛋及经验归属 | 反序重登 |
+| `buy-animal` | 用 `!animal` 买鸡、同步住户和共享余额 | 无 |
+| `barn-tools` | 奶桶、剪刀、三种品质和三笔唯一产物 | 反序重登 |
+| `ranch-supplies` | 罗宾和玛妮的原版菜单、建材分格、两人共用钱包、个人工具限购 | 反序重登，再过一夜 |
+
+```sh
+python3 -B "$runner" --server "$server" --network-case ranch-controls
+python3 -B "$runner" --server "$server" --network-case ranch-controls --impaired
+python3 -B "$runner" --server "$server" --forage-journey coop --impaired
+```
+
+前两条使用专用存档。最后一条从普通农场第 1 天开始。三条命令都在本机用临时端口运行，不会打开游戏窗口。游戏库只参与客户端测试。
+
 ### 在另一台 Mac 上复测 P1 用例
 
 先在开发机生成要测的专用存档。以下以 `field` 为例。这套测试会实际改动世界和角色，请使用一次性目录。不要指向日常游玩的服务器。
@@ -245,7 +272,51 @@ printf '%s\n' "$trial/field"
 python3 -B tests/ValleyServer.Lan.GameTests/run.py --lan-p1 192.168.1.20:24761 --network-case field
 ```
 
-两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。它不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
+两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。对于已经跑完并停服保存的牧场用例，重开同一目录后可单独指定 `ranch-resume`、`barn-tools-resume` 或 `ranch-supplies-resume`。
+
+要验证玛妮次日的工具限购，请依次运行 `ranch-supplies`、`ranch-supplies-resume`、`ranch-supplies-dawn`。每段结束后正常停服保存，再用**同一测试档**重新开服。最后一段推进到第 5 天，核对限购已清空、工具仍在、余额为 4,850g。本机 `--network-case ranch-supplies` 已自动串起这三段。
+
+`--lan-p1` 不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
+
+### 双机从零建鸡舍
+
+`--lan-p1` 还可以搭配 `--coop-step`，每次只连两名无窗口客户端，完成普通农场的一段操作。它与 `--network-case` 互斥。请用**新建的双人共享钱包测试档**，不要对日常存档运行。本流程实际跨过 56 晚，改变背包、资金和建筑。
+
+在开服 Mac 的解压目录里只创建一次测试目录。把示例地址换成这台 Mac 的局域网地址。
+
+```sh
+trial=$(mktemp -d "$HOME/Documents/coop-test.XXXXXXXX")
+printf '%s\n' "$trial"
+./start.sh --bind 192.168.1.20 --port 24767 --data "$trial" --new-players 2
+```
+
+在安装了游戏的开发机上，从仓库根目录运行第一段。两台 Mac 的端口必须一致。
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/run.py \
+  --lan-p1 192.168.1.20:24767 --coop-step spring
+```
+
+每段都等开发机打印 `PASS LAN` 和对应阶段名。客户端退出后，在开服 Mac 用 Ctrl+C 正常停服，等到 `Shutdown saved revision`。下一段只重跑同一个 `./start.sh` 命令，沿用原目录。再把开发机命令末尾的阶段名换成下一行。不要重新创建目录，也不要让其他玩家进入这份测试档。
+
+| 阶段 | 操作 | 结束时的游戏日 | 共享余额 |
+| --- | --- | ---: | ---: |
+| `spring` | 第一轮采集 | 1 | 0g |
+| `spring-resume` | 反序重连 | 1 | 0g |
+| `spring-market` | 第一笔出货结算 | 2 | 195g |
+| `ranch-funds` | 继续筹款 | 4 | 585g |
+| `income-0` | 采集出货 25 晚 | 29 | 5,460g |
+| `income-1` | 采集出货 21 晚 | 50 | 10,290g |
+| `coop-store` | 等罗宾开门 | 50 | 10,290g |
+| `coop-build` | 菜单买料，使用 `!build` | 50 | 1,390g |
+| `coop-ready` | 等完工，到玛妮柜台 | 53 | 1,390g |
+| `coop-stock` | 使用 `!animal` 买鸡，菜单买干草 | 53 | 340g |
+| `coop-care` | 喂食、抚摸、拾蛋和出货 | 57 | 390g |
+| `coop-confirm` | 重登核对首枚鸡蛋收入 | 57 | 390g |
+
+日期或共享余额不匹配时，测试客户端会在操作前退出。连接和断开本身会推进存档修订号。相同日期和余额可能对应多个阶段，仍需按顺序执行。中断后先核对开发机的 `pair.log` 和服务端存档，避免重复购买。仅在本机复测时，用上方的 `--forage-journey coop` 一次跑完。
+
+**Two-Mac coop test.** Start a new shared-wallet farm with two slots. Use the same private IPv4 address and UDP port on both Macs. Run the steps in table order, one per client command. Wait for the matching `PASS LAN` marker and client exit, stop the host with Ctrl+C, wait for the shutdown save, then relaunch it with the same data directory. The day and balance columns show the expected end state. A mismatch before a step stops the scripted actions. These two values alone cannot identify the right save or step. Use a disposable farm and check the logs before retrying.
 
 ### 本机模拟延迟、丢包和重复包
 

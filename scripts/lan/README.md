@@ -6,6 +6,8 @@
 
 普通开服双击 `启动独立服.command` 或运行 `./start.sh`。新档可种植、建造鸡舍和畜棚、饲养动物、加工物品并下到矿井第 120 层。下方场景测试档另存。
 
+建材和牧场物资可从罗宾和玛妮的柜台菜单购买。原版客户端可直接开关动物门、放置干草、抚摸动物、拾蛋、挤奶和剪毛。建造、升级和买动物仍用游戏内聊天框，详见[牧场操作](../../docs/p1-gameplay.md#zh)。
+
 **客户端模组（实验性）**　原版可直接加入。使用 SMAPI 时，先只开本地界面类模组，用相同的局域网地址加入。服务端不需要安装 SMAPI，也不支持同步自定义物品、地图或模组消息。遇到异常时，请先用原版复测。
 
 ## 想先逛地图、找人对话或买种子？
@@ -14,7 +16,7 @@
 
 - 和店主交谈后，在柜台前打开购买菜单。支持防风草种子 20g、青豆种子 60g。把商品放进背包后结算。也可在柜台前输入 `!buy 472 4` 批量购买，或用 `!sell 24 2` 卖出两个普通防风草。每单限一种物品，可跨多个格子。
 - 杂货店另收青豆，第 15 天起售初级肥料。铁匠铺交易铜矿石，鱼店交易鱼饵，购买鱼饵需要钓鱼 2 级。柜台 09:00 开始结算，铁匠铺和牧场 16:00 截止，杂货店和鱼店 17:00 截止。原版菜单可能会显示未接入的商品。
-- 有 10 名室内居民，其中 9 名按日期、时段和天气换位，玛妮按牧场营业时间到岗。对话和礼物按玩家单独保存，每位居民每天最多收一件，每七天最多收两件。
+- 有 11 名室内居民，其中 9 名按日期、时段和天气换位，玛妮和罗宾按各自的营业时间到岗。对话和礼物按玩家单独保存，每位居民每天最多收一件，每七天最多收两件。
 - 在矿洞入口 (18,13) 附近，聊天框发送 `!attack` 可命中练习目标。两次攻击需间隔至少 0.8 秒。目标没有反击或掉落，重启服务后恢复。测试角色已跳过矿洞初次剧情。
 - 矿井大厅 (23,9) 的梯子通往第一层。靠近目标会受伤，用锄头击中两次可将其击败，从入口上方的梯子返回。目标状态按游戏日保存，同层玩家通过聊天提示看到受击后的生命值。
 - 从 (11,6) 可以下到第二层。战斗层每天一只固定敌人，类型、血量、经验和掉落随楼层变化。用 `!mine` 查状态，在大厅用 `!sword` 和 `!pickaxe` 领取工具。队伍每深入五层解锁一站电梯，最深第 120 层。接触伤害保留 1 HP，死亡和救援流程仍在开发。
@@ -90,6 +92,8 @@
 
 ## New farms
 
+Use the vanilla shop menus for building materials and ranch supplies. Right-click the animal door, place hay, pet livestock, collect eggs, milk and shear with the usual controls. See the [ranch guide](../../docs/p1-gameplay.md#en) for the chat commands to build, upgrade and buy animals.
+
 New farms default to four playable slots. Use `./start.sh --new-players 8 --data ./farm-eight` to create an eight-player farm. Valid counts are 1–8. The host takes no slot. Existing saves retain their original capacity.
 
 Stop safely. For a two-player farm run `./start.sh --data ./farm --expand-players 4`. For a four-player farm use `--expand-players 8`. Substitute the real farm path. Each step verifies a separate `ValleyBackup-…` snapshot beside the farm before updating it. To roll back, copy the desired backup into a fresh directory and open the copy with `--data`.
@@ -104,7 +108,7 @@ New worlds have 31 year-round sites, including six mineral pickups in the first 
 
 ## Scene test in English
 
-Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. At the general store, try `!buy 472 4` for parsnip seeds or `!sell 24 2` to sell two normal parsnips. Each order can span multiple slots for one product. Blacksmith trades include copper ore. Fish shop purchases of bait require Fishing level 2. The menu may show unsupported items. Ten indoor residents support dialogue. Friendship records are per player, with one gift per villager per day and two per week. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Take the ladder at (23, 9) to enter the first floor. Team elevator stops unlock every five floors, down to 120. The [P1 guide](../../docs/p1-gameplay.md#en) covers mining, combat and smelting. Full combat, death and rescue are pending.
+Run `启动场景测试.command` and join `127.0.0.1` from Co-op → Join LAN Game. A new test world starts at the general store on Spring 2 at 12:30 with four separate 100g purses. It uses `scene-test-data/`. Stop with Ctrl+C before switching to the normal launcher. At the general store, try `!buy 472 4` for parsnip seeds or `!sell 24 2` to sell two normal parsnips. Each order can span multiple slots for one product. Blacksmith trades include copper ore. Fish shop purchases of bait require Fishing level 2. The menu may show unsupported items. Eleven indoor residents support dialogue. Friendship records are per player, with one gift per villager per day and two per week. The training encounter at the mine entrance uses `!attack` twice, at least 0.8 seconds apart. It resets on restart. Take the ladder at (23, 9) to enter the first floor. Team elevator stops unlock every five floors, down to 120. The [P1 guide](../../docs/p1-gameplay.md#en) covers mining, combat and smelting. Full combat, death and rescue are pending.
 
 Inspect the Crafts Room scroll and visit the Wizard the following day to contribute items. Each of the 26 material bundles has a valid combination. Some ingredients depend on the shared traveling cart at Forest (27, 11) on Fridays and Sundays from 06:00 until 20:00. Stock varies. Allow multiple game years.
 

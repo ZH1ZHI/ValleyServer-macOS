@@ -602,10 +602,12 @@ internal sealed partial class Pair
         }
     }
 
-    public static void Spring(int port, bool resume)
+    public static void Spring(int port, bool resume) => Spring(port, resume, null);
+
+    private static void Spring(int port, bool resume, CoopVisit visit)
     {
-        using var a = new Pair();
-        using var b = new Pair();
+        using var a = new Pair(visit?.Address);
+        using var b = new Pair(visit?.Address);
         if (resume)
         {
             b.Join(port, 2, "Mountain");
@@ -618,6 +620,7 @@ internal sealed partial class Pair
         }
         a.Peer(2);
         b.Peer(1);
+        visit?.Check(a, b);
         var walk = new ForageWalk(a, b, resume ? a.outside.Value : a.Map);
         if (!resume)
         {
@@ -630,19 +633,22 @@ internal sealed partial class Pair
             b.Actor.Items[9].Quality == 1 && a.Actor.experiencePoints[2] == 14 && b.Actor.experiencePoints[2] == 14 &&
             !a.outside.Value.objects.ContainsKey(new Vector2(14, 37)) &&
             !b.outside.Value.objects.ContainsKey(new Vector2(14, 37)), "spring inventory and location");
-        Console.WriteLine("PASS loopback fresh spring collection, four original actions and silver quality" +
+        string transport = visit == null ? "loopback" : "LAN " + visit.Step;
+        Console.WriteLine($"PASS {transport} fresh spring collection, four original actions and silver quality" +
             (resume ? " after restart and reverse login" : ""));
     }
 
     private void Notice(string contains) => Expect(10, -2, r =>
         Require(r.ReadInt64() == id && r.ReadInt16() == 0 && r.ReadString().Contains(contains), "private notice"));
 
-    public static void ForageJourney(int port, string phase, int days)
+    public static void ForageJourney(int port, string phase, int days) => ForageJourney(port, phase, days, null);
+
+    private static void ForageJourney(int port, string phase, int days, CoopVisit visit)
     {
         if (phase.StartsWith("coop-")) Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
         if (phase == "cart-funds") ForageWalk.CheckCartCatalog();
-        using var a = new Pair();
-        using var b = new Pair();
+        using var a = new Pair(visit?.Address);
+        using var b = new Pair(visit?.Address);
         string start = phase switch
         {
             "spring-rest" or "spring-market" or "race-confirm" or "race-refresh" or "race-return" => "Mountain",
@@ -678,6 +684,7 @@ internal sealed partial class Pair
         }
         a.Peer(2);
         b.Peer(1);
+        visit?.Check(a, b);
         var walk = new ForageWalk(a, b, start == null ? a.Home : a.outside.Value);
         if (phase == "spring-rest")
         {
@@ -787,6 +794,7 @@ internal sealed partial class Pair
         else if (phase is "embark" or "sail-pair") walk.FirstSailing();
         else if (phase == "ferry-confirm") walk.VerifyReturn();
         else throw new ArgumentOutOfRangeException(nameof(phase));
-        Console.WriteLine($"PASS loopback {phase} day {a.host.Value.stats.DaysPlayed}");
+        string transport = visit == null ? "loopback " + phase : "LAN " + visit.Step;
+        Console.WriteLine($"PASS {transport} day {a.host.Value.stats.DaysPlayed}");
     }
 }

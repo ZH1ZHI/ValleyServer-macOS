@@ -1,0 +1,635 @@
+{
+  "test_date": "2026-12-26",
+  "host": {
+    "machine": "Mac mini",
+    "processor": "Apple M4",
+    "memory_gib": 32,
+    "os": "macOS 15.8.3 arm64",
+    "source_commit": "8ad455a8caa9a1721cee228431f7a582b1c8799d",
+    "zip_bytes": 30397458,
+    "zip_sha256": "e1a721f5847a0d6c7e39e3235713298b8e71813e088d5152ef228c375fd68848",
+    "assemblies_sha256": {
+      "ValleyServer.Lan.dll": "a05c448cd8c67e8ac5a36b33879ca4571baf75e29c43a8c87d6205d9f6b3b111",
+      "ValleyServer.Standalone.dll": "6b811e1558058852e2a9981d205184d3b6852befd5276fa9abf2642d12257106"
+    },
+    "sdk_on_path": false
+  },
+  "clients": {
+    "machines": 1,
+    "assembly": "1.6.15.24356",
+    "connection": "private LAN over UDP",
+    "windowed": false,
+    "test_driver_commit": "a86103cbc390eba9876294262d000209950a5a6e"
+  },
+  "runs": {
+    "engine": 329,
+    "lan": 252,
+    "stability": 2,
+    "joins_warps_and_departures": 30,
+    "interrupted_host_recovered": true,
+    "local_python": 52,
+    "local_ranch_fault_injection": 8,
+    "local_ordinary_coop_steps": 12
+  },
+  "lan": {
+    "network": 48,
+    "npc_schedule": 2,
+    "between_status_samples": 6,
+    "sampled_peak_under_join_count": 12,
+    "direct_lan_p1": 20,
+    "temporary_test_peer_address_override": 30,
+    "fields": [
+      "case",
+      "day",
+      "revision",
+      "join_order",
+      "sampled_online_peak"
+    ],
+    "cases": [
+      [
+        "pair",
+        2,
+        23,
+        "1,2",
+        2
+      ],
+      [
+        "resume",
+        2,
+        27,
+        "2,1",
+        0
+      ],
+      [
+        "separate",
+        2,
+        18,
+        "1,2",
+        2
+      ],
+      [
+        "gift",
+        1,
+        7,
+        "1,2",
+        2
+      ],
+      [
+        "resident",
+        1,
+        10,
+        "1,2",
+        1
+      ],
+      [
+        "resident-resume",
+        1,
+        12,
+        "1",
+        0
+      ],
+      [
+        "four",
+        113,
+        1137,
+        "1,2,3,4",
+        4
+      ],
+      [
+        "four-resume",
+        113,
+        1145,
+        "4,3,2,1",
+        2
+      ],
+      [
+        "cabin",
+        1,
+        17,
+        "1,2",
+        2
+      ],
+      [
+        "craft",
+        1,
+        10,
+        "1,2",
+        2
+      ],
+      [
+        "craft-resume",
+        1,
+        12,
+        "1",
+        0
+      ],
+      [
+        "barriers",
+        2,
+        22,
+        "1,2",
+        2
+      ],
+      [
+        "rows",
+        1,
+        18,
+        "1,2",
+        2
+      ],
+      [
+        "forage",
+        2,
+        18,
+        "1,2",
+        2
+      ],
+      [
+        "storage",
+        1,
+        16,
+        "1,2",
+        2
+      ],
+      [
+        "legacy",
+        1,
+        15,
+        "1,2",
+        2
+      ],
+      [
+        "sign",
+        1,
+        12,
+        "1,2",
+        1
+      ],
+      [
+        "sign-resume",
+        1,
+        16,
+        "1,2",
+        1
+      ],
+      [
+        "field",
+        5,
+        43,
+        "1,2",
+        2
+      ],
+      [
+        "orchard",
+        59,
+        70,
+        "1,2",
+        2
+      ],
+      [
+        "woodlot",
+        27,
+        66,
+        "1,2",
+        2
+      ],
+      [
+        "greenhouse",
+        127,
+        205,
+        "1,2",
+        0
+      ],
+      [
+        "ranch",
+        4,
+        215,
+        "1,2",
+        2
+      ],
+      [
+        "ranch-resume",
+        4,
+        219,
+        "2,1",
+        0
+      ],
+      [
+        "buy-animal",
+        4,
+        205,
+        "1,2",
+        2
+      ],
+      [
+        "workshop",
+        1,
+        16,
+        "1,2",
+        2
+      ],
+      [
+        "smelting",
+        1,
+        13,
+        "1,2",
+        2
+      ],
+      [
+        "preserves",
+        8,
+        27,
+        "1,2",
+        2
+      ],
+      [
+        "passive",
+        5,
+        21,
+        "1,2",
+        2
+      ],
+      [
+        "elevator",
+        1,
+        18,
+        "1,2",
+        2
+      ],
+      [
+        "combat",
+        1,
+        10,
+        "1,2",
+        2
+      ],
+      [
+        "sword",
+        1,
+        10,
+        "1,2",
+        2
+      ],
+      [
+        "mining",
+        1,
+        12,
+        "1,2",
+        2
+      ],
+      [
+        "barn-tools",
+        14,
+        214,
+        "1,2",
+        2
+      ],
+      [
+        "barn-tools-resume",
+        14,
+        218,
+        "2,1",
+        0
+      ],
+      [
+        "ranch-supplies",
+        4,
+        368,
+        "1,2",
+        2
+      ],
+      [
+        "ranch-supplies-resume",
+        4,
+        372,
+        "2,1",
+        1
+      ],
+      [
+        "ranch-supplies-dawn",
+        5,
+        461,
+        "2,1",
+        2
+      ],
+      [
+        "rebase",
+        1,
+        9,
+        "1,2",
+        2
+      ],
+      [
+        "outdoors",
+        1,
+        28,
+        "1,2",
+        2
+      ],
+      [
+        "outdoors-resume",
+        2,
+        43,
+        "2,1",
+        2
+      ],
+      [
+        "spring",
+        1,
+        220,
+        "1,2",
+        2
+      ],
+      [
+        "spring-resume",
+        1,
+        224,
+        "2,1",
+        2
+      ],
+      [
+        "spring-market",
+        2,
+        342,
+        "2,1",
+        2
+      ],
+      [
+        "woods",
+        2,
+        641,
+        "1,2",
+        2
+      ],
+      [
+        "woods-resume",
+        2,
+        645,
+        "2,1",
+        1
+      ],
+      [
+        "dock-pair",
+        128,
+        394,
+        "2,1",
+        2
+      ],
+      [
+        "sail-pair",
+        127,
+        220,
+        "2,1",
+        2
+      ],
+      [
+        "npc-day",
+        2,
+        19,
+        "1,2",
+        2
+      ],
+      [
+        "npc-resume",
+        2,
+        23,
+        "2,1",
+        2
+      ]
+    ],
+    "four_player_nights": 112,
+    "eight_player": {
+      "synchronized_nights": 112,
+      "peer_references": 56,
+      "extra_connection_denied": true,
+      "retained_snapshot_hashes": 16,
+      "changes_after_rejoin": [
+        "Revision"
+      ],
+      "checkpoints": [
+        {
+          "case": "new",
+          "day": 113,
+          "revision": 2051,
+          "joins": "1,2,3,4,5,6,7,8,8",
+          "sampled_online": 8,
+          "snapshots": 16
+        },
+        {
+          "case": "rejoin",
+          "day": 113,
+          "revision": 2067,
+          "joins": "8,7,6,5,4,3,2,1",
+          "sampled_online": 8,
+          "snapshots": 18
+        }
+      ]
+    },
+    "eight_player_repeat": {
+      "synchronized_nights": 112,
+      "peer_references": 56,
+      "extra_connection_denied": true,
+      "retained_snapshot_hashes": 16,
+      "changes_after_rejoin": [
+        "Revision"
+      ],
+      "checkpoints": [
+        {
+          "case": "new",
+          "day": 113,
+          "revision": 2051,
+          "joins": "1,2,3,4,5,6,7,8,8",
+          "sampled_online": 8,
+          "snapshots": 16
+        },
+        {
+          "case": "rejoin",
+          "day": 113,
+          "revision": 2067,
+          "joins": "8,7,6,5,4,3,2,1",
+          "sampled_online": 8,
+          "snapshots": 18
+        }
+      ]
+    }
+  },
+  "coop": {
+    "ordinary_days": 57,
+    "nights": 56,
+    "lan_cli_checkpoints": [
+      {
+        "case": "spring",
+        "nights": 0,
+        "gold": 0,
+        "flows": 4,
+        "bin_clicks": 0,
+        "revision": 221,
+        "day": 1
+      },
+      {
+        "case": "spring-resume",
+        "nights": 0,
+        "gold": 0,
+        "flows": 4,
+        "bin_clicks": 0,
+        "revision": 225,
+        "day": 1
+      },
+      {
+        "case": "spring-market",
+        "nights": 1,
+        "gold": 195,
+        "flows": 8,
+        "bin_clicks": 4,
+        "revision": 343,
+        "day": 2
+      },
+      {
+        "case": "ranch-funds",
+        "nights": 2,
+        "gold": 585,
+        "flows": 20,
+        "bin_clicks": 4,
+        "revision": 951,
+        "day": 4
+      },
+      {
+        "case": "income-0",
+        "nights": 25,
+        "gold": 5460,
+        "flows": 124,
+        "bin_clicks": 4,
+        "revision": 7945,
+        "day": 29
+      },
+      {
+        "case": "income-1",
+        "nights": 21,
+        "gold": 10290,
+        "flows": 190,
+        "bin_clicks": 3,
+        "revision": 12454,
+        "day": 50
+      },
+      {
+        "case": "coop-store",
+        "nights": 0,
+        "gold": 10290,
+        "flows": 190,
+        "bin_clicks": 0,
+        "revision": 12588,
+        "day": 50
+      },
+      {
+        "case": "coop-build",
+        "nights": 0,
+        "gold": 1390,
+        "flows": 202,
+        "bin_clicks": 0,
+        "revision": 12680,
+        "day": 50
+      },
+      {
+        "case": "coop-ready",
+        "nights": 3,
+        "gold": 1390,
+        "flows": 202,
+        "bin_clicks": 0,
+        "revision": 12810,
+        "day": 53
+      },
+      {
+        "case": "coop-stock",
+        "nights": 0,
+        "gold": 340,
+        "flows": 203,
+        "bin_clicks": 0,
+        "revision": 12898,
+        "day": 53
+      },
+      {
+        "case": "coop-care",
+        "nights": 4,
+        "gold": 390,
+        "flows": 208,
+        "bin_clicks": 1,
+        "revision": 13211,
+        "day": 57
+      },
+      {
+        "case": "coop-confirm",
+        "nights": 0,
+        "gold": 390,
+        "flows": 208,
+        "bin_clicks": 0,
+        "revision": 13215,
+        "day": 57
+      }
+    ],
+    "first_lan_run_revisions": [
+      220,
+      224,
+      342,
+      950,
+      7940,
+      12448,
+      12582,
+      12674,
+      12804,
+      12892,
+      13205,
+      13209
+    ],
+    "prior_standalone_day50_copy_revisions": [
+      12668,
+      12798,
+      12886,
+      13199,
+      13203
+    ],
+    "prior_standalone_source_changed": false,
+    "all_ordinary_checkpoints_match_local_day_gold_flows_nights_bin_clicks": true,
+    "invalid_day_and_wrong_gold_tests": {
+      "cases": 2,
+      "fields_changed": [
+        "Revision"
+      ]
+    }
+  },
+  "shared_cart": {
+    "stages": 7,
+    "item": "(O)334",
+    "price": 200,
+    "initial": 5,
+    "remaining_after_rejoin": 4,
+    "buy_day": 5,
+    "reset_day": 6,
+    "wallet_unchanged_after_reset": true
+  },
+  "measurements": {
+    "scope": "Host process only. RSS from ps. CPU time delta divided by elapsed wall time, one logical core = 100%.",
+    "interval": "approximately one second",
+    "active_workload": "accelerated overnight sync",
+    "idle_samples_discarded": 30,
+    "idle": {
+      "samples": 61,
+      "wall_seconds": 62,
+      "rss_mib_median": 85.0,
+      "rss_mib_peak": 85.6,
+      "cpu_one_core_percent": 3.9
+    },
+    "full": {
+      "samples": 179,
+      "wall_seconds": 183,
+      "rss_mib_median": 155.5,
+      "rss_mib_peak": 161.9,
+      "cpu_one_core_percent": 11.1
+    }
+  },
+  "unverified": [
+    "human play",
+    "Finder prompts",
+    "WAN and FRP",
+    "SMAPI combinations"
+  ]
+}

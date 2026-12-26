@@ -14,6 +14,7 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     DailyConditions Conditions, DungeonDifficulty Difficulty, int Walnuts, int WalnutsFound, int Health = 100, int MaxHealth = 100)
 {
     public ImmutableArray<CartSelection> Cart { get; init; } = [];
+    public ImmutableArray<string> PurchasedRanchTools { get; init; } = [];
     public RestorationState Restoration { get; init; } = new();
     public bool CenterIntroduced { get; init; }
     public int DeepestMineFloor { get; init; }
@@ -46,6 +47,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
     WalletMode WalletMode, long Gold)
 {
     public ImmutableArray<CartSelection> Cart { get; init; } = [];
+    public ImmutableArray<string> PurchasedRanchTools { get; init; } = [];
     public ImmutableArray<ResidentFriendship> Friendships { get; init; } = [];
     public long DayId { get; init; }
     public int DeepestMineFloor { get; init; }
@@ -64,7 +66,8 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         var bag = world.Entities!.Inventories.Single(b => b.Id == InventoryModel.BackpackId(player.Id));
         return Project(player, bag, world.Wallet, world.Shipping, world.Bonds, world.Calendar.DayId) with
         {
-            Restoration = world.Restoration, Cart = TravelingCart.Sold(world.WorldId, world.Shop)
+            Restoration = world.Restoration, Cart = TravelingCart.Sold(world.WorldId, world.Shop),
+            PurchasedRanchTools = world.Shop.RanchToolsFor(player.Id)
         };
     }
 
@@ -89,7 +92,10 @@ public sealed partial class ServerEngine
         TryPlayer(sessionId, out var actor) && actor.PlayerId == playerId
             ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet,
                 _shipping, _bonds, _calendar.DayId) with
-                { Restoration = _restoration.For(playerId), Cart = TravelingCart.Sold(_worldId, _shop) }
+                {
+                    Restoration = _restoration.For(playerId), Cart = TravelingCart.Sold(_worldId, _shop),
+                    PurchasedRanchTools = _shop.RanchToolsFor(playerId)
+                }
             : null);
 
 
@@ -133,6 +139,7 @@ public sealed partial class ServerEngine
                 {
                     Restoration = _restoration.For(player.Id),
                     Cart = TravelingCart.Sold(_worldId, _shop),
+                    PurchasedRanchTools = _shop.RanchToolsFor(playerId),
                     CenterIntroduced = HasTravelFlag(TravelProgress.Center),
                     DeepestMineFloor = Math.Max(player.Mine.Deepest, player.Mine.ShaftDepth),
                     MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site
