@@ -407,7 +407,7 @@ def validate_garden(case, world):
     planted, harvested, balance, version, products, gold, slot = {
         "summer": (260, 273, 365, 20, [256, 260, 258, 254], "cc-254", 1),
         "fall": (281, 295, 95, 29, [270, 272, 276, 280], "cc-276", 2),
-        "gold": (337, 340, 179, 31, [], "turnip", 0),
+        "gold": (337, 341, 179, 31, [], "turnip", 0),
     }[season]
     state = world["Restoration"]
     day = harvested if step == "harvest" else planted

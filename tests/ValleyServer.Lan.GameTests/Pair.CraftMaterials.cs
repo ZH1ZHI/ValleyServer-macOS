@@ -98,7 +98,8 @@ internal sealed partial class Pair
             Go("BusStop");
             Go("Farm");
             Go("Cabin");
-            Rest();
+            // Four parsnip nights already put us at day 341. Start collecting
+            // today so the five days of gathering still pay out before the bus trip.
             Earn(5);
             VerifyBusProgress(1154);
         }
