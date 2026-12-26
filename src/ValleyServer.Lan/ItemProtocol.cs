@@ -190,7 +190,14 @@ internal static partial class LobbyProtocol
         switch (item.DefinitionId)
         {
             case "tool":
-                Tool(w, item, "Hoe", "Hoe", 21, 47);
+            case "watering-can":
+                var grade = FarmToolProfile.For(item);
+                Tool(w, item, grade.Type, grade.Name, grade.Sprite, grade.Icon, grade.ItemId);
+                if (item.DefinitionId == "watering-can")
+                {
+                    w.Write(false);
+                    w.Write(item.Instance?.Charge ?? 0);
+                }
                 break;
             case "scythe":
             case "rusty-sword":
@@ -205,10 +212,6 @@ internal static partial class LobbyProtocol
             case "pickaxe":
                 Tool(w, item, "Pickaxe", "Pickaxe", 105, 131);
                 w.Write(0);
-                break;
-            case "watering-can":
-                Tool(w, item, "WateringCan", "Watering Can", 273, 296);
-                w.Write(false); w.Write(item.Instance?.Charge ?? 0);
                 break;
             case "milk-pail":
                 Tool(w, item, "MilkPail", "Milk Pail", 6, 6);

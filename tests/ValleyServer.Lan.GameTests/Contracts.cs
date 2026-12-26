@@ -349,6 +349,33 @@ internal static class Contracts
         Read("clock", 12, world.Read);
         for (int i = 0; i < 20; i++) world.TickTree();
         Check(((NetInt)typeof(NetWorldState).GetField("timeOfDay", Flags).GetValue(world.Value)).Value == 610, "clock");
+        var tools = new NetFarmerRoot(new Farmer());
+        using (var sink = new BinaryWriter(Stream.Null)) tools.CreateConnectionPacket(sink, 2L);
+        tools.MarkClean();
+        Read("upgraded-tools", 0, r =>
+        {
+            Check(r.ReadInt64() == 1, "private collection of upgraded tools");
+            tools.Read(r);
+        });
+        for (int i = 0; i < 20; i++) tools.TickTree();
+        tools.MarkClean();
+        tools.TickTree();
+        string[] metals = { "Copper", "Steel", "Gold", "Iridium" };
+        for (int i = 0; i < 8; i++)
+        {
+            var item = (Tool)tools.Value.Items[i];
+            var model = (Tool)ItemRegistry.Create("(T)" + metals[i % 4] + (i < 4 ? "Hoe" : "WateringCan"));
+            Check(item.GetType() == model.GetType() && item.QualifiedItemId == model.QualifiedItemId &&
+                item.UpgradeLevel == model.UpgradeLevel && item.Name == model.Name &&
+                item.InitialParentTileIndex == model.InitialParentTileIndex && item.IndexOfMenuItemView == model.IndexOfMenuItemView,
+                "upgraded tool identity " + model.ItemId + " got " + item.ItemId);
+            if (item is WateringCan received)
+                Check(received.WaterLeft == 7 && received.waterCanMax == ((WateringCan)model).waterCanMax,
+                    "upgraded watering can capacity " + item.ItemId);
+            tools.Value.Items[i] = model;
+        }
+        using (var file = new BinaryWriter(File.Create("data/tool-replacements"))) tools.Write(file);
+        Console.WriteLine("PASS eight client tool grades, held sprites, names and water capacities");
         var player = new NetFarmerRoot(Game1.player);
         using (var sink = new BinaryWriter(Stream.Null)) player.CreateConnectionPacket(sink, 2L);
         player.MarkClean();

@@ -32,6 +32,7 @@ internal static class RefillTests
 
     public static async Task Run()
     {
+        ToolGradeTests.Profiles();
         var fresh = LobbySnapshot.NewFarm();
         Check(fresh.Entities!.ItemDefinitions.Single(d => d.Id == "watering-can").WaterCapacity == 40 &&
             fresh.Entities.Inventories.Where(b => b.Id.StartsWith("player:", StringComparison.Ordinal))

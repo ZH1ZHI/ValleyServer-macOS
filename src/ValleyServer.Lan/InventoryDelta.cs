@@ -129,16 +129,16 @@ internal static partial class LobbyProtocol
         int quality = item.Int32();
         if (quantity < 1 || quality is not (0 or 1 or 2 or 4) || item.Boolean() || item.Int32() != 0) return false;
         int suffix = item.Left;
+        var grade = FarmToolProfile.Identify(type, id, name, length);
         string? definition = (type, id) switch
         {
-            ("StardewValley.Tools.Hoe", "Hoe") when length == 287 => "tool",
+            _ when grade != null && category == -99 && quantity == 1 => grade.Definition,
             ("StardewValley.Tools.MeleeWeapon", "47") when length == 338 && category == -99 &&
                 name == "Scythe" && quantity == 1 && quality == 0 => "scythe",
             ("StardewValley.Tools.MeleeWeapon", "0") when length == 342 && category == -98 &&
                 name == "Rusty Sword" && quantity == 1 && quality == 0 => "rusty-sword",
             ("StardewValley.Tools.Pickaxe", "Pickaxe") when length == 299 && category == -99 &&
                 name == "Pickaxe" && quantity == 1 && quality == 0 => "pickaxe",
-            ("StardewValley.Tools.WateringCan", "WateringCan") when length == 309 => "watering-can",
             ("StardewValley.Tools.MilkPail", "MilkPail") when length == 302 && category == -99 &&
                 name == "Milk Pail" && quantity == 1 && quality == 0 => "milk-pail",
             ("StardewValley.Tools.Shears", "Shears") when length == 297 && category == -99 &&
@@ -162,7 +162,7 @@ internal static partial class LobbyProtocol
         {
             item.Take(13);
             upgrade = item.Int32();
-            if (upgrade is < 0 or > 4) return false;
+            if (upgrade is < 0 or > 4 || grade != null && grade.Level != upgrade) return false;
             if (definition is ("fishing-rod" or "rusty-sword" or "scythe") && upgrade != 0) return false;
         }
         // The last field identifies the requested can. Only a server-owned instance

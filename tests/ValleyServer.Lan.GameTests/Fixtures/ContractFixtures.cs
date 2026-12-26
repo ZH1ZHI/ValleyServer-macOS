@@ -82,6 +82,14 @@ internal static class ContractFixtures
         var version = new NetVersion(0, 1);
         state = state with { DeepestMineFloor = 1 };
         Write("bag", LobbyProtocol.PrivateUpdate(1, version, LobbyProtocol.PlayerChanges(null, state, version)));
+        var tools = state.Backpack.Slots.ToBuilder();
+        for (int i = 0; i < 4; i++)
+        {
+            tools[i] = new("tool", 1, Instance: new(Guid.NewGuid(), i + 1));
+            tools[i + 4] = new("watering-can", 1, Instance: new(Guid.NewGuid(), i + 1, Charge: 7));
+        }
+        var graded = state with { Backpack = state.Backpack with { Slots = tools.ToImmutable() } };
+        Write("upgraded-tools", LobbyProtocol.PrivateUpdate(1, version, LobbyProtocol.PlayerChanges(null, graded, version)));
         Write("owner-depth", LobbyProtocol.PrivateUpdate(1, new(0, 2),
             LobbyProtocol.PlayerChanges(state, state with { DeepestMineFloor = 2 }, new(0, 2))));
         var tile = new SoilTile("Farm", new(60, 18), 1, false, 1);
@@ -143,6 +151,14 @@ internal static class ContractFixtures
             var edit = LobbyProtocol.Frame(0, w => { w.Write(1L); w.Write(Read(name)); }, 1);
             return FarmerDelta.ReadFrame(edit, 1, 1)?.Items;
         }
+        var graded = Inventory("tool-replacements");
+        for (int i = 0; i < 4; i++)
+        {
+            if (graded?.Replaced.GetValueOrDefault(i) != new ItemHint("tool", ItemQuality.Normal, 1, i + 1) ||
+                graded.Replaced.GetValueOrDefault(i + 4) != new ItemHint("watering-can", ItemQuality.Normal, 1,
+                    i + 1, 55 + 15 * i)) throw new InvalidDataException("Tool grade " + (i + 1));
+        }
+        Console.WriteLine("PASS original client item identities for eight upgraded farm tools");
         var purchase = Inventory("retail-items");
         if (purchase?.Replaced.GetValueOrDefault(9) is not { Id: "ore", Quantity: 2 } ||
             purchase.Replaced.GetValueOrDefault(11) is not { Id: "bait", Quantity: 3 })
