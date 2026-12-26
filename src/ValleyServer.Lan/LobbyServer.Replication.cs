@@ -223,6 +223,9 @@ internal sealed partial class LobbyServer
                 case ShippingItemDeposited or ShippingItemWithdrawn or ShippingSettled or WalletModeChanged:
                     checkShipping = true;
                     break;
+                case VeinBroken vein:
+                    checkForage |= vein.LocationId == actor.LocationId;
+                    break;
                 case ForageSpawned spawned:
                     checkForage |= spawned.Node.LocationId == "Farm" || spawned.Node.LocationId == actor.LocationId;
                     break;

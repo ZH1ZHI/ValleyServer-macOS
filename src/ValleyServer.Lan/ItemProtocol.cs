@@ -147,7 +147,7 @@ internal static partial class LobbyProtocol
 
     internal static bool Mapped(ItemStack? item) => item != null &&
         (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "fishing-rod"
-            or "milk-pail" or "shears" or "hat" or "boots" or "ring");
+            or "pickaxe" or "milk-pail" or "shears" or "hat" or "boots" or "ring");
 
     // 1.6.15 toolbar rows contain 12 items. Leave any excess standalone slots intact on
     // the server. A smaller bag is padded with non-selectable empty cells on the client.
@@ -187,6 +187,10 @@ internal static partial class LobbyProtocol
             case "tool":
                 Tool(w, item, "Hoe", "Hoe", 21, 47);
                 break;
+            case "pickaxe":
+                Tool(w, item, "Pickaxe", "Pickaxe", 105, 131);
+                w.Write(0);
+                break;
             case "watering-can":
                 Tool(w, item, "WateringCan", "Watering Can", 273, 296);
                 w.Write(false); w.Write(item.Instance?.Charge ?? 0);
@@ -222,19 +226,20 @@ internal static partial class LobbyProtocol
         }
     }
 
-    private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null)
+    private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null, ObjectInfo? rock = null)
     {
-        ObjectInfo obj = Objects[item.DefinitionId];
+        ObjectInfo obj = rock ?? Objects[item.DefinitionId];
         bool flavored = Workshop.Flavors.TryGetValue(item.DefinitionId, out var good);
         ItemHeader(w, item, flavored ? "Objects.ColoredObject" : "Object", obj.Category, obj.Name, obj.Index, obj.WireId);
         w.Write((float)(forage?.X ?? 0)); w.Write((float)(forage?.Y ?? 0));
         w.Write(0L);
         Text(w, obj.Type);
-        w.Write(true); w.Write(true); w.Write(forage.HasValue); Zeros(w, 2); w.Write(true);
+        w.Write(true); w.Write(true); w.Write(forage.HasValue && rock == null); Zeros(w, 2); w.Write(true);
         w.Write(0); w.Write(obj.Price); w.Write(obj.Edibility); w.Write(0);
         bool big = obj.Category == -9;
         w.Write(big); w.Write(big); w.Write(big);
-        Zeros(w, 13);
+        Zeros(w, 9);
+        w.Write(rock == null ? 0 : 1); // remaining hits on a breakable rock
         if (forage is { } tile)
         {
             w.Write((int)tile.X * 64); w.Write((int)tile.Y * 64);

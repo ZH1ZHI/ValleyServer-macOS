@@ -63,7 +63,7 @@ internal sealed class InventoryDelta
     private bool ReadItemEdit(ref NetReader body, int slot, bool backpack)
     {
         int type = body.Byte();
-        if (type is 21 or 23)
+        if (type is 21 or 22 or 23)
         {
             var attributes = body.Take(3);
             if (attributes is [16, 0, 0]) body.Boolean();
@@ -132,6 +132,8 @@ internal static partial class LobbyProtocol
         string? definition = (type, id) switch
         {
             ("StardewValley.Tools.Hoe", "Hoe") when length == 287 => "tool",
+            ("StardewValley.Tools.Pickaxe", "Pickaxe") when length == 299 && category == -99 &&
+                name == "Pickaxe" && quantity == 1 && quality == 0 => "pickaxe",
             ("StardewValley.Tools.WateringCan", "WateringCan") when length == 309 => "watering-can",
             ("StardewValley.Tools.MilkPail", "MilkPail") when length == 302 && category == -99 &&
                 name == "Milk Pail" && quantity == 1 && quality == 0 => "milk-pail",
@@ -150,7 +152,7 @@ internal static partial class LobbyProtocol
         };
         if (definition == null) return false;
         int upgrade = 0;
-        if (definition is "tool" or "watering-can" or "fishing-rod")
+        if (definition is "tool" or "pickaxe" or "watering-can" or "fishing-rod")
         {
             item.Take(13);
             upgrade = item.Int32();

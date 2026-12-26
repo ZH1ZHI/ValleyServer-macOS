@@ -44,6 +44,76 @@ internal static class ShaftTests
         Console.WriteLine("PASS 120 mine routes, ladder geometry, elevator checkpoints and unearned floor rejection");
         await Traverse(farm);
         await Combat(farm);
+        Swing();
+        await Veins(farm);
+    }
+
+    private static void Swing()
+    {
+        var floor = MineSite.Floors[3];
+        byte[] Frame(float x = 19, int delta = -1, int y = 7, uint version = 12, bool extra = false) =>
+            LobbyProtocol.Frame(6, w =>
+            {
+                w.Write(false);
+                w.Write(floor.LocationId);
+                w.Root(new(3, 12), body =>
+                {
+                    body.Fields(66, 16, 45, 58);
+                    body.Edit(NetEdit.Remove, default, k => { k.Write(x); k.Write(7f); });
+                    body.Write(delta);
+                    body.Edit(NetEdit.Add, new(3, version), k => { k.Write(19); k.Write(y); }, v => v.Write(false));
+                    if (extra) body.Write(false);
+                });
+            }, 1);
+        var frame = Frame();
+        Check(MineVeinDelta.Read(frame, 1, floor) is { Tile.X: 19, Tile.Y: 7, Clock.Client: 12 }, "native swing");
+        Check(MineVeinDelta.Read(frame, 2, floor) == null && MineVeinDelta.Read(frame, 1, MineSite.Second) == null &&
+            MineVeinDelta.Read(Frame(x: 19.5f), 1, floor) == null && MineVeinDelta.Read(Frame(delta: -2), 1, floor) == null &&
+            MineVeinDelta.Read(Frame(y: 8), 1, floor) == null && MineVeinDelta.Read(Frame(version: 13), 1, floor) == null &&
+            MineVeinDelta.Read(Frame(extra: true), 1, floor) == null, "accepted mismatched pickaxe prediction");
+        for (int i = 0; i < frame.Length; i++)
+            Check(MineVeinDelta.Read(frame.AsSpan(0, i), 1, floor) == null, "short swing");
+        Console.WriteLine("PASS single native stone removal and untrusted ladder prediction filtering");
+    }
+
+    private static async Task Veins(WorldSnapshot farm)
+    {
+        var site = MineSite.At("UndergroundMine119")!;
+        var initial = farm with { Revision = 1, Players = farm.Players.Select(p => p with
+            { ResumeLocationId = site.LocationId, ResumePosition = site.Target,
+                Mine = p.Mine with { ShaftDepth = 119, Version = 1 } }).ToImmutableArray() };
+        await using var e = await LobbySnapshot.OpenAsync(new Store(), initial);
+        await using var lan = new LanFixture(e);
+        await lan.Join(1, scenes: 2);
+        await lan.Join(2, scenes: 2);
+        var actor = (await e.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 1);
+        var maps = (await e.GetActiveMapsAsync(actor.SessionId, 1))!;
+        var ore = maps.Forage.Single(x => x.Vein != null && x.Reward.DefinitionId == "cc-386");
+        Check(LobbyProtocol.VisibleForage(ore) &&
+            LobbyProtocol.RefreshLocation(maps, site.LocationId, 0).AsSpan().IndexOf("BasicCoalNode0"u8) > 0, "invisible rocks");
+        var tile = ore.Node.Position;
+        string mine = $"!mine {tile.X} {tile.Y}";
+        Check((await RetailTests.Order(lan, 1, mine)).Contains("pickaxe"), "no tool check");
+        Check((await RetailTests.Order(lan, 1, "!pickaxe")).Contains("Issued"), "starter pickaxe");
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true); // inventory grant
+        Check((await RetailTests.Order(lan, 1, "!pickaxe")).Contains("Already"), "issued twice");
+        var bag = RetailTests.Bag((await e.InspectAsync()).World);
+        var pick = bag.Slots.Single(x => x?.DefinitionId == "pickaxe")!;
+        using var bytes = new MemoryStream();
+        LobbyProtocol.WriteItem(new BinaryWriter(bytes), pick, default);
+        var reader = new NetReader(bytes.ToArray());
+        Check(LobbyProtocol.ReadHint(ref reader, default, out var hint) && hint == ItemHint.From(pick), "pickaxe identity");
+        lan.Send(1, PlayerProtocolTests.Select(1, 85, 1, bag.Slots.IndexOf(pick)));
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true); // active slot confirmed
+        var result = await RetailTests.Order(lan, 1, mine);
+        Check(result.Contains("Mined"), "iridium vein " + result + " active=" + RetailTests.Bag((await e.InspectAsync()).World).ActiveSlot);
+        var failed = await RetailTests.Order(lan, 1, mine);
+        Check(failed.Contains("depleted"), "mine replay " + failed);
+        var done = (await e.InspectAsync()).World;
+        Check(done.Entities!.Drops.Single().Item == ore.Reward &&
+            done.ItemFlows!.Count(f => f.RuleReference == "mine:starter-tool") == 1, "mine tool or ore duplicate");
+        InitialWorld.Validate(done);
+        Console.WriteLine("PASS UDP mine tools, iridium, coal, depletion and command replay");
     }
 
     private static async Task Combat(WorldSnapshot farm)

@@ -6,6 +6,69 @@ using StardewValley.Locations;
 
 internal sealed partial class Pair
 {
+    public static void Mining(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        Contracts.PrepareMining();
+        const string map = "UndergroundMine4";
+        a.Join(port, 1, map);
+        b.Join(port, 2, map);
+        a.Peer(2);
+        b.Peer(1);
+        a.Activate();
+        a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!pickaxe"); });
+        a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
+            r.ReadString().Contains("Issued"), "pickaxe command"));
+        a.ReceiveBag();
+        Require(a.Actor.Items[9] is StardewValley.Tools.Pickaxe, "starter tool");
+        a.Actor.Items[10] = a.Actor.Items[9];
+        a.Actor.Items[9] = null;
+        a.SendBag();
+        a.ReceiveBag();
+        Require(a.Actor.Items[10] is StardewValley.Tools.Pickaxe, "pickaxe bag transfer");
+        a.Actor.CurrentToolIndex = 10;
+        a.SendBag();
+        a.ReceiveBag();
+        b.PeerEdit(1);
+        void SendFloor()
+        {
+            a.Send(6, w => { w.Write(false); w.Write(map); a.outside.Write(w); });
+            a.outside.MarkClean();
+            a.outside.TickTree();
+        }
+        foreach (var (x, rock, loot, amount) in new[] { (19, "751", "378", 2), (17, "BasicCoalNode0", "382", 1) })
+        {
+            var tile = new Vector2(x, 7);
+            var node = a.outside.Value.objects[tile];
+            Require(node.ItemId == rock && node.IsBreakableStone() && node.MinutesUntilReady == 1 &&
+                !node.IsSpawnedObject && b.outside.Value.objects.ContainsKey(tile), "wrong ore " + rock);
+            Game1.currentLocation = a.Actor.currentLocation = a.outside.Value;
+            a.Actor.Position = new Vector2(18, 6.25f) * 64;
+            a.Actor.CurrentTool.DoFunction(a.outside.Value, x * 64 + 32, 7 * 64 + 32, 0, a.Actor);
+            Require(!a.outside.Value.objects.ContainsKey(tile), "native swing did not remove stone");
+            SendFloor();
+            a.outside = a.ReceiveMap(false, map);
+            b.ReceiveLocation(b.outside);
+            b.ReceiveLocation(b.outside);
+            foreach (var p in new[] { a, b })
+            {
+                var item = p.outside.Value.debris.Single().item;
+                Require(!p.outside.Value.objects.ContainsKey(tile) &&
+                    item.ItemId == loot && item.Stack == amount, "ore quantity and removal");
+            }
+            a.ReceiveBag();
+            a.outside.Value.debris.Remove(a.outside.Value.debris.Single(d => d.item != null));
+            SendFloor();
+            b.ReceiveLocation(b.outside);
+            a.ReceiveBag();
+            Require(!b.outside.Value.debris.Any(d => d.item != null), "mine debris still occupied");
+        }
+        Require(a.Actor.Items[0].Stack == 25 && a.Actor.Items.Single(item => item?.ItemId == "382").Stack == 1,
+            "copper and coal missing");
+        Console.WriteLine("PASS loopback pickaxe, rock removal, ore and coal pickup and peer sync");
+    }
+
     public static void Combat(int port)
     {
         using var a = new Pair();

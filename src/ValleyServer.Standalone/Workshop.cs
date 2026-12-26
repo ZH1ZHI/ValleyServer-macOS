@@ -60,6 +60,7 @@ public static partial class Workshop
 
     internal static IEnumerable<ItemDefinition> Definitions => Machines
         .Select(m => new ItemDefinition(m.ItemId, m.Name, 99, PlaceableObject: true, Machine: m.Kind))
+        .Append(new("pickaxe", "Pickaxe", 1))
         .Concat(Products.Values.OrderBy(p => p.Number).Select(p => new ItemDefinition(p.ItemId, p.Name, 999)))
         .Concat(Flavors.Values.OrderBy(p => p.ItemId, StringComparer.Ordinal).Select(p => new ItemDefinition(p.ItemId, p.ItemId, 999)));
 

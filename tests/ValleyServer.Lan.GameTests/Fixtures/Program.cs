@@ -314,6 +314,27 @@ if (args[0] == "orchard")
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
 }
+if (args[0] == "mining")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    world = world with
+    {
+        Revision = 1,
+        Players = world.Players.Select(p => p with
+        {
+            ResumeLocationId = "UndergroundMine4", ResumePosition = new(18, 6.25),
+            Mine = p.Mine with { ShaftDepth = 4, Version = 1 }
+        }).ToImmutableArray(),
+        Entities = world.Entities with
+        {
+            Inventories = world.Entities.Inventories.Replace(bag, bag with
+            {
+                Slots = bag.Slots.SetItem(0, new("ore", 23)).SetItem(1, new("stone", 25))
+                    .SetItem(9, null).SetItem(10, null).SetItem(11, null)
+            })
+        }
+    };
+}
 if (args[0] == "combat")
 {
     world = world with

@@ -56,6 +56,7 @@ internal sealed partial class LobbyServer
         OnlinePlayer actor, ChatInput chat)
     {
         if (chat.Recipient != 0) return false;
+        if (await ApplyMiningChatAsync(connection, session, actor, chat.Text)) return true;
         bool attack = chat.Text.Equals("!attack", StringComparison.OrdinalIgnoreCase);
         if (MineSite.At(actor.LocationId) is { } site &&
             (attack || chat.Text.Equals("!mine", StringComparison.OrdinalIgnoreCase)))
@@ -66,6 +67,9 @@ internal sealed partial class LobbyServer
             string status = hp == 0
                 ? site.HasNext ? $"Ladder / 下行梯 ({site.Ladder.X},{site.Ladder.Y})" : "Bottom / 已到底层"
                 : $"{site.Enemy!.Name} ({site.Target.X},{site.Target.Y}) HP {hp}/{site.StartingHealth}";
+            if (!attack)
+                foreach (var vein in info.Forage.Where(f => f.Vein != null))
+                    status += $" · !mine {vein.Node.Position.X} {vein.Node.Position.Y}";
             if (hp > 0 && miss) status += " · Equip hoe, approach and wait / 选中锄头，靠近后等冷却";
             Send(connection, LobbyProtocol.Notice(actor.PlayerId, $"Floor {site.Floor} · {status}"));
             return true;

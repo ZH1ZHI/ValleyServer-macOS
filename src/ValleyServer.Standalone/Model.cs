@@ -241,6 +241,10 @@ public static class InitialWorld
         RestorationState.Validate(world);
         MineProgress.Validate(world);
         if (world.SchemaVersion >= 19)
-            foreach (var key in world.TeamFlags.Keys) MineSite.FromKey(key)?.Health(world);
+            foreach (var (key, flag) in world.TeamFlags)
+            {
+                MineSite.FromKey(key)?.Health(world);
+                MineSite.ForVeinKey(key)?.Depleted(world.Calendar.DayId, flag);
+            }
     }
 }

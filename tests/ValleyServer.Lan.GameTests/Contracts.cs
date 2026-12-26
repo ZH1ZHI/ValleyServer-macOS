@@ -55,6 +55,16 @@ internal static class Contracts
         }
     }
 
+    // Rock-breaking sprites normally use the graphics client's own socket.
+    // Leave the location tree (including debris) on the test peer's connection.
+    private sealed class MiningMultiplayer : Multiplayer
+    {
+        public override void broadcastSprites(GameLocation location, params TemporaryAnimatedSprite[] sprites) { }
+        public override void broadcastSprites(GameLocation location, TemporaryAnimatedSpriteList sprites) { }
+    }
+
+    internal static void PrepareMining() => Set("multiplayer", new MiningMultiplayer());
+
     internal static void PrepareNoteMenu()
     {
         if (Game1.temporaryContent is Data) return;
@@ -661,6 +671,7 @@ internal static class Contracts
                     case "outdoors-resume": Pair.Outdoors(port, true); break;
                     case "rows": Pair.Rows(port); break;
                     case "rebase": Pair.Rebase(port); break;
+                    case "mining": Pair.Mining(port); break;
                     case "combat": Pair.Combat(port); break;
                     case "elevator": Pair.Elevator(port); break;
                     case "preserves": Pair.Preserves(port); break;

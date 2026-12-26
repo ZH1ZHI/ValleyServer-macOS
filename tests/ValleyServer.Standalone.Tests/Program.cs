@@ -61,6 +61,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("bus shared fare race, passenger isolation, reload and free return", PassengerTests.BusRace),
     ("ferry shop access, price and repair requirement", FerryTests.Schedule),
     ("ferry separate wallets, double send and return after restart", FerryTests.Separate),
+    ("mine copper and coal, craft a furnace and smelt a bar", MineSiteTests.OreToBar),
+    ("veins, tool ownership, item credit, shared pickup and next-day renewal", MineSiteTests.Mining),
     ("mine enemies, contact strength, respawn, shared loot and rare crops", MineSiteTests.Enemies),
     ("all mine floors, durable shaft depth and generated dungeon isolation", MineSiteTests.DeepMines),
     ("mine floor reach, player and target health, cooldowns and stale sessions", MineSiteTests.Contact),

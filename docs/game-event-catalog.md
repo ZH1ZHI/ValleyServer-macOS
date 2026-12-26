@@ -15,7 +15,7 @@
 - `...Changed` 不代表每帧都广播或存盘；只在有业务意义的变化或规定的同步节拍产生。
 
 
-共 28 类、319 个候选事件，319 个均有独立原型实现。客户端本地行为另列。
+共 28 类、320 个候选事件，320 个均有独立原型实现。客户端本地行为另列。
 
 
 ## 1. 服务端与世界生命周期
@@ -204,6 +204,7 @@
 | `GrassCut` | 割草及产物结算 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `DebrisGenerated` | 生成石头、杂草、枝条等环境杂物 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `ResourceNodeDepleted` | 石块、矿石、树桩等资源耗尽 | 已实现 | [S4](implementation-roadmap.md#s4) |
+| `VeinBroken` | 当天矿脉耗尽，记录采矿者、楼层、坐标和共享掉落 ID | 已实现 | [S4](implementation-roadmap.md#s4) |
 
 ## 13. 机器与加工
 

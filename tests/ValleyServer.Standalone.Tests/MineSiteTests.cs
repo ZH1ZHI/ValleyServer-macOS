@@ -74,6 +74,135 @@ static class MineSiteTests
         Console.WriteLine($"PASS four engine players, 120 floors, {swings} hits, {defeated} encounters and drops, {experience} combat XP and disk restore");
     });
 
+    private static async Task<int> Equip(ServerEngine e, Guid p, long id)
+    {
+        long epoch = (await Actor(e, p)).MovementEpoch;
+        await Host(e.IssuePickaxeAsync(p, epoch, 12));
+        Require((await e.IssuePickaxeAsync(p, epoch, 12)).Kind == ResultKind.NoChange, "second starter pickaxe");
+        var bag = Backpack(await Snapshot(e), id);
+        int slot = bag.Slots.IndexOf(bag.Slots.Single(x => x?.DefinitionId == "pickaxe"));
+        await Apply(e, new SelectActiveItem(p, slot, bag.Version));
+        return slot;
+    }
+
+    public static async Task Mining()
+    {
+        var initial = DeepFarm();
+        foreach (var (level, ore) in new[] { (4, "ore"), (44, "cc-380"), (92, "cc-384"), (119, "cc-386") })
+        {
+            var floor = MineSite.Floors[level - 1];
+            var first = floor.Veins.Single(v => v.Reward.DefinitionId == ore);
+            var coal = floor.Veins.Single(v => v.Reward.DefinitionId == "cc-382");
+            await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: initial);
+            var a = await JoinFarm(e);
+            var b = await JoinFarm(e, 2);
+            await Host(e.IssuePickaxeAsync(a, (await Actor(e, a)).MovementEpoch, 12), ErrorCode.InvalidLocation);
+            long left = await Enter(e, a, floor);
+            long right = await Enter(e, b, floor);
+            await Host(e.BreakVeinAsync(a, left, floor, first.Tile, 1), ErrorCode.InvalidTool);
+            await Equip(e, a, 1);
+            await Equip(e, b, 2);
+            await Host(e.BreakVeinAsync(a, left - 1, floor, first.Tile, 1), ErrorCode.StaleUpdate);
+            await Host(e.BreakVeinAsync(a, left, floor, first.Tile, 2), ErrorCode.StaleEntity);
+            await Host(e.BreakVeinAsync(a, left, floor, floor.Target, 1), ErrorCode.InvalidResource);
+            await Walk(e, a, new(1, 1));
+            await Host(e.BreakVeinAsync(a, left, floor, first.Tile, 1), ErrorCode.OutOfReach);
+            await Walk(e, a, floor.Target);
+            var race = await Task.WhenAll(e.BreakVeinAsync(a, left, floor, first.Tile, 1),
+                e.BreakVeinAsync(b, right, floor, first.Tile, 1));
+            var after = await Snapshot(e);
+            Require(race.Count(h => h.Kind == ResultKind.Applied) == 1 &&
+                after.Players.Sum(p => p.Skills[SkillKind.Mining].Experience) == first.Experience &&
+                after.Players.Sum(p => p.Vitals!.Stamina) == initial.Players.Sum(p => p.Vitals!.Stamina) - 2,
+                "duplicate claim or incorrect mining cost");
+            var gem = after.Entities!.Drops.Single();
+            Require(gem.Item == first.Reward && gem.Position == first.Tile &&
+                (await e.GetActiveMapsAsync(b, 2))!.Forage.Count(x => x.Vein != null) == 1,
+                "wrong shared ore drop");
+            InitialWorld.Validate(after);
+            await using var reopened = await ServerEngine.CreateAsync(new MemoryStore { Snapshot = after });
+            var q = await JoinFarm(reopened, 2);
+            var epoch = (await Actor(reopened, q)).MovementEpoch;
+            await Host(reopened.BreakVeinAsync(q, epoch, floor, first.Tile, 1), ErrorCode.StaleEntity);
+            Require(await reopened.PickUpStackAsync(q, gem.Id, gem.Version, 12), "collect ore after restart");
+            await Host(reopened.BreakVeinAsync(q, epoch, floor, coal.Tile, 1));
+            var done = await Snapshot(reopened);
+            Require(done.Entities!.Drops.Single().Item == coal.Reward &&
+                !(await reopened.GetActiveMapsAsync(q, 2))!.Forage.Any(x => x.Vein != null), "coal or ore duplicated");
+            await Morning(reopened);
+            await Enter(reopened, q, floor);
+            Require((await reopened.GetActiveMapsAsync(q, 2))!.Forage.Count(x => x.Vein != null) == 2,
+                "veins failed to respawn");
+        }
+    }
+
+    public static async Task OreToBar()
+    {
+        var initial = DeepFarm();
+        var first = MineSite.Floors[3];
+        string key = "mine.rock." + first.LocationId;
+        foreach (var bad in new[] { "1/0", "1/4", "2/2", "0/1", "1//1" })
+            Invalid(initial with { Revision = 1, TeamFlags = initial.TeamFlags.Add(key, new(bad, 1, "mine:vein")) });
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), new() { MaxWorldDrops = 1 }, initial);
+        var p = await JoinFarm(e);
+        await Grant(e, 11, "stone", 20); // plus five starter stones
+        await Enter(e, p, first);
+        await Equip(e, p, 1);
+        int mined = 0;
+        foreach (var floor in MineSite.Floors.Where(s => s.Floor < 40 && !s.Veins.IsEmpty))
+        {
+            var epoch = await Enter(e, p, floor);
+            var ore = floor.Veins.Single(v => v.Reward.DefinitionId == "ore");
+            var fuel = floor.Veins.Single(v => v.Reward.DefinitionId == "cc-382");
+            await Host(e.BreakVeinAsync(p, epoch, floor, ore.Tile, 1));
+            mined += ore.Reward.Quantity;
+            var before = await Snapshot(e);
+            var drop = before.Entities!.Drops.Single();
+            if (floor == first)
+            {
+                await Host(e.BreakVeinAsync(p, epoch, floor, fuel.Tile, 1), ErrorCode.CapacityExceeded);
+                var after = await Snapshot(e);
+                Require(after.Revision == before.Revision && after.TeamFlags[key].Value == "1/1" &&
+                    after.Players[0].Vitals == before.Players[0].Vitals &&
+                    after.Players[0].Skills[SkillKind.Mining] == before.Players[0].Skills[SkillKind.Mining],
+                    "full drop pool consumed coal, stamina or XP");
+            }
+            Require(await e.PickUpStackAsync(p, drop.Id, drop.Version, 12), "copper pickup");
+            if (floor == first)
+            {
+                await Host(e.BreakVeinAsync(p, epoch, floor, fuel.Tile, 1));
+                drop = (await Snapshot(e)).Entities!.Drops.Single();
+                Require(await e.PickUpStackAsync(p, drop.Id, drop.Version, 12), "fuel pickup");
+            }
+            if (mined >= 25) break;
+        }
+
+        await Travel(e, p, "Farm", 1, 1);
+        var bag = Backpack(await Snapshot(e));
+        Require(mined >= 25 && bag.Slots.Single(x => x?.DefinitionId == "ore")!.Quantity == mined, "missing copper");
+        await Apply(e, new CraftItem(p, "furnace", 1, bag.Version));
+        bag = Backpack(await Snapshot(e));
+        int slot = bag.Slots.IndexOf(new ItemStack("furnace", 1));
+        await Apply(e, new PlaceObject(p, slot, new(2, 1), bag.Version));
+        var placed = await Snapshot(e);
+        var machine = placed.Entities!.Objects.Single();
+        bag = Backpack(placed);
+        slot = bag.Slots.IndexOf(new ItemStack("ore", mined - 20));
+        await Apply(e, new InsertMachineInput(p, machine.Id, slot, bag.Version, machine.Version));
+        await e.AdvanceClockAsync(TimeSpan.FromSeconds(21));
+        var hot = await Snapshot(e);
+        machine = hot.Entities!.Objects.Single();
+        await Apply(e, new CollectMachineOutput(p, machine.Id, 11, Backpack(hot).Version,
+            machine.Version, machine.Machine!.Batch!.Id));
+        var done = await Snapshot(e);
+        bag = Backpack(done);
+        Require(bag.Slots[11] == new ItemStack("cc-334", 1) &&
+            !bag.Slots.Any(x => x?.DefinitionId is "stone" or "cc-382") &&
+            bag.Slots.Sum(x => x?.DefinitionId == "ore" ? x.Quantity : 0) == mined - 25 && done.Entities!.Drops.IsEmpty,
+            "smelting ledger did not settle");
+        InitialWorld.Validate(done);
+    }
+
     public static async Task Enemies()
     {
         var initial = DeepFarm();

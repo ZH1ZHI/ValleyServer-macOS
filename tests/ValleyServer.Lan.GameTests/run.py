@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "ranch", "buy-animal", "smelting", "preserves", "elevator", "combat", "greenhouse", "rebase", "outdoors", "spring", "woods",
+                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "ranch", "buy-animal", "smelting", "preserves", "elevator", "combat", "mining", "greenhouse", "rebase", "outdoors", "spring", "woods",
                  "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -392,6 +392,10 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               for node in nodes)
               and len(world["ItemFlows"]) == 4 and all(f["RuleReference"].startswith("forage:Farm:")
               for f in world["ItemFlows"]), "Forage ledger and daily resources")
+    elif case == "mining":
+        check(world["TeamFlags"]["mine.rock.UndergroundMine4"]["Value"] == "1/3" and not entities["Drops"] and
+              count("ore") == [25, 0] and count("cc-382") == [1, 0] and count("pickaxe") == [1, 0] and
+              players[1]["Skills"]["Mining"]["Experience"] == 8, "pickaxe, copper or coal")
     elif case == "combat":
         check(world["TeamFlags"]["mine.target.UndergroundMine101"]["Value"] == "1/0"
               and not entities["Drops"] and count("cc-767") == [3, 0]

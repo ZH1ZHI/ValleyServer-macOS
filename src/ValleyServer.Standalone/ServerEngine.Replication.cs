@@ -19,7 +19,10 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     public int DeepestMineFloor { get; init; }
     public int? MineTargetHealth { get; init; }
 }
-public sealed record MapForage(ResourceNode Node, ItemStack Reward);
+public sealed record MapForage(ResourceNode Node, ItemStack Reward)
+{
+    public MineVein? Vein { get; init; }
+}
 
 public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
     ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
@@ -150,7 +153,8 @@ public sealed partial class ServerEngine
                 .OrderBy(p => p.Id).Select(p => p.BedPosition!.Value).ToImmutableArray(),
             Trees = CaptureTrees().Where(t => t.LocationId == "Farm" && t.Kind == TreeKind.Orchard).ToImmutableArray(),
             Forage = CaptureResources().Where(n => ids.Contains(n.LocationId) && n.Kind == ResourceNodeKind.Forage)
-                .Select(n => new MapForage(n, _locations[n.LocationId].ForageAt(n.Position).Reward)).ToImmutableArray(),
+                .Select(n => new MapForage(n, _locations[n.LocationId].ForageAt(n.Position).Reward))
+                .Concat(VisibleVeins(player.ResumeLocationId)).ToImmutableArray(),
             Drops = _drops.Values.Where(drop => ids.Contains(drop.LocationId)).OrderBy(d => d.Id, StringComparer.Ordinal).ToImmutableArray()
         };
     }

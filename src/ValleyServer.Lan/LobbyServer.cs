@@ -256,6 +256,8 @@ internal sealed partial class LobbyServer
                     return await ApplyForageAsync(connection, session, actor, outside, pickup, found);
                 if (MineSite.At(actor.LocationId) is { } site)
                 {
+                    if (MineVeinDelta.Read(packetData, actor.PlayerId, site) is { } swing)
+                        return await ApplySwingAsync(connection, session, actor, site, swing);
                     if (LobbyProtocol.ReadMineDrop(packetData, actor.PlayerId, site.LocationId) is { } mineDrop)
                         return await ApplyMineDropAsync(connection, session, actor, mineDrop);
                     if (MineAttackDelta.Read(packetData, actor.PlayerId, site.LocationId, LobbyProtocol.MineKey(site)) is { } impact)
