@@ -43,9 +43,15 @@ if (args is ["--transport"])
     return;
 }
 
+if (args is ["--smapi"])
+{
+    await SmapiJoinTests.Run();
+    return;
+}
 await StatusTests.Run();
 if (args is ["--status"]) return;
 
+await SmapiJoinTests.Run();
 await AnglingTests.Run();
 await CartTests.Run();
 const string name = "小雨 & <A>";

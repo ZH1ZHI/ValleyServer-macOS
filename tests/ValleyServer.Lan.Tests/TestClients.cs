@@ -66,7 +66,7 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
     private Task? run;
     public ServerEngine Engine => engine;
 
-    public async Task Join(long id, Action<long, byte[]>? onPeer = null, int scenes = 1)
+    public async Task Join(long id, Action<long, byte[]>? onPeer = null, int scenes = 1, byte[]? context = null)
     {
         run ??= server.RunAsync(stop.Token);
         var world = (await engine.InspectAsync()).World;
@@ -74,6 +74,7 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
         var client = TestClients.Client();
         clients.Add(id, client);
         await TestClients.Connect(client, server.Port);
+        if (context != null) Send(id, context);
         Send(id, SelectionTests.Request(new(id, player.Name, player.HomeLocationId, player.Facing,
             Resume: LobbySnapshot.Resume(player.ResumeLocationId, player.ResumePosition, world.Calendar))));
         for (int i = 0; i < scenes; i++) await Expect(id, 3);

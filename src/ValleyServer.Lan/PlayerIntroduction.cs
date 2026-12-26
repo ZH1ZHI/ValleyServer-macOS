@@ -1,15 +1,37 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Xml;
 
 namespace ValleyServer.Lan;
 
 internal static class PlayerIntroduction
 {
+    // SMAPI 4.x sends one context before the normal selection. Remain a vanilla
+    // host: discard the metadata, never advertise it to peers or grant a role here.
+    public const byte ModContext = 255;
+
+    public static long? ReadContext(ReadOnlySpan<byte> packet, LobbySnapshot offer)
+    {
+        var frame = NetReader.Frame(packet, ModContext, null, out var id);
+        if (!frame.Valid || !offer.Players.Any(p => p.Id == id)) return null;
+        string json = frame.String(LobbyProtocol.MaxPacket);
+        if (!frame.End) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object &&
+                root.TryGetProperty("ApiVersion", out var version) && version.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(version.GetString()) ? id : null;
+        }
+        // Escaped, unpaired UTF-16 surrogates can fail on GetString after parsing.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
+    }
+
     // Accept the initial single-peer root for the exact profile this connection was offered.
     // No XML object or client inventory is ever imported into the authoritative world.
-    public static FarmhandPreview? Read(ReadOnlySpan<byte> packet, LobbySnapshot offer)
+    public static FarmhandPreview? ReadUnpacked(ReadOnlySpan<byte> packet, LobbySnapshot offer)
     {
-        packet = LobbyProtocol.Unpack(packet);
         var frame = NetReader.Frame(packet, LobbyProtocol.PlayerIntroduction, null, out var id);
         var player = offer.Players.FirstOrDefault(p => p.Id == id);
         // The initial connection header identifies a peer slot, not a second farmer ID.
