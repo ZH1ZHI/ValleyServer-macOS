@@ -320,18 +320,18 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and all(p["ResumeLocationId"] == "Cabin" and p["Passout"] is None
                       and p["Vitals"]["Stamina"] == 270 for p in players.values()), "Forced overnight recovery")
     elif case == "harvest":
-        check(world["Calendar"]["DayId"] == 5 and world["LastSettlement"]["DayId"] == 4, "Four nights")
+        check(world["Calendar"]["DayId"] == 11 and world["LastSettlement"]["DayId"] == 10, "Ten nights")
         conditions_by_day = {}
         for file in save.glob("snapshot-*.json"):
             snapshot = json.loads(file.read_bytes())
             conditions_by_day[snapshot["Calendar"]["DayId"]] = snapshot["Conditions"]
-        for day in range(2, 6):
+        for day in range(2, 12):
             morning(conditions_by_day[day])
         soil = {t["Position"]["X"]: t["Crop"] for t in entities["Soil"] if t["LocationId"] == "Farm"}
-        check(soil[60] is None and soil[61]["LastHarvestDayId"] == 5 and not soil[61]["IsMature"]
+        check(soil[60] is None and soil[61]["LastHarvestDayId"] == 11 and not soil[61]["IsMature"]
               and soil[61]["GrowthDays"] == 0, "Saved regrowth")
         harvests = [f for f in world["ItemFlows"] if f["RuleReference"].startswith("harvest:")]
-        check(len(harvests) == 2 and count("turnip") == [1, 0] and count("bean") == [0, 2]
+        check(len(harvests) == 2 and count("turnip") == [1, 0] and count("bean") == [0, 1]
               and any(s and s["DefinitionId"] == "turnip" and s["Quality"] == 1 for s in bags["player:1"])
               and [players[n]["Skills"]["Farming"]["Experience"] for n in (1, 2)] == [8, 9],
               "Exactly two authorized harvests, silver quality, inventory and farming XP")
@@ -394,7 +394,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               for f in world["ItemFlows"]), "Forage ledger and daily resources")
     elif case == "field":
         soil = entities["Soil"]
-        check(world["Calendar"]["DayId"] == 4 and len(soil) == 3 and
+        check(world["Calendar"]["DayId"] == 5 and len(soil) == 3 and
               all(t["Crop"] is None and t["IsWet"] and t["Fertilizer"]["ItemId"] == "retaining-soil" for t in soil)
               and count("retaining-soil") == [0, 3] and count("turnip-seed") == [10, 7] and count("turnip") == [3, 0]
               and players[1]["Skills"]["Farming"]["Experience"] == 24, "Grouped field and backpack accounting")
@@ -675,7 +675,7 @@ def run(case, work, output, executable):
                 clients[name] = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll"],
                     env=env, cwd=work, stdout=stream, stderr=subprocess.STDOUT)
             wait_for(clients[name], name, f"JOINED {role} ", 90)
-        deadline = time.monotonic() + (200 if case in ("boat-ferry", "boat-repair", "wizard-visit", "intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
+        deadline = time.monotonic() + (460 if case == "harvest" else 200 if case in ("boat-ferry", "boat-repair", "wizard-visit", "intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
         while any(proc.poll() is None for proc in clients.values()):
             check(server.poll() is None, f"Server stopped. See {log}")
             for name, proc in clients.items():

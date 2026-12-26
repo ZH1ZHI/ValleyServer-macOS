@@ -86,11 +86,22 @@ internal static partial class LobbyProtocol
                 190 => "Cauliflower", 192 => "Potato", 254 => "Melon", 256 => "Tomato", 258 => "Blueberry",
                 260 => "Hot Pepper", 270 => "Corn", 272 => "Eggplant", 276 => "Pumpkin", 280 => "Yam",
                 376 => "Poppy", 262 => "Wheat", 266 => "Red Cabbage",
+                248 => "Garlic", 271 => "Unmilled Rice", 250 => "Kale", 591 => "Tulip", 597 => "Blue Jazz",
+                264 => "Radish", 304 => "Hops", 593 => "Summer Spangle", 421 => "Sunflower", 398 => "Grape",
+                300 => "Amaranth", 274 => "Artichoke", 278 => "Bok Choy", 282 => "Cranberries", 595 => "Fairy Rose",
                 _ => throw new InvalidOperationException($"Missing product mapping for {crop.ProductId}")
             };
-            int category = crop.ProductNumber switch { 254 or 258 or 260 => -79, 376 => -80, _ => -75 };
-            string seed = crop.SeedNumber == 482 ? "Pepper Seeds" : name + " Seeds";
-            Objects.Add(crop.SeedId, new(crop.SeedNumber, seed, -74, crop.Cost / 2, "Seeds"));
+            int category = crop.ProductNumber switch
+            {
+                254 or 258 or 260 or 398 or 282 => -79, 376 or 591 or 597 or 593 or 421 or 595 => -80, _ => -75
+            };
+            string seed = crop.SeedNumber switch
+            {
+                482 => "Pepper Seeds", 273 => "Rice Shoot", 427 => "Tulip Bulb", 429 => "Jazz Seeds",
+                302 => "Hops Starter", 301 => "Grape Starter", 455 => "Spangle Seeds", 493 => "Cranberry Seeds",
+                425 => "Fairy Seeds", _ => name + " Seeds"
+            };
+            Objects.Add(crop.SeedId, new(crop.SeedNumber, seed, -74, crop.SeedNumber == 431 ? 20 : crop.Cost / 2, "Seeds"));
             Objects.Add(crop.ProductId, new(crop.ProductNumber, name, category, crop.SalePrice));
         }
         // The installed client localizes these IDs. Use the same base price as

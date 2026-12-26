@@ -72,6 +72,9 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
                 ItemDefinitions = world.Entities.ItemDefinitions.Select(item => item.Id switch
                 {
                     "turnip" or "bean" => item with { Food = new(11, 25) },
+                    // Crops already in a save use their persisted stage lengths.
+                    "turnip-seed" => item with { Crop = new("turnip", [0], [1, 1, 1, 1]) },
+                    "bean-seed" => item with { Crop = new("bean", [0], [1, 1, 1, 3, 4], RegrowDays: 3) },
                     "chest" => item with { ChestCapacity = ChestTransfer.Limit },
                     _ => item
                 }).ToImmutableArray(),

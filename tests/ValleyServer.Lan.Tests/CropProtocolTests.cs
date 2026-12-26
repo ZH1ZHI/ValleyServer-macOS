@@ -35,6 +35,10 @@ internal static class CropProtocolTests
 
     public static async Task Run()
     {
+        var starter = LobbySnapshot.NewFarm().Entities!.ItemDefinitions.ToDictionary(d => d.Id);
+        Check(starter["turnip-seed"].Crop!.StageDays.Sum() == 4 &&
+            starter["bean-seed"].Crop is { RegrowDays: 3, Yield: 1 } beans &&
+            beans.StageDays.Sum() == 10 && beans.Seasons.SequenceEqual([0]), "new LAN crop calendar");
         var fertilizer = Update(1, new(0, 552), Creation, w =>
         {
             w.Fields(NetSchema.HoeDirt, 3);
@@ -129,9 +133,10 @@ internal static class CropProtocolTests
         var sessionId = Guid.NewGuid();
         await engine.ExecuteAsync(new OpenSession(sessionId));
         await engine.ExecuteAsync(new JoinPlayer(sessionId, 1));
-        for (int day = 1; day <= 3; day++)
+        for (int day = 1; day <= 4; day++)
         {
             var view = await engine.InspectAsync();
+            Check(view.World.Entities!.Soil.Single().Crop?.IsMature == false, "parsnip matured before four nights");
             var conditions = view.World.Conditions.Regions[WeatherRegion.Farm];
             await engine.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Rain, day, conditions.Today.Version));
             Check((await engine.BeginDayTransitionAsync(new(day))).Kind == ResultKind.Applied, "rain day transition");

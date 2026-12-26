@@ -218,7 +218,7 @@ internal sealed partial class Pair
         Console.WriteLine("CHECK grouped fertilizer and three seed debits");
         MeetIndoors(a, b);
         b.Walk(6, 8, a);
-        for (int day = 2; day <= 4; day++)
+        for (int day = 2; day <= 5; day++)
         {
             float y = 7 + day % 2 * 0.25f;
             a.Walk(5, y, b);
@@ -226,7 +226,7 @@ internal sealed partial class Pair
             Settle(players, null, false, extraObjects: row.Length, day: day);
             foreach (var p in players)
                 Require(row.All(t => Soil(p, t).state.Value == 1 &&
-                    Soil(p, t).crop.currentPhase.Value == (day == 4 ? 4 : day - 1)), "overnight row " + day);
+                    Soil(p, t).crop.currentPhase.Value == (day - 1)), "overnight row " + day);
         }
         a.Send(5, w => { w.Write((short)60); w.Write((short)17); w.Write("Farm"); w.Write((byte)32); });
         b.PeerEdit(1);
@@ -237,7 +237,7 @@ internal sealed partial class Pair
         Require(players.All(p => row.All(t => Soil(p, t).crop == null)) &&
             a.Actor.Items.Single(i => i?.QualifiedItemId == "(O)24").Stack == 3 &&
             a.Actor.experiencePoints[0] == 24 && b.Actor.experiencePoints[0] == 0, "shared harvest");
-        Console.WriteLine("PASS loopback grouped fertilizer, planting, three mornings, crop clearing and harvest credit");
+        Console.WriteLine("PASS loopback grouped fertilizer, planting, four mornings, crop clearing and harvest credit");
     }
 
     public static void Rebase(int port)

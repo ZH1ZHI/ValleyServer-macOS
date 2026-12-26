@@ -12,10 +12,13 @@ internal static partial class LobbyProtocol
     private static readonly CropProfile[] Profiles =
     [
         new("turnip-seed", "472", "24", 0, [1, 1, 1, 1, 99999]),
-        new("bean-seed", "473", "188", 1, [1, 1, 1, 3, 4, 99999], 2, true),
+        new("bean-seed", "473", "188", 1, [1, 1, 1, 3, 4, 99999], 3, true),
         .. MarketCrop.All.Select(c => new CropProfile(c.SeedId, c.SeedNumber.ToString(CultureInfo.InvariantCulture),
-            c.ProductNumber.ToString(CultureInfo.InvariantCulture), c.SeedNumber == 453 ? 28 : c.SeedNumber - 472,
-            [.. c.StageDays, 99999], c.RegrowDays))
+            c.ProductNumber.ToString(CultureInfo.InvariantCulture), c.SeedNumber switch
+            {
+                427 => 26, 429 => 27, 453 => 28, 455 => 29, 431 => 30, 425 => 31, 273 => 34,
+                302 => 37, 301 => 38, 299 => 39, _ => c.SeedNumber - 472
+            }, [.. c.StageDays, 99999], c.RegrowDays, c.SeedNumber is 301 or 302))
     ];
     private static readonly Dictionary<string, CropProfile> Crops = Profiles.ToDictionary(p => p.Id);
     private static readonly Dictionary<int, CropProfile> CropRows = Profiles.ToDictionary(p => p.Row);
@@ -45,12 +48,9 @@ internal static partial class LobbyProtocol
         Zeros(w, (10 - profile.Phases.Length) * 4);
         int last = profile.Phases.Length - 1;
         bool regrowing = crop.LastHarvestDayId.HasValue;
-        // The two older sample crops have shortened server seasons. New
-        // produce uses the full stage lengths, including multi-day phases.
-        bool market = MarketCrop.Seeds.ContainsKey(crop.SeedId);
-        int phase = crop.IsMature || regrowing ? last : Math.Min(last - 1, market ? crop.Stage : crop.GrowthDays);
+        int phase = crop.IsMature || regrowing ? last : Math.Min(last - 1, crop.Stage);
         int progress = regrowing && !crop.IsMature ? Math.Max(1, profile.RegrowDays - crop.GrowthDays)
-            : market && phase < last ? crop.GrowthDays - profile.Phases.Take(phase).Sum() : 0;
+            : phase < last ? Math.Clamp(crop.GrowthDays - profile.Phases.Take(phase).Sum(), 0, profile.Phases[phase] - 1) : 0;
         w.Write(profile.Row); w.Write(-1); w.Write(phase);
         Text(w, profile.Harvest);
         w.Write(progress);

@@ -32,6 +32,11 @@ if (args is ["--perf-local", ..])
     await PerformanceClient.Run(args);
     return;
 }
+if (args is ["--p1"])
+{
+    await CropProtocolTests.Run();
+    return;
+}
 if (args is ["--supply"])
 {
     FreshFarmSupply.Run(print: true);

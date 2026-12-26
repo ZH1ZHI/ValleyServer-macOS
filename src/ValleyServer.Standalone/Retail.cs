@@ -54,7 +54,7 @@ public static class RetailCatalog
         int price = (location, id) switch
         {
             ("SeedShop", "turnip") => 35, ("SeedShop", "bean") => 40,
-            ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var seed) => seed.Cost / 2,
+            ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var seed) => seed.SeedNumber == 431 ? 20 : seed.Cost / 2,
             ("SeedShop", _) when MarketCrop.Products.TryGetValue(id, out var product) => product.SalePrice,
             ("SeedShop", "turnip-seed") => 10, ("SeedShop", "bean-seed") => 30,
             ("SeedShop", "fertilizer") => 2, ("Blacksmith", "ore") => 5,
