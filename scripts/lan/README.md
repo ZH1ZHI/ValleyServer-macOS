@@ -4,7 +4,7 @@
 
 **[P1 玩法与指令 / Gameplay and commands](../../docs/p1-gameplay.md)** · [中文](../../docs/p1-gameplay.md#zh) · [English](../../docs/p1-gameplay.md#en)
 
-**游戏内帮助 / In-game help** · `!help` 分类 / Topics · `!help farm` 示例 / Examples · `!where` 所在地图和坐标 / Current map and tile
+**游戏内帮助 / In-game help** · `!help` 分类 / Topics · `!where` 脚下坐标 / Current tile · `!shops` 营业时间 / Shop hours · `!find 罗宾` 或 `!find Robin` 居民位置 / Resident location
 
 **[任务与订单 / Quests and orders](../../docs/task-board.md)** · `!quest` 个人任务 / Personal · `!order` 团队订单 / Team · `!mail` 邮件 / Mail
 
@@ -46,14 +46,16 @@
 
 1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./start.sh`。本地构建未经 Apple 公证。
 2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，新档默认提供四个角色。
-3. 新角色出生在农场东北区域。东侧池塘 (71, 28) 北岸可补水，容量 6。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
+3. 新角色出生在农场东北区域。新档的基础水壶装满时可浇 40 格。在东侧池塘 (71, 28) 北岸补水。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
 4. 窗口中按 Ctrl+C 停服，看到 `Shutdown saved revision` 后再移动或备份文件。默认存档位于解压目录的 `lan-data`。升级前应停服并单独备份整个目录。
+
+在农场用 `!scythe` 免费领取一次普通镰刀。用 `!smith 4` 查询背包第 4 格农具的升级报价，询价不扣款。确认送修需到铁匠柜台，两晚后用 `!smith take` 取回。详见[农具与蓄力](../../docs/p1-gameplay.md#zh)。
 
 ### 核对普通新档进度
 
 在解压目录里运行 `./启动独立服.command --farm-report`，也可加 `--data /存档目录`。正常停服后执行能看到最后一次存档的结果。这个命令读取已提交的存档，不开服，不建档，不补地图。当前一代损坏时会报错，避免把旧进度当成最新记录。
 
-报告保留世界编号、日期、修订号、钱包、材料槽、两人的识读与落点，以及船坞维修和乘客记录。角色以编号显示。`Center.Contributed` 和 `Center.Withdrawals` 分别表示已计入的槽数和有物品扣除的流水条数。`Boat.Withdrawals` 显示每种材料实际扣了多少。报告里的 `Reader` 标识读取工具，验收时另记开服版本和客户端版本。要确认乘车付款与免费返程，保留出发前、抵达后和返程后的余额与落点。
+报告保留世界编号、日期、修订号、钱包、材料槽、角色的识读进度与位置，以及船坞维修和乘客记录。角色以编号显示。`Center.Contributed` 和 `Center.Withdrawals` 分别表示已计入的槽数和有物品扣除的流水条数。`Boat.Withdrawals` 显示每种材料实际扣了多少。报告里的 `Reader` 标识读取工具，验收时另记开服版本和客户端版本。要确认乘车付款与免费返程，保留出发前、抵达后和返程后的余额与落点。
 
 ### 新世界的常用操作
 
@@ -88,17 +90,29 @@
 
 停服后完整备份原目录，把副本放在解压目录下并命名为 `farm-copy`。在解压目录的终端里运行下方命令。如需同时追加铁路、森林和姜岛南部的采集点，请把 `--extend-maps` 换成 `--extend-farm`。两种操作都会保留原有作物生长天数和已占用的采集点。
 
+**旧档水壶**　正常启动、扩容和 `--extend-maps` 保留原容量。`--extend-farm` 会把旧版基础水壶容量从 6 提高到 40，当前余量不变。升级后需要去水边补满。
+
 ```sh
 ./启动独立服.command --data ./farm-copy --extend-maps
 ```
 
 `--extend-maps` 补入缺少的地图与物品定义。两种选项均保留原位置、钱包和物品。后续使用相同的 `--data` 路径即可。请使用独立服的快照目录，原版游戏和游戏依赖版存档格式不兼容。
 
-## New farms
+## Start a regular farm
+
+On an Apple Silicon Mac, extract the entire ZIP into a writable folder. Double-click `启动独立服.command` or run `./start.sh`. The host includes .NET 10 and runs without a game installation. This local build has no Apple notarization. When you see `UDP 127.0.0.1:24642`, open Co-op → Join LAN Game in the local 1.6.15 client and enter `127.0.0.1`. Press Ctrl+C to stop the server. Wait for `Shutdown saved revision` before backing up or moving `lan-data/`.
+
+The default address accepts local connections only. On a trusted LAN, use `--bind` with the Mac’s private IPv4 address. Anyone who can connect can choose a free character. This build has no account authentication.
+
+### New farms
 
 Use the vanilla shop menus for building materials and ranch supplies. Right-click the animal door, place hay, pet livestock, collect eggs, milk and shear with the usual controls. Build or upgrade coops and barns at Robin’s counter. Buy animals, choose a home and name them at Marnie’s counter. The [ranch guide](../../docs/p1-gameplay.md#en) also covers the chat commands.
 
 New farms default to four playable slots. Use `./start.sh --new-players 8 --data ./farm-eight` to create an eight-player farm. Valid counts are 1–8. The host takes no slot. Existing saves retain their original capacity.
+
+New farmers start with a full 40-charge watering can. Refill it on the north bank of the eastern pond at (71, 28). Use `!scythe` on the farm to claim a basic scythe once. Try `!smith 4` for a free quote on the tool in slot 4. Confirm at the blacksmith’s counter, then return two nights later and type `!smith take`. See the [tool guide](../../docs/p1-gameplay.md#en) for prices and charged actions.
+
+Older farms retain their can capacity on startup, roster expansion and `--extend-maps`. After backing up, use `--extend-farm` on a copy to raise the old base capacity from 6 to 40. The remaining water stays the same until you refill.
 
 The LAN host keeps 16 tracked snapshots across restarts plus two local backup generations in `auto-backup/`. Legacy and unrelated files are left alone. If backup verification fails, rotation pauses. See [snapshot inspection and recovery](../../docs/snapshot-history.md#english).
 
