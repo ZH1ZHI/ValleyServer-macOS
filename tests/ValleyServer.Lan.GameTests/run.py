@@ -102,7 +102,7 @@ def network_client(work, log, env, port, options, timeout):
     # A whole season can have tens of thousands of movement acknowledgements.
     # Keep all packets in pair.log but limit the successful batch summaries.
     if client.returncode == 0 and options and options[0] in ("income-start", "income", "capacity", "capacity-resume"):
-        summary = ("SHIPPED ", "PASS ", "ASSEMBLY ", "CHECK two claims", "CHECK slot", "CHECK 4/4", "CHECK 8/8")
+        summary = ("SHIPPED ", "PASS ", "ASSEMBLY ", "CHECK two claims", "CHECK slot", "CHECK 4/4", "CHECK 8/8", "CHECK 9/9")
         print("\n".join(line for line in transcript.splitlines() if line.startswith(summary)), flush=True)
     else:
         print(transcript, end="", flush=True)

@@ -30,6 +30,38 @@ class CapacityDriverTests(unittest.TestCase):
                 self.assertEqual(error.exception.code, 2)
                 stage.assert_not_called()
 
+    def test_probe_is_explicit_and_never_runs_nights_or_mods(self):
+        argv = ["capacity.py", "--address", "127.0.0.1"]
+        for extras in (["--players", "9"], ["--ninth-join", "--days", "1"],
+                       ["--ninth-join", "--players", "8"],
+                       ["--ninth-join", "--windowed", "--smapi-installer", "unused.zip"]):
+            with self.subTest(args=extras), patch("capacity.stage") as stage, redirect_stderr(StringIO()):
+                with patch("sys.argv", [*argv, *extras]), self.assertRaises(SystemExit) as error:
+                    capacity.main()
+                self.assertEqual(error.exception.code, 2)
+                stage.assert_not_called()
+        with TemporaryDirectory() as directory, patch("capacity.stage"), patch("capacity.protocol") as run:
+            with patch("sys.argv", [*argv, "--ninth-join", "--output", str(Path(directory) / "logs")]):
+                capacity.main()
+            args = run.call_args.args[0]
+            self.assertEqual((args.players, args.days), (9, 0))
+
+    def test_probe_requires_peer_updates_and_slot_reclamation(self):
+        from types import SimpleNamespace
+        args = SimpleNamespace(address="127.0.0.1", port=24642, players=9, days=0, resume=False, resume_time=None)
+        checks = ["CHECK two claims for slot 9, one winner", "CHECK 9/9 active, extra connection denied",
+                  "CHECK slot 9 released, reclaimed and visible to all players",
+                  "PASS LAN nine joined with 72 peer movements on day 1"]
+        with TemporaryDirectory() as directory, patch("capacity.client_environment", return_value={}), \
+                patch("capacity.network_client") as client:
+            for missing in checks:
+                client.return_value = "\n".join(item for item in checks if item != missing)
+                with self.subTest(missing=missing), self.assertRaises(RuntimeError):
+                    capacity.protocol(args, Path(directory), Path(directory))
+            client.return_value = "\n".join(checks)
+            capacity.protocol(args, Path(directory), Path(directory))
+            self.assertEqual(client.call_args.args[4], ["capacity", "0"])
+
     def test_unverified_payload_never_reaches_extraction(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "SMAPI-4.5.2-installer.zip"

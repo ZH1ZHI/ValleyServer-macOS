@@ -20,8 +20,16 @@ def protocol(args, work, output):
     case = "capacity-resume" if args.resume else "capacity"
     result = network_client(work, output / "protocol.log", env, args.port, [case, str(args.days)],
                             90 + args.days * 30)
+    check(f"CHECK {args.players}/{args.players} active, extra connection denied" in result, "missing full-farm denial")
+    if args.players == 9:
+        verb = "rejoined in reverse order" if args.resume else "joined"
+        check(f"PASS LAN nine {verb} with 72 peer movements on day 1" in result, "missing ninth-player sync")
+        if not args.resume:
+            check("CHECK two claims for slot 9, one winner" in result and
+                  "CHECK slot 9 released, reclaimed and visible to all players" in result,
+                  "missing ninth-player contention or rejoin")
+        return
     label = "four" if args.players == 4 else "eight"
-    check("extra connection denied" in result, "missing full-farm denial")
     if args.resume:
         check(f"PASS LAN {label} players rejoined in reverse order on day {args.days+1}" in result,
               "missing restored roster")
@@ -157,8 +165,11 @@ def main():
     p.add_argument("--game", type=Path, default=DEFAULT_GAME)
     p.add_argument("--address", required=True, type=ipaddress.IPv4Address, help="Use a disposable test farm")
     p.add_argument("--port", type=int, default=24642)
-    p.add_argument("--players", type=int, choices=(4, 8), required=True)
-    p.add_argument("--days", type=int, default=1, help="Nights to play, or nights already played with --resume")
+    roster = p.add_mutually_exclusive_group(required=True)
+    roster.add_argument("--players", type=int, choices=(4, 8))
+    roster.add_argument("--ninth-join", dest="players", action="store_const", const=9,
+                        help="Test the ninth vanilla join on an isolated probe host, without sleeping")
+    p.add_argument("--days", type=int, help="Nights to play, or nights already played with --resume (default 1)")
     p.add_argument("--windowed", action="store_true", help="Open one graphical game window per slot for one night")
     p.add_argument("--smapi-installer", type=Path,
                    help="Use the local SMAPI 4.5.2 installer zip for even-numbered windows")
@@ -169,8 +180,14 @@ def main():
     args = p.parse_args()
     if not args.address.is_loopback and not any(args.address in net for net in PRIVATE):
         p.error("Select a loopback or private IPv4 test host")
-    if not 1 <= args.port <= 65535 or not 1 <= args.days <= 112:
+    if not 1 <= args.port <= 65535 or args.days is not None and not 1 <= args.days <= 112:
         p.error("Expected port 1..65535 and days 1..112")
+    if args.players == 9:
+        if args.days is not None or args.smapi_installer or args.windowed:
+            p.error("--ninth-join requires a vanilla protocol run with no --days")
+        args.days = 0
+    elif args.days is None:
+        args.days = 1
     if args.windowed and args.days != 1:
         p.error("The windowed test covers exactly one night")
     if args.resume_time is not None:

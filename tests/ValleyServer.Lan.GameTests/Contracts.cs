@@ -513,7 +513,7 @@ internal static class Contracts
                     var address = System.Net.IPAddress.Parse(Environment.GetEnvironmentVariable("TEST_SERVER"));
                     int count = int.Parse(Environment.GetEnvironmentVariable("CAPACITY"));
                     int nights = int.Parse(args[2]);
-                    if (nights is < 1 or > 112) throw new ArgumentOutOfRangeException(nameof(nights));
+                    if (count == 9 ? nights != 0 : nights is < 1 or > 112) throw new ArgumentOutOfRangeException(nameof(nights));
                     Console.WriteLine("READY network client");
                     int clock = int.Parse(Environment.GetEnvironmentVariable("ENTRY_CLOCK") ?? "600");
                     Pair.RunRoster(int.Parse(args[0]), nights, args[1] == "capacity-resume", count, address, true, clock);

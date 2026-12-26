@@ -706,7 +706,8 @@ internal sealed partial class Pair : IDisposable
     public static void RunRoster(int port, int days, bool resume, int count, IPAddress server, bool testContention,
         int entryClock = 600)
     {
-        if (count is not (4 or 8)) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count is not (4 or 8 or 9) || count == 9 && (days != 0 || !testContention))
+            throw new ArgumentOutOfRangeException(nameof(count));
         var players = Enumerable.Range(0, count).Select(_ => new Pair(server)).ToArray();
         try
         {
@@ -726,7 +727,7 @@ internal sealed partial class Pair : IDisposable
     {
         int count = players.Length;
         long? joiningSince = testContention ? Environment.TickCount64 : null;
-        string label = count == 8 ? "eight" : "four";
+        string label = count switch { 9 => "nine", 8 => "eight", _ => "four" };
         string transport = server == null ? "loopback" : "LAN";
         void Introduce(int i)
         {
@@ -739,7 +740,8 @@ internal sealed partial class Pair : IDisposable
             var home = current.Map.buildings.Single(b => b.indoors.Value != null).indoors.Value;
             if (!resume) Require(current.host.Value.stats.DaysPlayed == 1, "Use a fresh day-one test farm");
             var beds = home.furniture.OfType<StardewValley.Objects.BedFurniture>().Select(b => b.GetBedSpot()).ToHashSet();
-            Require(beds.SetEquals(ExpectedCabin.Beds(count)), $"{count} distinct usable beds");
+            int furnished = count == 9 ? 8 : count;
+            Require(beds.SetEquals(ExpectedCabin.Beds(furnished)), $"{furnished} distinct usable beds");
         }
         for (int i = 0; i < count; i++)
         {
@@ -775,6 +777,33 @@ internal sealed partial class Pair : IDisposable
                 foreach (var p in players) p.CheckRosterDay(1, count, joiningSince);
                 Console.WriteLine($"CHECK slot {count} released, reclaimed and visible to all players");
             }
+        }
+        if (count == 9)
+        {
+            // Send a new position from every actor. Reading pre-populated farmer
+            // roots alone would miss a ninth peer dropped from subsequent updates.
+            foreach (var observer in players)
+                foreach (var other in observer.peers)
+                    Require(other.Value.Value.Position ==
+                        new Vector2((resume ? 58 : 59) + other.Key, resume ? 17.25f : 17f) * 64,
+                        $"initial position of {other.Key} on {observer.id}");
+            int movements = 0;
+            foreach (var current in players)
+            {
+                // Move west along the spawn row. Moving south would hit the shipping bin.
+                current.Actor.Position = new Vector2((resume ? 59 : 58) + current.id, 17.25f) * 64;
+                current.SendBag();
+                foreach (var observer in players.Where(p => p != current))
+                {
+                    observer.PeerEdit(current.id);
+                    Require(observer.peers[current.id].Value.Position == current.Actor.Position,
+                        $"movement from {current.id} to {observer.id}");
+                    movements++;
+                }
+            }
+            var verb = resume ? "rejoined in reverse order" : "joined";
+            Console.WriteLine($"PASS {transport} {label} {verb} with {movements} peer movements on day 1");
+            return;
         }
         if (resume)
         {
