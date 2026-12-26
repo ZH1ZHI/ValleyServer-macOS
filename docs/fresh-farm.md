@@ -305,6 +305,7 @@ python3 -B "$runner" --server "$server" --npc-network
 python3 -B "$runner" --server "$server" --forage-journey spring --impaired
 python3 -B "$runner" --server "$server" --forage-journey race --impaired
 python3 -B "$runner" --server "$server" --forage-journey ranch --impaired
+python3 -B "$runner" --server "$server" --forage-journey coop
 python3 -B "$runner" --server "$server" --forage-journey cart --impaired
 python3 -B "$runner" --server "$server" --forage-journey island
 ```
@@ -317,6 +318,7 @@ python3 -B "$runner" --server "$server" --forage-journey island
 | `spring`、`year`、`bus` | 春季首包、四季采集包、金库和双人公交 |
 | `pantry`、`crops`、`crafts` | 春季作物、三季作物与金星品质、工艺室过夜修复 |
 | `timber`、`fishing`、`lake`、`cart`、`ranch`、`minerals` | 分别复测建筑包、竹鱼竿、湖鱼包、旅行货车、牧场、矿物。各用单独的新档 |
+| `coop` | 从普通春季新档赚取建材款，建鸡舍、买鸡、合作喂养。第一枚蛋出货后重启，交换登录顺序 |
 | `capital` | 从工艺室继续到矿物献祭，通过正常出货筹足 100,000g |
 | `center` | 按实际日期等到秋季种麦，继续采购和献祭。六室过夜修复，重启核对邀请 |
 | `island` | 继续收集修船材料、交付、隔夜开航、首航返程，再次停服重连 |
@@ -333,6 +335,18 @@ python3 -B "$runner" --server "$server" --forage-journey island \
 未完成阶段不计入通过。中断后若当前快照与上一个已验证快照相比只有修订号变化，可保留原目录，另开重试日志。若物品、时间、位置或其他状态已变化，测试停止，以免重复交易或误认通过。不要手改存档或日志继续。
 
 每个服务端进程只轮换自己新写入的 16 代存档，启动前已有的快照仍保留。长测每一段都重启独立服，磁盘用量会增加。例如 111 段的早期对照档占用约 2.2 GiB。保留完整证据时需要包含每个正常停服代。
+
+### 双人合建鸡舍
+
+`--forage-journey coop` 单独开档，不预置金币、建筑或动物。它会等待木匠店和牧场开门。每步的客户端、服务端和存档记录按顺序保存在同一份 `journey.jsonl` 旁。可追加 `--impaired` 模拟丢包、延迟和重复包。
+
+| 游戏日 | 实际操作 | 核对内容 |
+| --- | --- | --- |
+| 1–50 | 两人从春季开始采集、出货，在小屋箱子腾出背包格 | 共享余额 10,290g，尚无鸡舍 |
+| 50 | 玩家一在木匠店购买 300 木材、95 石料，加上初始的 5 石料，支付 4,000g 建造费 | 比对背包的 6 笔材料入账与 6 笔建造扣料。余额 1,390g，工期三晚 |
+| 53 | 玩家二在牧场买 5 份干草，玩家一买一只白鸡 | 两人看到同一间完工的鸡舍和同一只幼鸡。余额 340g |
+| 53–56 | 玩家二连续三天喂食、抚摸。玩家一收取首枚鸡蛋并通过出货箱交付 | 干草逐日扣减，共扣 3 份。只有一次收蛋和一次出货 |
+| 57 | 交换两人登录顺序 | 重启后同一世界只有修订号变化。共享余额 390g，玩家二还有 2 份干草，没有重复产蛋 |
 
 ### 离线核对拾取争抢
 
@@ -411,6 +425,8 @@ python3 -I ./record-visit.pyz --server ./start.sh --data ./fresh-farm --log visi
 | 停服重连 | 同一世界的前后两份记录，复核余额、背包、个人识读、团队进度、船坞与个人首航 | 待实测 |
 
 ## English
+
+Run `--forage-journey coop` for a separate two-player farm. The pair earn 10,290g by day 50, buy 300 wood and 95 stone, contribute five starter stones and pay the 4,000g construction fee. After three nights one player buys a chick and the other buys five hay and looks after it. The first egg ships for 50g. The test restarts the server and reverses the login order on day 57. It checks the 390g shared balance, two remaining hay and all saved fields except the revision. This route uses the server’s ranch chat commands and the installed shipping menu.
 
 The server has an obtainable combination for each of the 26 standard material bundles and all three boat repairs. The installed 1.6.15.24356 menu matches 125 candidate slots, 106 required contributions and four Vault payments worth 42,500g. Certain products rely on the shared traveling cart and can take many in-game years. Use the `island` route above for a headless ordinary farm or `--farm-report` to inspect a saved generation without opening the lobby.
 

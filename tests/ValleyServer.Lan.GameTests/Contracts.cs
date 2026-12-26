@@ -617,6 +617,12 @@ internal static class Contracts
                     case "construction-confirm":
                     case "finish-crafts":
                     case "crafts-confirm":
+                    case "coop-store":
+                    case "coop-build":
+                    case "coop-ready":
+                    case "coop-stock":
+                    case "coop-care":
+                    case "coop-confirm":
                     case "ranch-funds":
                     case "ranch-shop":
                     case "ranch-confirm":

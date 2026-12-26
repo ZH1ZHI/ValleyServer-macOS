@@ -55,7 +55,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
-        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Objects.cs",
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
@@ -197,7 +197,7 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
             timeout += 120
         if case == "construction":
             timeout += 900 if impaired else 300
-        if case in ("dock-repair", "embark"):
+        if case in ("dock-repair", "embark", "coop-store", "coop-ready"):
             timeout += 180  # The shop opens at 09:00.
         if case in ("bus-trip", "desert-harvest"):
             timeout += 210  # Wait until 10:00 on an ordinary service day.
@@ -766,7 +766,7 @@ def main():
     parser.add_argument("--continue-journey", type=Path, metavar="EVIDENCE",
                         help="Advance a completed ordinary farm from this runner's local journey directory")
     parser.add_argument("--forage-journey", choices=("spring", "race", "timber", "year", "bus", "pantry", "crops", "crafts",
-                        "fishing", "lake", "ranch", "cart", "minerals", "capital", "center", "island"),
+                        "fishing", "lake", "ranch", "coop", "cart", "minerals", "capital", "center", "island"),
                         help="Start two ordinary farmhands on day 1. The island route covers all six rooms and both trips.")
     parser.add_argument("--npc-network", action="store_true",
                         help="Run a two-peer resident schedule test and restart on temporary loopback ports")

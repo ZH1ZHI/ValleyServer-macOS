@@ -207,3 +207,70 @@ class EvidenceTests(unittest.TestCase):
         self.world["ItemFlows"][-1]["RuleReference"] = "boat:787"
         with self.assertRaisesRegex(RuntimeError, "boat withdrawal"):
             center.verify_ledger(self.world)
+
+
+class CoopEvidenceTests(unittest.TestCase):
+    def test_hatchling_has_no_production_date_and_daily_care_resets(self):
+        from forage_journey import validate_coop
+
+        bird = dict(Kind=2, OwnerId=1, HomeId="coop", BornDayId=53, DayId=53, Age=0,
+                    Adult=False, Produce=None, Fed=False, Petted=False)
+        coop = dict(Id="coop", Kind=4, Origin=dict(X=60, Y=40), Project=None, Level=1, RoomId="henhouse")
+        world = dict(Calendar=dict(DayId=53), Wallet=dict(Gold={"0": 340}, Version=9),
+                     Players=[dict(ResumeLocationId="Cabin") for _ in range(2)], Locations=[dict(Id="henhouse")],
+                     Entities=dict(Buildings=[coop], Animals=[bird]))
+        validate_coop("coop-stock", world)
+        bird.update(LastProducedDayId=53)
+        with self.assertRaisesRegex(RuntimeError, "Chicken"):
+            validate_coop("coop-stock", world)
+        world.update(Calendar=dict(DayId=57), Wallet=dict(Gold={"0": 390}, Version=10))
+        bird.update(DayId=57, Age=4, Adult=True, LastProducedDayId=56)
+        validate_coop("coop-confirm", world)
+        for field, value in (("LastProducedDayId", None), ("DayId", 56), ("Adult", False),
+                             ("Fed", True), ("Petted", True), ("OwnerId", 2), ("Produce", {})):
+            bad = deepcopy(world)
+            bad["Entities"]["Animals"][0][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "Chicken"):
+                validate_coop("coop-confirm", bad)
+
+    def test_shared_care_then_one_egg_and_one_payout(self):
+        from forage_journey import check_egg_sale
+
+        def entry(actor, verb, item, kind):
+            return dict(Change=dict(InventoryId=f"player:{actor}"), RuleReference=verb, Kind=kind,
+                        Item=dict(DefinitionId=item, Quantity=1, Quality=0))
+
+        feed = entry(2, "feed", "cc-178", 1)
+        egg = entry(1, "animal:produce", "cc-176", 0)
+        shipment = entry(1, "shipping:56", "cc-176", 1)
+        flows = [feed, feed, feed, egg, shipment]
+        check_egg_sale(flows, 50)
+        for corrupt in (flows + [shipment], flows[:3] + [egg, egg, shipment], flows[1:],
+                        [entry(1, "feed", "cc-178", 1), *flows[1:]],
+                        [*flows[:-1], entry(1, "shipping:57", "cc-176", 1)],
+                        [*flows[:-1], entry(2, "shipping:56", "cc-176", 1)]):
+            with self.subTest(corrupt=corrupt), self.assertRaises(RuntimeError):
+                check_egg_sale(corrupt, 50)
+        with self.assertRaises(RuntimeError):
+            check_egg_sale(flows, 100)
+
+    def test_split_stacks_must_all_fund_the_same_coop(self):
+        from forage_journey import check_coop_cost
+
+        building = "10f46543-946c-4468-a48b-39c295c704ba"
+        flows = []
+        for kind in (0, 1):
+            for item, price, amounts in (("wood", 10, [99, 99, 99, 3]), ("stone", 20, [99 if kind else 94, 1])):
+                for count in amounts:
+                    flows.append(dict(Kind=kind, Change=dict(InventoryId="player:1", After=None),
+                                      RuleReference=f"build:{building.replace('-', '')}:1" if kind else "shop:50:" + item,
+                                      Retail=dict(UnitPrice=price), Item=dict(DefinitionId=item, Quantity=count)))
+        check_coop_cost(flows, building)
+        for field, value, index in (("RuleReference", "build:other:1", 9),
+                                    ("Change", dict(InventoryId="player:2", After=None), 0),
+                                    ("Retail", dict(UnitPrice=21), 4),
+                                    ("Item", dict(DefinitionId="stone", Quantity=94), 10)):
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                invalid = deepcopy(flows)
+                invalid[index][field] = value
+                check_coop_cost(invalid, building)

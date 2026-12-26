@@ -1,0 +1,194 @@
+using System;
+using System.Linq;
+using StardewValley;
+
+internal sealed partial class Pair
+{
+    // An ordinary farm. All funds come from the players' own spring and
+    // summer shipments. No fixture supplies a building, tools or animals.
+    private sealed partial class ForageWalk
+    {
+        private static void RanchRequest(Pair who, string text) =>
+            who.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write(text); });
+
+        private void Carpenter()
+        {
+            Require(a.team.Value.money.Value == 10290, "expected earnings through summer 21");
+            // Wood and stone stack to 99. Store two items to free up space.
+            Go("Farm");
+            Stow(11);
+            Go("Farm");
+            Stow(7, 5);
+            WaitForTime(900, 1600);
+            Go("Farm");
+            Go("Backwoods");
+            Go("Mountain");
+            Go("ScienceHouse");
+            Approach(a, 8, 20, 0);
+        }
+
+        private void BuildCoop()
+        {
+            void BuyMaterial(string id, int count, int total, int gold)
+            {
+                RanchRequest(a, $"!buy {id} {count}");
+                a.ReceiveBag();
+                a.ReceiveTeam();
+                a.Notice($"Purchased {count} x {id}.");
+                b.ReceiveTeam();
+                Require(Held(a, "(O)" + id) == total && a.team.Value.money.Value == gold &&
+                    b.team.Value.money.Value == gold, "construction materials " + id);
+            }
+
+            BuyMaterial("388", 300, 300, 7290);
+            BuyMaterial("390", 95, 100, 5390);
+            RanchRequest(a, "!build coop 60 40");
+            a.Notice("Construction started");
+            foreach (var p in new[] { a, b })
+            {
+                p.ReceiveFarm();
+                if (p == a) p.ReceiveBag();
+                p.ReceiveTeam();
+                var coop = p.Map.buildings.Single(h => h.buildingType.Value == "Coop");
+                Require(coop.daysOfConstructionLeft.Value == 3 && coop.indoors.Value == null &&
+                    p.team.Value.money.Value == 1390, "new shared coop or construction charge");
+            }
+            Require(Held(a, "(O)388") == 0 && Held(a, "(O)390") == 0, "unspent wood or stone");
+            Go("Mountain");
+            Go("Backwoods");
+            Go("Farm");
+            Go("Cabin");
+        }
+
+        private static AnimalHouse Coop(Pair viewer) =>
+            (AnimalHouse)viewer.Map.buildings.Single(h => h.buildingType.Value == "Coop").indoors.Value;
+
+        private static FarmAnimal Hen(Pair viewer) => Coop(viewer).animals.Pairs.Single().Value;
+
+        private void FinishCoop()
+        {
+            for (int left = 2; left >= 0; left--)
+            {
+                // The construction timer replaces the building in the shared dictionary.
+                Rest(changes: 2);
+                foreach (var p in new[] { a, b })
+                {
+                    var building = p.Map.buildings.Single(h => h.buildingType.Value == "Coop");
+                    Require(building.daysOfConstructionLeft.Value == left &&
+                        (building.indoors.Value != null) == (left == 0), "coop ready date");
+                }
+            }
+            Require(Coop(a).NameOrUniqueName == Coop(b).NameOrUniqueName && !Coop(a).animals.Pairs.Any(),
+                "new coop must be shared and empty");
+            WaitForTime(900, 1500);
+            Go("Farm");
+            Go("Forest");
+            Go("AnimalShop");
+        }
+
+        private void StockCoop()
+        {
+            Buy(b, 0, "178", 50, 5);
+            Approach(a, 12, 16, 0);
+            RanchRequest(a, "!animal chicken 60 40");
+            a.Notice("Purchased White Chicken");
+            foreach (var p in new[] { a, b })
+            {
+                p.ReceiveFarm();
+                p.ReceiveTeam();
+                Require(p.team.Value.money.Value == 340 && Hen(p).age.Value == 0 &&
+                    Hen(p).type.Value == "White Chicken" && Hen(p).ownerID.Value == 1, "chicken purchase");
+            }
+            Go("Forest");
+            Go("Farm");
+            Go("Cabin");
+        }
+
+        private void CoopVisit(bool collect)
+        {
+            Go("Farm");
+            var who = collect ? a : b;
+            var other = who == a ? b : a;
+            Approach(who, 61, 43, 0);
+            who.Send(5, w => { w.Write((short)3); w.Write((short)8); w.Write(Coop(who).NameOrUniqueName); w.Write((byte)33); });
+            other.PeerEdit(who.id);
+            RanchRequest(who, "!animals");
+            string token = null;
+            who.Expect(10, -2, r =>
+            {
+                Require(r.ReadInt64() == who.id && r.ReadInt16() == 0, "animal list recipient");
+                string text = r.ReadString();
+                Require(text.Contains("White Chicken (3,7)") &&
+                    text.Contains(collect ? "ready cc-176" : "no produce"), "hen and yield " + text);
+                token = text.Split(' ')[0];
+            });
+
+            void Request(string verb, string reply)
+            {
+                RanchRequest(who, verb + " " + token);
+                who.Notice(reply);
+                who.ReceiveFarm();
+                other.ReceiveFarm();
+                who.ReceiveBag();
+            }
+
+            if (collect)
+            {
+                Request("!collect", "Collected cc-176");
+                Require(Held(a, "(O)176") == 1 && Held(b, "(O)176") == 0 &&
+                    Hen(a).currentProduce.Value == null && Hen(b).currentProduce.Value == null, "shared egg collection");
+            }
+            else
+            {
+                int prior = Held(b, "(O)178");
+                Request("!feed", "Fed");
+                Request("!pet", "Petted");
+                Require(Held(b, "(O)178") == prior - 1 && Hen(a).wasPet.Value && Hen(b).fullness.Value == 255,
+                    "non-owner care and hay");
+            }
+            who.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
+            // Rejoining the other player on the farm refreshes both views.
+            who.PeerEdit(other.id);
+            other.PeerEdit(who.id);
+            Require(Tile(who).X == 61 && Tile(who).Y == 43.25f, "coop exit");
+        }
+
+        private void FirstEgg()
+        {
+            for (int age = 1; age <= 3; age++)
+            {
+                CoopVisit(false);
+                Go("Cabin");
+                Rest(changes: 1);
+                foreach (var p in new[] { a, b })
+                    Require(Hen(p).age.Value == age && Hen(p).currentProduce.Value == (age == 3 ? "176" : null),
+                        "first egg at maturity");
+            }
+            CoopVisit(true);
+            ShipStacks(new[] { WithSlot(new Stop("Farm", 61, 43, 176, -5, 0, 1, 0)) }, 1, changes: 1);
+        }
+
+        private void VerifyCoop()
+        {
+            foreach (var p in new[] { a, b })
+                Require(p.host.Value.stats.DaysPlayed == 57 && Hen(p).age.Value == 4 &&
+                    p.team.Value.money.Value == 390 && Held(p, "(O)176") == 0 &&
+                    Hen(p).currentProduce.Value == null, "sold egg or hen state after restart");
+            Require(Held(a, "(O)178") == 0 && Held(b, "(O)178") == 2, "remaining hay");
+        }
+
+        internal void CoopJourney(string phase)
+        {
+            switch (phase)
+            {
+                case "coop-store": Carpenter(); break;
+                case "coop-build": BuildCoop(); break;
+                case "coop-ready": FinishCoop(); break;
+                case "coop-stock": StockCoop(); break;
+                case "coop-care": FirstEgg(); VerifyCoop(); break;
+                case "coop-confirm": VerifyCoop(); break;
+                default: throw new ArgumentOutOfRangeException(nameof(phase));
+            }
+        }
+    }
+}

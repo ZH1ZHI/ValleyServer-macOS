@@ -527,7 +527,7 @@ internal sealed partial class Pair : IDisposable
         Console.WriteLine("PASS loopback pair with separate bins, concurrent deposits, personal undo and two payouts");
     }
 
-    private GameLocation Home => Map.buildings.Single(b => b.indoors.Value != null).indoors.Value;
+    private GameLocation Home => Map.buildings.Single(b => b.indoors.Value?.NameOrUniqueName == "Cabin").indoors.Value;
     private StardewValley.Objects.Chest Starter => (StardewValley.Objects.Chest)Home.objects[new Vector2(3, 3)];
 
     private void ReceiveShop(NetRoot<GameLocation> shop, bool activate)
@@ -736,7 +736,7 @@ internal sealed partial class Pair : IDisposable
                 other.Peer(current.id);
                 current.Peer(other.id);
             }
-            var home = current.Map.buildings.Single(b => b.indoors.Value != null).indoors.Value;
+            var home = current.Home;
             if (!resume) Require(current.host.Value.stats.DaysPlayed == 1, "Use a fresh day-one test farm");
             var beds = home.furniture.OfType<StardewValley.Objects.BedFurniture>().Select(b => b.GetBedSpot()).ToHashSet();
             Require(beds.SetEquals(ExpectedCabin.Beds(count)), $"{count} distinct usable beds");
