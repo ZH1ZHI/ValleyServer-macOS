@@ -39,3 +39,36 @@ internal sealed record RanchDoorDelta(RanchTarget Target, bool Open)
         return house.End ? new(target, open) : null;
     }
 }
+
+internal sealed record RanchPetDelta(RanchTarget Target, long Resident, NetVersion Creation)
+{
+    public static RanchPetDelta? Read(ReadOnlySpan<byte> data, long player)
+    {
+        if (!RanchTarget.Read(data, player, out var target, out var house)) return null;
+        var fields = house.Fields(NetSchema.Building);
+        if (!fields.Has(1) || !fields.Only(1) || house.Boolean()) return null;
+        var room = house.Block();
+        var mask = room.Fields(NetSchema.AnimalHouse);
+        if (!house.End || !mask.Has(40) || !mask.Only(22, 40) ||
+            mask.Has(22) && !LocationDelta.SkipAudio(ref room) ||
+            !NetDictionary.Single(ref room, out var op) || op != NetEdit.Update) return null;
+        long id = room.Int64();
+        var creation = room.Version();
+        var member = room.Block();
+        if (!room.End || creation.Host > target.Clock.Host || creation.Client != 0 || member.Boolean()) return null;
+        var animal = member.Block();
+        var changes = animal.Fields(NetSchema.FarmAnimal);
+        if (!member.End || !changes.Has(29) || !changes.Only(7, 22, 27, 29)) return null;
+        if (changes.Has(7))
+        {
+            var reference = animal.Fields(NetSchema.LocationRef);
+            if (!reference.Has(0) || !animal.Boolean() || animal.String(37) != $"room-{target.Home:N}" ||
+                reference.Has(1) && !animal.Boolean()) return null;
+        }
+        // Client-predicted friendship and happiness never determine the
+        // reward. The authoritative pet command enforces one award per day.
+        if (changes.Has(22) && animal.Int32() is < 0 or > 1000) return null;
+        if (changes.Has(27) && animal.Int32() is < 0 or > 255) return null;
+        return animal.Boolean() && animal.End ? new(target, id, creation) : null;
+    }
+}

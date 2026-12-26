@@ -94,8 +94,22 @@ internal sealed partial class Pair
         }
         Tend("!feed", "Fed");
         Require(Hen(b).fullness.Value == 255 && a.Actor.Items[10] == null, "feed synchronization");
-        Tend("!pet", "Petted");
-        Require(Hen(a).wasPet.Value && Hen(b).friendshipTowardFarmer.Value == 50, "pet synchronization");
+        {
+            a.Activate();
+            var room = (AnimalHouse)Coop(a).indoors.Value;
+            Game1.currentLocation = a.Actor.currentLocation = room;
+            a.Actor.Position = new Vector2(3, 8.25f) * 64;
+            Game1.timeOfDay = 900;
+            Hen(a).currentLocation = room;
+            Hen(a).pet(a.Actor);
+            Require(Hen(a).wasPet.Value, "native pet flag");
+            a.SendFarm();
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            a.ReceiveBag();
+        }
+        foreach (var p in new[] { a, b })
+            Require(Hen(p).wasPet.Value && Hen(p).friendshipTowardFarmer.Value == 50, "pet synchronization");
         Tend("!collect", "Collected");
         Require(Hen(b).currentProduce.Value == null && a.Actor.Items.Any(i => i?.ItemId == "176"), "egg synchronization");
         a.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });

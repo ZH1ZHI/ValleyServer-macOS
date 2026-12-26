@@ -28,9 +28,75 @@ internal static class RanchInputTests
         if (animation.HasValue) b.Write(animation.Value);
     }, creation);
 
+    private static byte[] Pet(Guid home, long animal, long player, NetVersion clock, bool petted = true,
+        int friendship = 15, int mood = 160, NetVersion member = default) => Edit(home, clock, house =>
+    {
+        house.Fields(NetSchema.Building, 1);
+        house.Write(false);
+        house.Block(room =>
+        {
+            room.Fields(NetSchema.AnimalHouse, 40);
+            room.Edit(NetEdit.Update, member, key => key.Write(animal), entry =>
+            {
+                entry.Write(false);
+                entry.Block(body =>
+                {
+                    body.Fields(NetSchema.FarmAnimal, 22, 27, 29);
+                    body.Write(friendship);
+                    body.Write(mood);
+                    body.Write(petted);
+                });
+            });
+        });
+    }, sender: player);
+
+    private static async Task SharedPet(BuildingState coop)
+    {
+        var initial = HerdTests.Setup(coop);
+        var hen = new AnimalState(Guid.NewGuid(), AnimalKind.WhiteChicken, coop.Id, 3, 3, 1)
+            { OwnerId = 1, Stall = 0 };
+        var home = coop.Id;
+        long key = Ranch.NetworkId(hen.Id);
+        var clock = new NetVersion(1, 1);
+        var first = Pet(home, key, 1, clock, friendship: 1000, mood: 255);
+        Check(RanchPetDelta.Read(first, 1) == new RanchPetDelta(new(clock, home, default), key, default) &&
+            RanchPetDelta.Read(Pet(home, key, 1, clock, false), 1) == null &&
+            RanchPetDelta.Read(Pet(home, key, 1, clock, mood: 256), 1) == null &&
+            RanchPetDelta.Read(Pet(home, key, 1, clock, member: new(0, 1)), 1) == null &&
+            RanchDoorDelta.Read(first, 1) == null, "pet shape and animal identity");
+        for (int i = 0; i < first.Length; i++)
+            Check(RanchPetDelta.Read(first.AsSpan(0, i), 1) == null, "truncated pet");
+        await using var e = await LobbySnapshot.OpenAsync(new Store(), initial with
+            { Entities = initial.Entities! with { Animals = [hen] } });
+        await using var lan = new LanFixture(e);
+        await lan.Join(1);
+        await lan.Join(2);
+        foreach (long player in new[] { 1L, 2L })
+            await RetailTests.Enter(lan, player, "Farm", 61, 43);
+        lan.Send(1, first);
+        await RetailTests.Order(lan, 1, "!ranch");
+        Check((await e.InspectAsync()).World.Entities!.Animals.Single() == hen, "pet from outside");
+        foreach (long player in new[] { 1L, 2L })
+        {
+            lan.Send(player, WorldProtocolTests.Warp(player, coop.RoomId!, 3, 8, 33));
+            await Until(async () => (await e.InspectAsync()).OnlinePlayers.Any(p =>
+                p.PlayerId == player && p.LocationId == coop.RoomId));
+        }
+        lan.Send(1, Pet(home, key, 1, new(2, 2), friendship: 1000, mood: 255));
+        lan.Send(2, Pet(home, key, 2, clock));
+        lan.Send(2, Pet(home, key, 2, clock));
+        foreach (long player in new[] { 1L, 2L }) await RetailTests.Order(lan, player, "!animals");
+        var saved = (await e.InspectAsync()).World;
+        Check(saved.Entities!.Animals.Single() == hen with { Version = 2, Petted = true, Friendship = 5 } &&
+            saved.Players.Sum(p => p.Skills[SkillKind.Farming].Experience) == 5, "duplicate friendship or XP");
+        InitialWorld.Validate(saved);
+        Console.WriteLine("PASS two native pet requests, replay and one daily friendship and experience reward");
+    }
+
     public static async Task Run()
     {
         var coop = new BuildingState(Guid.NewGuid(), BuildingKind.Coop, new(60, 40), 1, 1, null);
+        await SharedPet(coop);
         var home = coop.Id;
         var first = Door(home, new(0, 1), true);
         Check(RanchDoorDelta.Read(first, 1) == new RanchDoorDelta(new(new(0, 1), home, default), true), "door edit");
