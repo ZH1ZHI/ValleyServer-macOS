@@ -23,7 +23,7 @@
 
 普通农场有 31 个常驻点、21 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。玩家可以在 27 个非矿层场景间移动，遇见 11 名[室内居民](docs/resident-schedule.md)，与居民[对话、过生日、赠礼并用 `!friends` 查看好感](docs/resident-interactions.md)，在[店铺和旅行货车](docs/retail.md)购买部分商品，用竹鱼竿钓 19 种鱼，以及共同耕作、出货和过夜。旧档保留已有采集点和箱子容量，暂不支持原版存档导入。
 
-游戏里在公共聊天输入 `!help` 查看指令分类，用 `!help ranch` 查看牧场用法，用 `!where` 确认脚下的地图格坐标。回复只发给自己。
+游戏里在公共聊天输入 `!help` 查看指令分类，用 `!help ranch` 查看牧场用法，用 `!where` 确认脚下的地图格坐标。`!today` 和 `!tomorrow` 查天气与日程，`!shops` 查营业时间，`!me` 查个人状态。回复只发给自己。
 
 **任务与订单（测试中）**　聊天框输入 `!quest` 查看个人任务，`!order` 查看团队订单。支持木材交付、作物收获、钓鱼和矿井战斗。可用 `!mail` 收取队友寄来的物资，次日送达。限时、领奖和寄件规则见[任务指南](docs/task-board.md#zh)。
 
@@ -116,7 +116,7 @@ The standalone host uses its own world rules and save format. New farms include 
 
 New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md), 36-slot chests and 27 locations outside the mine floors. Players can [meet eleven indoor residents](docs/resident-schedule.md#english), [talk, give birthday gifts and check friendships with `!friends`](docs/resident-interactions.md#english), [shop for selected goods](docs/retail.md), catch 19 fish species with a Bamboo Pole, tend crops, ship goods and sleep together. Existing saves keep their sites and chest sizes. Vanilla save imports are unsupported.
 
-Type `!help` in game chat to see the command topics, `!help ranch` for ranch examples and `!where` for your current map tile. Only you receive the replies.
+Type `!help` in game chat to see the command topics, `!help ranch` for ranch examples and `!where` for your current map tile. Check weather and events with `!today` or `!tomorrow`, counter hours with `!shops` and personal stats with `!me`. Only you receive the replies.
 
 **Quests and orders (experimental)** — Use `!quest` for personal work or `!order` for team deliveries, harvesting, fishing and mine combat. Use `!mail` for next-day supplies from farmhands. See the [task guide](docs/task-board.md#en) for deadlines, rewards and mailing instructions.
 

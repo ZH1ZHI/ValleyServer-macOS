@@ -21,6 +21,9 @@ internal sealed partial class Pair
         if (!resume)
         {
             a.Join(port, 1);
+            a.Board("!today", "Spring 1 Mon");
+            a.Board("!tomorrow", "Spring 2 Tue");
+            a.Board("!shops", "Carpenter 09:00");
             a.Board("!mail players", "#2");
             a.Board("!mail send 2 wood 3", "D2");
             a.ReceiveBag();
@@ -52,6 +55,10 @@ internal sealed partial class Pair
             a.Peer(2);
             b.Peer(1);
         }
+        b.Board("!today", "Spring 2 Tue");
+        b.Board("!shops tomorrow", "Ranch 09:00");
+        b.Board("!me", "#2 · HP 100/100");
+        a.Board("!me", "#1 · HP 100/100");
         b.Board("!mail claim 1", "already");
         a.Board("!mail read 1", "No letter");
         Require(a.Actor.Items[0].Stack == 7 && b.Actor.Items[0].Stack == 13, "supply parcel amount");

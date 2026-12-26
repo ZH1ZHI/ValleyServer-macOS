@@ -225,6 +225,17 @@ internal sealed partial class LobbyServer
                         Send(connection, LobbyProtocol.Notice(actor.PlayerId, guide));
                         return true;
                     }
+                    if (LobbyProtocol.DayGuide(chat, session.Date, session.Conditions) is { } day)
+                    {
+                        Send(connection, LobbyProtocol.Notice(actor.PlayerId, day));
+                        return true;
+                    }
+                    if (chat.Recipient == 0 && chat.Text.Equals("!me", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is { } self)
+                            Send(connection, LobbyProtocol.Notice(actor.PlayerId, LobbyProtocol.PersonalStats(self, chat.Language == "zh")));
+                        return true;
+                    }
                     if (await ApplyFriendQueryAsync(connection, session, actor, chat)) return true;
                     if (await ApplyMailChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyTaskChatAsync(connection, session, actor, chat)) return true;

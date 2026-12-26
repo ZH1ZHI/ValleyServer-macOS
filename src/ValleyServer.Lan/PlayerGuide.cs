@@ -23,6 +23,9 @@ internal static partial class LobbyProtocol
         if (args.Length < 1 || !args[0].Equals("!help", StringComparison.OrdinalIgnoreCase)) return null;
         return (args.Length == 2 ? args[1].ToLowerInvariant() : "") switch
         {
+            "day" => zh
+                ? "!today 看天气、运气和生日 · !tomorrow 查明日预报 · !shops 查营业时间 · !shops tomorrow 查明日营业 · !me 查角色状态"
+                : "!today for weather, luck and birthdays · !tomorrow for the forecast · !shops or !shops tomorrow for hours · !me for personal stats",
             "farm" => (zh ? "农场 · 用 !where 查脚下坐标" : "Farm · !where shows your tile") +
                 " · !harvest X Y · !scythe · !plant oak X Y · !craft tapper · !tap X Y · !untap X Y",
             "ranch" => (zh ? "先用 !ranch 查建筑，进屋用 !animals 查编号" : "Use !ranch for sites and !animals indoors for IDs") +
@@ -42,7 +45,7 @@ internal static partial class LobbyProtocol
                 : "!friends for birthdays · !friends list for names · !friends Pierre for hearts and a gift idea. One gift a day, usually two a week.",
             _ => (zh ? "帮助 · !where 查坐标 · 输入 !help farm 或替换最后一词" :
                 "Guide · !where shows your tile · Try !help farm or pick a topic") +
-                " · farm / ranch / machines / mine / shop / tasks / mail / friends"
+                " · day / farm / ranch / machines / mine / shop / tasks / mail / friends"
         };
     }
 }

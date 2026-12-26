@@ -22,15 +22,37 @@ public static class RetailCatalog
     internal static bool CarpenterDay(long day) => day % 7 != 2;
     internal static bool RanchDay(long day) => day % 7 is not (1 or 2);
 
-    internal static bool WithinHours(string location, int time) => location switch
+    private static bool SpringStallDay(long day) => day > 0 && (day - 1) % 112 == 12;
+
+    private static (int Opens, int Closes) Hours(string location) => location switch
     {
-        "ScienceHouse" => time is >= 900 and < 1700,
-        "SandyHouse" => time is >= 900 and < 2350,
-        "Town" => time is >= 900 and < 1400,
-        "Forest" => time is >= 600 and < 2000,
-        "Blacksmith" or "AnimalShop" => time is >= 900 and < 1600,
-        _ => time is >= 900 and < 1700
+        "SandyHouse" => (900, 2350),
+        "Town" => (900, 1400),
+        "Forest" => (600, 2000),
+        "Blacksmith" or "AnimalShop" => (900, 1600),
+        _ => (900, 1700)
     };
+
+    internal static bool WithinHours(string location, int time)
+    {
+        var window = Hours(location);
+        return window.Opens <= time && time < window.Closes;
+    }
+
+    // An available counter may still require a travel unlock, skill or stock.
+    public static (int Opens, int Closes)? CounterHours(string location, long day)
+    {
+        if (day < 1 || !IsShop(location)) return null;
+        bool available = location switch
+        {
+            "ScienceHouse" => CarpenterDay(day),
+            "AnimalShop" => RanchDay(day),
+            "Town" => SpringStallDay(day),
+            "Forest" => TravelingCart.Visits(day),
+            _ => true
+        };
+        return available ? Hours(location) : null;
+    }
 
     // A zero price means this vendor does not trade in that direction.
     public static int UnitPrice(string location, string id, bool selling, ItemQuality quality, long day, Guid worldId = default)
@@ -45,7 +67,7 @@ public static class RetailCatalog
                 ("ScienceHouse", "stone") when CarpenterDay(day) => day > 112 ? 100 : 20,
                 ("SandyHouse", "seed-478") => 100, ("SandyHouse", "seed-486") => 400,
                 ("SandyHouse", "seed-494") => 20, ("SandyHouse", "seed-802") => 150,
-                ("Town", "seed-745") when day > 0 && (day - 1) % 112 == 12 => 100,
+                ("Town", "seed-745") when SpringStallDay(day) => 100,
                 ("Forest", "seed-347") when TravelingCart.Visits(day) && (day - 1) % 112 < 56 => 1000,
                 ("SeedShop", "grass-starter") => 100,
                 ("SeedShop", "turnip-seed") => 20,

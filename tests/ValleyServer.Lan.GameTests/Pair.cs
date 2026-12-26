@@ -424,6 +424,9 @@ internal sealed partial class Pair : IDisposable
         int day = birthday ? 26 : 1;
         int expected = birthday ? 1400 : 300;
         int weekly = birthday ? 2 : 1;
+        viewer.Board("!today", birthday ? "Birthday Pierre" : "Spring 1 Mon");
+        viewer.Board("!tomorrow", birthday ? "Birthday Emily" : "Spring 2 Tue");
+        viewer.Board("!shops", birthday ? "Cart 06:00" : "Carpenter 09:00");
         if (resume)
         {
             Require(actor.friendshipData.TryGetValue("Pierre", out var saved) && saved.TalkedToToday &&

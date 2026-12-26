@@ -14,6 +14,15 @@
 
 在**游戏内公共聊天**输入 `!help` 查看分类，输入 `!help farm` 查看农场用法。用 `!where` 查当前地图和脚下的 X Y 坐标。向右一格 X 加 1，向下一格 Y 加 1。例如站在 (8, 7) 时，右侧是 `9 7`。查询结果仅自己可见。私聊里的指令保留为普通消息。
 
+用 `!help day` 查看日程指令。日期按这座农场的游戏时间计算。
+
+| 公共聊天指令 | 仅自己可见的结果 |
+| --- | --- |
+| `!today` | 日期、时钟、农场和小镇的天气、今日运气、当日生日及限时摊位 |
+| `!tomorrow` | 次日预报、生日和摊位。次日运气要等过夜后才能查看 |
+| `!shops`、`!shops tomorrow` | 当天或次日有营业的柜台。星号表示现在营业，关门时刻起不能再买。仍需满足交通解锁、技能和库存条件 |
+| `!me` | 本人的编号、生命、体力、钱包类型与余额、五项技能和最深矿层。受伤后可在这里核对服务端血量 |
+
 先在目标附近站好。商店操作要在营业时间靠近对应柜台，交易和箱子界面不要同时打开。生产设备和地面物品由全队共享，收取前留一个空背包格。
 
 ### 1. 种植和树木
@@ -139,6 +148,15 @@ Extract the archive and choose one of the options below. In the game select **Co
 - **Play on another device**　Run `./start.sh --bind 192.168.1.20` from the extracted directory. Use the host Mac’s actual private IPv4 address in place of the example. Players on the same subnet join at that address. Use a trusted LAN because players are unauthenticated.
 
 Type `!help` in **public game chat** to see topics. Try `!help farm` or `!where` to see your current map and tile. Moving one tile right adds 1 to X. Moving down adds 1 to Y. At (8, 7), the tile on your right is `9 7`. Only you see the replies. Direct messages remain ordinary messages.
+
+Use `!help day` for the farm calendar. Dates follow the in-game clock.
+
+| Public chat command | Private reply |
+| --- | --- |
+| `!today` | Date, time, farm and town weather, today's luck, birthdays and visiting stalls |
+| `!tomorrow` | Next day's forecast, birthdays and stalls. Luck is available after sleeping |
+| `!shops`, `!shops tomorrow` | Today's or tomorrow's counter hours. An asterisk means open now. Trading stops at the closing time. Travel, skill and stock requirements still apply |
+| `!me` | Your ID, server health, energy, wallet type and balance, five skill levels and deepest mine floor |
 
 Stand near the target or the open shop counter. Finish inventory or shop transactions first and keep a free backpack slot. Machines, their outputs and ground pickups are shared. See the [reference tables](#reference) for seed sources, animal keys, building costs and machine types.
 

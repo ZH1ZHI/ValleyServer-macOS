@@ -10,6 +10,7 @@ internal static class SocialTests
 
     public static async Task Run()
     {
+        DayGuideTests.Run();
         var user = new OnlinePlayer(1, Guid.NewGuid(), "Farm", new(8.49, 7.74), 2, 0, 0);
         string? Guide(string text, string language = "en", long to = 0) =>
             LobbyProtocol.PlayerGuide(user, new(to, language, text));
@@ -19,8 +20,8 @@ internal static class SocialTests
         Check(Guide("!help", to: 2) == null && Guide("!where", to: 2) == null &&
             Guide("!helper") == null && Guide("hello") == null && Guide("!quest") == null,
             "guide intercepted a message");
-        string[] examples = ["!harvest", "!animal", "!load", "!mine", "!buy", "!quest", "!mail", "!friends"];
-        string[] topics = ["farm", "ranch", "machines", "mine", "shop", "tasks", "mail", "friends"];
+        string[] examples = ["!shops", "!harvest", "!animal", "!load", "!mine", "!buy", "!quest", "!mail", "!friends"];
+        string[] topics = ["day", "farm", "ranch", "machines", "mine", "shop", "tasks", "mail", "friends"];
         foreach (string language in new[] { "en", "zh", "ja" })
         {
             var menu = Guide("!HELP", language)!;
@@ -57,7 +58,7 @@ internal static class SocialTests
             world = (await seed.InspectAsync()).World;
         }
         world = world with { Players = world.Players.Select(p => p.Id == 3
-            ? p with { ResumeLocationId = "Farm", ResumePosition = new(62, 17) } : p).ToImmutableArray() };
+            ? p with { ResumeLocationId = "Farm", ResumePosition = new(62, 17), Vitals = p.Vitals! with { Health = 71 } } : p).ToImmutableArray() };
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
         await using var lan = new LanFixture(engine);
         await lan.Join(1);
@@ -67,7 +68,17 @@ internal static class SocialTests
         lan.Send(1, Chat(1, 0, "!help"));
         Check((await RetailTests.Reply(lan, 1)).Contains("帮助"), "Chinese guide");
         Check((await RetailTests.Order(lan, 2, "!help ranch")).Contains("!animals"), "ranch guide");
-        Check((await engine.InspectAsync()).World.Revision == revision, "help modified world");
+        lan.Send(1, Chat(1, 0, "!Today"));
+        Check((await RetailTests.Reply(lan, 1)).Contains("第1年 春1日 周一"), "calendar language or date");
+        Check((await RetailTests.Order(lan, 2, "!tomorrow")).Contains("Spring 2 Tue"), "tomorrow date");
+        Check((await RetailTests.Order(lan, 2, "!shops")).Contains("Carpenter 09:00"), "carpenter Monday");
+        Check(!(await RetailTests.Order(lan, 2, "!shops tomorrow")).Contains("Carpenter"), "carpenter Tuesday");
+        Check((await RetailTests.Order(lan, 2, "!me")).Contains("HP 100/100"), "private player stats");
+        Check((await RetailTests.Order(lan, 3, "!me")).Contains("HP 71/100"), "other player health");
+        Check((await engine.InspectAsync()).World.Revision == revision, "guide or day queries modified world");
+        var question = Chat(1, 2, "!today");
+        lan.Send(1, question);
+        Check((await lan.Expect(2, 10, 1)).SequenceEqual(question), "calendar intercepted a direct message");
         var direct = Chat(1, 2, "!where");
         lan.Send(1, direct);
         Check((await lan.Expect(2, 10, 1)).SequenceEqual(direct), "direct message treated as a command");
