@@ -9,6 +9,7 @@ bool extendMaps = false;
 bool extendFarm = false;
 bool newScenes = false;
 bool report = false;
+bool inventory = false;
 int? expansion = null;
 Guid? expectedWorld = null;
 bool managerInput = false;
@@ -19,11 +20,13 @@ int newPlayers = LobbySnapshot.DefaultPlayers;
 string bindAddress = "127.0.0.1";
 string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
     $"[--new-wallet shared|separate] [--new-players 1..{LobbySnapshot.MaxPlayers}] [--bind LOCAL_IPV4] [--extend-maps | --extend-farm] [--new-scenes] [--status-json [--manager-input]]\n" +
+    "       ValleyServer.Lan --snapshot-report [--data DIRECTORY]\n" +
     "       ValleyServer.Lan --farm-report [--data DIRECTORY]\n" +
     "       ValleyServer.Lan --expand-players 4|8 [--data DIRECTORY] [--expect-world UUID]";
 for (int i = 0; i < args.Length; i++)
 {
     if (args[i] is "--help" or "-h") { Console.WriteLine(usage); return 0; }
+    if (args[i] == "--snapshot-report" && !inventory) { inventory = true; continue; }
     if (args[i] == "--farm-report") { report = true; continue; }
     if (args[i] is not ("--data" or "--expand-players" or "--expect-world")) serving = true;
     if (args[i] == "--status-json") continue;
@@ -63,6 +66,22 @@ for (int i = 0; i < args.Length; i++)
             if (statusJson) LanStatus.Error(usage);
             Console.Error.WriteLine(usage);
             return 2;
+    }
+}
+
+if (inventory)
+{
+    if (serving || report || expansion != null || expectedWorld != null) { Console.Error.WriteLine(usage); return 2; }
+    try
+    {
+        var store = new FileSnapshotStore(data);
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(await store.ReportAsync()));
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Snapshot inventory failed: {ex.Message}");
+        return 1;
     }
 }
 

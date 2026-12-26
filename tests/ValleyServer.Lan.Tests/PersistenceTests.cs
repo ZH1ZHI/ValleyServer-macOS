@@ -28,6 +28,7 @@ internal static class PersistenceTests
 
     public static async Task Run()
     {
+        await SnapshotHistoryTests.Run();
         var storage = new DelayedStore();
         await using (var engine = await ServerEngine.CreateAsync(storage, initialWorld: LobbySnapshot.NewFarm()))
         {

@@ -12,7 +12,7 @@ public interface ISnapshotStore
     Task WriteAsync(Guid saveId, WorldSnapshot snapshot);
 }
 
-public sealed class FileSnapshotStore(string directory, int retainNewGenerations = 0) : ISnapshotStore
+public sealed partial class FileSnapshotStore(string directory, int retainNewGenerations = 0) : ISnapshotStore
 {
     private sealed record Entry(string File, string Sha256);
     private sealed record Manifest(Entry Current, Entry? Previous);
@@ -36,22 +36,14 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
                 throw new InvalidDataException("Found snapshots without current.json. Restore the matching manifest from backup or choose an empty world directory.");
             return (new(null), null);
         }
-        var manifest = JsonSerializer.Deserialize<Manifest>(await File.ReadAllBytesAsync(pointer), Json)
-            ?? throw new InvalidDataException("Invalid snapshot manifest.");
+        var manifest = ParseManifest(await ReadPointerAsync());
         List<Exception> errors = [];
         foreach (var entry in new[] { manifest.Current, manifest.Previous })
         {
             if (entry is null) continue;
             try
             {
-                if (string.IsNullOrEmpty(entry.File) || Path.GetFileName(entry.File) != entry.File || !entry.File.StartsWith("snapshot-", StringComparison.Ordinal))
-                    throw new InvalidDataException("Invalid snapshot file name.");
-                byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(_directory, entry.File));
-                if (Convert.ToHexString(SHA256.HashData(bytes)) != entry.Sha256)
-                    throw new InvalidDataException("Snapshot checksum mismatch.");
-                var snapshot = JsonSerializer.Deserialize<WorldSnapshot>(bytes, Json)
-                    ?? throw new InvalidDataException("Empty snapshot.");
-                InitialWorld.Validate(snapshot);
+                var (snapshot, _) = await ReadVerifiedAsync(entry);
                 return (new(snapshot, !ReferenceEquals(entry, manifest.Current)), entry);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or ArgumentException)
