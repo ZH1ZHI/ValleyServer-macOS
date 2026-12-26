@@ -44,6 +44,26 @@ done
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/start.sh" --help
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动独立服.command" --help
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动场景测试.command" --help
+# The scene launcher must pass maintenance requests through without
+# adding world-creation flags. An absent farm returns 1, bad options 2.
+check_scene_exit() {
+    expected=$1
+    shift
+    result=0
+    env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动场景测试.command" "$@" \
+        >"$trial/scene-command.log" 2>&1 || result=$?
+    if [ "$result" -ne "$expected" ]; then
+        cat "$trial/scene-command.log" >&2
+        echo "Scene launcher $1 returned $result, expected $expected" >&2
+        exit 1
+    fi
+}
+check_scene_exit 1 --farm-report
+check_scene_exit 1 --snapshot-report
+check_scene_exit 1 --restore-to "$trial/copy"
+check_scene_exit 1 --expand-players 8
+check_scene_exit 2 --new-scenes --snapshot-report
+test ! -e "$trial/copy"
 test ! -e "$release/scene-test-data"
 test ! -e "$release/lan-data"
 echo "PASS clean-cache build and extracted LAN launcher"
