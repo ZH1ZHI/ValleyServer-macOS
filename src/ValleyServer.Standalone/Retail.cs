@@ -17,12 +17,14 @@ public sealed record RetailOrder(Guid SessionId, string ItemId, bool Selling, in
 
 public static class RetailCatalog
 {
-    public static bool IsShop(string location) => location is "SandyHouse" or "Town" or "SeedShop" or "Blacksmith" or "FishShop" or "Forest" or "AnimalShop";
+    public static bool IsShop(string location) => location is "ScienceHouse" or "SandyHouse" or "Town" or "SeedShop" or "Blacksmith" or "FishShop" or "Forest" or "AnimalShop";
 
+    internal static bool CarpenterDay(long day) => day % 7 != 2;
     internal static bool RanchDay(long day) => day % 7 is not (1 or 2);
 
     internal static bool WithinHours(string location, int time) => location switch
     {
+        "ScienceHouse" => time is >= 900 and < 1700,
         "SandyHouse" => time is >= 900 and < 2350,
         "Town" => time is >= 900 and < 1400,
         "Forest" => time is >= 600 and < 2000,
@@ -39,6 +41,8 @@ public static class RetailCatalog
             return (location, id) switch
             {
                 ("SeedShop", _) when Orchard.Seeds.TryGetValue(id, out var tree) => tree.Price,
+                ("ScienceHouse", "wood") when CarpenterDay(day) => day > 112 ? 50 : 10,
+                ("ScienceHouse", "stone") when CarpenterDay(day) => day > 112 ? 100 : 20,
                 ("SandyHouse", "seed-478") => 100, ("SandyHouse", "seed-486") => 400,
                 ("SandyHouse", "seed-494") => 20, ("SandyHouse", "seed-802") => 150,
                 ("Town", "seed-745") when day > 0 && (day - 1) % 112 == 12 => 100,

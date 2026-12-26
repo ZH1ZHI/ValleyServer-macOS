@@ -314,6 +314,21 @@ if (args[0] == "orchard")
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
 }
+if (args[0] == "ranch")
+{
+    var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
+        BuildingKind.Coop, new(60, 40), 1, 1, null);
+    var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
+        BuildingKind.LivestockBarn, new(50, 40), 0, 1, new(1, 6000, 3));
+    world = world with
+    {
+        Revision = 200,
+        Locations = world.Locations.Add(new LocationDefinition(house.RoomId!, 12, 10, false, house.Id) { BuildingId = house.Id }),
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Farm", ResumePosition = new(60 + p.Id, 43.25) }).ToImmutableArray(),
+        Entities = world.Entities! with { Buildings = [house, barn] }
+    };
+}
 if (args[0] == "greenhouse")
 {
     var bag = world.Entities!.Inventories.Single(i => i.Id == InventoryModel.BackpackId(1));

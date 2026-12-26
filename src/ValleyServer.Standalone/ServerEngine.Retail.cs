@@ -8,6 +8,7 @@ public sealed partial class ServerEngine
     {
         bool atCounter = actor.LocationId switch
         {
+            "ScienceHouse" => CanReachPosition(actor, new(8, 19)),
             "SandyHouse" => CanReachPosition(actor, new(2, 6)),
             "Town" => CanReachPosition(actor, new(43, 57)),
             "SeedShop" => CanReachPosition(actor, new(4, 18)) || CanReachPosition(actor, new(5, 18)),

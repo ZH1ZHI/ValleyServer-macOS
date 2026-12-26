@@ -24,6 +24,8 @@ public sealed record MapForage(ResourceNode Node, ItemStack Reward);
 public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
     ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
 {
+    public long WalletVersion { get; init; }
+    public ImmutableArray<BuildingState> Ranches { get; init; } = [];
     public ImmutableArray<FarmMember> Members { get; init; } = [];
     public ShippingState Shipping { get; init; } = ShippingState.Empty;
     public ImmutableArray<Position> CabinBeds { get; init; } = [];
@@ -133,6 +135,8 @@ public sealed partial class ServerEngine
                         ? MineSite.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
                 })
         {
+            WalletVersion = _wallet.Version,
+            Ranches = _buildings.Values.Where(b => b.IsRanch).OrderBy(b => b.Id).ToImmutableArray(),
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
                 .ToImmutableArray(),
             Shipping = _wallet.Mode == WalletMode.Shared ? _shipping : _shipping.ForOwner(playerId),

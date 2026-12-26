@@ -31,11 +31,16 @@ internal static partial class LobbyProtocol
         w.Write(-1); w.Write(-1); // animal door
         w.Write(false); w.Write(true); w.Write(false);
         w.Write(0L); w.Write(0); // owner, construction timer
+        WriteBuildingDecor(w);
+        Zeros(w, 8 + 3 + 4); // animal door, hay, parent, upgrade, skin and mod data
+    }
+
+    private static void WriteBuildingDecor(BinaryWriter w)
+    {
         Reference(w, "StardewValley.BuildingPaintColor");
         w.Write(false); w.Write(true); w.Write(true); w.Write(true);
         Zeros(w, 9 * 4);
         ObjectList(w, ChestType);
-        Zeros(w, 8 + 3 + 4); // animal door, hay, parent, upgrade, skin and mod data
     }
 
     // Only the visible container is replicated. Inventory contents require separate access.

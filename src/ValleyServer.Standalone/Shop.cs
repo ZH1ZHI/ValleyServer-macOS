@@ -15,7 +15,7 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
     ];
 
     internal static readonly ImmutableArray<ShopOffer> RetailOnly =
-        [new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("fishing-rod", 4, 1, 500),
+        [new("wood", 9999, 999, 10), new("stone", 9999, 999, 20), new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("fishing-rod", 4, 1, 500),
             new("quality-fertilizer", 10, 6, 150), new("cc-178", 40, 20, 50),
             .. TravelingCart.Products.Select(p => new ShopOffer(p.ItemId, 5, 5, p.BasePrice)),
             new("seed-745", 999, 999, 100), new("seed-347", 1, 1, 1000),
@@ -28,6 +28,7 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
     public bool Available(IReadOnlyDictionary<string, ItemDefinition> definitions)
     {
         if (!definitions.TryGetValue(ItemId, out var product)) return false;
+        if (ItemId is "wood" or "stone") return InventoryModel.SupportsResource(product, 1);
         if (ItemId == "fishing-rod") return product.IsInstance && product.WaterCapacity == null && product.Equipment == null;
         if (product.IsInstance || product.ChestCapacity.HasValue
             || product.MaxStack < PerPlayer) return false;

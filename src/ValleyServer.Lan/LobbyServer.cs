@@ -214,6 +214,7 @@ internal sealed partial class LobbyServer
                 if (ChatInput.Read(packetData, actor.PlayerId) is { } chat)
                 {
                     if (await ApplyEncounterChatAsync(connection, session, actor, chat)) return true;
+                    if (await ApplyRanchChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyProductionChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyShopChatAsync(connection, session, actor, chat)) return true;
                     long? target = chat.Recipient == 0 ? null : chat.Recipient;
@@ -391,6 +392,7 @@ internal sealed partial class LobbyServer
             return false;
         foreach (var location in snapshot.StaticLocations.Where(l => ClientMap.Supported.ContainsKey(l.Id)))
             session.Destinations.Add(location.Id, location);
+        InstallRanchRooms(session, snapshot);
         if (!session.Destinations.ContainsKey(snapshot.ResumeLocationId)) return false;
         var scenes = LobbyProtocol.IntroduceLocations(snapshot, encounter.Health).ToArray();
         if (scenes.Length == 0) return false;
@@ -413,7 +415,7 @@ internal sealed partial class LobbyServer
         session.WorldId = snapshot.WorldId;
         session.Cart.Install(snapshot.State.Cart);
         session.Farm.Reset(snapshot);
-        if (viewer.LocationId is not ("Farm" or "Cabin"))
+        if (!Ranch.FarmRoot(viewer.LocationId))
         {
             var outside = new OutdoorSync(viewer.LocationId);
             outside.InstallForage(snapshot);
@@ -534,11 +536,11 @@ internal sealed partial class LobbyServer
         if (mine != null && (await engine.VisitMineFloorAsync(session.Id, moved.MovementEpoch, mine)).Kind == ResultKind.Applied)
             checkpoints?.Request("mine depth");
         session.Contact = null;
-        if (warp.NeedsMap || warp.Location is not ("Farm" or "Cabin"))
+        if (warp.NeedsMap || !Ranch.FarmRoot(warp.Location))
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (maps == null || maps.ResumeLocationId != warp.Location) return false;
-            if (warp.Location is "Farm" or "Cabin")
+            if (Ranch.FarmRoot(warp.Location))
             {
                 if (!await ReplaceFarmAsync(connection, session, moved, maps, activate: true)) return false;
             }
@@ -573,7 +575,7 @@ internal sealed partial class LobbyServer
         session.Fare = null;
         session.Contact = null;
         session.CancelPendingItems();
-        if (actor.LocationId is "Farm" or "Cabin")
+        if (Ranch.FarmRoot(actor.LocationId))
         {
             if (!await ReplaceFarmAsync(connection, session, actor, maps, activate: true)) return false;
         }

@@ -30,12 +30,16 @@ internal static partial class LobbyProtocol
     }
 
     private static void WriteScene(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot,
-        int mineHealth = 0, bool preload = false)
+        int mineHealth = 0, bool preload = false, BuildingState? ranch = null)
     {
         bool farm = location.Id == "Farm";
         bool cabin = location.Id == "Cabin";
-        if (location.InstanceId != null || location.BuildingId != null ||
-            !ClientMap.Supported.TryGetValue(location.Id, out var map)) throw new InvalidDataException("Unknown client map");
+        ClientMap map;
+        if (ranch != null && ranch.RoomId == location.Id && ranch.Id == location.BuildingId && ranch.IsRanch)
+            map = new(location.Id, location.Width, location.Height, "StardewValley.AnimalHouse",
+                WeatherRegion.Farm, 46, Ranch.Interior(ranch.Kind, ranch.Level), Indoors: true);
+        else if (location.InstanceId != null || location.BuildingId != null ||
+            !ClientMap.Supported.TryGetValue(location.Id, out map!)) throw new InvalidDataException("Unknown client map");
         bool Fits(Position pos) => location.Contains(pos) && map.Contains(pos)
             && pos.X == Math.Truncate(pos.X) && pos.Y == Math.Truncate(pos.Y);
         // The 1.6.15 CommunityCenter constructor consults the host's event
@@ -44,16 +48,19 @@ internal static partial class LobbyProtocol
         bool centerPreload = preload && location.Id == "CommunityCenter";
         Reference(w, centerPreload ? "StardewValley.GameLocation" : map.Type);
         Text(w, @"Maps\" + (map.Asset ?? map.Id));
-        if (cabin) Text(w, location.Id);
+        if (cabin || ranch != null) Text(w, location.Id);
         else w.Write(false);
-        Text(w, location.Id);
+        Text(w, ranch == null ? location.Id : map.Asset!);
         w.Write(0f); // light level
         w.Write(0); // shared lights
         w.Write(farm);
         w.Write(!map.Indoors); // outdoors
-        w.Write(cabin); // structure
+        w.Write(cabin || ranch != null); // structure
         Zeros(w, 4); // weather, lighting and outdoor overrides
-        WriteExits(w, Travel.From(location.Id, snapshot));
+        if (ranch != null)
+            WriteExits(w, [new((int)Ranch.Landing(ranch.Kind).X, location.Height, "Farm",
+                (int)ranch.Entrance.X, (int)ranch.Entrance.Y)]);
+        else WriteExits(w, Travel.From(location.Id, snapshot));
         w.Write(0); w.Write(0); // doors, interior doors
         w.Write(0x54545454);
         var chests = snapshot.Chests.Where(c => c.LocationId == location.Id && Fits(c.Position)).ToArray();
@@ -101,17 +108,23 @@ internal static partial class LobbyProtocol
         w.Write(true); // Register preloaded scenes while the client waits for world state.
         if (cabin) WriteBeds(w, snapshot);
         else w.Write(0);
-        Zeros(w, 12 + 1); // mutex queue and parent
+        Zeros(w, 12); // mutex queue
+        if (ranch != null) Text(w, "Farm"); else w.Write(false);
         if (farm)
         {
             var home = snapshot.Locations.FirstOrDefault(l => l.Id == "Cabin" && l.InstanceId == null);
             var bin = location.ShippingBin is { } site && Fits(site) && Fits(site with { X = site.X + 1 })
                 ? location.ShippingBin : null;
             bool greenhouse = FarmScene.HasGreenhouse(snapshot);
-            w.Write((home == null ? 0 : 1) + (bin.HasValue ? 1 : 0) + (greenhouse ? 1 : 0));
+            w.Write((home == null ? 0 : 1) + (bin.HasValue ? 1 : 0) + (greenhouse ? 1 : 0) + snapshot.Ranches.Length);
             if (home != null) WriteBuilding(w, snapshot, home, new(FarmScene.CabinX, FarmScene.CabinY));
             if (bin is { } tile) WriteBuilding(w, snapshot, null, tile);
             if (greenhouse) WriteBuilding(w, snapshot, null, new(FarmScene.GlassX, FarmScene.GlassY), greenhouse: true);
+            foreach (var house in snapshot.Ranches)
+            {
+                w.Write(house.Id.ToByteArray()); w.Write((byte)0);
+                WriteRanch(w, snapshot, house);
+            }
         }
         else w.Write(0);
         Zeros(w, 2 * 4); // animals, hay
@@ -133,6 +146,11 @@ internal static partial class LobbyProtocol
             WriteChest(w, null); // empty farmhouse fridge
             w.Write(1); w.Write(-1); // crib, displayed upgrade
             Zeros(w, 9); w.Write(-1L); // shared home, no exclusive owner or lock
+        }
+        else if (ranch != null)
+        {
+            w.Write(ranch.Capacity);
+            EmptyList(w, "System.Int64", "Netcode.NetLong", 8);
         }
         else switch (location.Id)
         {

@@ -114,6 +114,7 @@ internal sealed partial class LobbyServer
             e.Payload is JoinBaseline or EventUpdate { Event.Payload: WorldDropSpawned or WorldDropPickedUp
                 or WorldDropRemoved or WorldDropPositionChanged or WorldDropClaimChanged });
         bool checkObjects = false;
+        bool checkRanches = false;
         bool checkForage = false;
         bool checkOrchard = false;
         bool checkShipping = false;
@@ -182,6 +183,9 @@ internal sealed partial class LobbyServer
             if (update.Event.Payload is not GameTimeAdvanced)
             {
                 checkPlayer = true;
+                if (update.Event.Payload is BuildingConstructionStarted or BuildingConstructionAdvanced or
+                    BuildingConstructionCompleted or BuildingUpgradeStarted or BuildingUpgradeCompleted or
+                    BuildingMoved or BuildingDemolished or AnimalDoorChanged) checkRanches = true;
                 if (ObjectChanged(update.Event.Payload)) checkObjects = true;
                 if (ChestChanged(update.Event.Payload) || session.Chest != null) checkChests = true;
             }
@@ -269,10 +273,11 @@ internal sealed partial class LobbyServer
         if (weather && !SendWeather(connection, session, actor.LocationId, date)) return;
         if ((weather || timeChanged) && !SyncResident(connection, session, actor.LocationId)) return;
         if (luck && !SendLuck(connection, session)) return;
-        if (checkOrchard || checkObjects || checkChests || checkShipping || checkForage || checkMineDrops)
+        if (checkRanches || checkOrchard || checkObjects || checkChests || checkShipping || checkForage || checkMineDrops)
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
-            if (maps == null || checkOrchard && !SyncOrchard(connection, session.Farm, maps) ||
+            if (maps == null || checkRanches && !SyncRanches(connection, session, maps) ||
+                checkOrchard && !SyncOrchard(connection, session.Farm, maps) ||
                 checkShipping && !SyncSharedBin(connection, session.Farm, maps) ||
                 checkForage && (!SyncForage(connection, session.Farm, maps) ||
                     session.Outdoors.TryGetValue(actor.LocationId, out var outside) && !SyncForage(connection, outside, maps)) ||
@@ -337,6 +342,7 @@ internal sealed partial class LobbyServer
             !WarpRequest.InBounds(location, tile) || reserved.Contains((location, tile)) ||
             location == "Farm" && Travel.IsFarmArrival(tile);
         public ReplicaMap<(string Location, Position Tile), WorldObjectState> Objects { get; } = new();
+        public ReplicaMap<Guid, BuildingState> Houses { get; } = new();
         public ReplicaMap<Position, TreeState> Trees { get; } = new();
 
         public void Reset(EntryMapSnapshot snapshot)
@@ -348,6 +354,8 @@ internal sealed partial class LobbyServer
             foreach (var drop in snapshot.Drops.Where(LobbyProtocol.VisibleDrop))
                 Drops.Remember(Guid.ParseExact(drop.Id, "N"), default, drop.Version, drop);
             cabin = new(FarmScene.BuildingId(snapshot.WorldId, true));
+            Houses.Reset();
+            foreach (var house in snapshot.Ranches) Houses.Remember(house.Id, default, house.Version, house);
             reserved.Clear();
             reserved.UnionWith(FarmScene.Reserved(snapshot));
             Chests.Reset();
@@ -366,7 +374,7 @@ internal sealed partial class LobbyServer
     {
         ReleaseNote(session);
         session.Fare = null;
-        if (actor.LocationId == "Cabin") return await ReconcileFarmAsync(connection, session, actor);
+        if (actor.LocationId == "Cabin" || Ranch.IsRoom(actor.LocationId)) return await ReconcileFarmAsync(connection, session, actor);
         var snapshot = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (snapshot == null || !snapshot.Locations.Any(l => l.Id == "Farm" && l.InstanceId == null) ||
             !await ReplaceFarmAsync(connection, session, actor, snapshot, activate: false)) return false;
@@ -400,6 +408,7 @@ internal sealed partial class LobbyServer
                 LobbyProtocol.ActivateMap(snapshot, tick) : LobbyProtocol.RefreshFarm(snapshot, tick)))) return false;
         session.CancelPendingItems();
         session.Farm.Reset(snapshot);
+        InstallRanchRooms(session, snapshot);
         session.Chest = null;
         return !snapshot.Chests.Any(c => c.LockedBy == actor.PlayerId) ||
             await SyncChestsAsync(connection, session, actor);
@@ -413,7 +422,7 @@ internal sealed partial class LobbyServer
         var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (maps == null) return false;
         var farm = session.Farm;
-        if (!SyncOrchard(connection, farm, maps)) return false;
+        if (!SyncRanches(connection, session, maps) || !SyncOrchard(connection, farm, maps)) return false;
         var tiles = maps.Soil.Where(t => t.LocationId == "Farm").ToDictionary(t => t.Position);
         foreach (var (pos, old) in farm.Tiles.Entries.ToArray())
             if (!tiles.ContainsKey(pos)) RemoveSoil(connection, farm, old.State);
