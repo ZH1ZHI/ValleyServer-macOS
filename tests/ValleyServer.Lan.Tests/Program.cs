@@ -58,6 +58,7 @@ if (args is ["--p1"])
     await SoilBatchTests.Run();
     await RanchBuildTests.Run();
     await HerdTests.Run();
+    await RanchInputTests.Run();
     await WorkshopProtocolTests.Run();
     await RunMines();
     return;
@@ -132,6 +133,7 @@ await PlantSupplyTests.Run();
 await GreenhouseTests.Run();
 await RanchBuildTests.Run();
 await HerdTests.Run();
+await RanchInputTests.Run();
 await WorkshopProtocolTests.Run();
 await ShaftTests.Run();
 ChestBatchTests.Run();

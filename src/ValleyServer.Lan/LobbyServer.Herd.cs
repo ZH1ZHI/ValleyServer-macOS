@@ -92,6 +92,35 @@ internal sealed partial class LobbyServer
         }
     }
 
+    private async Task<bool> ApplyAnimalCareAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
+        RanchCareDelta input)
+    {
+        var farm = session.Farm;
+        var target = input.Target;
+        if (!farm.Houses.TryGet(target.Home, out var home) || home.Creation != target.Creation) return true;
+        var member = farm.Herd.Entries.FirstOrDefault(e => e.Value.State.HomeId == target.Home &&
+            Ranch.NetworkId(e.Key) == input.Resident).Value;
+        if (member.State == null || member.Creation != input.Creation ||
+            !farm.Clock.Accept(target.Clock.Client, target.Clock.Host)) return true;
+        if (input.Collect) session.CorrectPlayer = true;
+        if (actor.LocationId == home.State.RoomId && target.Clock.Host >= member.LastSent &&
+            (!input.Sheared || member.State.Kind == AnimalKind.Sheep) &&
+            CanExchange(session) && session.Sale == null && session.Private is { Backpack: var bag })
+        {
+            var result = input.Collect
+                ? await engine.GatherProduceAsync(session.Id, actor.MovementEpoch, member.State.Id, member.Revision,
+                    bag.Version, LobbyProtocol.SlotCount(bag), AnimalCollection.Tool)
+                : await engine.ExecuteAsync(new PetAnimal(session.Id, member.State.Id, member.Revision, actor.MovementEpoch));
+            if (result.Kind == ResultKind.Applied)
+            {
+                checkpoints?.Request("animal care");
+                return true;
+            }
+        }
+        return farm.Clock.Send(tick => Send(source, LobbyProtocol.HerdEdit(home.State, home.Creation, [],
+            member.State, NetEdit.Update, new(tick, target.Clock.Client), member.Creation)));
+    }
+
     private bool SyncHerd(NetConnection target, FarmSync farm, EntryMapSnapshot maps)
     {
         bool Publish(AnimalState a, NetEdit op, uint tick, NetVersion version)

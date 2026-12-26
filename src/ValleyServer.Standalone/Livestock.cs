@@ -10,6 +10,9 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
     bool Fed = false, bool Petted = false, bool GaveBirth = false, AnimalProduct? Produce = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Stall { get; init; }
+    // Old saves and hand-fed animals have no reserved trough. The hay
+    // has already been charged and cannot be recovered as a second item.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? TroughSlot { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? LastProducedDayId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? OwnerId { get; init; }
     public long Age => DayId - BornDayId;
@@ -38,11 +41,14 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
         var ids = new HashSet<Guid>();
         var counts = new Dictionary<Guid, int>();
         var stalls = new HashSet<(Guid, int)>();
+        var troughs = new HashSet<(Guid, int)>();
         var network = new HashSet<long> { 0 };
         foreach (var a in animals)
         {
             if (a == null || a.Id == Guid.Empty || !ids.Add(a.Id) || !Available(a.Kind, definitions)
                 || !barns.TryGetValue(a.HomeId, out var barn) || a.BornDayId < 1 || a.DayId != world.Calendar.DayId
+                || a.TroughSlot is int trough && (!a.Fed || !barn.IsRanch || trough < 0 || trough >= barn.Capacity ||
+                    !troughs.Add((barn.Id, trough)))
                 || a.Age < 0 || a.Version < a.Age || a.Version > world.Revision || a.Mood is < 0 or > 100
                 || a.Friendship is < 0 or > 100 || a.GaveBirth && (a.Kind != AnimalKind.Cow || !a.Adult || !a.Fed)
                 || a.Produce is { } product && (product.DayId > a.DayId ||
@@ -104,9 +110,16 @@ public sealed record ChangeAnimalHome(Guid SessionId, Guid AnimalId, long Expect
 public sealed record PetAnimal(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch)
     : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
 public sealed record FeedAnimal(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch, int SourceSlot,
-    long ExpectedBackpackVersion) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
+    long ExpectedBackpackVersion) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch)
+{
+    public int? TroughSlot { get; init; }
+}
+public enum AnimalCollection { Direct, Ground, Tool }
 public sealed record CollectAnimalProduce(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch, int TargetSlot,
-    long ExpectedBackpackVersion) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
+    long ExpectedBackpackVersion) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch)
+{
+    public AnimalCollection Method { get; init; }
+}
 public sealed record SellAnimal(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch, long ExpectedWalletVersion)
     : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
 

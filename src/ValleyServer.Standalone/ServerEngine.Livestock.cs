@@ -137,7 +137,7 @@ public sealed partial class ServerEngine
     });
 
     public Task<CommandResult> GatherProduceAsync(Guid session, long epoch, Guid animalId, long version,
-        long bagVersion, int visible) => InvokeAsync(() =>
+        long bagVersion, int visible, AnimalCollection method = AnimalCollection.Direct) => InvokeAsync(() =>
     {
         if (!TryPlayer(session, out var actor)) return Reject(ErrorCode.InvalidSession);
         if (!_animals.TryGetValue(animalId, out var current) || current.Version != version) return Reject(ErrorCode.StaleEntity);
@@ -145,7 +145,7 @@ public sealed partial class ServerEngine
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         int slot = FindReceiveSlot(bag, product.Item, visible);
         if (slot < 0) return Reject(ErrorCode.InventoryFull);
-        return Dispatch(new CollectAnimalProduce(session, animalId, version, epoch, slot, bagVersion));
+        return Dispatch(new CollectAnimalProduce(session, animalId, version, epoch, slot, bagVersion) { Method = method });
     });
 
     private CommandResult TendAnimal(AnimalCommand c)
@@ -154,7 +154,23 @@ public sealed partial class ServerEngine
         if (error != ErrorCode.None) return Reject(error);
         if (!_animals.TryGetValue(c.AnimalId, out var current) || current.Version != c.ExpectedVersion) return Reject(ErrorCode.StaleEntity);
         var presence = _animalPositions[current.Id];
-        if (presence.LocationId != actor.LocationId || !CanReachPosition(actor, presence.Position)) return Reject(ErrorCode.OutOfReach);
+        if (presence.LocationId != actor.LocationId) return Reject(ErrorCode.OutOfReach);
+        if (c is FeedAnimal { TroughSlot: int slot })
+        {
+            var building = _buildings[current.HomeId];
+            if (!building.IsRanch || slot < 0 || slot >= building.Capacity) return Reject(ErrorCode.InvalidPayload);
+            if (actor.LocationId != building.RoomId || !CanReachPosition(actor, Ranch.TroughPosition(building.Kind, slot)))
+                return Reject(ErrorCode.OutOfReach);
+            if (_animals.Values.Any(a => a.HomeId == building.Id && a.TroughSlot == slot))
+                return Reject(ErrorCode.ResourceBusy);
+        }
+        else if (c is CollectAnimalProduce { Method: AnimalCollection.Ground })
+        {
+            if (_buildings[current.HomeId].RoomId != actor.LocationId ||
+                Ranch.GroundTile(current) is not { } tile || !CanReachPosition(actor, tile))
+                return Reject(ErrorCode.OutOfReach);
+        }
+        else if (!CanReachPosition(actor, presence.Position)) return Reject(ErrorCode.OutOfReach);
         if (_locks.TryGetValue(BuildingLock(current.HomeId), out var lease) && lease.SessionId != actor.SessionId)
             return Reject(ErrorCode.ResourceBusy);
         long id = actor.PlayerId;
@@ -168,7 +184,7 @@ public sealed partial class ServerEngine
                 var consumed = ConsumeResource(id, feed.SourceSlot, feed.ExpectedBackpackVersion,
                     species == null ? "fiber" : "cc-178", 1, "feed", out var costId);
                 if (consumed.Kind != ResultKind.Applied) return consumed;
-                next = next with { Fed = true };
+                next = next with { Fed = true, TroughSlot = feed.TroughSlot };
                 fact = new AnimalFed(id, next, costId);
                 break;
             case PetAnimal:
@@ -179,8 +195,16 @@ public sealed partial class ServerEngine
                 break;
             case CollectAnimalProduce collect:
                 if (current.Produce is not { } product) return Reject(ErrorCode.InvalidPhase);
-                if (species?.Tool is string tool && !_inventories[InventoryModel.BackpackId(id)].Slots
-                    .Any(stack => stack?.DefinitionId == tool && stack.Instance != null))
+                if (!Enum.IsDefined(collect.Method)) return Reject(ErrorCode.InvalidPayload);
+                var bag = _inventories[InventoryModel.BackpackId(id)];
+                if (collect.Method == AnimalCollection.Tool)
+                {
+                    if (species?.Tool == null || bag.ActiveSlot is not int held ||
+                        bag.Slots[held] is not { Instance: not null } active || active.DefinitionId != species.Tool)
+                        return Reject(ErrorCode.InvalidTool);
+                }
+                else if (species?.Tool is string tool &&
+                    !bag.Slots.Any(stack => stack?.DefinitionId == tool && stack.Instance != null))
                     return Reject(ErrorCode.InvalidTool);
                 var grantId = Guid.NewGuid();
                 var result = ApplyItemFlow(ItemFlowKind.Grant, grantId, InventoryModel.BackpackId(id),
@@ -197,7 +221,7 @@ public sealed partial class ServerEngine
                     return Reject(ErrorCode.InvalidObject);
                 if (home.Project != null || _locks.ContainsKey(BuildingLock(home.Id))) return Reject(ErrorCode.ResourceBusy);
                 if (BarnFull(home)) return Reject(ErrorCode.CapacityExceeded);
-                next = next with { HomeId = home.Id, Stall = FreeStall(home) };
+                next = next with { HomeId = home.Id, Stall = FreeStall(home), TroughSlot = null };
                 _revision++;
                 fact = new AnimalHomeChanged(id, current, next);
                 break;

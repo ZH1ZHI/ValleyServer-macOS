@@ -13,8 +13,37 @@ internal static class RanchBuildTests
         return WithBag(farm, bag with { Slots = bag.Slots.Select((s, i) => i >= 5 ? null : s).ToImmutableArray() });
     }
 
+    private static async Task BulkOrder(bool enoughRoom, bool correctPrice)
+    {
+        var farm = enoughRoom ? Carpenter() : Farm(15000);
+        await using var e = await LobbySnapshot.OpenAsync(new Store(), farm);
+        await using var lan = new LanFixture(e);
+        await lan.Join(1);
+        await Enter(lan, 1, "ScienceHouse", 8, 20);
+        lan.Send(1, Credit(correctPrice ? -3000 : -2999, 1));
+        lan.Send(1, Counts(11, 1, (0, 310))); // 10 wood carried, 300 on the cursor
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true);
+        var saved = (await e.InspectAsync()).World;
+        if (enoughRoom && correctPrice)
+        {
+            var slots = Bag(saved).Slots;
+            Check(slots[0]?.Quantity == 99 && slots.Where(i => i?.DefinitionId == "wood")
+                .Select(i => i!.Quantity).SequenceEqual([99, 99, 99, 13]) && saved.Wallet.Balance(1) == 12000 &&
+                saved.Shop.Purchases.Single() is { ItemId: "wood", Quantity: 300 } &&
+                saved.ItemFlows!.Count == 4 && saved.ItemFlows.Select(f => f.Retail!.Id).Distinct().Count() == 1,
+                "bulk purchase split or charged more than once");
+        }
+        else Check(Bag(saved) == Bag(farm) && saved.Wallet == farm.Wallet && saved.Shop == farm.Shop &&
+            saved.ItemFlows == farm.ItemFlows, "incomplete space or mismatched price partially committed");
+        InitialWorld.Validate(saved);
+    }
+
     public static async Task Run()
     {
+        await BulkOrder(true, true);
+        await BulkOrder(true, false);
+        await BulkOrder(false, true);
+        Console.WriteLine("PASS native carpenter order split across four slots, partial capacity and price refusal");
         var farm = Carpenter();
         await using var e = await LobbySnapshot.OpenAsync(new Store(), farm);
         await using var lan = new LanFixture(e);

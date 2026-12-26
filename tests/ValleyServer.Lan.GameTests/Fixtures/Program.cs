@@ -470,10 +470,39 @@ if (args[0] == "smelting")
             { Slots = bag.Slots.SetItem(1, new("stone", 25)).SetItem(9, new("ore", 25)).SetItem(10, new("cc-382", 1)) })
     }};
 }
+if (args[0] == "barn-tools")
+{
+    var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
+        BuildingKind.LivestockBarn, new(50, 40), 3, 10, null);
+    var date = new Calendar(1, 0, 14, 900);
+    AnimalState Resident(int slot, AnimalKind kind, int item, ItemQuality quality) =>
+        new(Guid.NewGuid(), kind, barn.Id, 1, 14, 20, Produce: new(14, new($"cc-{item}", 1, quality)))
+            { OwnerId = 2, Stall = slot, LastProducedDayId = 14 };
+    var bag = world.Entities!.Inventories.Single(i => i.Id == "player:1");
+    world = world with
+    {
+        Revision = 200,
+        Locations = world.Locations.Add(new LocationDefinition(barn.RoomId!, 25, 15, false, barn.Id) { BuildingId = barn.Id }),
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Farm", ResumePosition = new(50 + p.Id, 44.25) }).ToImmutableArray(),
+        Calendar = date, Conditions = DailyConditions.Create(id, date.DayId), Shop = ShopState.Fresh(date.DayId),
+        Entities = world.Entities with
+        {
+            Buildings = [barn], Animals = [Resident(0, AnimalKind.WhiteCow, 186, ItemQuality.Gold),
+                Resident(1, AnimalKind.Sheep, 440, ItemQuality.Silver), Resident(2, AnimalKind.Goat, 436, ItemQuality.Iridium)],
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
+            Inventories = world.Entities.Inventories.Replace(bag, bag with
+            {
+                Slots = bag.Slots.SetItem(7, null).SetItem(8, new("milk-pail", 1, Instance: new(Guid.NewGuid())))
+                    .SetItem(9, new("shears", 1, Instance: new(Guid.NewGuid()))).SetItem(10, null).SetItem(11, null)
+            })
+        }
+    };
+}
 if (args[0] is "ranch" or "buy-animal")
 {
     var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
-        BuildingKind.Coop, new(60, 40), 1, 1, null);
+        BuildingKind.Coop, new(60, 40), 1, 1, null) { AnimalDoorOpen = true };
     var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
         BuildingKind.LivestockBarn, new(50, 40), 0, 1, new(4, 6000, 3));
     var date = new Calendar(1, 0, 4, 900);

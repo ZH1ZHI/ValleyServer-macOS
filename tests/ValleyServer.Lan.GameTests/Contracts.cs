@@ -361,7 +361,7 @@ internal static class Contracts
             };
             if (villager != null)
             {
-                Check(scene.characters.Count == (id == "AnimalShop" ? 2 : 1), "resident count " + id);
+                Check(scene.characters.Count == (id is "AnimalShop" or "ScienceHouse" ? 2 : 1), "resident count " + id);
                 var npc = scene.characters.Single(n => n.Name == villager);
                 var before = npc.Tile;
                 CheckConversation(scene, villager, player);
@@ -375,6 +375,7 @@ internal static class Contracts
                     "resident identity and tile " + id);
                 CheckConversation(scene, villager, player, false);
                 if (id == "AnimalShop") CheckRanch(root, map, player);
+                if (id == "ScienceHouse") CheckCarpenter(root, map, player);
             }
         }
         var names = File.ReadAllLines("data/mine-enemies");
@@ -453,6 +454,49 @@ internal static class Contracts
         Apply("mine-defeat");
         Check(root.Value.characters.Count == 0, "defeated target");
         Console.WriteLine("PASS client mine damage and elimination");
+    }
+
+    private static void CheckCarpenter(NetRoot<GameLocation> root, Farm farm, NetFarmerRoot player)
+    {
+        var shop = root.Value;
+        var robin = shop.characters.Single(c => c.Name == "Robin");
+        var resident = shop.characters.Single(c => c.Name == "Demetrius");
+        CheckConversation(shop, robin.Name, player, false);
+        PrepareCounter(farm);
+        Game1.dayOfMonth = 3;
+        Game1.player.Position = new Vector2(8, 20.25f) * 64;
+        Game1.player.FacingDirection = 0;
+        foreach (int hour in new[] { 900, 1700 })
+        {
+            Game1.timeOfDay = hour;
+            Read("carpenter-" + hour, 6, r =>
+            {
+                Check(!r.ReadBoolean() && r.ReadString() == "ScienceHouse", "carpenter root");
+                root.Read(r);
+            });
+            for (int i = 0; i < 30; i++) root.TickTree();
+            Check(shop.characters.Count == 2 && shop.characters.Contains(robin) && shop.characters.Contains(resident) &&
+                resident.Tile == new Vector2(5, 21), "carpenter update disturbed another resident");
+            bool opened = shop.checkAction(new xTile.Dimensions.Location(8, 19), Game1.viewport, Game1.player);
+            if (hour == 1700)
+            {
+                Check(!opened && robin.Tile == new Vector2(12, 21), "carpenter open after closing");
+                continue;
+            }
+            Check(opened && robin.Tile == new Vector2(8, 18) && shop.lastQuestionKey == "carpenter",
+                "carpenter closed at 09:00");
+            var box = (StardewValley.Menus.DialogueBox)Game1.activeClickableMenu;
+            var supplies = box.responses.Single(r => r.responseKey == "Shop");
+            Game1.activeClickableMenu = null;
+            Check(shop.answerDialogue(supplies) && Game1.activeClickableMenu is StardewValley.Menus.ShopMenu menu &&
+                menu.ShopId == "Carpenter" && menu.itemPriceAndStock.Any(s => s.Key.QualifiedItemId == "(O)388" &&
+                    s.Value.Price == 10) && menu.itemPriceAndStock.Any(s => s.Key.QualifiedItemId == "(O)390" &&
+                    s.Value.Price == 20), "native wood and stone offers");
+            Game1.activeClickableMenu = null;
+            Game1.dialogueUp = false;
+            Game1.player.CanMove = true;
+        }
+        Console.WriteLine("PASS Robin dialogue, opening, material prices, closing and Demetrius identity");
     }
 
     private static void CheckRanch(NetRoot<GameLocation> root, Farm farm, NetFarmerRoot player)

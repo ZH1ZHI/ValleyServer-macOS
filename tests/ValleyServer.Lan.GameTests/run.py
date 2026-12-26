@@ -23,8 +23,11 @@ ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
+RANCH_CASES = ("ranch", "buy-animal", "barn-tools")
+LAN_RESUME = ("ranch-resume", "barn-tools-resume")
+LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_RESUME))
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
-                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, "rebase", "outdoors",
+                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, "barn-tools", "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -114,7 +117,7 @@ def network_client(work, log, env, port, options, timeout):
 
 def lan_p1(work, output, env, endpoint, case):
     address, port = endpoint
-    check(case in P1_CASES, "Expected one P1 test fixture")
+    check(case in LAN_CASES, "Expected one P1 test fixture")
     transcript = network_client(work, output / "pair.log", env, port, ["lan-p1", case, str(address)], 90)
     check(any(line.split()[:3] == ["PASS", "LAN", case] for line in transcript.splitlines()),
           f"{case} did not report its LAN result")
@@ -146,11 +149,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods"):
+        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods", "ranch", "barn-tools"):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
-        before = read_snapshot(saved) if case in ("four", "spring", "woods") else None
+        before = read_snapshot(saved) if case in ("four", "spring", "woods", "ranch", "barn-tools") else None
         (output / resume).mkdir()
         restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
@@ -442,11 +445,26 @@ def validate_world(case, save, logs, initial=None, *, days=1):
     elif case == "buy-animal":
         check(len(entities["Animals"]) == 2 and {a["Stall"] for a in entities["Animals"]} == {0, 1}
               and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
-    elif case == "ranch":
+    elif case in ("barn-tools", "barn-tools-resume"):
+        expected = {"cc-186": 2, "cc-440": 1, "cc-436": 3}
+        check(len(entities["Animals"]) == 3 and all(a["OwnerId"] == 2 and a["Produce"] is None
+              for a in entities["Animals"]) and not world["Wallet"]["Gold"]
+              and all(count(name) == [1, 0] for name in (*expected, "milk-pail", "shears"))
+              and {s["DefinitionId"]: s["Quality"] for s in bags["player:1"]
+                   if s and s["DefinitionId"] in expected} == expected
+              and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [30, 0]
+              and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 3,
+              "barn harvest, ownership, experience, quality, tools or ledger")
+    elif case in ("ranch", "ranch-resume"):
         check(len(entities["Buildings"]) == 2 and players[1]["ResumeLocationId"] == "Farm"
-              and players[1]["ResumePosition"]["Y"] == 43.25 and count("cc-176") == [1, 0]
+              and players[1]["ResumePosition"]["Y"] == 43.25 and sorted(count("cc-176")) == [0, 1]
+              and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)]
+              == [5 + count("cc-176")[0] * 10, count("cc-176")[1] * 10]
+              and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 1
               and count("cc-178") == [0, 0] and entities["Animals"][0]["Fed"] and entities["Animals"][0]["Petted"]
-              and entities["Animals"][0]["Produce"] is None, "ranch construction, care, egg or warp")
+              and entities["Animals"][0]["Produce"] is None and entities["Animals"][0]["TroughSlot"] == 0
+              and entities["Animals"][0]["Friendship"] == 5 and any(h["AnimalDoorOpen"] and h["Version"] == 3 for h in entities["Buildings"]),
+              "ranch construction, animal door, care, egg or warp")
     elif case == "greenhouse":
         check(len(entities["Soil"]) == 1 and entities["Soil"][0]["LocationId"] == "Greenhouse"
               and entities["Soil"][0]["Crop"]["SeedId"] == "seed-802" and count("seed-802") == [0, 0],
@@ -802,8 +820,8 @@ def parse_options(argv=None):
                         help="Join one disposable LAN test fixture selected by --network-case. Modifies that farm.")
     parser.add_argument("--lan-four", type=private_address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
-    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, "p1"),
-                        help="Select headless cases and their restart checks. Use p1 for all 14 local gameplay cases.")
+    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, *LAN_RESUME, "p1", "ranch-controls"),
+                        help="Select headless cases and their restart checks. Use p1 or ranch-controls for local groups.")
     parser.add_argument("--impaired", action="store_true",
                         help="Inject per-player delay, loss and duplicates on loopback only. Implies --network")
     parser.add_argument("--days", type=int, help="Run 1 to 1120 nights in the four-player case. Implies --network")
@@ -817,10 +835,17 @@ def parse_options(argv=None):
     if args.lan_p1:
         if (args.lan_four or args.forage_journey or args.npc_network or args.network or args.impaired or
                 args.windowed or args.server or args.case or args.days is not None or
-                len(args.network_case or []) != 1 or args.network_case[0] not in P1_CASES):
+                len(args.network_case or []) != 1 or args.network_case[0] not in LAN_CASES):
             parser.error("--lan-p1 requires one P1 --network-case and accepts only --game in addition")
-    elif "p1" in (args.network_case or []):
-        args.network_case = [case for case in NETWORK_CASES if case in P1_CASES or case in args.network_case]
+    elif args.network_case:
+        selected = set(args.network_case)
+        if selected.intersection(LAN_RESUME):
+            parser.error("Local restart cases run with the corresponding base case")
+        if "p1" in selected:
+            selected.update(P1_CASES)
+        if "ranch-controls" in selected:
+            selected.update(RANCH_CASES)
+        args.network_case = [case for case in NETWORK_CASES if case in selected]
     if args.continue_journey and args.forage_journey not in forage_journey.EXTENSIONS:
         parser.error("--continue-journey requires a longer --forage-journey route")
     if args.forage_journey and (args.npc_network or args.lan_four or args.windowed or args.case or args.network or

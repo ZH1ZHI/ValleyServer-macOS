@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Microsoft.Xna.Framework;
 using StardewValley;
 
 internal sealed partial class Pair
@@ -31,11 +32,9 @@ internal sealed partial class Pair
         {
             void BuyMaterial(string id, int count, int total, int gold)
             {
-                RanchRequest(a, $"!buy {id} {count}");
-                a.ReceiveBag();
-                a.ReceiveTeam();
-                a.Notice($"Purchased {count} x {id}.");
-                b.ReceiveTeam();
+                int slot = Enumerable.Range(0, a.Actor.Items.Count).First(i =>
+                    id == "390" ? a.Actor.Items[i]?.ItemId == id : a.Actor.Items[i] == null);
+                Buy(a, slot, id, id == "388" ? 10 : 20, count);
                 Require(Held(a, "(O)" + id) == total && a.team.Value.money.Value == gold &&
                     b.team.Value.money.Value == gold, "construction materials " + id);
             }
@@ -107,49 +106,68 @@ internal sealed partial class Pair
         private void CoopVisit(bool collect)
         {
             Go("Farm");
+            foreach (var p in new[] { a, b }) Approach(p, 61, 43, 0);
+            void Warp(Pair p, short x, short y, string name, byte flags) =>
+                p.Send(5, w => { w.Write(x); w.Write(y); w.Write(name); w.Write(flags); });
+            void Together(short x, short y, string name, byte flags)
+            {
+                Warp(a, x, y, name, flags);
+                b.PeerEdit(1);
+                Warp(b, x, y, name, flags);
+                b.PeerEdit(1);
+                a.PeerEdit(2);
+            }
+            Together(3, 8, Coop(a).NameOrUniqueName, 33);
+            here = Coop(a);
             var who = collect ? a : b;
             var other = who == a ? b : a;
-            Approach(who, 61, 43, 0);
-            who.Send(5, w => { w.Write((short)3); w.Write((short)8); w.Write(Coop(who).NameOrUniqueName); w.Write((byte)33); });
-            other.PeerEdit(who.id);
-            RanchRequest(who, "!animals");
-            string token = null;
-            who.Expect(10, -2, r =>
-            {
-                Require(r.ReadInt64() == who.id && r.ReadInt16() == 0, "animal list recipient");
-                string text = r.ReadString();
-                Require(text.Contains("White Chicken (3,7)") &&
-                    text.Contains(collect ? "ready cc-176" : "no produce"), "hen and yield " + text);
-                token = text.Split(' ')[0];
-            });
-
-            void Request(string verb, string reply)
-            {
-                RanchRequest(who, verb + " " + token);
-                who.Notice(reply);
-                who.ReceiveFarm();
-                other.ReceiveFarm();
-                who.ReceiveBag();
-            }
-
+            who.Activate();
+            var room = Coop(who);
+            Game1.currentLocation = who.Actor.currentLocation = room;
+            Game1.timeOfDay = 900;
+            int x = collect ? 4 : 6, y = collect ? 7 : 3;
+            Approach(who, x, y, 1);
+            string item = collect ? "(O)176" : "(O)178";
+            int before = Held(who, item);
+            if (!collect)
+                who.Actor.CurrentToolIndex = Enumerable.Range(0, who.Actor.Items.Count)
+                    .First(i => who.Actor.Items[i]?.QualifiedItemId == item);
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            Require(room.checkAction(new xTile.Dimensions.Location(x, y), Game1.viewport, who.Actor) &&
+                Held(who, item) == before + (collect ? 1 : -1), "native coop prediction " + item);
+            who.SendBag();
+            who.ReceiveBag();
+            Require(Held(who, item) == before, "inventory alone changed a coop");
+            who.SendFarm();
+            who.ReceiveFarm();
+            other.ReceiveFarm();
+            other.ReceiveFarm();
+            who.ReceiveBag();
             if (collect)
             {
-                Request("!collect", "Collected cc-176");
                 Require(Held(a, "(O)176") == 1 && Held(b, "(O)176") == 0 &&
-                    Hen(a).currentProduce.Value == null && Hen(b).currentProduce.Value == null, "shared egg collection");
+                    Hen(a).currentProduce.Value == null && Hen(b).currentProduce.Value == null &&
+                    !Coop(a).objects.ContainsKey(new Vector2(x, y)) && !Coop(b).objects.ContainsKey(new Vector2(x, y)),
+                    "shared egg collection");
             }
             else
             {
-                int prior = Held(b, "(O)178");
-                Request("!feed", "Fed");
-                Request("!pet", "Petted");
-                Require(Held(b, "(O)178") == prior - 1 && Hen(a).wasPet.Value && Hen(b).fullness.Value == 255,
-                    "non-owner care and hay");
+                Require(Held(who, item) == before - 1 &&
+                    Coop(a).objects[new Vector2(x, y)].ItemId == "178" && Coop(b).objects[new Vector2(x, y)].ItemId == "178",
+                    "both peers must see hay");
+                Approach(who, 3, 7, 1);
+                Pet(who, room, Hen(who));
+                who.SendFarm();
+                who.ReceiveFarm();
+                other.ReceiveFarm();
+                who.ReceiveBag();
+                Require(Hen(a).wasPet.Value && Hen(b).fullness.Value == 255, "non-owner care");
             }
-            who.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
-            // Rejoining the other player on the farm refreshes both views.
-            who.PeerEdit(other.id);
-            other.PeerEdit(who.id);
+            Console.WriteLine(collect ? "CHECK native egg collected" : "CHECK native hay and pet");
+            foreach (var p in new[] { a, b }) Approach(p, 2, 9, 1);
+            Together(61, 43, "Farm", 32);
+            here = a.Map;
             Require(Tile(who).X == 61 && Tile(who).Y == 43.25f, "coop exit");
         }
 
@@ -159,9 +177,13 @@ internal sealed partial class Pair
             {
                 CoopVisit(false);
                 Go("Cabin");
-                Rest(changes: 1);
+                // Age and reset care, remove the consumed hay, and on day
+                // three project the hen's first unclaimed egg.
+                Rest(changes: age == 3 ? 3 : 2);
                 foreach (var p in new[] { a, b })
-                    Require(Hen(p).age.Value == age && Hen(p).currentProduce.Value == (age == 3 ? "176" : null),
+                    Require(!Coop(p).objects.ContainsKey(new Vector2(6, 3)) &&
+                        Coop(p).objects.ContainsKey(new Vector2(4, 7)) == (age == 3) &&
+                        Hen(p).age.Value == age && Hen(p).currentProduce.Value == (age == 3 ? "176" : null),
                         "first egg at maturity");
             }
             CoopVisit(true);

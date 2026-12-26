@@ -1,10 +1,88 @@
 using System;
 using System.Linq;
+using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Buildings;
 using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
+    private static string BarnTools(int port, Pair a, Pair b)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        AnimalHouse Barn(Pair p) => (AnimalHouse)p.Map.buildings.Single(h => h.buildingType.Value == "Deluxe Barn").indoors.Value;
+        FarmAnimal Stock(Pair p, string type) => Barn(p).animals.Pairs.Single(kv => kv.Value.type.Value == type).Value;
+        a.Activate();
+        var room = Barn(a);
+        Require(room.animals.Pairs.Count() == 3 && !room.objects.Pairs.Any(), "tool products on the floor");
+        Game1.locations.Clear();
+        Game1.locations.Add(a.Map);
+        Game1.timeOfDay = 900;
+        a.Send(5, w => { w.Write((short)7); w.Write((short)13); w.Write(room.NameOrUniqueName); w.Write((byte)33); });
+        b.PeerEdit(1);
+        Game1.currentLocation = a.Actor.currentLocation = room;
+        a.Actor.Position = new Vector2(7, 13.25f) * 64;
+        a.Actor.faceDirection(0);
+        a.owner.MarkClean();
+        a.owner.TickTree();
+        void Gather(int slot, int x, string type, string id, int quality)
+        {
+            a.Actor.CurrentToolIndex = slot;
+            a.Actor.Position = new Vector2(x, 13.25f) * 64;
+            a.SendBag();
+            a.ReceiveBag();
+            var animal = Stock(a, type);
+            animal.currentLocation = room;
+            var tool = a.Actor.CurrentTool;
+            Require(animal.currentProduce.Value == id && animal.CanGetProduceWithTool(tool), "wrong tool for " + type);
+            var at = animal.GetHarvestBoundingBox().Center;
+            Require(tool.beginUsing(room, at.X, at.Y, a.Actor) &&
+                ((tool as MilkPail)?.animal ?? (tool as Shears)?.animal) == animal, "wrong harvest target");
+            tool.DoFunction(room, at.X, at.Y, 0, a.Actor);
+            Require(animal.currentProduce.Value == null && a.Actor.Items.Any(i => i?.ItemId == id), "local harvest " + type);
+            a.SendBag();
+            a.ReceiveBag();
+            Require(!a.Actor.Items.Any(i => i?.ItemId == id), "predicted item accepted without harvest");
+            a.SendFarm();
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            a.ReceiveBag();
+            Require(Stock(b, type).currentProduce.Value == null && a.Actor.Items.Single(i => i?.ItemId == id).Quality == quality,
+                "missing synchronized " + id);
+        }
+        Gather(8, 7, "White Cow", "186", 2);
+        Gather(9, 9, "Sheep", "440", 1);
+        Gather(8, 11, "Goat", "436", 4);
+        a.Send(5, w => { w.Write((short)51); w.Write((short)44); w.Write("Farm"); w.Write((byte)32); });
+        b.PeerEdit(1);
+        return "milk pail and shears on three animals owned by the other player";
+    }
+
+    private static string BarnToolsResume(int port, Pair a, Pair b)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        b.Join(port, 2);
+        a.Join(port, 1);
+        b.Peer(1);
+        a.Peer(2);
+        foreach (var p in new[] { a, b })
+        {
+            var room = (AnimalHouse)p.Map.buildings.Single(h => h.buildingType.Value == "Deluxe Barn").indoors.Value;
+            Require(room.animals.Pairs.Count() == 3 && !room.objects.Pairs.Any() &&
+                room.animals.Pairs.All(kv => kv.Value.currentProduce.Value == null), "claimed produce returned");
+            Require(p.Actor.experiencePoints[0] == (p == a ? 30 : 0), "duplicate farming experience");
+        }
+        Require(a.Actor.Items.Single(i => i?.ItemId == "186").Quality == 2 &&
+            a.Actor.Items.Single(i => i?.ItemId == "440").Quality == 1 &&
+            a.Actor.Items.Single(i => i?.ItemId == "436").Quality == 4 &&
+            a.Actor.Items[8] is MilkPail && a.Actor.Items[9] is Shears, "produce or tools after restart");
+        return "reverse rejoin with tools, three qualities and no duplicate rewards";
+    }
+
     private static string RanchShop(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
@@ -28,6 +106,48 @@ internal sealed partial class Pair
         return "purchase into an existing coop and synchronize resident IDs and shared gold";
     }
 
+    private static string RanchResume(int port, Pair a, Pair b)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        b.Join(port, 2);
+        a.Join(port, 1);
+        b.Peer(1);
+        a.Peer(2);
+        foreach (var p in new[] { a, b })
+        {
+            var house = p.Map.buildings.Single(h => h.buildingType.Value == "Coop");
+            var room = (AnimalHouse)house.indoors.Value;
+            var hen = room.animals.Pairs.Single().Value;
+            Require(!house.magical.Value && house.animalDoorOpen.Value && house.animalDoorOpenAmount.Value == 1f &&
+                hen.wasPet.Value && hen.fullness.Value == 255 && hen.friendshipTowardFarmer.Value == 50 &&
+                hen.currentProduce.Value == null && room.objects.Pairs.Single().Key == new Vector2(6, 3) &&
+                room.objects[new Vector2(6, 3)].ItemId == "178", "reloaded door, animal or trough");
+        }
+        CheckEgg(a, b);
+        return "reverse rejoin with the same occupied trough, door, friendship and egg";
+    }
+
+    private static void CheckEgg(Pair a, Pair b)
+    {
+        int total = 0;
+        foreach (var p in new[] { a, b })
+        {
+            int units = p.Actor.Items.Where(i => i?.ItemId == "176").Sum(i => i.Stack);
+            Require(p.Actor.Items.All(i => i?.ItemId != "178") && p.Actor.experiencePoints[0] ==
+                (p == a ? 5 : 0) + 10 * units, "egg owner, farming experience or hay mismatch");
+            total += units;
+        }
+        Require(total == 1, "duplicate or missing egg");
+    }
+
+    private static void Pet(Pair who, AnimalHouse room, FarmAnimal animal)
+    {
+        animal.currentLocation = room;
+        var point = animal.GetCursorPetBoundingBox().Center;
+        Require(room.CheckPetAnimal(new Vector2(point.X, point.Y), who.Actor) &&
+            animal.wasPet.Value, "pet at animal cursor position");
+    }
+
     private static string Ranch(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
@@ -44,6 +164,40 @@ internal sealed partial class Pair
             Require(coop.indoors.Value is AnimalHouse room && room.NameOrUniqueName == name &&
                 room.animalLimit.Value == 4 && room.warps.Single().TargetX == 61, "coop interior link");
         }
+        Building Coop(Pair p) => p.Map.buildings.Single(h => h.buildingType.Value == "Coop");
+        var homes = new[] { Coop(a).indoors.Value, Coop(b).indoors.Value };
+        void Toggle(Pair p, bool open)
+        {
+            p.Activate();
+            Game1.currentLocation = p.Actor.currentLocation = p.Map;
+            Game1.locations.Clear();
+            Game1.locations.Add(p.Map);
+            p.Actor.Position = new Vector2(60 + p.id, 43.25f) * 64;
+            var house = Coop(p);
+            Require(!house.magical.Value && house.animalDoorOpen.Value != open, "door before click");
+            var previous = Game1.input;
+            try
+            {
+                Contracts.PrepareMenu();
+                house.resetLocalState();
+                house.Update(Game1.currentGameTime);
+                Require(house.isActionableTile(62, 42, p.Actor), "animal door tile");
+                Game1.input = new RightClickInput();
+                Require(house.doAction(new Vector2(62, 42), p.Actor),
+                    "animal door click");
+            }
+            finally { Game1.input = previous; }
+            Require(house.animalDoorOpen.Value == open, "client predicted door");
+            p.SendFarm();
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            Require(Coop(a).indoors.Value == homes[0] && Coop(b).indoors.Value == homes[1], "live room replaced");
+            foreach (var client in new[] { a, b })
+                Require(Coop(client).animalDoorOpen.Value == open &&
+                    Coop(client).animalDoorOpenAmount.Value == (open ? 1f : 0f), "door synchronization");
+        }
+        Toggle(a, false);
+        Toggle(b, true);
         FarmAnimal Hen(Pair p)
         {
             var room = (AnimalHouse)p.Map.buildings.Single(h => h.buildingType.Value == "Coop").indoors.Value;
@@ -58,23 +212,89 @@ internal sealed partial class Pair
             "tools, hay or pending egg");
         a.Send(5, w => { w.Write((short)3); w.Write((short)8); w.Write(name); w.Write((byte)33); });
         b.PeerEdit(1);
-        void Tend(string verb, string reply)
         {
-            a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write(verb + " 01234567"); });
-            a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
-                r.ReadString().StartsWith(reply), "ranch notice " + verb));
+            a.Activate();
+            var room = (AnimalHouse)Coop(a).indoors.Value;
+            Game1.currentLocation = a.Actor.currentLocation = room;
+            a.Actor.Position = new Vector2(3, 8.25f) * 64;
+            Game1.timeOfDay = 900;
+            a.Actor.CurrentToolIndex = 10;
+            a.owner.MarkClean();
+            a.owner.TickTree();
+            a.Actor.Position = new Vector2(6, 4.25f) * 64;
+            a.SendBag();
+            var tile = new Vector2(6, 3);
+            Require(room.checkAction(new xTile.Dimensions.Location(6, 3), Game1.viewport, a.Actor) &&
+                room.objects.ContainsKey(tile) && a.Actor.Items[10] == null, "native hay placement");
+            // Force a host tick between roots. A predicted withdrawal by itself must be reversed.
+            a.SendBag();
+            a.ReceiveBag();
+            Require(a.Actor.Items[10]?.ItemId == "178", "a backpack edit alone fed the hen");
+            a.SendFarm();
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            b.ReceiveFarm();
+            a.ReceiveBag();
+            Require(((AnimalHouse)Coop(b).indoors.Value).objects[tile].ItemId == "178" &&
+                room.objects[tile].ItemId == "178", "shared trough");
+            a.Actor.Position = new Vector2(3, 8.25f) * 64;
+            a.SendBag();
+        }
+        Require(Hen(b).fullness.Value == 255 && a.Actor.Items[10] == null, "feed synchronization");
+        {
+            a.Activate();
+            var room = (AnimalHouse)Coop(a).indoors.Value;
+            Game1.currentLocation = a.Actor.currentLocation = room;
+            a.Actor.Position = new Vector2(3, 8.25f) * 64;
+            Game1.timeOfDay = 900;
+            Pet(a, room, Hen(a));
+            a.SendFarm();
             a.ReceiveFarm();
             b.ReceiveFarm();
             a.ReceiveBag();
         }
-        Tend("!feed", "Fed");
-        Require(Hen(b).fullness.Value == 255 && a.Actor.Items[10] == null, "feed synchronization");
-        Tend("!pet", "Petted");
-        Require(Hen(a).wasPet.Value && Hen(b).friendshipTowardFarmer.Value == 50, "pet synchronization");
-        Tend("!collect", "Collected");
-        Require(Hen(b).currentProduce.Value == null && a.Actor.Items.Any(i => i?.ItemId == "176"), "egg synchronization");
+        foreach (var p in new[] { a, b })
+            Require(Hen(p).wasPet.Value && Hen(p).friendshipTowardFarmer.Value == 50, "pet synchronization");
+        b.Send(5, w => { w.Write((short)4); w.Write((short)8); w.Write(name); w.Write((byte)33); });
+        b.PeerEdit(1);
+        a.PeerEdit(2);
+        var egg = new Vector2(4, 7);
+        var both = new[] { a, b };
+        foreach (var p in both)
+        {
+            p.Activate();
+            var room = (AnimalHouse)Coop(p).indoors.Value;
+            Game1.currentLocation = p.Actor.currentLocation = room;
+            p.Actor.Position = new Vector2(2 + p.id, 8.25f) * 64;
+            p.owner.MarkClean();
+            p.owner.TickTree();
+            Require(room.objects.ContainsKey(egg) && room.objects[egg].IsSpawnedObject &&
+                room.objects[egg].ItemId == "176", "missing egg beside the hen");
+            Require(room.checkAction(new xTile.Dimensions.Location(4, 7), Game1.viewport, p.Actor) &&
+                !room.objects.ContainsKey(egg) && p.Actor.Items.Any(i => i?.ItemId == "176"), "native egg pickup");
+            p.SendBag();
+            p.ReceiveBag();
+            Require(!p.Actor.Items.Any(i => i?.ItemId == "176"), "predicted gain before pickup");
+        }
+        foreach (var p in both) p.SendFarm();
+        foreach (var p in both)
+        {
+            // Depending on timing, the other player's confirmed removal
+            // can precede the rejection of our own predicted pickup.
+            bool bag = false;
+            for (int i = 0; i < 3 && !bag; i++)
+                p.Expect(0, -2, r => { p.ReadBag(r); bag = true; },
+                    alternative: (6, r => ReadLocation(p.scene, r)));
+            var room = (AnimalHouse)Coop(p).indoors.Value;
+            Require(bag && Hen(p).currentProduce.Value == null && !room.objects.ContainsKey(egg) &&
+                room.objects.ContainsKey(new Vector2(6, 3)), "egg or hay after pickup");
+        }
+        CheckEgg(a, b);
         a.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
         b.PeerEdit(1);
-        return "shared coop, tool types, feed, pet, collect and door round trip";
+        b.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
+        a.PeerEdit(2);
+        b.PeerEdit(1);
+        return "native animal door, trough, pet, contested egg and one farming reward";
     }
 }
