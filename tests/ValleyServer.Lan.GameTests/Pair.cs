@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 using Lidgren.Network;
 using Netcode;
@@ -742,7 +743,8 @@ internal sealed partial class Pair : IDisposable
     private T WorldField<T>(string name) => (T)typeof(NetWorldState).GetField(name,
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
 
-    private void CheckRosterDay(int day, int count, long? joiningSince = null, int startTime = 600)
+    private void CheckRosterDay(int day, int count, long? joiningSince = null, int startTime = 600,
+        JsonElement? restored = null)
     {
         // The host clock runs while the other slots are still being selected.
         // A freshly settled morning must still be exactly 06:00.
@@ -756,26 +758,54 @@ internal sealed partial class Pair : IDisposable
             WorldField<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
             WorldField<NetInt>("daysPlayed").Value == day &&
             host.Value.stats.DaysPlayed == day, $"calendar on peer {id} day {day}");
-        Require(Actor.Items[0]?.Stack == 10 && Actor.craftingRecipes.Count() == 4 &&
-            world.Value.CurrentPlayerLimit == count && world.Value.HighestPlayerLimit == count &&
+        Require(world.Value.CurrentPlayerLimit == count && world.Value.HighestPlayerLimit == count &&
             world.Value.farmhandData.Count() == count && peers.Count == count - 1 &&
             Enumerable.Range(1, count).All(n => world.Value.farmhandData.ContainsKey(n) &&
-                (n == id || peers.ContainsKey(n))) &&
-            Map.objects.Values.Count(o => o.IsSpawnedObject) == 4,
-            $"inventory, recipes, peers or sites on peer {id} day {day}");
+                (n == id || peers.ContainsKey(n))), $"roster or peers on peer {id} day {day}");
+        if (restored is not { } roles)
+        {
+            Require(Actor.Items[0]?.Stack == 10 && Actor.craftingRecipes.Count() == 4 &&
+                Map.objects.Values.Count(o => o.IsSpawnedObject) == 4, $"inventory, recipes or sites on peer {id} day {day}");
+            return;
+        }
+
+        // On a restored world, compare each role to its saved state, including
+        // players in other locations. No substitutions from a fresh farm.
+        foreach (var n in Enumerable.Range(1, count))
+        {
+            var role = roles[n - 1];
+            var farmer = n == id ? Actor : peers[n].Value;
+            var target = new Vector2(role.GetProperty("x").GetSingle(), role.GetProperty("y").GetSingle()) * 64;
+            // The windowless client has not performed its local spawn yet.
+            // Its own resume point lives in the offered profile. Other people
+            // arrive with actual positions in the peer introductions.
+            var position = n == id ? farmer.disconnectPosition.Value : farmer.Position;
+            Require(farmer.UniqueMultiplayerID == n && position == target,
+                $"saved position of {n} on {id}: {position} expected {target}");
+        }
+        var mine = roles[(int)id - 1];
+        var map = mine.GetProperty("map").GetString();
+        Require((outside?.Value ?? Map).Name == map && Actor.disconnectDay.Value == day &&
+            Actor.disconnectLocation.Value == map, $"saved day and scene of {id}");
+        var water = mine.GetProperty("water");
+        Require(Actor.Items.OfType<WateringCan>().Count() == water.GetArrayLength(), $"can count on {id}");
+        foreach (var item in water.EnumerateArray())
+            Require(Actor.Items[item[0].GetInt32()] is WateringCan can && can.UpgradeLevel == item[1].GetInt32()
+                && can.WaterLeft == item[2].GetInt32(), $"saved watering can on {id}");
+        Console.WriteLine($"CHECK restored {id} at {map} with {count - 1} peers");
     }
 
     public static void Four(int port, int days, bool resume, IPAddress server = null) =>
         RunRoster(port, days, resume, 4, server, false);
 
     public static void RunRoster(int port, int days, bool resume, int count, IPAddress server, bool testContention,
-        int entryClock = 600)
+        int entryClock = 600, JsonElement? restored = null)
     {
         if (count is not (4 or 8)) throw new ArgumentOutOfRangeException(nameof(count));
         var players = Enumerable.Range(0, count).Select(_ => new Pair(server)).ToArray();
         try
         {
-            PlayRoster(players, port, days, resume, server, testContention, entryClock);
+            PlayRoster(players, port, days, resume, server, testContention, entryClock, restored);
             if (testContention)
             {
                 foreach (var player in players) player.client.Disconnect("roster complete");
@@ -787,7 +817,7 @@ internal sealed partial class Pair : IDisposable
     }
 
     private static void PlayRoster(Pair[] players, int port, int days, bool resume, IPAddress server, bool testContention,
-        int entryClock)
+        int entryClock, JsonElement? restored)
     {
         int count = players.Length;
         long? joiningSince = testContention ? Environment.TickCount64 : null;
@@ -809,14 +839,19 @@ internal sealed partial class Pair : IDisposable
         for (int i = 0; i < count; i++)
         {
             if (testContention && !resume && i == count - 1) RaceLastSlot(players, port, server);
-            else players[i].Join(port, resume ? count - i : i + 1);
+            else
+            {
+                int role = resume ? count - i : i + 1;
+                string map = restored?[role - 1].GetProperty("map").GetString();
+                players[i].Join(port, role, map == "Farm" ? null : map);
+            }
             Introduce(i);
         }
         // The first introduction carries the saved time. Subsequent ones
         // may see a later tick if selecting and connecting takes a while.
         for (int i = 0; i < count; i++)
             players[i].CheckRosterDay(resume ? days + 1 : 1, count, i == 0 ? null : joiningSince,
-                resume ? entryClock : 600);
+                resume ? entryClock : 600, restored);
         if (testContention)
         {
             using var extra = new Pair(server);

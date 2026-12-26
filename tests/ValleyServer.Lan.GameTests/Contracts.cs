@@ -769,6 +769,17 @@ internal static class Contracts
                     else Pair.RunP1(int.Parse(args[0]), args[2], address);
                     return 0;
                 }
+                if (args.Length == 2 && args[1] == "restored-roster")
+                {
+                    using var plan = System.Text.Json.JsonDocument.Parse(Environment.GetEnvironmentVariable("RESTORED_ROSTER"));
+                    var root = plan.RootElement;
+                    var roles = root.GetProperty("roles");
+                    Console.WriteLine("READY network client");
+                    Pair.RunRoster(int.Parse(args[0]), root.GetProperty("day").GetInt32() - 1, true,
+                        roles.GetArrayLength(), System.Net.IPAddress.Loopback, true,
+                        root.GetProperty("clock").GetInt32(), roles);
+                    return 0;
+                }
                 if (args.Length == 3 && args[1] is "capacity" or "capacity-resume")
                 {
                     var address = System.Net.IPAddress.Parse(Environment.GetEnvironmentVariable("TEST_SERVER"));

@@ -77,6 +77,20 @@ python3 -B tests/ValleyServer.Lan.GameTests/local_capacity.py \
 
 去掉 `--impaired` 可直接走本机 UDP。启用时，转发器为每个来源端口的两个方向分别注入延迟、丢包和重复包，写入 `network.json`。最多 11 个来源端口，包括 8 个玩家、抢位失败者、满员拒绝和补位。服务端仍为八人上限。此项不验证图形界面、真实跨机线路或长期在线内存占用。
 
+### 旧档恢复与扩容
+
+用停服的独立服测试档演练恢复。角色应在农场或威利的船坞，人数为 2、4 或 8。下面的路径指向双人姜岛长档，将它换成自己的测试目录。命令只在本机回环地址运行。
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/local_migration.py \
+  --server ./dist/ValleyServer-Lan-osx-arm64/start.sh \
+  --source /path/to/journey/spring/world --players 8 --impaired
+```
+
+脚本先复制清单引用的快照并校验摘要。恢复、逐级扩容、开服和登录都使用新目录。它检查每级备份、原有角色和背包，再让所有角色逆序加入，逐人核对入场地图、位置、水壶和其他角色。满员后还要拒绝额外连接，并检查停服存档。去掉 `--impaired` 可使用正常网络。扩容不会自动更新旧水壶容量。
+
+输出含存档副本和日志，仅保存在本机。可用 `--output` 指定一个不存在的目录，避免放在任何农场内。
+
 ## 复测方法
 
 只用全新的临时农场，测试会推进日期并改写存档。开服机在独立包目录运行首条命令，替换为自己的局域网地址。测试机在仓库根目录执行第二条命令，需要 macOS、游戏本体、.NET 10 SDK、Clang 和运行游戏 x64 组件所需的 Rosetta。等客户端退出且在线数归零后安全停服，再用同一条命令启动同一农场，执行第三条命令。
@@ -128,3 +142,7 @@ Use the [local command](#单机无窗口长测) from a source checkout on a test
 The runner creates a fresh farm, binds only to loopback, exercises slot contention, excess join denial, replacement and synchronized mornings, and waits for all lobbies to close. It restarts the same farm and rejoins in reverse order. It checks both saved generations and compares the world ID, homes, inventories, wallet and progression. The output directory retains the farm, logs and host process usage. The staged clients are temporary.
 
 Omit `--impaired` for direct UDP. With faults enabled, the relay records delays, losses and duplicates by source port and direction in `network.json`. Up to eleven source ports cover eight players, a failed claim, a full-farm denial and a reconnect. Capacity remains eight. These accelerated checks leave graphical play, real networks and long-term memory use to separate tests.
+
+### Rehearse a restored farm
+
+Run the `local_migration.py` command above with a stopped 2, 4 or 8 player test farm. All roles must be on the farm or at the boat tunnel. The script copies only the referenced generations and checks their digests. It restores into a new folder, verifies a backup for each expansion step and reconnects the entire roster in reverse order on loopback. It compares each arrival, peer position and watering can with the saved roles, tests an extra connection and verifies the stopped farm. Omit `--impaired` for a regular run. Keep the output private. It includes copies of the farm.
