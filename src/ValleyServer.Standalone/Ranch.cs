@@ -4,7 +4,7 @@ namespace ValleyServer.Standalone;
 
 public sealed record RanchCost(int Gold, int Wood, int Stone, int Nights);
 
-public static class Ranch
+public static partial class Ranch
 {
     private static readonly ImmutableArray<RanchCost> Coops =
         [new(4000, 300, 100, 3), new(10000, 400, 150, 2), new(20000, 500, 200, 2)];

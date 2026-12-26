@@ -197,6 +197,7 @@ internal sealed partial class LobbyServer
         string? id = parts.Length is 3 or 4 ? parts[1] switch
         {
             "388" => "wood", "390" => "stone", "178" => "cc-178",
+            "pail" or "milk-pail" => "milk-pail", "shears" => "shears",
             "472" => "turnip-seed", "473" => "bean-seed", "368" => "fertilizer",
             "369" => "quality-fertilizer", "370" => "retaining-soil",
             "24" => "turnip", "188" => "bean", "378" => "ore", "685" => "bait",

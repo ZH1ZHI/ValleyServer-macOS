@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "ranch", "greenhouse", "rebase", "outdoors", "spring", "woods",
+                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "ranch", "buy-animal", "greenhouse", "rebase", "outdoors", "spring", "woods",
                  "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -392,9 +392,14 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               for node in nodes)
               and len(world["ItemFlows"]) == 4 and all(f["RuleReference"].startswith("forage:Farm:")
               for f in world["ItemFlows"]), "Forage ledger and daily resources")
+    elif case == "buy-animal":
+        check(len(entities["Animals"]) == 2 and {a["Stall"] for a in entities["Animals"]} == {0, 1}
+              and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
     elif case == "ranch":
         check(len(entities["Buildings"]) == 2 and players[1]["ResumeLocationId"] == "Farm"
-              and players[1]["ResumePosition"]["Y"] == 43.25, "ranch construction or warp")
+              and players[1]["ResumePosition"]["Y"] == 43.25 and count("cc-176") == [1, 0]
+              and count("cc-178") == [0, 0] and entities["Animals"][0]["Fed"] and entities["Animals"][0]["Petted"]
+              and entities["Animals"][0]["Produce"] is None, "ranch construction, care, egg or warp")
     elif case == "greenhouse":
         check(len(entities["Soil"]) == 1 and entities["Soil"][0]["LocationId"] == "Greenhouse"
               and entities["Soil"][0]["Crop"]["SeedId"] == "seed-802" and count("seed-802") == [0, 0],

@@ -127,7 +127,9 @@ internal static partial class LobbyProtocol
             }
         }
         else w.Write(0);
-        Zeros(w, 2 * 4); // animals, hay
+        AnimalState[] herd = ranch == null ? [] : snapshot.Herd.Where(a => a.HomeId == ranch.Id).ToArray();
+        WriteHerd(w, herd);
+        w.Write(0); // silo
         ObjectList(w, "StardewValley.MapSeat");
         w.Write(0); // mod data
         if (farm)
@@ -150,7 +152,7 @@ internal static partial class LobbyProtocol
         else if (ranch != null)
         {
             w.Write(ranch.Capacity);
-            EmptyList(w, "System.Int64", "Netcode.NetLong", 8);
+            WriteResidents(w, herd, ranch.Capacity, false);
         }
         else switch (location.Id)
         {

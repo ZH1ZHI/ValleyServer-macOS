@@ -25,6 +25,7 @@ public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string Resume
     ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
 {
     public long WalletVersion { get; init; }
+    public ImmutableArray<AnimalState> Herd { get; init; } = [];
     public ImmutableArray<BuildingState> Ranches { get; init; } = [];
     public ImmutableArray<FarmMember> Members { get; init; } = [];
     public ShippingState Shipping { get; init; } = ShippingState.Empty;
@@ -136,6 +137,7 @@ public sealed partial class ServerEngine
                 })
         {
             WalletVersion = _wallet.Version,
+            Herd = _animals.Values.Where(a => a.Stall != null).OrderBy(a => a.HomeId).ThenBy(a => a.Stall).ToImmutableArray(),
             Ranches = _buildings.Values.Where(b => b.IsRanch).OrderBy(b => b.Id).ToImmutableArray(),
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
                 .ToImmutableArray(),

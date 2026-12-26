@@ -185,7 +185,9 @@ internal sealed partial class LobbyServer
                 checkPlayer = true;
                 if (update.Event.Payload is BuildingConstructionStarted or BuildingConstructionAdvanced or
                     BuildingConstructionCompleted or BuildingUpgradeStarted or BuildingUpgradeCompleted or
-                    BuildingMoved or BuildingDemolished or AnimalDoorChanged) checkRanches = true;
+                    BuildingMoved or BuildingDemolished or AnimalDoorChanged or AnimalFed or AnimalPetted or
+                    AnimalPurchased or AnimalHatched or AnimalBorn or AnimalRemoved or AnimalSold or AnimalHomeChanged or
+                    AnimalStateChanged or AnimalProduceCollected) checkRanches = true;
                 if (ObjectChanged(update.Event.Payload)) checkObjects = true;
                 if (ChestChanged(update.Event.Payload) || session.Chest != null) checkChests = true;
             }
@@ -343,6 +345,7 @@ internal sealed partial class LobbyServer
             location == "Farm" && Travel.IsFarmArrival(tile);
         public ReplicaMap<(string Location, Position Tile), WorldObjectState> Objects { get; } = new();
         public ReplicaMap<Guid, BuildingState> Houses { get; } = new();
+        public ReplicaMap<Guid, AnimalState> Herd { get; } = new();
         public ReplicaMap<Position, TreeState> Trees { get; } = new();
 
         public void Reset(EntryMapSnapshot snapshot)
@@ -355,6 +358,8 @@ internal sealed partial class LobbyServer
                 Drops.Remember(Guid.ParseExact(drop.Id, "N"), default, drop.Version, drop);
             cabin = new(FarmScene.BuildingId(snapshot.WorldId, true));
             Houses.Reset();
+            Herd.Reset();
+            foreach (var animal in snapshot.Herd) Herd.Remember(animal.Id, default, animal.Version, animal);
             foreach (var house in snapshot.Ranches) Houses.Remember(house.Id, default, house.Version, house);
             reserved.Clear();
             reserved.UnionWith(FarmScene.Reserved(snapshot));

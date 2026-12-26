@@ -16,7 +16,8 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
 
     internal static readonly ImmutableArray<ShopOffer> RetailOnly =
         [new("wood", 9999, 999, 10), new("stone", 9999, 999, 20), new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("fishing-rod", 4, 1, 500),
-            new("quality-fertilizer", 10, 6, 150), new("cc-178", 40, 20, 50),
+            new("quality-fertilizer", 10, 6, 150), new("cc-178", 999, 999, 50),
+            new("milk-pail", 8, 1, 1000), new("shears", 8, 1, 1000),
             .. TravelingCart.Products.Select(p => new ShopOffer(p.ItemId, 5, 5, p.BasePrice)),
             new("seed-745", 999, 999, 100), new("seed-347", 1, 1, 1000),
             new("seed-478", 999, 999, 100), new("seed-486", 999, 999, 400),
@@ -29,7 +30,7 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
     {
         if (!definitions.TryGetValue(ItemId, out var product)) return false;
         if (ItemId is "wood" or "stone") return InventoryModel.SupportsResource(product, 1);
-        if (ItemId == "fishing-rod") return product.IsInstance && product.WaterCapacity == null && product.Equipment == null;
+        if (ItemId is "fishing-rod" or "milk-pail" or "shears") return product.IsInstance && product.WaterCapacity == null && product.Equipment == null;
         if (product.IsInstance || product.ChestCapacity.HasValue
             || product.MaxStack < PerPlayer) return false;
         if (ItemId == "cc-178" || TravelingCart.ByItem.ContainsKey(ItemId))
@@ -96,7 +97,7 @@ public sealed record ShopState(long DayId, [property: JsonRequired] long Version
             if (!pending.Remove(flow.OperationId, out var p)) continue;
             var offer = ShopOffer.Find(p.ItemId)!;
             if (TravelingCart.ByItem.ContainsKey(p.ItemId) && flow.Retail?.Shop != "Forest" ||
-                p.ItemId == "cc-178" && flow.Retail?.Shop != "AnimalShop")
+                p.ItemId is ("cc-178" or "milk-pail" or "shears") && flow.Retail?.Shop != "AnimalShop")
                 throw new InvalidDataException("Missing limited shop receipt.");
             if (flow.Kind != ItemFlowKind.Grant || flow.Retail != null && flow.Retail.Id != p.GrantId
                 || (flow.Item with { Quantity = flow.Retail?.Quantity ?? flow.Item.Quantity }) != new ItemStack(p.ItemId, p.Quantity)

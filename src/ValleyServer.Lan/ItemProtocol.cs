@@ -46,6 +46,8 @@ internal static partial class LobbyProtocol
             Objects.Add(id, new(number, name, BundleForage.ByItem[id].Category, ShippingState.Quote(new(id, 1)),
                 number == 536 ? "Basic" : "Minerals"));
         }
+        foreach (var product in Ranch.Products.Values)
+            Objects.Add(product.ItemId, new(product.Number, product.Name, product.Category, product.Price, Edibility: product.Food));
         foreach (var item in TravelingCart.Products)
         {
             if (Objects.ContainsKey(item.ItemId) || MarketCrop.All.Any(c => c.ProductId == item.ItemId)) continue;
@@ -138,7 +140,7 @@ internal static partial class LobbyProtocol
 
     internal static bool Mapped(ItemStack? item) => item != null &&
         (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "fishing-rod"
-            or "hat" or "boots" or "ring");
+            or "milk-pail" or "shears" or "hat" or "boots" or "ring");
 
     // 1.6.15 toolbar rows contain 12 items. Leave any excess standalone slots intact on
     // the server. A smaller bag is padded with non-selectable empty cells on the client.
@@ -181,6 +183,14 @@ internal static partial class LobbyProtocol
             case "watering-can":
                 Tool(w, item, "WateringCan", "Watering Can", 273, 296);
                 w.Write(false); w.Write(item.Instance?.Charge ?? 0);
+                break;
+            case "milk-pail":
+                Tool(w, item, "MilkPail", "Milk Pail", 6, 6);
+                w.Write(0); // use event
+                break;
+            case "shears":
+                Tool(w, item, "Shears", "Shears", 7, 7);
+                w.Write(0);
                 break;
             case "fishing-rod":
                 Tool(w, item, "FishingRod", "Bamboo Pole", 8, 8, "BambooPole");
@@ -239,7 +249,7 @@ internal static partial class LobbyProtocol
     {
         ItemHeader(w, item, "Tools." + id, -99, name, -1, itemId ?? id);
         w.Write(sprite); w.Write(sprite); w.Write(menu);
-        w.Write(false); w.Write(Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); w.Write(0);
+        w.Write(false); w.Write(id is "MilkPail" or "Shears" ? -1 : Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); w.Write(0);
         w.Write(id == "FishingRod" ? 2 : 0);
         if (id == "FishingRod") w.Write(0); // two unoccupied attachment references
         ObjectList(w, "StardewValley.Enchantments.BaseEnchantment");

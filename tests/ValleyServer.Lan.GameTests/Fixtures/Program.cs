@@ -314,21 +314,42 @@ if (args[0] == "orchard")
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
 }
-if (args[0] == "ranch")
+if (args[0] is "ranch" or "buy-animal")
 {
     var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
         BuildingKind.Coop, new(60, 40), 1, 1, null);
     var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
-        BuildingKind.LivestockBarn, new(50, 40), 0, 1, new(1, 6000, 3));
+        BuildingKind.LivestockBarn, new(50, 40), 0, 1, new(4, 6000, 3));
+    var date = new Calendar(1, 0, 4, 900);
+    var hen = new AnimalState(Guid.Parse("01234567-0000-0000-0000-000000000173"), AnimalKind.WhiteChicken,
+        house.Id, 1, 4, 4, Produce: new(4, new("cc-176", 1))) { OwnerId = 1, Stall = 0, LastProducedDayId = 4 };
+    var bag = world.Entities!.Inventories.Single(i => i.Id == "player:1");
     world = world with
     {
         Revision = 200,
         Locations = world.Locations.Add(new LocationDefinition(house.RoomId!, 12, 10, false, house.Id) { BuildingId = house.Id }),
         Players = world.Players.Select(p => p with
             { ResumeLocationId = "Farm", ResumePosition = new(60 + p.Id, 43.25) }).ToImmutableArray(),
-        Entities = world.Entities! with { Buildings = [house, barn] }
+        Calendar = date, Conditions = DailyConditions.Create(id, 4), Shop = ShopState.Fresh(4),
+        Entities = world.Entities with
+        {
+            Buildings = [house, barn], Animals = [hen],
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
+            Inventories = world.Entities.Inventories.Replace(bag, bag with
+            {
+                Slots = bag.Slots.SetItem(8, new("milk-pail", 1, Instance: new(Guid.NewGuid())))
+                    .SetItem(9, new("shears", 1, Instance: new(Guid.NewGuid()))).SetItem(10, new("cc-178", 1)).SetItem(11, null)
+            })
+        }
     };
 }
+if (args[0] == "buy-animal")
+    world = world with
+    {
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 2700) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "AnimalShop", ResumePosition = new(11 + p.Id, 16.25) }).ToImmutableArray()
+    };
 if (args[0] == "greenhouse")
 {
     var bag = world.Entities!.Inventories.Single(i => i.Id == InventoryModel.BackpackId(1));

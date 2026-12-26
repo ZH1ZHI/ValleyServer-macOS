@@ -41,6 +41,7 @@ public sealed record ShippingState([property: JsonRequired] long Version, Immuta
             "cc-709" => 15, "cc-257" => 150, "cc-420" => 75, "cc-78" => 25,
             "cc-92" => 2, "cc-330" => 20, "cc-881" => 12, "cc-851" => 400, "cc-852" => 500,
             "cc-88" => 100, "cc-90" => 75,
+            var id when Ranch.Products.TryGetValue(id, out var produce) => produce.Price,
             var id when SpecialCrop.Products.TryGetValue(id, out var special) => special.Price,
             var id when Orchard.Products.TryGetValue(id, out var fruit) => fruit.SalePrice,
             var id when MarketCrop.Products.TryGetValue(id, out var product) => product.SalePrice,

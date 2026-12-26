@@ -39,7 +39,7 @@ public sealed partial class ServerEngine
         if (order.Cart != null && actor.LocationId != "Forest") return Reject(ErrorCode.InvalidPayload);
         if (order.Quantity <= 0 || order.Slots.IsDefault || order.Slots.Length > 36 ||
             string.IsNullOrEmpty(order.ItemId) || !_itemDefinitions.TryGetValue(order.ItemId, out var def) ||
-            def.IsInstance && order.ItemId != "fishing-rod" || def.ChestCapacity != null || def.PlaceableObject)
+            def.IsInstance && order.ItemId is not ("fishing-rod" or "milk-pail" or "shears") || def.ChestCapacity != null || def.PlaceableObject)
             return Reject(ErrorCode.InvalidPayload);
         var price = RetailCatalog.UnitPrice(actor.LocationId, order.ItemId, order.Selling, order.Quality, _calendar.DayId, _worldId);
         if (price <= 0) return Reject(ErrorCode.InvalidPayload);

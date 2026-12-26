@@ -10,6 +10,8 @@ internal sealed partial class LobbyServer
         if (chat.Recipient != 0 || !chat.Text.StartsWith('!')) return false;
         string[] args = chat.Text.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string verb = args[0];
+        if (verb is "!animals" or "!animal" or "!pet" or "!feed" or "!collect" or "!door")
+            return await ApplyHerdChatAsync(connection, session, actor, args);
         if (verb is not ("!build" or "!upgrade" or "!ranch")) return false;
         if (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId) is not { } maps) return true;
         if (verb == "!ranch")
@@ -78,11 +80,19 @@ internal sealed partial class LobbyServer
             if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.HouseEdit(old.State, maps,
                 NetEdit.Remove, new(tick, farm.Clock.Received ?? 0), old.Creation)))) return false;
             farm.Houses.Forget(id, old.Creation);
+            foreach (var resident in farm.Herd.Entries.Where(e => e.Value.State.HomeId == id).ToArray())
+                farm.Herd.Forget(resident.Key, resident.Value.Creation);
         }
         foreach (var house in maps.Ranches)
+        {
+            bool added = !farm.Houses.TryGet(house.Id, out _);
             if (!farm.Houses.Publish(farm.Clock, house.Id, house.Version, house, (edit, tick, creation) =>
                 Send(target, LobbyProtocol.HouseEdit(house, maps, edit, new(tick, farm.Clock.Received ?? 0), creation))))
                 return false;
-        return true;
+            if (added)
+                foreach (var animal in maps.Herd.Where(a => a.HomeId == house.Id))
+                    farm.Herd.Remember(animal.Id, default, animal.Version, animal);
+        }
+        return SyncHerd(target, farm, maps);
     }
 }

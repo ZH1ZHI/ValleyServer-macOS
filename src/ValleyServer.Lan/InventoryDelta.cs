@@ -133,6 +133,10 @@ internal static partial class LobbyProtocol
         {
             ("StardewValley.Tools.Hoe", "Hoe") when length == 287 => "tool",
             ("StardewValley.Tools.WateringCan", "WateringCan") when length == 309 => "watering-can",
+            ("StardewValley.Tools.MilkPail", "MilkPail") when length == 302 && category == -99 &&
+                name == "Milk Pail" && quantity == 1 && quality == 0 => "milk-pail",
+            ("StardewValley.Tools.Shears", "Shears") when length == 297 && category == -99 &&
+                name == "Shears" && quantity == 1 && quality == 0 => "shears",
             ("StardewValley.Tools.FishingRod", "BambooPole") when length == 343 && category == -99 &&
                 name == "Bamboo Pole" && quantity == 1 && quality == 0 => "fishing-rod",
             ("StardewValley.Objects.Hat", "0") when length == 47 => "hat",

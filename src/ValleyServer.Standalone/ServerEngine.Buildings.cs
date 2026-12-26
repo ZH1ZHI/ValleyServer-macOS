@@ -85,7 +85,7 @@ public sealed partial class ServerEngine
     {
         var error = CheckActor(c.SessionId, c.ExpectedMovementEpoch, out var actor);
         if (error != ErrorCode.None) return Reject(error);
-        error = CheckBuilding(actor, c.BuildingId, c.ExpectedVersion, out var b, c is UpgradeBuilding);
+        error = CheckBuilding(actor, c.BuildingId, c.ExpectedVersion, out var b, c is UpgradeBuilding or BuyAnimal);
         if (error != ErrorCode.None) return Reject(error);
         long id = actor.PlayerId;
         var next = b with { Version = b.Version + 1 };
@@ -98,7 +98,7 @@ public sealed partial class ServerEngine
             case BuyAnimal or HatchAnimal:
                 return PopulateBarn(id, b, c);
             case SetAnimalDoor door:
-                if (b.Kind != BuildingKind.Barn) return Reject(ErrorCode.InvalidObject);
+                if (!b.IsRanch && b.Kind != BuildingKind.Barn) return Reject(ErrorCode.InvalidObject);
                 if (b.AnimalDoorOpen == door.Open) return NoChange();
                 if (!door.Open && OutsideBarn(b.Id)) return Reject(ErrorCode.ResourceBusy);
                 next = next with { AnimalDoorOpen = door.Open };
