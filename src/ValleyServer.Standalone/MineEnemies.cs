@@ -1,7 +1,7 @@
 namespace ValleyServer.Standalone;
 
 // Independent host balance. Each shared room has one stationary encounter.
-// The public client still predicts a single HP hit from the starter hoe.
+// Armor keeps starter hoe and sword impact predictions at one point.
 public sealed record MineEnemy(string Name, int Health, int Damage, int Experience, ItemStack Drop);
 
 public sealed partial record MineSite

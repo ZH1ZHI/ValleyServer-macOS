@@ -7,6 +7,7 @@ public sealed partial record MineSite(string LocationId, int Floor, Position Tar
     int Layout, int Width, int Height, Position Entrance, Position? Elevator)
 {
     public const int MaxHealth = 2, ContactDamage = 1;
+    public static int StrikePower(string? tool) => tool == "rusty-sword" ? 2 : 1;
     // One bounded entry per floor. A previous day's entry is deliberately inert.
     internal string Key => "mine.target." + LocationId;
     internal const string Source = "mine:encounter";
@@ -52,13 +53,13 @@ public sealed partial class ServerEngine
         return Applied();
     });
 
-    public Task<CommandResult> StrikeMineTargetAsync(Guid sessionId, long epoch, MineSite site) =>
-        InvokeAsync(() => InteractWithTarget(sessionId, epoch, site, false));
+    public Task<CommandResult> StrikeMineTargetAsync(Guid sessionId, long epoch, MineSite site, string? equipped = null) =>
+        InvokeAsync(() => InteractWithTarget(sessionId, epoch, site, false, equipped));
 
     public Task<CommandResult> TouchMineTargetAsync(Guid sessionId, long epoch, MineSite site) =>
         InvokeAsync(() => InteractWithTarget(sessionId, epoch, site, true));
 
-    private CommandResult InteractWithTarget(Guid sessionId, long epoch, MineSite site, bool contact)
+    private CommandResult InteractWithTarget(Guid sessionId, long epoch, MineSite site, bool contact, string? equipped = null)
     {
         var error = CheckMineSite(sessionId, epoch, site, out var actor);
         if (error != ErrorCode.None) return Reject(error);
@@ -85,11 +86,22 @@ public sealed partial class ServerEngine
             return hit;
         }
 
+        // An explicit LAN weapon hint must still match the engine's selected
+        // instance. A host-side encounter without a weapon uses a basic hit.
+        if (equipped != null)
+        {
+            var bag = _inventories[InventoryModel.BackpackId(id)];
+            if (equipped is not ("tool" or "rusty-sword") || bag.ActiveSlot is not int slot ||
+                bag.Slots[slot] is not { Instance.Durability: > 0 } item || item.DefinitionId != equipped)
+                return Reject(ErrorCode.InvalidTool);
+        }
+        int remaining = Math.Max(0, hp - MineSite.StrikePower(equipped));
+
         // Preflight the final hit before committing any side effect. A full drop
         // pool must leave the last point available for a later retry.
         WorldDropState? prize = null;
         ActivityChange? defeat = null;
-        if (hp == 1)
+        if (remaining == 0)
         {
             var loot = site.Reward(_calendar.DayId);
             if (!_itemDefinitions.TryGetValue(loot.DefinitionId, out var definition) || !ForageSite.ValidReward(definition, loot))
@@ -100,7 +112,7 @@ public sealed partial class ServerEngine
                 ExpiresAtStep: _calendar.Step + DropTime.LifetimeSteps);
         }
 
-        var result = UpdateFlag(FlagTarget.Team, site.Key, MineSite.Encode(_calendar.DayId, hp - 1),
+        var result = UpdateFlag(FlagTarget.Team, site.Key, MineSite.Encode(_calendar.DayId, remaining),
             flag?.Version ?? 0, MineSite.Source, clear: false);
         if (result.Kind != ResultKind.Applied) return result;
         cooldown[id] = now + 450;

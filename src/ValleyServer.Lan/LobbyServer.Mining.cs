@@ -25,28 +25,32 @@ internal sealed partial class LobbyServer
     private async Task<bool> ApplyMiningChatAsync(NetConnection connection, PeerSession session,
         OnlinePlayer actor, string text)
     {
-        bool issue = text.Equals("!pickaxe", StringComparison.OrdinalIgnoreCase);
+        bool sword = text.Equals("!sword", StringComparison.OrdinalIgnoreCase);
+        bool issue = sword || text.Equals("!pickaxe", StringComparison.OrdinalIgnoreCase);
         bool here = actor.LocationId == "Mine" || actor.LocationId == "Blacksmith";
         if (!issue && !text.StartsWith("!mine ", StringComparison.OrdinalIgnoreCase))
         {
             if (!here || !text.Equals("!mine", StringComparison.OrdinalIgnoreCase)) return false;
             Send(connection, LobbyProtocol.Notice(actor.PlayerId,
-                $"Deepest / 最深 {session.WorldMineDepth} · !pickaxe · !mine X Y · !attack"));
+                $"Deepest / 最深 {session.WorldMineDepth} · !sword · !pickaxe · !mine X Y · !attack"));
             return true;
         }
         bool Reply(string message) => Send(connection, LobbyProtocol.Notice(actor.PlayerId, message));
         if (!CanExchange(session) || session.Sale != null) return Reply("Finish your transaction first.");
         if (issue)
         {
-            var result = await engine.IssuePickaxeAsync(session.Id, actor.MovementEpoch,
-                LobbyProtocol.SlotCount(session.Private!.Backpack));
-            if (result.Kind == ResultKind.Applied) checkpoints?.Request("pickaxe");
+            int slots = LobbyProtocol.SlotCount(session.Private!.Backpack);
+            var result = sword ? await engine.IssueSwordAsync(session.Id, actor.MovementEpoch, slots)
+                : await engine.IssuePickaxeAsync(session.Id, actor.MovementEpoch, slots);
+            if (result.Kind == ResultKind.Applied) checkpoints?.Request("mine equipment");
+            string item = sword ? "sword / 生锈的剑" : "pickaxe / 十字镐";
             return Reply(result.Kind switch
             {
-                ResultKind.Applied => "Issued pickaxe / 已领取十字镐 · !mine",
-                ResultKind.NoChange => "Already issued / 已领过十字镐",
-                _ when result.Error == ErrorCode.InvalidLocation => "Visit the mine or blacksmith / 请前往矿洞或铁匠铺",
-                _ => $"Pickaxe / 十字镐 {result.Error}"
+                ResultKind.Applied => $"Issued {item} · !mine",
+                ResultKind.NoChange => $"Already issued / 已领取 · {item}",
+                _ when result.Error == ErrorCode.InvalidLocation => sword
+                    ? "Visit the mine / 请前往矿洞" : "Visit the mine or blacksmith / 请前往矿洞或铁匠铺",
+                _ => $"{item} · {result.Error}"
             });
         }
 

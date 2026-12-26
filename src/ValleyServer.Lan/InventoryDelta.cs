@@ -132,6 +132,8 @@ internal static partial class LobbyProtocol
         string? definition = (type, id) switch
         {
             ("StardewValley.Tools.Hoe", "Hoe") when length == 287 => "tool",
+            ("StardewValley.Tools.MeleeWeapon", "0") when length == 342 && category == -98 &&
+                name == "Rusty Sword" && quantity == 1 && quality == 0 => "rusty-sword",
             ("StardewValley.Tools.Pickaxe", "Pickaxe") when length == 299 && category == -99 &&
                 name == "Pickaxe" && quantity == 1 && quality == 0 => "pickaxe",
             ("StardewValley.Tools.WateringCan", "WateringCan") when length == 309 => "watering-can",
@@ -152,12 +154,12 @@ internal static partial class LobbyProtocol
         };
         if (definition == null) return false;
         int upgrade = 0;
-        if (definition is "tool" or "pickaxe" or "watering-can" or "fishing-rod")
+        if (definition is "tool" or "pickaxe" or "rusty-sword" or "watering-can" or "fishing-rod")
         {
             item.Take(13);
             upgrade = item.Int32();
             if (upgrade is < 0 or > 4) return false;
-            if (definition == "fishing-rod" && upgrade != 0) return false;
+            if (definition is ("fishing-rod" or "rusty-sword") && upgrade != 0) return false;
         }
         // The last field identifies the requested can. Only a server-owned instance
         // with that water level can be transferred, and this never sets its charge.

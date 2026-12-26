@@ -69,6 +69,71 @@ internal sealed partial class Pair
         Console.WriteLine("PASS loopback pickaxe, rock removal, ore and coal pickup and peer sync");
     }
 
+    public static void Sword(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        Contracts.PrepareMining();
+        const string map = "UndergroundMine101";
+        a.Join(port, 1, map);
+        b.Join(port, 2, map);
+        a.Peer(2);
+        b.Peer(1);
+        a.Activate();
+        a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!sword"); });
+        a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
+            r.ReadString().Contains("Issued"), "sword command"));
+        a.ReceiveBag();
+        Require(a.Actor.Items[9]?.QualifiedItemId == "(W)0", "starter sword");
+        (a.Actor.Items[10], a.Actor.Items[9]) = (a.Actor.Items[9], a.Actor.Items[10]);
+        a.SendBag();
+        a.ReceiveBag();
+        a.Actor.CurrentToolIndex = 10;
+        a.SendBag();
+        a.ReceiveBag();
+        b.PeerEdit(1);
+        Require(a.Actor.CurrentTool is StardewValley.Tools.MeleeWeapon && a.Actor.Items[9]?.QualifiedItemId == "(BC)37",
+            "equip sword and retain wood sign");
+        var sword = (StardewValley.Tools.MeleeWeapon)a.Actor.CurrentTool;
+        Require(sword.ItemId == "0" && sword.minDamage.Value == 2 && sword.maxDamage.Value == 5, "sword stats");
+        var shaft = a.outside.Value;
+        Game1.currentLocation = a.Actor.currentLocation = shaft;
+        a.Actor.Position = new Vector2(7, 7.25f) * 64;
+        a.Actor.FacingDirection = 2;
+        // Use the center of the swing. A windowless client has no draw loop
+        // to advance the wielding farmer's animation.
+        a.Actor.FarmerSprite.currentAnimationIndex = 3;
+        sword.lastUser = a.Actor;
+        for (int left = 2; left >= 0; left -= 2)
+        {
+            if (left == 0) System.Threading.Thread.Sleep(550);
+            var bat = (StardewValley.Monsters.Monster)shaft.characters.Single();
+            bat.currentLocation = shaft;
+            bat.invincibleCountdown = 0;
+            sword.DoDamage(shaft, 7 * 64 + 32, 8 * 64 + 32, 2, 1, a.Actor);
+            Require(bat.Health == left + 1, "missing client strike before server correction");
+            a.Send(6, w => { w.Write(false); w.Write(map); a.outside.Write(w); });
+            a.outside.MarkClean();
+            a.outside.TickTree();
+            foreach (var p in new[] { a, b })
+            {
+                p.ReceiveLocation(p.outside);
+                var actors = p.outside.Value.characters;
+                Require(left == 0 ? actors.Count == 0 : ((StardewValley.Monsters.Monster)actors.Single()).Health == left,
+                    "sword damage mismatch");
+            }
+        }
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveLocation(p.outside);
+            p.ReceiveLocation(p.outside);
+            var mine = p.outside.Value;
+            Require(mine.debris.Single(d => d.item != null).item.Stack == 3 &&
+                mine.Map.GetLayer("Buildings").Tiles[8, 8]?.TileIndex == 173, "sword drop and ladder");
+        }
+        Console.WriteLine("PASS loopback starter sword, native attacks, shared health and ladder");
+    }
+
     public static void Combat(int port)
     {
         using var a = new Pair();

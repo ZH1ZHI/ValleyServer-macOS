@@ -138,6 +138,26 @@ internal static class ShaftTests
         await using var reopened = await LobbySnapshot.OpenAsync(new Store(), before);
         Check(site.Health((await reopened.InspectAsync()).World) == 4, "lost partial damage");
         Console.WriteLine("PASS shared damage, status, command attacks and reload on a three-digit shaft");
+        Check((await RetailTests.Order(lan, 1, "!sword")).Contains("Issued"), "missing starter sword");
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true);
+        Check((await RetailTests.Order(lan, 1, "!sword")).Contains("Already"), "duplicate sword");
+        var bag = RetailTests.Bag((await e.InspectAsync()).World);
+        var sword = bag.Slots.Single(s => s?.DefinitionId == "rusty-sword")!;
+        using var data = new MemoryStream();
+        LobbyProtocol.WriteItem(new BinaryWriter(data), sword, default);
+        var r = new NetReader(data.ToArray());
+        Check(LobbyProtocol.ReadHint(ref r, default, out var hint) && hint == ItemHint.From(sword), "sword slot hint");
+        lan.Send(1, PlayerProtocolTests.Select(1, 90, 1, bag.Slots.IndexOf(sword)));
+        await lan.Expect(1, 0, LobbyProtocol.HostId, true);
+        await Task.Delay(470);
+        Check((await RetailTests.Order(lan, 1, "!attack")).Contains("2/6"), "sword impact");
+        await Task.Delay(470);
+        Check((await RetailTests.Order(lan, 1, "!attack")).Contains("Ladder"), "sword kill");
+        var won = (await e.InspectAsync()).World;
+        Check(site.Health(won) == 0 && won.Entities!.Drops.Single().Item == site.Reward(1) &&
+            won.Players[0].Skills[SkillKind.Combat].Experience == site.Enemy!.Experience, "sword loot or xp");
+        InitialWorld.Validate(won);
+        Console.WriteLine("PASS shared armor damage, unique sword grant, final sword strike and one reward");
     }
 
     private static async Task Traverse(WorldSnapshot farm)

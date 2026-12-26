@@ -136,6 +136,47 @@ static class MineSiteTests
         }
     }
 
+    public static async Task Sword()
+    {
+        var initial = DeepFarm();
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), new() { MaxWorldDrops = 1 }, initial);
+        var p = await JoinFarm(e);
+        await Host(e.IssueSwordAsync(p, (await Actor(e, p)).MovementEpoch, 12), ErrorCode.InvalidLocation);
+        await Apply(e, new DropItems(p, 0, 1, 0));
+        var blocked = (await Snapshot(e)).Entities!.Drops.Single();
+        var site = MineSite.First;
+        var epoch = await Enter(e, p, site);
+        await Host(e.IssueSwordAsync(p, epoch, 1), ErrorCode.InventoryFull);
+        await Host(e.IssueSwordAsync(p, epoch, 12));
+        await Host(e.IssuePickaxeAsync(p, epoch, 12));
+        var bag = Backpack(await Snapshot(e));
+        var sword = bag.Slots.Single(x => x?.DefinitionId == "rusty-sword");
+        Require(sword?.Instance != null && bag.Slots.Count(x => x?.DefinitionId == "pickaxe") == 1,
+            "starter tool conflict");
+        await Host(e.StrikeMineTargetAsync(p, epoch, site, "rusty-sword"), ErrorCode.InvalidTool);
+        await Apply(e, new SelectActiveItem(p, bag.Slots.IndexOf(sword), bag.Version));
+        await Host(e.StrikeMineTargetAsync(p, epoch, site, "tool"), ErrorCode.InvalidTool);
+        await Host(e.StrikeMineTargetAsync(p, epoch, site, "rusty-sword"), ErrorCode.CapacityExceeded);
+        Require(site.Health(await Snapshot(e)) == site.StartingHealth, "blocked sword kill consumed target");
+        await Host(e.CleanupDropAsync(new(blocked.Id, blocked.Version)));
+        await Host(e.StrikeMineTargetAsync(p, epoch, site, "rusty-sword"));
+        var next = MineSite.Floors[2];
+        long nextEpoch = await Enter(e, p, next);
+        await Host(e.StrikeMineTargetAsync(p, nextEpoch, next, "rusty-sword"), ErrorCode.InvalidPhase);
+        await Enter(e, p, site);
+        var won = await Snapshot(e);
+        Require(site.Health(won) == 0 && won.Entities!.Drops.Single().Item == site.Reward(1), "starter sword reward");
+        InitialWorld.Validate(won);
+        await using var reopened = await ServerEngine.CreateAsync(new MemoryStore { Snapshot = won });
+        var q = await JoinFarm(reopened);
+        epoch = (await Actor(reopened, q)).MovementEpoch;
+        Require((await reopened.IssueSwordAsync(q, epoch, 12)).Kind == ResultKind.NoChange, "duplicate after load");
+        await Host(reopened.StrikeMineTargetAsync(q, epoch, site, "rusty-sword"), ErrorCode.StaleEntity);
+        var current = Backpack(await Snapshot(reopened));
+        await Apply(reopened, new DropItems(q, current.Slots.IndexOf(sword), 1, current.Version));
+        Require((await reopened.IssueSwordAsync(q, epoch, 12)).Kind == ResultKind.NoChange, "lost sword duplicable");
+    }
+
     public static async Task OreToBar()
     {
         var initial = DeepFarm();

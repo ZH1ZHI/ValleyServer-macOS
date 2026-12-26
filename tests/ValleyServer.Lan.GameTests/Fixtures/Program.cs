@@ -374,7 +374,7 @@ if (args[0] == "mining")
         }
     };
 }
-if (args[0] == "combat")
+if (args[0] is "combat" or "sword")
 {
     world = world with
     {

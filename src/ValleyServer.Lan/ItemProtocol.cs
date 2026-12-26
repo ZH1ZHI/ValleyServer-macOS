@@ -150,7 +150,7 @@ internal static partial class LobbyProtocol
 
     internal static bool Mapped(ItemStack? item) => item != null &&
         (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "fishing-rod"
-            or "pickaxe" or "milk-pail" or "shears" or "hat" or "boots" or "ring");
+            or "pickaxe" or "rusty-sword" or "milk-pail" or "shears" or "hat" or "boots" or "ring");
 
     // 1.6.15 toolbar rows contain 12 items. Leave any excess standalone slots intact on
     // the server. A smaller bag is padded with non-selectable empty cells on the client.
@@ -189,6 +189,13 @@ internal static partial class LobbyProtocol
         {
             case "tool":
                 Tool(w, item, "Hoe", "Hoe", 21, 47);
+                break;
+            case "rusty-sword":
+                Tool(w, item, "MeleeWeapon", "Rusty Sword", 0, 0, "0");
+                w.Write(3); w.Write(2); w.Write(5); // sword type and client damage range
+                Zeros(w, 16);
+                w.Write(1f); w.Write(0.02f); w.Write(3f);
+                w.Write(false); Zeros(w, 8);
                 break;
             case "pickaxe":
                 Tool(w, item, "Pickaxe", "Pickaxe", 105, 131);
@@ -272,7 +279,7 @@ internal static partial class LobbyProtocol
     private static void Tool(BinaryWriter w, ItemStack item, string id, string name, int sprite, int menu,
         string? itemId = null)
     {
-        ItemHeader(w, item, "Tools." + id, -99, name, -1, itemId ?? id);
+        ItemHeader(w, item, "Tools." + id, id == "MeleeWeapon" ? -98 : -99, name, -1, itemId ?? id);
         w.Write(sprite); w.Write(sprite); w.Write(menu);
         w.Write(false); w.Write(id is "MilkPail" or "Shears" ? -1 : Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); w.Write(0);
         w.Write(id == "FishingRod" ? 2 : 0);

@@ -67,19 +67,26 @@ public sealed partial class ServerEngine
         }
     }
 
-    public Task<CommandResult> IssuePickaxeAsync(Guid sessionId, long epoch, int visibleSlots) => InvokeAsync(() =>
+    public Task<CommandResult> IssuePickaxeAsync(Guid sessionId, long epoch, int visibleSlots) =>
+        IssueMineTool(sessionId, epoch, visibleSlots, "pickaxe", "mine:starter-tool");
+
+    public Task<CommandResult> IssueSwordAsync(Guid sessionId, long epoch, int visibleSlots) =>
+        IssueMineTool(sessionId, epoch, visibleSlots, "rusty-sword", "mine:starter-sword");
+
+    private Task<CommandResult> IssueMineTool(Guid sessionId, long epoch, int visibleSlots, string item,
+        string source) => InvokeAsync(() =>
     {
         var error = CheckActor(sessionId, epoch, out var actor);
         if (error != ErrorCode.None) return Reject(error);
-        if (actor.LocationId is not ("Mine" or "Blacksmith") && MineSite.At(actor.LocationId) == null)
+        if (actor.LocationId != "Mine" && MineSite.At(actor.LocationId) == null &&
+            !(item == "pickaxe" && actor.LocationId == "Blacksmith"))
             return Reject(ErrorCode.InvalidLocation);
-        if (!_itemDefinitions.TryGetValue("pickaxe", out var pick) || !pick.IsInstance || pick.Equipment != null)
+        if (!_itemDefinitions.TryGetValue(item, out var definition) || !definition.IsInstance || definition.Equipment != null)
             return Reject(ErrorCode.InvalidTool);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
-        const string source = "mine:starter-tool";
-        if (bag.Slots.Any(s => s?.DefinitionId == "pickaxe") ||
+        if (bag.Slots.Any(s => s?.DefinitionId == item) ||
             _itemFlows.Any(f => f.RuleReference == source && f.Change.InventoryId == bag.Id)) return NoChange();
-        var tool = new ItemStack("pickaxe", 1);
+        var tool = new ItemStack(item, 1);
         int slot = FindReceiveSlot(bag, tool, visibleSlots);
         return slot < 0 ? Reject(ErrorCode.InventoryFull) :
             ApplyItemFlow(ItemFlowKind.Grant, Guid.NewGuid(), bag.Id, slot, tool, bag.Version, source);

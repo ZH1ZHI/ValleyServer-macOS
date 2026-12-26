@@ -672,6 +672,7 @@ internal static class Contracts
                     case "rows": Pair.Rows(port); break;
                     case "rebase": Pair.Rebase(port); break;
                     case "mining": Pair.Mining(port); break;
+                    case "sword": Pair.Sword(port); break;
                     case "combat": Pair.Combat(port); break;
                     case "elevator": Pair.Elevator(port); break;
                     case "preserves": Pair.Preserves(port); break;

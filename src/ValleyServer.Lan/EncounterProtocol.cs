@@ -32,7 +32,7 @@ internal static partial class LobbyProtocol
     {
         Reference(w, "StardewValley.Monsters.Monster");
         WriteStationaryNpc(w, site?.LocationId ?? "Mine", target, monster: true);
-        // The lobby dummy remains harmless. Resistance limits a predicted hoe hit to one.
+        // The lobby dummy remains harmless. Armor caps predicted starter hits at one.
         w.Write(site?.Enemy?.Damage ?? 0);
         w.Write(health); w.Write(site?.StartingHealth ?? MineEncounter.MaxHealth);
         w.Write(site == null ? 0 : 20);
@@ -43,7 +43,7 @@ internal static partial class LobbyProtocol
         Zeros(w, 2 + 4 + 1 + 4 + 1 + 4); // focus, wilderness, death event, LOS, rotation, mode, stun
     }
 
-    internal static byte[] MineImpact(MineSite site, NetVersion clock, int hp, bool restore, bool undo)
+    internal static byte[] MineImpact(MineSite site, NetVersion clock, int hp, bool restore, int healthDelta)
         => Frame(6, w =>
     {
         w.Write(false);
@@ -64,7 +64,7 @@ internal static partial class LobbyProtocol
                 entry.Block(value =>
                 {
                     value.Fields(77, 56);
-                    value.Write(undo ? 1 : -1);
+                    value.Write(healthDelta);
                 });
             });
         });

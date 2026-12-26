@@ -42,10 +42,10 @@ internal sealed partial class LobbyServer
     private async Task<bool> StrikeAsync(PeerSession session, OnlinePlayer actor, MineSite site, MineAttackDelta? prediction)
     {
         var bag = session.Private?.Backpack;
-        bool armed = bag?.ActiveSlot is int slot && slot >= 0 && slot < bag.Slots.Length &&
-            bag.Slots[slot] is { DefinitionId: "tool", Instance: not null };
-        bool hit = armed && CanExchange(session) && session.Sale == null &&
-            (await engine.StrikeMineTargetAsync(session.Id, actor.MovementEpoch, site)).Kind == ResultKind.Applied;
+        string? equipped = bag?.ActiveSlot is int slot && slot >= 0 && slot < bag.Slots.Length
+            ? bag.Slots[slot]?.DefinitionId : null;
+        bool hit = equipped is ("tool" or "rusty-sword") && CanExchange(session) && session.Sale == null &&
+            (await engine.StrikeMineTargetAsync(session.Id, actor.MovementEpoch, site, equipped)).Kind == ResultKind.Applied;
         var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (maps?.State.MineTargetHealth is not int hp) return false;
         if (hit && hp == 0) checkpoints?.Request("mine defeat");
@@ -57,9 +57,11 @@ internal sealed partial class LobbyServer
             // Only a native tool swing predicts damage. Send the difference,
             // or restore a prematurely removed monster at its authoritative HP.
             var clock = peerSession.MineClock;
-            if (!local || !(prediction!.Removed && hp == 0 || !prediction.Removed && hit && hp > 0))
+            bool removed = local && prediction!.Removed;
+            int delta = (local && !removed ? 1 : 0) - (hit ? MineSite.StrikePower(equipped) : 0);
+            if (hp == 0 ? !removed : removed || delta != 0)
                 clock.Send(tick => Send(connection, LobbyProtocol.MineImpact(site,
-                    new(tick, clock.Received ?? 0), hp, local && prediction!.Removed, local && !hit)));
+                    new(tick, clock.Received ?? 0), hp, removed, delta)));
             if (hit && hp == 0 && site.HasNext)
                 clock.Send(tick => Send(connection, LobbyProtocol.MineLadder(site, tick, clock.Received ?? 0)));
         }

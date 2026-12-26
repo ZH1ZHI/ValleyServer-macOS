@@ -70,7 +70,7 @@ internal sealed partial class LobbyServer
             if (!attack)
                 foreach (var vein in info.Forage.Where(f => f.Vein != null))
                     status += $" · !mine {vein.Node.Position.X} {vein.Node.Position.Y}";
-            if (hp > 0 && miss) status += " · Equip hoe, approach and wait / 选中锄头，靠近后等冷却";
+            if (hp > 0 && miss) status += " · Equip sword or hoe / 选中剑或锄头，靠近后等冷却 · !sword";
             Send(connection, LobbyProtocol.Notice(actor.PlayerId, $"Floor {site.Floor} · {status}"));
             return true;
         }
