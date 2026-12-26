@@ -47,9 +47,21 @@ internal sealed partial class Pair
                 hen.currentProduce.Value == null && room.objects.Pairs.Single().Key == new Vector2(6, 3) &&
                 room.objects[new Vector2(6, 3)].ItemId == "178", "reloaded door, animal or trough");
         }
-        Require(a.Actor.Items.Count(i => i?.ItemId == "176") == 1 &&
-            a.Actor.Items.All(i => i?.ItemId != "178"), "collection or hay replayed on rejoin");
+        CheckEgg(a, b);
         return "reverse rejoin with the same occupied trough, door, friendship and egg";
+    }
+
+    private static void CheckEgg(Pair a, Pair b)
+    {
+        int total = 0;
+        foreach (var p in new[] { a, b })
+        {
+            int units = p.Actor.Items.Where(i => i?.ItemId == "176").Sum(i => i.Stack);
+            Require(p.Actor.Items.All(i => i?.ItemId != "178") && p.Actor.experiencePoints[0] ==
+                (p == a ? 5 : 0) + 10 * units, "egg owner, farming experience or hay mismatch");
+            total += units;
+        }
+        Require(total == 1, "duplicate or missing egg");
     }
 
     private static string Ranch(int port, Pair a, Pair b)
@@ -105,15 +117,6 @@ internal sealed partial class Pair
             "tools, hay or pending egg");
         a.Send(5, w => { w.Write((short)3); w.Write((short)8); w.Write(name); w.Write((byte)33); });
         b.PeerEdit(1);
-        void Tend(string verb, string reply)
-        {
-            a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write(verb + " 01234567"); });
-            a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
-                r.ReadString().StartsWith(reply), "ranch notice " + verb));
-            a.ReceiveFarm();
-            b.ReceiveFarm();
-            a.ReceiveBag();
-        }
         {
             a.Activate();
             var room = (AnimalHouse)Coop(a).indoors.Value;
@@ -159,10 +162,46 @@ internal sealed partial class Pair
         }
         foreach (var p in new[] { a, b })
             Require(Hen(p).wasPet.Value && Hen(p).friendshipTowardFarmer.Value == 50, "pet synchronization");
-        Tend("!collect", "Collected");
-        Require(Hen(b).currentProduce.Value == null && a.Actor.Items.Any(i => i?.ItemId == "176"), "egg synchronization");
+        b.Send(5, w => { w.Write((short)4); w.Write((short)8); w.Write(name); w.Write((byte)33); });
+        b.PeerEdit(1);
+        a.PeerEdit(2);
+        var egg = new Vector2(4, 7);
+        var both = new[] { a, b };
+        foreach (var p in both)
+        {
+            p.Activate();
+            var room = (AnimalHouse)Coop(p).indoors.Value;
+            Game1.currentLocation = p.Actor.currentLocation = room;
+            p.Actor.Position = new Vector2(2 + p.id, 8.25f) * 64;
+            p.owner.MarkClean();
+            p.owner.TickTree();
+            Require(room.objects.ContainsKey(egg) && room.objects[egg].IsSpawnedObject &&
+                room.objects[egg].ItemId == "176", "missing egg beside the hen");
+            Require(room.checkAction(new xTile.Dimensions.Location(4, 7), Game1.viewport, p.Actor) &&
+                !room.objects.ContainsKey(egg) && p.Actor.Items.Any(i => i?.ItemId == "176"), "native egg pickup");
+            p.SendBag();
+            p.ReceiveBag();
+            Require(!p.Actor.Items.Any(i => i?.ItemId == "176"), "predicted gain before pickup");
+        }
+        foreach (var p in both) p.SendFarm();
+        foreach (var p in both)
+        {
+            // Depending on timing, the other player's confirmed removal
+            // can precede the rejection of our own predicted pickup.
+            bool bag = false;
+            for (int i = 0; i < 3 && !bag; i++)
+                p.Expect(0, -2, r => { p.ReadBag(r); bag = true; },
+                    alternative: (6, r => ReadLocation(p.scene, r)));
+            var room = (AnimalHouse)Coop(p).indoors.Value;
+            Require(bag && Hen(p).currentProduce.Value == null && !room.objects.ContainsKey(egg) &&
+                room.objects.ContainsKey(new Vector2(6, 3)), "egg or hay after pickup");
+        }
+        CheckEgg(a, b);
         a.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
         b.PeerEdit(1);
-        return "shared coop, tool types, feed, pet, collect and door round trip";
+        b.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
+        a.PeerEdit(2);
+        b.PeerEdit(1);
+        return "native animal door, trough, pet, contested egg and one farming reward";
     }
 }

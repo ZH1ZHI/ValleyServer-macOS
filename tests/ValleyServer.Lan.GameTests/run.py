@@ -444,7 +444,10 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
     elif case in ("ranch", "ranch-resume"):
         check(len(entities["Buildings"]) == 2 and players[1]["ResumeLocationId"] == "Farm"
-              and players[1]["ResumePosition"]["Y"] == 43.25 and count("cc-176") == [1, 0]
+              and players[1]["ResumePosition"]["Y"] == 43.25 and sorted(count("cc-176")) == [0, 1]
+              and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)]
+              == [5 + count("cc-176")[0] * 10, count("cc-176")[1] * 10]
+              and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 1
               and count("cc-178") == [0, 0] and entities["Animals"][0]["Fed"] and entities["Animals"][0]["Petted"]
               and entities["Animals"][0]["Produce"] is None and entities["Animals"][0]["TroughSlot"] == 0
               and entities["Animals"][0]["Friendship"] == 5 and any(h["AnimalDoorOpen"] and h["Version"] == 3 for h in entities["Buildings"]),

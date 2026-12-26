@@ -130,6 +130,48 @@ internal static class HusbandryTests
             Backpack(await Snapshot(e)).Version, (await Actor(e, p)).MovementEpoch));
     }
 
+    public static async Task Ground()
+    {
+        var initial = Ready(3, new(1, 0, 15, 1200));
+        var day = initial.Calendar.DayId;
+        foreach (var home in initial.Entities!.Buildings)
+        {
+            var room = initial.Locations.Single(m => m.Id == home.RoomId);
+            var taken = new HashSet<Position>();
+            var kinds = Ranch.Species.Where(s => s.House == home.Kind).ToArray();
+            foreach (int i in Enumerable.Range(0, home.Capacity))
+            {
+                var species = kinds[i % kinds.Length];
+                var a = new AnimalState(Guid.NewGuid(), species.Kind, home.Id, 1, day, 15,
+                    Produce: new(day, new($"cc-{species.Product}", 1))) { OwnerId = 1, Stall = i, LastProducedDayId = day };
+                Require(taken.Add(Ranch.StallPosition(home.Kind, i)) &&
+                    taken.Add(Ranch.TroughPosition(home.Kind, i)), "overlapping stalls");
+                if (Ranch.GroundTile(a) is { } tile)
+                    Require(species.Tool == null && room.Contains(tile) && taken.Add(tile), "overlapping ground item");
+                else Require(species.Tool != null, "missing ground item");
+            }
+        }
+        var egg = new ItemStack("cc-182", 1, ItemQuality.Iridium);
+        var bird = new AnimalState(Guid.NewGuid(), AnimalKind.BrownChicken, Coop, 1, day, 15,
+            Produce: new(day, egg)) { OwnerId = 1, Stall = 0, LastProducedDayId = day };
+        var w = initial with { Entities = initial.Entities with { Animals = [bird] } };
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: w);
+        var p = await JoinFarm(e);
+        await Visit(e, p, bird);
+        var roomName = (await Actor(e, p)).LocationId;
+        var bag = Backpack(w);
+        async Task<CommandResult> Gather(int visible) => await e.GatherProduceAsync(p,
+            (await Actor(e, p)).MovementEpoch, bird.Id, 15, bag.Version, visible, fromGround: true);
+        await Travel(e, p, roomName, 2, 7); // next to the bird, too far from its egg
+        Require((await Gather(12)).Error == ErrorCode.OutOfReach, "pickup checked the stall instead of its product");
+        await Travel(e, p, roomName, 5, 7);
+        Require((await Gather(0)).Error == ErrorCode.InventoryFull && (await Gather(12)).Kind == ResultKind.Applied &&
+            (await Gather(12)).Error == ErrorCode.StaleEntity, "pickup capacity, position or replay");
+        var saved = await Snapshot(e);
+        Require(saved.Entities!.Animals.Single().Produce == null && Backpack(saved).Slots.Count(i => i == egg) == 1,
+            "pickup changed quality or duplicated a claim");
+    }
+
     public static async Task Conflicts()
     {
         var w = Ready(3, new(1, 3, 8, 1200));

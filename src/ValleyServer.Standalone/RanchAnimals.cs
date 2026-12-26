@@ -53,6 +53,16 @@ public static partial class Ranch
         ? new(3 + stall % 6 * 2, 7 - stall / 6 * 2)
         : new(7 + stall % 5 * 2, 12 - stall / 5 * 2);
 
+    // No separate pickup is saved. The object beside a fixed stall lives
+    // only as long as this precise animal has unclaimed ground produce.
+    public static Position? GroundTile(AnimalState animal)
+    {
+        if (animal.Produce == null || animal.Stall is not int slot ||
+            !Kinds.TryGetValue(animal.Kind, out var species) || species.Tool != null) return null;
+        var stall = StallPosition(species.House, slot);
+        return stall with { X = stall.X + 1 };
+    }
+
     // Keep a stable positive network ID when players rejoin in another order.
     public static long NetworkId(Guid id) =>
         System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(id.ToByteArray()) & long.MaxValue;

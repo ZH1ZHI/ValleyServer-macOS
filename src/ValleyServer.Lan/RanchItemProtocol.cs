@@ -14,6 +14,8 @@ internal sealed record RanchItem(Guid Home, Guid Animal, Position Tile, ItemStac
         var kind = Ranch.Kinds[animal.Kind].House;
         if (animal.TroughSlot is int slot)
             yield return new(animal.HomeId, animal.Id, Ranch.TroughPosition(kind, slot), Hay);
+        if (Ranch.GroundTile(animal) is { } tile)
+            yield return new(animal.HomeId, animal.Id, tile, animal.Produce!.Item);
     }
 }
 
@@ -23,12 +25,18 @@ internal sealed record RanchItemDelta(RanchTarget Target, Position Tile, NetVers
     {
         if (!RanchTarget.ReadRoom(data, player, out var target, out var room, out var mask) ||
             !mask.Has(16) || !mask.Only(16, 22) || !NetDictionary.Single(ref room, out var op) ||
-            op != NetEdit.Add) return null;
+            op is not (NetEdit.Add or NetEdit.Remove)) return null;
         var tile = new Position(room.Single(), room.Single());
-        if (tile.X != Math.Truncate(tile.X) || tile.Y != 3 || tile.X is < 6 or > 19) return null;
+        if (tile.X != Math.Truncate(tile.X) || tile.Y != Math.Truncate(tile.Y) ||
+            tile.X is < 0 or >= 25 || tile.Y is < 0 or >= 15) return null;
         var creation = room.Version();
-        if (!room.Valid || creation.Host > target.Clock.Host || creation.Client == 0 ||
-            creation.Client > target.Clock.Client || !LobbyProtocol.ReadTrough(ref room, tile, creation)) return null;
+        if (!room.Valid || creation.Host > target.Clock.Host || creation.Client > target.Clock.Client) return null;
+        if (op == NetEdit.Add)
+        {
+            if (tile.Y != 3 || tile.X is < 6 or > 19 || creation.Client == 0 ||
+                !LobbyProtocol.ReadTrough(ref room, tile, creation)) return null;
+        }
+        else if (room.Count(0) != 0) return null;
         if (mask.Has(22) && !LocationDelta.SkipAudio(ref room)) return null;
         return room.End ? new(target, tile, creation, op) : null;
     }

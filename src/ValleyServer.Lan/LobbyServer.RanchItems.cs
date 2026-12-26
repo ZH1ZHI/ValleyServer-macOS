@@ -5,6 +5,35 @@ namespace ValleyServer.Lan;
 
 internal sealed partial class LobbyServer
 {
+    private async Task<bool> ApplyRanchPickupAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
+        RanchItemDelta input)
+    {
+        var farm = session.Farm;
+        var target = input.Target;
+        if (!farm.Houses.TryGet(target.Home, out var home) || home.Creation != target.Creation ||
+            !farm.Clock.Accept(target.Clock.Client, target.Clock.Host)) return true;
+        session.CorrectPlayer = true;
+        var key = (target.Home, input.Tile);
+        if (!farm.RoomItems.TryGet(key, out var seen) || input.Creation != seen.Creation) return true;
+
+        // The sender already removed this projection. A rejected pickup must
+        // restore only what is still there, including a non-recoverable feed.
+        farm.RoomItems.Forget(key, seen.Creation);
+        if (home.State.RoomId == actor.LocationId && target.Clock.Host >= seen.LastSent &&
+            seen.State.Item != RanchItem.Hay && farm.Herd.TryGet(seen.State.Animal, out var animal) &&
+            animal.State.HomeId == target.Home && Ranch.GroundTile(animal.State) == input.Tile &&
+            animal.State.Produce?.Item == seen.State.Item && CanExchange(session) && session.Sale == null &&
+            session.Private is { Backpack: var bag } &&
+            (await engine.GatherProduceAsync(session.Id, actor.MovementEpoch, animal.State.Id, animal.Revision,
+                bag.Version, LobbyProtocol.SlotCount(bag), fromGround: true)).Kind == ResultKind.Applied)
+        {
+            checkpoints?.Request("ground produce");
+            return true;
+        }
+        var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
+        return maps != null && SyncRanches(source, session, maps);
+    }
+
     private async Task<bool> ApplyTroughAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
         RanchItemDelta input)
     {

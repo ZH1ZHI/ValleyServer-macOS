@@ -137,7 +137,7 @@ public sealed partial class ServerEngine
     });
 
     public Task<CommandResult> GatherProduceAsync(Guid session, long epoch, Guid animalId, long version,
-        long bagVersion, int visible) => InvokeAsync(() =>
+        long bagVersion, int visible, bool fromGround = false) => InvokeAsync(() =>
     {
         if (!TryPlayer(session, out var actor)) return Reject(ErrorCode.InvalidSession);
         if (!_animals.TryGetValue(animalId, out var current) || current.Version != version) return Reject(ErrorCode.StaleEntity);
@@ -145,7 +145,7 @@ public sealed partial class ServerEngine
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         int slot = FindReceiveSlot(bag, product.Item, visible);
         if (slot < 0) return Reject(ErrorCode.InventoryFull);
-        return Dispatch(new CollectAnimalProduce(session, animalId, version, epoch, slot, bagVersion));
+        return Dispatch(new CollectAnimalProduce(session, animalId, version, epoch, slot, bagVersion) { FromGround = fromGround });
     });
 
     private CommandResult TendAnimal(AnimalCommand c)
@@ -163,6 +163,12 @@ public sealed partial class ServerEngine
                 return Reject(ErrorCode.OutOfReach);
             if (_animals.Values.Any(a => a.HomeId == building.Id && a.TroughSlot == slot))
                 return Reject(ErrorCode.ResourceBusy);
+        }
+        else if (c is CollectAnimalProduce { FromGround: true })
+        {
+            if (_buildings[current.HomeId].RoomId != actor.LocationId ||
+                Ranch.GroundTile(current) is not { } tile || !CanReachPosition(actor, tile))
+                return Reject(ErrorCode.OutOfReach);
         }
         else if (!CanReachPosition(actor, presence.Position)) return Reject(ErrorCode.OutOfReach);
         if (_locks.TryGetValue(BuildingLock(current.HomeId), out var lease) && lease.SessionId != actor.SessionId)
