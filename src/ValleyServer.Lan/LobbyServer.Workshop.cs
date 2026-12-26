@@ -12,7 +12,7 @@ internal sealed partial class LobbyServer
         if (actor.LocationId is not ("Farm" or "Cabin")) return Reply("Use machines in your cabin or on the farm.");
         if (args.Length != (verb is "!place" or "!load" ? 4 : 3) ||
             !Number(args[i], out int x) || !Number(args[i + 1], out int y))
-            return Reply("Use !place TYPE X Y, !load X Y SLOT (first slot = 1), !machine X Y or !take X Y.");
+            return Reply("Use !place TYPE X Y, !load X Y SLOT (first slot = 1), !machine X Y, !take X Y or !pickup X Y.");
         if (!CanExchange(session) || session.Sale != null ||
             await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is not { } state)
             return Reply("Finish your current transaction first.");
@@ -40,6 +40,13 @@ internal sealed partial class LobbyServer
             if (verb == "!machine") return Reply(machine.Batch is { } current
                 ? $"{current.RecipeId} / {current.Output.Quantity} x {current.Output.DefinitionId}, {current.MinutesLeft} min left."
                 : "Idle. Use !load X Y SLOT.");
+            if (verb == "!pickup")
+            {
+                if (!(await engine.RecoverFarmObjectAsync(session.Id, actor.MovementEpoch, obj.Id, obj.Version, limit, false)).Recovered)
+                    return Reply("Empty the machine first, stand nearby and check backpack space.");
+                checkpoints?.Request("machine recovery");
+                return Reply($"Recovered {Workshop.ByItem[obj.ReturnItem.DefinitionId].Name}.");
+            }
             if (verb == "!take")
             {
                 if (machine.Batch is not { Ready: true } batch) return Reply("No output ready.");

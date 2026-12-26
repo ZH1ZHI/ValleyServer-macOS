@@ -50,6 +50,7 @@ internal static class WorkshopProtocolTests
         await Submit(1, "!load 61 18 10", "Processing");
         await Submit(1, "!load 61 18 10", "busy");
         await Submit(2, "!take 61 18", "ready");
+        await Submit(1, "!pickup 61 18", "Empty");
         var started = (await e.InspectAsync()).World;
         var obj = started.Entities!.Objects.Single();
         Check(obj.Machine!.Batch?.Output == new ItemStack("cc-334", 1) && Bag(started).Slots[9] == null &&
@@ -60,12 +61,19 @@ internal static class WorkshopProtocolTests
         Check(root.AsSpan().IndexOf("Furnace"u8) > 0 && root.AsSpan().IndexOf("Default_CopperOre"u8) > 0,
             "missing machine recipe or object");
         await e.AdvanceClockAsync(TimeSpan.FromSeconds(21));
+        await Submit(1, "!pickup 61 18", "Empty");
         await Submit(2, "!take 61 18", "Collected");
         await Submit(1, "!take 61 18", "ready");
         var done = (await e.InspectAsync()).World;
         Check(Bag(done, 2).Slots.Single(i => i?.DefinitionId == "cc-334")!.Quantity == 1 &&
             done.Entities!.Objects.Single().Machine!.Batch == null && done.ItemFlows!.Count(f => f.ClosedOperationId != null) == 1,
             "more than one shared bar");
+        await Submit(1, "!pickup 61 18", "Recovered");
+        await Submit(2, "!pickup 61 18", "No machine");
+        var cleared = (await e.InspectAsync()).World;
+        Check(cleared.Entities!.Objects.IsEmpty && Bag(cleared).Slots.Contains(new ItemStack("furnace", 1)),
+            "did not return furnace");
+        InitialWorld.Validate(cleared);
         InitialWorld.Validate(done);
         Console.WriteLine("PASS shared workshop crafting, placement, smelting, two-player harvest and duplicate denial");
     }

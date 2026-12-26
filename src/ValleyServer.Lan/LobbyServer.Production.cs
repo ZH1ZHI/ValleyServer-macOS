@@ -17,7 +17,7 @@ internal sealed partial class LobbyServer
         string verb = args[0].ToLowerInvariant();
         if (verb is "!plant" or "!tap" or "!untap")
             return await UseTreeAsync(connection, session, actor, args);
-        if (verb is "!place" or "!load" or "!take" or "!machine")
+        if (verb is "!place" or "!load" or "!take" or "!machine" or "!pickup")
             return await UseWorkshopAsync(connection, session, actor, args);
         if (verb is not ("!craft" or "!trade" or "!harvest")) return false;
         if (session.Private is not { } state || !CanExchange(session) || session.Sale != null)

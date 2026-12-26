@@ -27,6 +27,41 @@ internal static class WorkshopTests
         throw new Exception("machine never ready");
     }
 
+    public static async Task MoveMachines()
+    {
+        foreach (var plan in Workshop.Machines)
+        {
+            await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
+            var p = await JoinFarm(e);
+            await Grant(e, 2, plan.ItemId);
+            await Apply(e, new PlaceObject(p, 2, new(2, 1), 1));
+            var placed = Machine(await Snapshot(e));
+            var epoch = (await Actor(e, p)).MovementEpoch;
+            Require(!(await e.RecoverFarmObjectAsync(p, epoch + 1, placed.Id, placed.Version, 12, false)).Recovered,
+                "stale recovery");
+            Require((await e.RecoverFarmObjectAsync(p, epoch, placed.Id, placed.Version, 12, false)).Recovered,
+                "cannot move empty " + plan.ItemId);
+            var done = await Snapshot(e);
+            Require(done.Entities!.Objects.IsEmpty && Backpack(done).Slots.Contains(new ItemStack(plan.ItemId, 1)),
+                "incorrect machine returned");
+            InitialWorld.Validate(done);
+        }
+        await using var engine = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
+        var owner = await Place(engine, "furnace", "ore", 5, ItemQuality.Normal);
+        await Grant(engine, 2, "cc-382");
+        var furnace = Machine(await Snapshot(engine));
+        await Apply(engine, new InsertMachineInput(owner, furnace.Id, 3, 4, 0));
+        foreach (var ready in new[] { false, true })
+        {
+            if (ready) await engine.AdvanceClockAsync(TimeSpan.FromSeconds(21));
+            var hot = Machine(await Snapshot(engine));
+            var rejected = await engine.RecoverFarmObjectAsync(owner, (await Actor(engine, owner)).MovementEpoch,
+                hot.Id, hot.Version, 12, false);
+            Require(!rejected.Recovered && Machine(await Snapshot(engine)).Machine!.Batch!.Ready == ready,
+                "machine contents lost on removal");
+        }
+    }
+
     public static async Task Furnace()
     {
         foreach (var product in Workshop.Products.Values)

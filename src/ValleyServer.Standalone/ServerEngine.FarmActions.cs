@@ -103,7 +103,8 @@ public sealed partial class ServerEngine
             actor.MovementEpoch != epoch ||
             string.IsNullOrEmpty(objectId) || !_objects.TryGetValue(objectId, out var obj) ||
             obj.LocationId != actor.LocationId || till && actor.LocationId != "Farm" ||
-            obj.ReturnItem.DefinitionId is not ("preserver" or "sign" or "gate" or "fence")) return (false, null);
+            obj.ReturnItem.DefinitionId is not ("sign" or "gate" or "fence") &&
+            !Workshop.ByItem.ContainsKey(obj.ReturnItem.DefinitionId)) return (false, null);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         if (till && (actor.Power != null || _players[actor.PlayerId].Vitals!.Stamina < 2 ||
             !bag.Slots.Any(CanUseHoe))) return (false, null);
