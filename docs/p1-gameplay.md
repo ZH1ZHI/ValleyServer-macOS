@@ -7,14 +7,17 @@
 <a id="zh"></a>
 ## 从普通农场开始
 
-解压后双击 `启动独立服.command` 或在解压目录运行 `./start.sh`。原版玩家从「合作 → 加入局域网游戏」连接开服 Mac 的 IP，默认端口为 UDP 24642。新档默认四个可玩角色，最多八个。服务端无需 Steam、游戏文件、SMAPI、Docker 或另装 .NET。
+解压后在下列方式中选择一种。玩家从「合作 → 加入局域网游戏」连接，默认端口为 UDP 24642。新档默认四个角色，最多八个。服务端无需 Steam、游戏文件、SMAPI、Docker 或另装 .NET。
+
+- **在同一台 Mac 玩**　双击 `启动独立服.command` 或运行 `./start.sh`。默认仅监听本机，游戏里填 `127.0.0.1`。
+- **在另一台设备玩**　在解压目录运行 `./start.sh --bind 192.168.1.20`，把示例地址换成开服 Mac 的实际局域网 IPv4 地址。同一子网的玩家填这个地址。没有账号认证，请只在可信的局域网开放。
 
 以下带 `!` 的指令发在**游戏内聊天框**。X、Y 是地图格坐标。先在目标附近站好。商店操作要在营业时间靠近对应柜台，交易和箱子界面不要同时打开。生产设备和地面物品由全队共享，收取前留一个空背包格。
 
 ### 1. 种植和树木
 
 - 春季开垦、播种、浇水。新档防风草需要四个生长日，青豆需要十个，之后每三天再收。收割类作物可站到旁边用 `!harvest X Y`。再生作物每轮重新计算施肥天数。
-- 50 种播种配置包含季节作物、四季野种、特殊种子和 1.6 新增种子。杂货店按季节与年份供货。另有沙漠绿洲、春 13 日镇上摊位、春夏旅行货车、姜岛兑换和 [采集点](#reference)。远古种子可由种子生产器低概率产出，咖啡豆可由灰尘精灵掉落。齐豆有种植数据，尚未开放获取它的任务。四季野种产出采用固定代表品种。
+- 50 种播种配置包含季节作物、四季野种、特殊种子和 1.6 新增种子。杂货店按季节与年份供货。另有沙漠绿洲、春 13 日镇上摊位、春夏旅行货车、姜岛兑换和 [采集点](#reference)。远古种子可由种子生产器低概率产出，咖啡豆可由灰尘精灵掉落。齐豆有种植数据，尚未开放获取它的任务。每次播种野种时，服务端从对应季节的采集物中选定产物，重登后保持不变。
 - 在杂货店买树苗，例如 `!buy 633 1` 买苹果树。用手中树苗在农场种下，周围八格保持空旷，两棵果树中心至少沿一个方向相隔三格。正常生长 28 晚后按季结果，最多挂三枚，摇树收取。支持樱桃、杏、橙、桃、石榴、苹果、香蕉和芒果。
 - 茶水间修复后从农场 (30, 16) 附近进入温室。温室作物能跨季生长，室外降雨不会浇到室内。仙人掌种在温室，果树种在农场。
 - 从森林 (68, 6)、(70, 6)、(72, 6) 取得橡实、枫树种子、松果。用原版操作或 `!plant oak X Y` 种植，另可选 `maple`、`pine`。采集 4 级后用 40 木材和 2 铜锭 `!craft tapper`，在成熟树旁用 `!tap X Y` 安装、查询或收取，`!untap X Y` 拆下。松焦油、橡树树脂、枫糖浆分别需 5、7、9 晚。
@@ -67,36 +70,56 @@
 | 新增鸡舍动物 / Coop unlocks | `chicken`, `brown-chicken` | `duck` | `rabbit` |
 | 新增畜棚动物 / Barn unlocks | `cow`, `brown-cow` | `goat` | `sheep`, `pig` |
 
+| 动物 / Animal | 价格 / Cost (g) | 成熟天数 / Maturity (days) | 产出间隔 / Days between products | 产物 / Produce |
+| --- | ---: | ---: | ---: | --- |
+| 鸡 / Chicken (white or brown) | 800 | 3 | 1 | 鸡蛋或大鸡蛋 / Egg or large egg |
+| 鸭 / Duck | 1,200 | 5 | 2 | 鸭蛋或鸭毛 / Duck egg or feather |
+| 兔 / Rabbit | 8,000 | 6 | 4 | 羊毛或兔子的脚 / Wool or rabbit’s foot |
+| 牛 / Cow (white or brown) | 1,500 | 5 | 1 | 牛奶或大壶牛奶 / Milk or large milk |
+| 山羊 / Goat | 4,000 | 5 | 2 | 羊奶或大壶羊奶 / Goat milk or large goat milk |
+| 绵羊 / Sheep | 8,000 | 4 | 3 | 羊毛 / Wool |
+| 猪 / Pig | 16,000 | 10 | 1 | 松露 / Truffle |
+
+产出间隔是满足照料条件且上次产物已收取时的最短天数。
+The intervals are minimums. Keep animals fed and collect previous products first.
+
 ### 机器 / Machines
 
 用 `!craft TYPE` 制作，用 `!place TYPE X Y` 放置。输入下表的英文名称。
 Use the key in the first column with `!craft TYPE` and `!place TYPE X Y`.
 
-| 类型 / Key | 技能 / Skill | 用途 / Use |
-| --- | --- | --- |
-| `furnace` | 采矿 / Mining 0 | 矿石或石英 + 煤 / Ore or quartz + coal |
-| `kiln` | 采集 / Foraging 2 | 木材制煤 / Wood to coal |
-| `mayo` | 耕种 / Farming 2 | 蛋黄酱 / Mayonnaise |
-| `bee-house` | 耕种 / Farming 3 | 野蜂蜜 / Wild honey |
-| `jar` | 耕种 / Farming 4 | 果酱和腌菜 / Jelly and pickles |
-| `press` | 耕种 / Farming 6 | 奶酪 / Cheese |
-| `lightning-rod` | 采集 / Foraging 6 | 电池组 / Battery pack |
-| `loom` | 耕种 / Farming 7 | 布 / Cloth |
-| `keg` | 耕种 / Farming 8 | 果酒、蔬菜汁、啤酒、咖啡等 / Wine, juice, beer, coffee and more |
-| `oil-maker` | 耕种 / Farming 8 | 油和松露油 / Oil and truffle oil |
-| `seed-maker` | 耕种 / Farming 9 | 种子 / Seeds |
+| 类型 / Key | 技能 / Skill | 用途 / Use | 制作材料 / Materials |
+| --- | --- | --- | --- |
+| `furnace` | 采矿 / Mining 0 | 矿石或石英 + 煤 / Ore or quartz + coal | 20 铜矿石 + 25 石头 / 20 copper ore + 25 stone |
+| `kiln` | 采集 / Foraging 2 | 木材制煤 / Wood to coal | 20 木材 + 2 铜锭 / 20 wood + 2 copper bars |
+| `mayo` | 耕种 / Farming 2 | 蛋黄酱 / Mayonnaise | 15 木材 + 15 石头 + 1 地晶 + 1 铜锭 / 15 wood + 15 stone + 1 earth crystal + 1 copper bar |
+| `bee-house` | 耕种 / Farming 3 | 野蜂蜜 / Wild honey | 40 木材 + 8 煤 + 1 铁锭 + 1 枫糖浆 / 40 wood + 8 coal + 1 iron bar + 1 maple syrup |
+| `jar` | 耕种 / Farming 4 | 果酱和腌菜 / Jelly and pickles | 50 木材 + 40 石头 + 8 煤 / 50 wood + 40 stone + 8 coal |
+| `press` | 耕种 / Farming 6 | 奶酪 / Cheese | 45 木材 + 45 石头 + 10 硬木 + 1 铜锭 / 45 wood + 45 stone + 10 hardwood + 1 copper bar |
+| `lightning-rod` | 采集 / Foraging 6 | 电池组 / Battery pack | 1 铁锭 + 1 精炼石英 + 5 蝙蝠翅膀 / 1 iron bar + 1 refined quartz + 5 bat wings |
+| `loom` | 耕种 / Farming 7 | 布 / Cloth | 60 木材 + 30 纤维 + 1 松焦油 / 60 wood + 30 fiber + 1 pine tar |
+| `keg` | 耕种 / Farming 8 | 果酒、蔬菜汁、啤酒、咖啡等 / Wine, juice, beer, coffee and more | 30 木材 + 1 铜锭 + 1 铁锭 + 1 橡树树脂 / 30 wood + 1 copper bar + 1 iron bar + 1 oak resin |
+| `oil-maker` | 耕种 / Farming 8 | 油和松露油 / Oil and truffle oil | 50 史莱姆泥 + 20 硬木 + 1 金锭 / 50 slime + 20 hardwood + 1 gold bar |
+| `seed-maker` | 耕种 / Farming 9 | 种子 / Seeds | 25 木材 + 10 煤 + 1 金锭 / 25 wood + 10 coal + 1 gold bar |
+
+硬木可在秘密森林 (54, 14) 拾取。矿井第 1 层 (8, 7) 有地晶，(9, 5) 有石英。用熔炉加工一份石英需要一份煤。
+
+Find hardwood in the Secret Woods at (54, 14). Mine floor 1 has an earth crystal at (8, 7) and quartz at (9, 5). Smelting one quartz requires one coal.
 
 <a id="en"></a>
 ## Starting an ordinary farm
 
-Extract the archive and double-click `启动独立服.command` or run `./start.sh`. On the stock client choose **Co-op → Join LAN Game** and enter the server's IP. The default is UDP 24642. A new farm has four playable slots by default, with up to eight supported. The Mac running the server needs no game installation, Steam, SMAPI, Docker or separate .NET runtime.
+Extract the archive and choose one of the options below. In the game select **Co-op → Join LAN Game**. The default port is UDP 24642. New farms start with four playable slots and support up to eight. The host needs no game installation, Steam, SMAPI, Docker or separate .NET runtime.
+
+- **Play on the host Mac**　Double-click `启动独立服.command` or run `./start.sh`. The default listener accepts local connections only. Join at `127.0.0.1`.
+- **Play on another device**　Run `./start.sh --bind 192.168.1.20` from the extracted directory. Use the host Mac’s actual private IPv4 address in place of the example. Players on the same subnet join at that address. Use a trusted LAN because players are unauthenticated.
 
 Enter commands beginning with `!` in **in-game chat**. X and Y are map tile coordinates. Stand near the target or the open shop counter. Finish inventory or shop transactions first and keep a free backpack slot. Machines, their outputs and ground pickups are shared. See the [reference tables](#reference) for seed sources, animal keys, building costs and machine types.
 
 ### 1. Crops, fruit and tappers
 
 - Till, plant and water in spring. A new farm needs four growing days for parsnips and ten for beans, then three per bean regrowth. Stand beside scythe crops and use `!harvest X Y`. Fertilizer coverage starts over for each regrowth cycle.
-- The 50 planting profiles include wild seeds, specialist crops and the four seasonal additions from 1.6. Shop availability depends on the season and year. Other sources include the Oasis, the spring 13 stall, the traveling cart, island trades and ground pickups. The seed maker can occasionally produce an ancient seed. Dust sprites can drop coffee beans. Qi beans have planting data but no quest source yet. Each wild seed season yields a fixed representative crop.
+- The 50 planting profiles include wild seeds, specialist crops and the four seasonal additions from 1.6. Shop availability depends on the season and year. Other sources include the Oasis, the spring 13 stall, the traveling cart, island trades and ground pickups. The seed maker can occasionally produce an ancient seed. Dust sprites can drop coffee beans. Qi beans have planting data but no quest source yet. The host chooses a seasonal forage item when you sow each wild seed. Reconnecting preserves that choice.
 - Buy a sapling at the general store, for example `!buy 633 1` for apple. Plant on the farm and leave the eight surrounding tiles clear. Space fruit trees at least three tiles apart on one axis. After 28 unobstructed nights, trees bear fruit in season and hold up to three fruit each. Shake to collect. Cherry, apricot, orange, peach, pomegranate, apple, banana and mango are supported.
 - After the Pantry is restored, enter the greenhouse near (30, 16) on the farm. Crops survive season changes. Rain does not water them. Grow cactus inside and fruit trees outside on the farm.
 - Pick up acorns, maple seeds and pine cones in the Forest at (68, 6), (70, 6) and (72, 6). Plant normally or use `!plant oak X Y`, substituting `maple` or `pine` as needed. At Foraging 4, use `!craft tapper` with 40 wood and two copper bars. At the mature tree use `!tap X Y` to attach, inspect or collect and `!untap X Y` to detach. Pine tar, oak resin and maple syrup take five, seven and nine nights respectively.
