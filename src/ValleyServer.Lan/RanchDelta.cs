@@ -53,9 +53,10 @@ internal sealed record RanchDoorDelta(RanchTarget Target, bool Open)
     }
 }
 
-internal sealed record RanchPetDelta(RanchTarget Target, long Resident, NetVersion Creation)
+internal sealed record RanchCareDelta(RanchTarget Target, long Resident, NetVersion Creation, bool Collect = false,
+    bool Sheared = false)
 {
-    public static RanchPetDelta? Read(ReadOnlySpan<byte> data, long player)
+    public static RanchCareDelta? Read(ReadOnlySpan<byte> data, long player)
     {
         if (!RanchTarget.ReadRoom(data, player, out var target, out var room, out var mask) ||
             !mask.Has(40) || !mask.Only(22, 40) ||
@@ -67,17 +68,31 @@ internal sealed record RanchPetDelta(RanchTarget Target, long Resident, NetVersi
         if (!room.End || creation.Host > target.Clock.Host || creation.Client != 0 || member.Boolean()) return null;
         var animal = member.Block();
         var changes = animal.Fields(NetSchema.FarmAnimal);
-        if (!member.End || !changes.Has(29) || !changes.Only(7, 22, 27, 29)) return null;
+        bool collect = changes.Has(21);
+        if (!member.End || collect == changes.Has(29) || !changes.Only(0, 7, 21, 22, 27, 29)) return null;
+        // Shears also predict the sheep's appearance. Do not allow other
+        // texture names, a new sprite object or an edit without a harvest.
+        if (changes.Has(0))
+        {
+            if (!collect || animal.Boolean()) return null;
+            var sprite = animal.Block();
+            var fields = sprite.Fields(3);
+            if (!fields.Has(0) || !fields.Only(0) || !sprite.Boolean() ||
+                !sprite.Match(@"Animals\ShearedSheep"u8) || !sprite.End) return null;
+        }
         if (changes.Has(7))
         {
             var reference = animal.Fields(NetSchema.LocationRef);
             if (!reference.Has(0) || !animal.Boolean() || animal.String(37) != $"room-{target.Home:N}" ||
                 reference.Has(1) && !animal.Boolean()) return null;
         }
+        // Tool use clears currentProduce. Accept a null request only,
+        // never a replacement ID or quality.
+        if (collect && animal.Boolean()) return null;
         // Client-predicted friendship and happiness never determine the
         // reward. The authoritative pet command enforces one award per day.
         if (changes.Has(22) && animal.Int32() is < 0 or > 1000) return null;
         if (changes.Has(27) && animal.Int32() is < 0 or > 255) return null;
-        return animal.Boolean() && animal.End ? new(target, id, creation) : null;
+        return (collect || animal.Boolean()) && animal.End ? new(target, id, creation, collect, changes.Has(0)) : null;
     }
 }

@@ -130,6 +130,45 @@ internal static class HusbandryTests
             Backpack(await Snapshot(e)).Version, (await Actor(e, p)).MovementEpoch));
     }
 
+    public static async Task ActiveTools()
+    {
+        var w = Ready(3, new(1, 0, 14, 1200)); // Sunday, while the ranch counter is open
+        var day = w.Calendar.DayId;
+        var wool = new ItemStack("cc-440", 1, ItemQuality.Silver);
+        var sheep = new AnimalState(Guid.NewGuid(), AnimalKind.Sheep, Barn, 1, day, 15,
+            Produce: new(day, wool)) { OwnerId = 1, Stall = 0, LastProducedDayId = day };
+        w = w with { Entities = w.Entities! with { Animals = [sheep] } };
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: w);
+        var p = await JoinFarm(e);
+        await Credit(e, 4000);
+        await Supply(e, p, "milk-pail");
+        await Supply(e, p, "shears");
+        async Task Equip(string tool)
+        {
+            var bag = Backpack(await Snapshot(e));
+            int slot = Array.FindIndex(bag.Slots.ToArray(), i => i?.DefinitionId == tool);
+            await Apply(e, new SelectActiveItem(p, slot, bag.Version));
+        }
+        async Task<CommandResult> Gather(AnimalCollection method = AnimalCollection.Tool, int visible = 12) =>
+            await e.GatherProduceAsync(p, (await Actor(e, p)).MovementEpoch, sheep.Id, 15,
+                Backpack(await Snapshot(e)).Version, visible, method);
+        await Equip("shears");
+        Require((await Gather()).Error == ErrorCode.OutOfReach, "harvest from outside the barn");
+        await Visit(e, p, sheep);
+        await Equip("milk-pail");
+        Require((await Gather()).Error == ErrorCode.InvalidTool, "shears in backpack but pail selected");
+        await Equip("shears");
+        Require((await Gather(AnimalCollection.Ground)).Error == ErrorCode.OutOfReach &&
+            (await Gather((AnimalCollection)999)).Error == ErrorCode.InvalidPayload &&
+            (await Gather(visible: 0)).Error == ErrorCode.InventoryFull, "wrong method or no space");
+        Require((await Snapshot(e)).Entities!.Animals.Single() == sheep, "failed request consumed wool");
+        Require((await Gather()).Kind == ResultKind.Applied && (await Gather()).Error == ErrorCode.StaleEntity,
+            "tool collection and replay");
+        var saved = await Snapshot(e);
+        Require(saved.Entities!.Animals.Single().Produce == null && Backpack(saved).Slots.Count(i => i == wool) == 1 &&
+            saved.ItemFlows!.Count(f => f.RuleReference == "animal:produce") == 1, "wrong wool quality or grant");
+    }
+
     public static async Task Ground()
     {
         var initial = Ready(3, new(1, 0, 15, 1200));
@@ -161,7 +200,7 @@ internal static class HusbandryTests
         var roomName = (await Actor(e, p)).LocationId;
         var bag = Backpack(w);
         async Task<CommandResult> Gather(int visible) => await e.GatherProduceAsync(p,
-            (await Actor(e, p)).MovementEpoch, bird.Id, 15, bag.Version, visible, fromGround: true);
+            (await Actor(e, p)).MovementEpoch, bird.Id, 15, bag.Version, visible, AnimalCollection.Ground);
         await Travel(e, p, roomName, 2, 7); // next to the bird, too far from its egg
         Require((await Gather(12)).Error == ErrorCode.OutOfReach, "pickup checked the stall instead of its product");
         await Travel(e, p, roomName, 5, 7);

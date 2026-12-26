@@ -7,6 +7,82 @@ using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
+    private static string BarnTools(int port, Pair a, Pair b)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        AnimalHouse Barn(Pair p) => (AnimalHouse)p.Map.buildings.Single(h => h.buildingType.Value == "Deluxe Barn").indoors.Value;
+        FarmAnimal Stock(Pair p, string type) => Barn(p).animals.Pairs.Single(kv => kv.Value.type.Value == type).Value;
+        a.Activate();
+        var room = Barn(a);
+        Require(room.animals.Pairs.Count() == 3 && !room.objects.Pairs.Any(), "tool products on the floor");
+        Game1.locations.Clear();
+        Game1.locations.Add(a.Map);
+        Game1.timeOfDay = 900;
+        a.Send(5, w => { w.Write((short)7); w.Write((short)13); w.Write(room.NameOrUniqueName); w.Write((byte)33); });
+        b.PeerEdit(1);
+        Game1.currentLocation = a.Actor.currentLocation = room;
+        a.Actor.Position = new Vector2(7, 13.25f) * 64;
+        a.Actor.faceDirection(0);
+        a.owner.MarkClean();
+        a.owner.TickTree();
+        void Gather(int slot, int x, string type, string id, int quality)
+        {
+            a.Actor.CurrentToolIndex = slot;
+            a.Actor.Position = new Vector2(x, 13.25f) * 64;
+            a.SendBag();
+            a.ReceiveBag();
+            var animal = Stock(a, type);
+            animal.currentLocation = room;
+            var tool = a.Actor.CurrentTool;
+            Require(animal.currentProduce.Value == id && animal.CanGetProduceWithTool(tool), "wrong tool for " + type);
+            var at = animal.GetHarvestBoundingBox().Center;
+            Require(tool.beginUsing(room, at.X, at.Y, a.Actor) &&
+                ((tool as MilkPail)?.animal ?? (tool as Shears)?.animal) == animal, "wrong harvest target");
+            tool.DoFunction(room, at.X, at.Y, 0, a.Actor);
+            Require(animal.currentProduce.Value == null && a.Actor.Items.Any(i => i?.ItemId == id), "local harvest " + type);
+            a.SendBag();
+            a.ReceiveBag();
+            Require(!a.Actor.Items.Any(i => i?.ItemId == id), "predicted item accepted without harvest");
+            a.SendFarm();
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            a.ReceiveBag();
+            Require(Stock(b, type).currentProduce.Value == null && a.Actor.Items.Single(i => i?.ItemId == id).Quality == quality,
+                "missing synchronized " + id);
+        }
+        Gather(8, 7, "White Cow", "186", 2);
+        Gather(9, 9, "Sheep", "440", 1);
+        Gather(8, 11, "Goat", "436", 4);
+        a.Send(5, w => { w.Write((short)51); w.Write((short)44); w.Write("Farm"); w.Write((byte)32); });
+        b.PeerEdit(1);
+        return "milk pail and shears on three animals owned by the other player";
+    }
+
+    private static string BarnToolsResume(int port, Pair a, Pair b)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        b.Join(port, 2);
+        a.Join(port, 1);
+        b.Peer(1);
+        a.Peer(2);
+        foreach (var p in new[] { a, b })
+        {
+            var room = (AnimalHouse)p.Map.buildings.Single(h => h.buildingType.Value == "Deluxe Barn").indoors.Value;
+            Require(room.animals.Pairs.Count() == 3 && !room.objects.Pairs.Any() &&
+                room.animals.Pairs.All(kv => kv.Value.currentProduce.Value == null), "claimed produce returned");
+            Require(p.Actor.experiencePoints[0] == (p == a ? 30 : 0), "duplicate farming experience");
+        }
+        Require(a.Actor.Items.Single(i => i?.ItemId == "186").Quality == 2 &&
+            a.Actor.Items.Single(i => i?.ItemId == "440").Quality == 1 &&
+            a.Actor.Items.Single(i => i?.ItemId == "436").Quality == 4 &&
+            a.Actor.Items[8] is MilkPail && a.Actor.Items[9] is Shears, "produce or tools after restart");
+        return "reverse rejoin with tools, three qualities and no duplicate rewards";
+    }
+
     private static string RanchShop(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);

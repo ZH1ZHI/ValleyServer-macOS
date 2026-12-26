@@ -145,6 +145,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("livestock processing, seed maker, kiln and keg", WorkshopTests.Processing),
     ("workshop crafting requirements and receipt", WorkshopTests.Craft),
     ("animal products, winter, missing tools, collector races and invalid saves", HusbandryTests.Conflicts),
+    ("animal tool selection, range, inventory space and replay", HusbandryTests.ActiveTools),
     ("ground produce, stall spacing, quality and pickup reach", HusbandryTests.Ground),
     ("shared troughs, distance, duplicate portions and restart through dawn", HusbandryTests.Troughs),
     ("ranch species, tiers, prices and capacity", HusbandryTests.Purchases),

@@ -28,8 +28,8 @@ internal static class RanchInputTests
         if (animation.HasValue) b.Write(animation.Value);
     }, creation);
 
-    private static byte[] Pet(Guid home, long animal, long player, NetVersion clock, bool petted = true,
-        int friendship = 15, int mood = 160, NetVersion member = default) => Edit(home, clock, house =>
+    private static byte[] Animal(Guid home, long animal, long player, NetVersion clock,
+        Action<BinaryWriter> change, NetVersion member = default) => Edit(home, clock, house =>
     {
         house.Fields(NetSchema.Building, 1);
         house.Write(false);
@@ -39,16 +39,60 @@ internal static class RanchInputTests
             room.Edit(NetEdit.Update, member, key => key.Write(animal), entry =>
             {
                 entry.Write(false);
-                entry.Block(body =>
-                {
-                    body.Fields(NetSchema.FarmAnimal, 22, 27, 29);
-                    body.Write(friendship);
-                    body.Write(mood);
-                    body.Write(petted);
-                });
+                entry.Block(change);
             });
         });
     }, sender: player);
+
+    private static byte[] Pet(Guid home, long animal, long player, NetVersion clock, bool petted = true,
+        int friendship = 15, int mood = 160, NetVersion member = default) => Animal(home, animal, player, clock, body =>
+    {
+        body.Fields(NetSchema.FarmAnimal, 22, 27, 29);
+        body.Write(friendship);
+        body.Write(mood);
+        body.Write(petted);
+    }, member);
+
+    private static void ToolShape(Guid home)
+    {
+        var tick = new NetVersion(1, 2);
+        byte[] Harvest(string? sprite = null, bool replace = false, bool pet = false, bool quality = false) =>
+            Animal(home, 6, 1, tick, body =>
+            {
+                var mask = new List<int>();
+                if (sprite != null) mask.Add(0);
+                mask.Add(21);
+                mask.Add(22);
+                if (quality) mask.Add(25);
+                if (pet) mask.Add(29);
+                body.Fields(NetSchema.FarmAnimal, mask.ToArray());
+                if (sprite != null)
+                {
+                    body.Write(false);
+                    body.Block(animation =>
+                    {
+                        animation.Fields(3, 0);
+                        animation.Write(true);
+                        animation.Write(sprite);
+                    });
+                }
+                body.Write(replace);
+                if (replace) body.Write("440");
+                body.Write(5);
+                if (quality) body.Write(4);
+                if (pet) body.Write(true);
+            });
+        var wool = Harvest(@"Animals\ShearedSheep");
+        Check(RanchCareDelta.Read(wool, 1) == new RanchCareDelta(new(tick, home, default), 6, default, true, true) &&
+            RanchCareDelta.Read(Harvest(), 1) is { Collect: true, Sheared: false } &&
+            RanchCareDelta.Read(Harvest(@"Animals\Other"), 1) == null &&
+            RanchCareDelta.Read(Harvest(replace: true), 1) == null &&
+            RanchCareDelta.Read(Harvest(pet: true), 1) == null &&
+            RanchCareDelta.Read(Harvest(quality: true), 1) == null, "invalid harvest accepted");
+        for (int i = 0; i < wool.Length; i++)
+            Check(RanchCareDelta.Read(wool.AsSpan(0, i), 1) == null, "truncated harvest");
+        Console.WriteLine("PASS native milk and shears, texture restriction and immutable product quality");
+    }
 
     private static void TroughShape(Guid home)
     {
@@ -91,13 +135,13 @@ internal static class RanchInputTests
         long key = Ranch.NetworkId(hen.Id);
         var clock = new NetVersion(1, 1);
         var first = Pet(home, key, 1, clock, friendship: 1000, mood: 255);
-        Check(RanchPetDelta.Read(first, 1) == new RanchPetDelta(new(clock, home, default), key, default) &&
-            RanchPetDelta.Read(Pet(home, key, 1, clock, false), 1) == null &&
-            RanchPetDelta.Read(Pet(home, key, 1, clock, mood: 256), 1) == null &&
-            RanchPetDelta.Read(Pet(home, key, 1, clock, member: new(0, 1)), 1) == null &&
+        Check(RanchCareDelta.Read(first, 1) == new RanchCareDelta(new(clock, home, default), key, default) &&
+            RanchCareDelta.Read(Pet(home, key, 1, clock, false), 1) == null &&
+            RanchCareDelta.Read(Pet(home, key, 1, clock, mood: 256), 1) == null &&
+            RanchCareDelta.Read(Pet(home, key, 1, clock, member: new(0, 1)), 1) == null &&
             RanchDoorDelta.Read(first, 1) == null, "pet shape and animal identity");
         for (int i = 0; i < first.Length; i++)
-            Check(RanchPetDelta.Read(first.AsSpan(0, i), 1) == null, "truncated pet");
+            Check(RanchCareDelta.Read(first.AsSpan(0, i), 1) == null, "truncated pet");
         await using var e = await LobbySnapshot.OpenAsync(new Store(), initial with
             { Entities = initial.Entities! with { Animals = [hen] } });
         await using var lan = new LanFixture(e);
@@ -128,6 +172,7 @@ internal static class RanchInputTests
     public static async Task Run()
     {
         var coop = new BuildingState(Guid.NewGuid(), BuildingKind.Coop, new(60, 40), 1, 1, null);
+        ToolShape(coop.Id);
         TroughShape(coop.Id);
         await SharedPet(coop);
         var home = coop.Id;

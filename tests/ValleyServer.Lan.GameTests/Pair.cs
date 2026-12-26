@@ -251,6 +251,8 @@ internal sealed partial class Pair : IDisposable
             "orchard" => Orchard,
             "woodlot" => Woodlot,
             "greenhouse" => Greenhouse,
+            "barn-tools" => BarnTools,
+            "barn-tools-resume" => BarnToolsResume,
             "ranch" => Ranch,
             "ranch-resume" => RanchResume,
             "buy-animal" => RanchShop,

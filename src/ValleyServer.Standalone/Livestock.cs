@@ -114,10 +114,11 @@ public sealed record FeedAnimal(Guid SessionId, Guid AnimalId, long ExpectedVers
 {
     public int? TroughSlot { get; init; }
 }
+public enum AnimalCollection { Direct, Ground, Tool }
 public sealed record CollectAnimalProduce(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch, int TargetSlot,
     long ExpectedBackpackVersion) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch)
 {
-    public bool FromGround { get; init; }
+    public AnimalCollection Method { get; init; }
 }
 public sealed record SellAnimal(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch, long ExpectedWalletVersion)
     : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);

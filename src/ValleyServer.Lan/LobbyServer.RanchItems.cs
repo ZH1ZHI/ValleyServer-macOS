@@ -25,7 +25,7 @@ internal sealed partial class LobbyServer
             animal.State.Produce?.Item == seen.State.Item && CanExchange(session) && session.Sale == null &&
             session.Private is { Backpack: var bag } &&
             (await engine.GatherProduceAsync(session.Id, actor.MovementEpoch, animal.State.Id, animal.Revision,
-                bag.Version, LobbyProtocol.SlotCount(bag), fromGround: true)).Kind == ResultKind.Applied)
+                bag.Version, LobbyProtocol.SlotCount(bag), AnimalCollection.Ground)).Kind == ResultKind.Applied)
         {
             checkpoints?.Request("ground produce");
             return true;

@@ -137,7 +137,7 @@ public sealed partial class ServerEngine
     });
 
     public Task<CommandResult> GatherProduceAsync(Guid session, long epoch, Guid animalId, long version,
-        long bagVersion, int visible, bool fromGround = false) => InvokeAsync(() =>
+        long bagVersion, int visible, AnimalCollection method = AnimalCollection.Direct) => InvokeAsync(() =>
     {
         if (!TryPlayer(session, out var actor)) return Reject(ErrorCode.InvalidSession);
         if (!_animals.TryGetValue(animalId, out var current) || current.Version != version) return Reject(ErrorCode.StaleEntity);
@@ -145,7 +145,7 @@ public sealed partial class ServerEngine
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         int slot = FindReceiveSlot(bag, product.Item, visible);
         if (slot < 0) return Reject(ErrorCode.InventoryFull);
-        return Dispatch(new CollectAnimalProduce(session, animalId, version, epoch, slot, bagVersion) { FromGround = fromGround });
+        return Dispatch(new CollectAnimalProduce(session, animalId, version, epoch, slot, bagVersion) { Method = method });
     });
 
     private CommandResult TendAnimal(AnimalCommand c)
@@ -164,7 +164,7 @@ public sealed partial class ServerEngine
             if (_animals.Values.Any(a => a.HomeId == building.Id && a.TroughSlot == slot))
                 return Reject(ErrorCode.ResourceBusy);
         }
-        else if (c is CollectAnimalProduce { FromGround: true })
+        else if (c is CollectAnimalProduce { Method: AnimalCollection.Ground })
         {
             if (_buildings[current.HomeId].RoomId != actor.LocationId ||
                 Ranch.GroundTile(current) is not { } tile || !CanReachPosition(actor, tile))
@@ -195,8 +195,16 @@ public sealed partial class ServerEngine
                 break;
             case CollectAnimalProduce collect:
                 if (current.Produce is not { } product) return Reject(ErrorCode.InvalidPhase);
-                if (species?.Tool is string tool && !_inventories[InventoryModel.BackpackId(id)].Slots
-                    .Any(stack => stack?.DefinitionId == tool && stack.Instance != null))
+                if (!Enum.IsDefined(collect.Method)) return Reject(ErrorCode.InvalidPayload);
+                var bag = _inventories[InventoryModel.BackpackId(id)];
+                if (collect.Method == AnimalCollection.Tool)
+                {
+                    if (species?.Tool == null || bag.ActiveSlot is not int held ||
+                        bag.Slots[held] is not { Instance: not null } active || active.DefinitionId != species.Tool)
+                        return Reject(ErrorCode.InvalidTool);
+                }
+                else if (species?.Tool is string tool &&
+                    !bag.Slots.Any(stack => stack?.DefinitionId == tool && stack.Instance != null))
                     return Reject(ErrorCode.InvalidTool);
                 var grantId = Guid.NewGuid();
                 var result = ApplyItemFlow(ItemFlowKind.Grant, grantId, InventoryModel.BackpackId(id),

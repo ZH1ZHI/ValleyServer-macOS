@@ -19,6 +19,18 @@ class P1NetworkTests(unittest.TestCase):
         self.assertEqual(len(run.NETWORK_CASES), len(set(run.NETWORK_CASES)))
         self.assertEqual(run.parse_options(["--network-case", "field"]).network_case, ["field"])
 
+    def test_ranch_selection_and_lan_restart_are_explicit(self):
+        selected = run.parse_options(["--network-case", "ranch-controls", "--network-case", "ranch"])
+        self.assertEqual(selected.network_case, ["ranch", "buy-animal", "barn-tools"])
+        combined = run.parse_options(["--network-case", "ranch-controls", "--network-case", "p1"])
+        self.assertCountEqual(combined.network_case, (*run.P1_CASES, "barn-tools"))
+        endpoint = ["--lan-p1", "10.0.0.10:24761", "--network-case"]
+        for case in ("ranch-resume", "barn-tools", "barn-tools-resume"):
+            self.assertEqual(run.parse_options([*endpoint, case]).network_case, [case])
+        for options in (["--network-case", "barn-tools-resume"], [*endpoint, "ranch-controls"]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                run.parse_options(options)
+
     def test_lan_uses_one_explicit_case_and_the_requested_endpoint(self):
         for ip in ("10.0.0.10", "172.16.1.20", "192.168.10.1"):
             options = run.parse_options(["--lan-p1", ip + ":24761", "--network-case", "greenhouse"])

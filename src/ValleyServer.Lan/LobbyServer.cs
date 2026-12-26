@@ -251,8 +251,8 @@ internal sealed partial class LobbyServer
                     return item.Edit == NetEdit.Remove
                         ? await ApplyRanchPickupAsync(connection, session, actor, item)
                         : await ApplyTroughAsync(connection, session, actor, item);
-                if (RanchPetDelta.Read(packetData, actor.PlayerId) is { } pet)
-                    return await ApplyPetAsync(connection, session, actor, pet);
+                if (RanchCareDelta.Read(packetData, actor.PlayerId) is { } care)
+                    return await ApplyAnimalCareAsync(connection, session, actor, care);
                 if (actor.LocationId == "CommunityCenter" && CenterLock.Read(packetData, actor.PlayerId) is { } action)
                     return HandleNoteLock(connection, session, actor, action);
                 // Object removals, encounter updates and debris share
