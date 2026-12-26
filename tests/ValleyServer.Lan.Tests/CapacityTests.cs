@@ -160,6 +160,57 @@ internal static class CapacityTests
     {
         var world = LobbySnapshot.NewFarm(playerCount: count);
         await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+        await FillAndRejoin(engine, count);
+    }
+
+    public static async Task Ninth()
+    {
+        var root = Directory.CreateTempSubdirectory("LAN ninth ");
+        try
+        {
+            var store = new FileSnapshotStore(root.FullName);
+            Guid worldId;
+            await using (var engine = await NinthHost.OpenAsync(store, null))
+            {
+                var world = (await engine.InspectAsync()).World;
+                worldId = world.WorldId;
+                InitialWorld.Validate(world);
+                Check(engine.PlayerLimit == 9 && world.Players.Length == 9 &&
+                    world.Players.Select(p => p.ResumePosition).Distinct().Count() == 9, "nine distinct spawns");
+                await FillAndRejoin(engine, 9);
+                await engine.ShutdownAsync();
+            }
+            await Refuse(null);
+            await Refuse(Guid.NewGuid());
+            try
+            {
+                await using var normal = await LobbySnapshot.OpenAsync(store, LobbySnapshot.NewFarm());
+                throw new Exception("production host accepted the probe save");
+            }
+            catch (InvalidDataException) { }
+            await using (var reopened = await NinthHost.OpenAsync(store, worldId))
+                Check(reopened.PlayerLimit == 9 && (await reopened.InspectAsync()).World.WorldId == worldId,
+                    "ninth slot missing on resume");
+            var ordinary = LobbySnapshot.NewFarm(playerCount: 8);
+            await store.WriteAsync(Guid.NewGuid(), ordinary);
+            await Refuse(ordinary.WorldId);
+            Console.WriteLine("PASS ninth probe restart, world identity and stable capacity guards");
+
+            async Task Refuse(Guid? expected)
+            {
+                try
+                {
+                    await using var unexpected = await NinthHost.OpenAsync(store, expected);
+                    throw new Exception("probe accepted an unrelated or existing farm");
+                }
+                catch (InvalidDataException) { }
+            }
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    private static async Task FillAndRejoin(ServerEngine engine, int count)
+    {
         await using var lan = new LanFixture(engine);
         for (long id = 1; id <= count; id++) await lan.Join(id);
         var before = await engine.InspectAsync();
