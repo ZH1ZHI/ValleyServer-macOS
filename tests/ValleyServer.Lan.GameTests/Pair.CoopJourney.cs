@@ -45,8 +45,11 @@ internal sealed partial class Pair
     // summer shipments. No fixture supplies a building, tools or animals.
     private sealed partial class ForageWalk
     {
-        private static void RanchRequest(Pair who, string text) =>
-            who.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write(text); });
+        private static int FirstEggId(Pair p) => Hen(p).type.Value switch
+        {
+            "White Chicken" => 176, "Brown Chicken" => 180,
+            _ => throw new InvalidOperationException("unexpected breed")
+        };
 
         private void Carpenter()
         {
@@ -77,8 +80,9 @@ internal sealed partial class Pair
 
             BuyMaterial("388", 300, 300, 7290);
             BuyMaterial("390", 95, 100, 5390);
-            RanchRequest(a, "!build coop 60 40");
-            a.Notice("Construction started");
+            ClickBlueprint(a, "Coop", 60, 40);
+            a.ReceiveTeam();
+            a.ReceiveFarm();
             foreach (var p in new[] { a, b })
             {
                 p.ReceiveFarm();
@@ -124,16 +128,10 @@ internal sealed partial class Pair
         private void StockCoop()
         {
             Buy(b, 0, "178", 50, 5);
-            Approach(a, 12, 16, 0);
-            RanchRequest(a, "!animal chicken 60 40");
-            a.Notice("Purchased White Chicken");
+            PurchaseAtRanch("White Chicken", 800, "春芽", false, siteFirst: false);
             foreach (var p in new[] { a, b })
-            {
-                p.ReceiveFarm();
-                p.ReceiveTeam();
-                Require(p.team.Value.money.Value == 340 && Hen(p).age.Value == 0 &&
-                    Hen(p).type.Value == "White Chicken" && Hen(p).ownerID.Value == 1, "chicken purchase");
-            }
+                Require(p.team.Value.money.Value == 340 && Hen(p).age.Value == 0 && Hen(p).Name == "春芽" &&
+                    FirstEggId(p) == FirstEggId(a) && Hen(p).ownerID.Value == 1, "chicken purchase");
             Go("Forest");
             Go("Farm");
             Go("Cabin");
@@ -163,7 +161,7 @@ internal sealed partial class Pair
             Game1.timeOfDay = 900;
             int x = collect ? 4 : 6, y = collect ? 7 : 3;
             Approach(who, x, y, 1);
-            string item = collect ? "(O)176" : "(O)178";
+            string item = collect ? "(O)" + FirstEggId(who) : "(O)178";
             int before = Held(who, item);
             if (!collect)
                 who.Actor.CurrentToolIndex = Enumerable.Range(0, who.Actor.Items.Count)
@@ -182,7 +180,7 @@ internal sealed partial class Pair
             who.ReceiveBag();
             if (collect)
             {
-                Require(Held(a, "(O)176") == 1 && Held(b, "(O)176") == 0 &&
+                Require(Held(a, item) == 1 && Held(b, item) == 0 &&
                     Hen(a).currentProduce.Value == null && Hen(b).currentProduce.Value == null &&
                     !Coop(a).objects.ContainsKey(new Vector2(x, y)) && !Coop(b).objects.ContainsKey(new Vector2(x, y)),
                     "shared egg collection");
@@ -219,18 +217,18 @@ internal sealed partial class Pair
                 foreach (var p in new[] { a, b })
                     Require(!Coop(p).objects.ContainsKey(new Vector2(6, 3)) &&
                         Coop(p).objects.ContainsKey(new Vector2(4, 7)) == (age == 3) &&
-                        Hen(p).age.Value == age && Hen(p).currentProduce.Value == (age == 3 ? "176" : null),
+                        Hen(p).age.Value == age && Hen(p).currentProduce.Value == (age == 3 ? FirstEggId(p).ToString() : null),
                         "first egg at maturity");
             }
             CoopVisit(true);
-            ShipStacks(new[] { WithSlot(new Stop("Farm", 61, 43, 176, -5, 0, 1, 0)) }, 1, changes: 1);
+            ShipStacks(new[] { WithSlot(new Stop("Farm", 61, 43, FirstEggId(a), -5, 0, 1, 0)) }, 1, changes: 1);
         }
 
         private void VerifyCoop()
         {
             foreach (var p in new[] { a, b })
                 Require(p.host.Value.stats.DaysPlayed == 57 && Hen(p).age.Value == 4 &&
-                    p.team.Value.money.Value == 390 && Held(p, "(O)176") == 0 &&
+                    p.team.Value.money.Value == 390 && Held(p, "(O)" + FirstEggId(p)) == 0 && Hen(p).Name == "春芽" &&
                     Hen(p).currentProduce.Value == null, "sold egg or hen state after restart");
             Require(Held(a, "(O)178") == 0 && Held(b, "(O)178") == 2, "remaining hay");
         }

@@ -261,6 +261,10 @@ internal sealed partial class Pair : IDisposable
             "barn-tools-resume" => BarnToolsResume,
             "ranch" => Ranch,
             "ranch-resume" => RanchResume,
+            "animal-race" => LastStall,
+            "menu-chicken" or "menu-chicken-resume" or "menu-duck" or "menu-rabbit" or "menu-cow" or
+                "menu-goat" or "menu-sheep" or "menu-pig" or "animal-separate" =>
+                (p, a, b) => LivestockMenu(p, a, b, scenario),
             "buy-animal" => RanchShop,
             "workshop" => Workshop,
             "smelting" => Smelting,

@@ -132,6 +132,7 @@ internal sealed partial class LobbyServer
         if (changedBag && !predicted || refresh || changedBin)
         {
             session.Sale = null;
+            session.Livestock = null;
             if (session.Discard is { Spawn: null }) session.Discard = null;
             session.BagSent = clock.Sent;
             session.Drag = null;

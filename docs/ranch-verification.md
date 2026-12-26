@@ -4,6 +4,9 @@
 
 同一安装包后续完成了[双机验收](ranch-lan-verification.md)。下文保留本机阶段的范围和计数。
 
+> 本页记录旧版指令流程。本机新版菜单的支持范围见[玩法指南](p1-gameplay.md#zh)。
+> This report covers the earlier chat flow. The [gameplay guide](p1-gameplay.md#en) describes the new menus.
+
 ## 本机结果
 
 **本机自动化回归通过。** 解压后的独立服和脚本客户端在同一台 Mac 上通过 UDP 回环通信。客户端调用本机安装的 1.6.15.24356 网络库、菜单和交互代码。服务端自带运行时，启动环境里没有游戏路径或 .NET SDK。所有世界均为独立测试档或副本。

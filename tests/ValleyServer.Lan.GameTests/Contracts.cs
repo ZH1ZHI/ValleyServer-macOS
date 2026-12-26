@@ -166,12 +166,64 @@ internal static class Contracts
         public override Microsoft.Xna.Framework.Input.KeyboardState GetKeyboardState() => default;
     }
 
-    internal static void PreparePlacement(GameLocation farm, GameLocation shop)
+    // Both client roots run in one windowless process. The game normally
+    // completes a warp on the next frame. Don't carry that pending warp,
+    // keyboard focus or location lookup into the other player's transaction.
+    private sealed class EndPreview(Action cleanup) : IDisposable
+    {
+        public void Dispose() => cleanup();
+    }
+
+    internal static IDisposable Preview(GameLocation farm, GameLocation shop, Farmer buyer)
+    {
+        PrepareDeparture();
+        var input = Game1.input;
+        var viewport = Game1.viewport;
+        var frozen = Game1.viewportFreeze;
+        var request = Game1.locationRequest;
+        var fading = Game1.fadeToBlack;
+        var keyboard = Game1.keyboardDispatcher;
+        var locations = Game1.locations.ToArray();
+        var scope = new EndPreview(() =>
+        {
+            Game1.locations.Clear();
+            foreach (var location in locations) Game1.locations.Add(location);
+            Game1.flushLocationLookup();
+            Game1.input = input;
+            Game1.viewport = viewport;
+            Game1.viewportFreeze = frozen;
+            Game1.locationRequest = request;
+            Game1.fadeToBlack = fading;
+            Game1.keyboardDispatcher = keyboard;
+            Game1.activeClickableMenu = null;
+            Game1.dialogueUp = false;
+            Game1.currentLocation = buyer.currentLocation = shop;
+            buyer.CanMove = true;
+        });
+        try
+        {
+            Game1.locations.Clear();
+            Game1.flushLocationLookup();
+            PreparePlacement(farm, shop);
+            Game1.viewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
+            Game1.keyboardDispatcher ??= Blank<KeyboardDispatcher>();
+            return scope;
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
+
+    private static void PreparePlacement(GameLocation farm, GameLocation shop)
     {
         PrepareNoteMenu();
         PrepareCounter(farm);
-        PrepareDeparture();
         Game1.farmAnimalData ??= DataLoader.FarmAnimals(Game1.content);
+        // The native random spawn may collide with an existing egg. Its
+        // passability check queries the normal floor and path definitions.
+        Game1.floorPathData ??= DataLoader.FloorsAndPaths(Game1.content);
         var chars = Enumerable.Range(32, 95).Select(i => (char)i).ToList();
         var rects = chars.Select(_ => new Rectangle(0, 0, 8, 16)).ToList();
         Game1.smallFont = Game1.dialogueFont = Game1.tinyFont = new SpriteFont(Game1.mouseCursors, rects, rects,

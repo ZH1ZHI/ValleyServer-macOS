@@ -62,6 +62,7 @@ if (args is ["--mines"])
 if (args is ["--menus"])
 {
     await CarpenterTests.Run();
+    await AnimalShopTests.Run();
     return;
 }
 if (args is ["--p1"])
@@ -73,6 +74,7 @@ if (args is ["--p1"])
     await SoilBatchTests.Run();
     await RanchBuildTests.Run();
     await CarpenterTests.Run();
+    await AnimalShopTests.Run();
     await HerdTests.Run();
     await RanchInputTests.Run();
     await RanchStockTests.Run();
@@ -150,6 +152,7 @@ await PlantSupplyTests.Run();
 await GreenhouseTests.Run();
 await RanchBuildTests.Run();
 await CarpenterTests.Run();
+await AnimalShopTests.Run();
 await HerdTests.Run();
 await RanchInputTests.Run();
 await RanchStockTests.Run();

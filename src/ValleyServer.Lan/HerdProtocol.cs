@@ -53,7 +53,7 @@ internal static partial class LobbyProtocol
         WriteAnimalSprite(w, a);
         w.Write((float)position.X * 64); w.Write((float)position.Y * 64); w.Write(false);
         w.Write(2); w.Write(2); w.Write(0f);
-        Text(w, species.Name + " " + (a.Stall.Value + 1));
+        Text(w, a.Name ?? species.Name + " " + (a.Stall.Value + 1));
         w.Write(1f); Zeros(w, 4);
         w.Write(-1); w.Write(0); w.Write(false);
         Zeros(w, 9); w.Write(true); Zeros(w, 8);
@@ -91,7 +91,14 @@ internal static partial class LobbyProtocol
     }
 
     internal static byte[] HerdEdit(BuildingState home, NetVersion building, AnimalState[] herd,
-        AnimalState a, NetEdit edit, NetVersion clock, NetVersion created) => Frame(6, w =>
+        AnimalState a, NetEdit edit, NetVersion clock, NetVersion created) =>
+        HerdChange(home, building, herd, Ranch.NetworkId(a.Id), a, edit, clock, created);
+
+    internal static byte[] UndoAnimal(BuildingState home, AnimalState[] residents, AnimalPurchase proposal, NetVersion clock) =>
+        HerdChange(home, proposal.Target.Creation, residents, proposal.TemporaryId, null, NetEdit.Remove, clock, proposal.Creation);
+
+    private static byte[] HerdChange(BuildingState home, NetVersion building, AnimalState[] herd, long key,
+        AnimalState? a, NetEdit edit, NetVersion clock, NetVersion created) => Frame(6, w =>
     {
         w.Write(false); w.Write("Farm");
         w.Root(clock, farm =>
@@ -108,8 +115,9 @@ internal static partial class LobbyProtocol
                     {
                         if (edit == NetEdit.Update) room.Fields(NetSchema.AnimalHouse, 40);
                         else room.Fields(NetSchema.AnimalHouse, 40, 45);
-                        room.Edit(edit, created, k => k.Write(Ranch.NetworkId(a.Id)), member =>
+                        room.Edit(edit, created, k => k.Write(key), member =>
                         {
+                            ArgumentNullException.ThrowIfNull(a);
                             if (edit == NetEdit.Add) { WriteAnimal(member, a); return; }
                             member.Write(false);
                             member.Block(animal =>

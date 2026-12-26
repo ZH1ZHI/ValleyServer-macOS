@@ -206,6 +206,8 @@ internal sealed partial class LobbyServer
                     if (fare != null) session.Fare = await engine.ApproveFareAsync(session.Id, actor.MovementEpoch, fare);
                     else if (actor.LocationId == "CommunityCenter") await CommitVaultAsync(session);
                     else if (sale != null) await SendRetailOrderAsync(connection, session, actor, sale);
+                    else if (session.Livestock != null)
+                        await TryBuyAnimalAsync(session, actor);
                     else if (session.Construction is { Grant: 0 } order)
                         await TryUpgradeAsync(session, actor, order);
                     return true;
@@ -264,6 +266,8 @@ internal sealed partial class LobbyServer
                     return await ApplyUpgradeAsync(connection, session, actor, upgrade);
                 if (RanchDoorDelta.Read(packetData, actor.PlayerId) is { } door)
                     return await ApplyAnimalDoorAsync(connection, session, actor, door);
+                if (AnimalPurchase.Read(packetData, actor.PlayerId) is { } animalOrder)
+                    return await ApplyLivestockOrderAsync(connection, session, actor, animalOrder);
                 if (RanchItemDelta.Read(packetData, actor.PlayerId) is { } item)
                     return item.Edit == NetEdit.Remove
                         ? await ApplyRanchPickupAsync(connection, session, actor, item)

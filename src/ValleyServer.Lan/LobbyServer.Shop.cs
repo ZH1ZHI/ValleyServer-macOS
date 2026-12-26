@@ -95,6 +95,7 @@ internal sealed partial class LobbyServer
     {
         if (session.Sale?.Order != null || session.Sale?.Stock != null) session.CorrectPlayer = true;
         session.Sale = null;
+        session.Livestock = null;
     }
 
     private RetailOrder? MatchSale(PeerSession session, OnlinePlayer actor, PrivatePlayerState state,

@@ -9,12 +9,20 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
     [property: JsonRequired] long Version = 0, int Mood = 50, int Friendship = 0,
     bool Fed = false, bool Petted = false, bool GaveBirth = false, AnimalProduct? Produce = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Name { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Stall { get; init; }
     // Old saves and hand-fed animals have no reserved trough. The hay
     // has already been charged and cannot be recovered as a second item.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? TroughSlot { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? LastProducedDayId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? OwnerId { get; init; }
+    // User names also appear in chat. Keep common punctuation, spaces,
+    // non-Latin letters and combining marks, without chat or item markup.
+    public static bool ValidName(string name) => name.Length is > 0 and <= 24 && PlayerRoster.ValidName(name) &&
+        name.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' or '·' or '\'' or '’' ||
+            char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.NonSpacingMark or
+                System.Globalization.UnicodeCategory.SpacingCombiningMark);
+
     public long Age => DayId - BornDayId;
     public bool Adult => Age >= (Ranch.Kinds.GetValueOrDefault(Kind)?.Maturity ?? 2);
     public static int Price(AnimalKind kind) => Ranch.Kinds.TryGetValue(kind, out var species)
@@ -42,10 +50,12 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
         var counts = new Dictionary<Guid, int>();
         var stalls = new HashSet<(Guid, int)>();
         var troughs = new HashSet<(Guid, int)>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var network = new HashSet<long> { 0 };
         foreach (var a in animals)
         {
             if (a == null || a.Id == Guid.Empty || !ids.Add(a.Id) || !Available(a.Kind, definitions)
+                || a.Name is { } name && (!Ranch.Kinds.ContainsKey(a.Kind) || !ValidName(name) || !names.Add(name))
                 || !barns.TryGetValue(a.HomeId, out var barn) || a.BornDayId < 1 || a.DayId != world.Calendar.DayId
                 || a.TroughSlot is int trough && (!a.Fed || !barn.IsRanch || trough < 0 || trough >= barn.Capacity ||
                     !troughs.Add((barn.Id, trough)))
@@ -100,7 +110,10 @@ public sealed record RemoveAnimal(Guid AnimalId, long ExpectedVersion, string Re
 public sealed record SetAnimalDoor(Guid SessionId, Guid BuildingId, long ExpectedVersion, long ExpectedMovementEpoch, bool Open)
     : BuildingCommand(SessionId, BuildingId, ExpectedVersion, ExpectedMovementEpoch);
 public sealed record BuyAnimal(Guid SessionId, Guid BuildingId, long ExpectedVersion, long ExpectedMovementEpoch,
-    AnimalKind Kind, long ExpectedWalletVersion) : BuildingCommand(SessionId, BuildingId, ExpectedVersion, ExpectedMovementEpoch);
+    AnimalKind Kind, long ExpectedWalletVersion) : BuildingCommand(SessionId, BuildingId, ExpectedVersion, ExpectedMovementEpoch)
+{
+    public string? Name { get; init; }
+}
 public sealed record HatchAnimal(Guid SessionId, Guid BuildingId, long ExpectedVersion, long ExpectedMovementEpoch,
     int EggSlot, long ExpectedBackpackVersion) : BuildingCommand(SessionId, BuildingId, ExpectedVersion, ExpectedMovementEpoch);
 public abstract record AnimalCommand(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch)

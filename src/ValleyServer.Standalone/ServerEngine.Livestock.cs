@@ -84,8 +84,12 @@ public sealed partial class ServerEngine
         }
         else if (barn.IsRanch) return Reject(ErrorCode.InvalidObject);
         if (!AnimalState.Available(kind, _itemDefinitions)) return Reject(ErrorCode.InvalidPayload);
+        var name = (command as BuyAnimal)?.Name;
+        if (name != null && (!barn.IsRanch || !AnimalState.ValidName(name) ||
+            _animals.Values.Any(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))))
+            return Reject(ErrorCode.InvalidPayload);
         var animal = new AnimalState(Guid.NewGuid(), kind, barn.Id, _calendar.DayId, _calendar.DayId)
-            { Stall = FreeStall(barn), OwnerId = barn.IsRanch ? player : null };
+            { Stall = FreeStall(barn), OwnerId = barn.IsRanch ? player : null, Name = name };
         if (command is HatchAnimal hatch)
         {
             var result = ConsumeResource(player, hatch.EggSlot, hatch.ExpectedBackpackVersion, "egg", 1, "hatch", out var id);

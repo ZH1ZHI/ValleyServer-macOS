@@ -23,11 +23,13 @@ ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
+LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu-goat", "menu-sheep",
+                   "menu-pig", "animal-separate", "animal-race")
 MENU_CASES = ("carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
-              "deluxe-coop", "deluxe-barn")
+              "deluxe-coop", "deluxe-barn", *LIVESTOCK_CASES)
 RANCH_EXTRA = ("barn-tools", "ranch-supplies")
 RANCH_CASES = ("ranch", "buy-animal", *RANCH_EXTRA)
-RANCH_RESTARTS = ("ranch", *RANCH_EXTRA)
+RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken")
 # These stages require the saved world from their base case. Only LAN
 # callers select them directly. Local runs schedule them automatically.
 RANCH_DAWN = "ranch-supplies-dawn"
@@ -70,7 +72,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
-        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.Objects.cs",
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
@@ -465,6 +467,18 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and count("cc-334") == [0, 1] and count("ore") == [0, 0] and count("cc-382") == [0, 0]
               and sum(1 for f in world["ItemFlows"] if f["RuleReference"].startswith("fuel:")) == 1,
               "furnace, bar or fuel ledger")
+    elif case == "animal-race":
+        check(len(entities["Animals"]) == 4 and {a.get("Name") for a in entities["Animals"]} == {None, "甲"}
+              and {a["Stall"] for a in entities["Animals"]} == set(range(4)) and
+              world["Wallet"]["Gold"] == {"0": 1900}, "contested stall overfilled or billed twice")
+    elif case in (*LIVESTOCK_CASES, "menu-chicken-resume"):
+        animal, = (a for a in entities["Animals"] if a.get("Name") == "春芽")
+        home, = (h for h in entities["Buildings"] if h["Id"] == animal["HomeId"])
+        chicken = case in ("menu-chicken", "menu-chicken-resume", "animal-separate")
+        check(len(entities["Animals"]) == (2 if chicken else 1) and animal["OwnerId"] == 1 and
+              animal["Stall"] == int(chicken) and animal["Age"] == 0 and home["Level"] >= 1 and
+              world["Wallet"]["Gold"] == {"1" if case == "animal-separate" else "0": 1900},
+              "native animal owner, name, stall, age or balance")
     elif case in MENU_CASES:
         house, = entities["Buildings"]
         level = 1 if case.startswith("upgrade-") else 2 if case.startswith("deluxe-") else 0

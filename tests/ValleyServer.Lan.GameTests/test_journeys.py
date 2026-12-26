@@ -245,6 +245,13 @@ class CoopEvidenceTests(unittest.TestCase):
         shipment = entry(1, "shipping:56", "cc-176", 1)
         flows = [feed, feed, feed, egg, shipment]
         check_egg_sale(flows, 50)
+        brown = [*flows[:-2], entry(1, "animal:produce", "cc-180", 0),
+                 entry(1, "shipping:56", "cc-180", 1)]
+        check_egg_sale(brown, 50, 3)
+        with self.assertRaises(RuntimeError):
+            check_egg_sale(brown, 50, 2)
+        with self.assertRaises(RuntimeError):
+            check_egg_sale(flows, 50, 3)
         for corrupt in (flows + [shipment], flows[:3] + [egg, egg, shipment], flows[1:],
                         [entry(1, "feed", "cc-178", 1), *flows[1:]],
                         [*flows[:-1], entry(1, "shipping:57", "cc-176", 1)],

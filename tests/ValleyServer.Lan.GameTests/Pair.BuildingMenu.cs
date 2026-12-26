@@ -1,7 +1,5 @@
 using System;
 using System.Linq;
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using StardewValley;
 using StardewValley.Menus;
 
@@ -54,64 +52,55 @@ internal sealed partial class Pair
             Require(Held(a, "(O)388") == 10 && Held(a, "(O)390") == 0, "material charge");
         }
 
-        private static void ClickBlueprint(Pair who, string blueprint, int x, int y)
+        private static IDisposable AtCounter(Pair who)
         {
             who.Activate();
             var shop = who.outside.Value;
             Game1.currentLocation = who.Actor.currentLocation = shop;
             ApplyCalendar(who);
-            var previous = Game1.input;
-            var locations = Game1.locations.ToArray();
-            try
+            return Contracts.Preview(who.Map, shop, who.Actor);
+        }
+
+        private static void ClickBlueprint(Pair who, string blueprint, int x, int y)
+        {
+            using var preview = AtCounter(who);
+            var shop = who.outside.Value;
+            who.Actor.FacingDirection = 0;
+            Require(shop.checkAction(new xTile.Dimensions.Location(8, 19), Game1.viewport, who.Actor)
+                && shop.lastQuestionKey == "carpenter", "no carpenter counter");
+            var question = (DialogueBox)Game1.activeClickableMenu;
+            var construct = question.responses.Single(r => r.responseKey == "Construct");
+            Game1.activeClickableMenu = null;
+            Require(shop.answerDialogue(construct), "construct reply");
+            var menu = (CarpenterMenu)Game1.activeClickableMenu;
+            menu.SetNewActiveBlueprint(menu.Blueprints.Single(b => b.Id == blueprint));
+            Require(!menu.readOnly && menu.CanBuildCurrentBlueprint() && menu.TargetLocation == who.Map,
+                "unavailable blueprint");
+            int before = who.Actor.Money;
+            var button = menu.okButton.bounds.Center;
+            menu.receiveLeftClick(button.X, button.Y, false);
+            Contracts.FinishFade();
+            Require(menu.onFarm && Game1.currentLocation == who.Map, "map preview");
+            Contracts.PlacePointer(x, y);
+            // Drop local visual changes from map loading. The client stays at the
+            // counter on the host while the screen previews a different location.
+            who.scene.MarkClean(); who.scene.TickTree();
+            who.owner.MarkClean(); who.owner.TickTree();
+            who.team.MarkClean(); who.team.TickTree();
+            menu.receiveLeftClick(Game1.getMouseX(), Game1.getMouseY(), false);
+            if (blueprint is "Coop" or "Barn")
             {
-                Contracts.PreparePlacement(who.Map, shop);
-                who.Actor.FacingDirection = 0;
-                Require(shop.checkAction(new xTile.Dimensions.Location(8, 19), Game1.viewport, who.Actor)
-                    && shop.lastQuestionKey == "carpenter", "no carpenter counter");
-                var question = (DialogueBox)Game1.activeClickableMenu;
-                var construct = question.responses.Single(r => r.responseKey == "Construct");
-                Game1.activeClickableMenu = null;
-                Require(shop.answerDialogue(construct), "construct reply");
-                var menu = (CarpenterMenu)Game1.activeClickableMenu;
-                menu.SetNewActiveBlueprint(menu.Blueprints.Single(b => b.Id == blueprint));
-                Require(!menu.readOnly && menu.CanBuildCurrentBlueprint() && menu.TargetLocation == who.Map,
-                    "unavailable blueprint");
-                int before = who.Actor.Money;
-                var button = menu.okButton.bounds.Center;
-                menu.receiveLeftClick(button.X, button.Y, false);
-                Contracts.FinishFade();
-                Require(menu.onFarm && Game1.currentLocation == who.Map, "map preview");
-                Contracts.PlacePointer(x, y);
-                // Drop local visual changes from map loading. The client stays at the
-                // counter on the host while the screen previews a different location.
-                who.scene.MarkClean(); who.scene.TickTree();
-                who.owner.MarkClean(); who.owner.TickTree();
-                who.team.MarkClean(); who.team.TickTree();
-                menu.receiveLeftClick(Game1.getMouseX(), Game1.getMouseY(), false);
-                if (blueprint is "Coop" or "Barn")
-                {
-                    who.SendTeam();
-                    who.ReceiveTeam();
-                    Require(who.team.Value.buildLock.IsLockHeld(), "no construction lock");
-                    who.team.Value.buildLock.Update(who.Map);
-                }
-                Require(!who.team.Value.buildLock.IsLockHeld() && who.Actor.Money == before - menu.Blueprint.BuildCost,
-                    "native construction callback did not finish");
                 who.SendTeam();
-                who.SendFarm();
-                who.SendBag();
-                Console.WriteLine($"CARPENTER {blueprint} {x} {y} {before - who.Actor.Money}");
+                who.ReceiveTeam();
+                Require(who.team.Value.buildLock.IsLockHeld(), "no construction lock");
+                who.team.Value.buildLock.Update(who.Map);
             }
-            finally
-            {
-                Game1.locations.Clear();
-                foreach (var location in locations) Game1.locations.Add(location);
-                Game1.input = previous;
-                Game1.activeClickableMenu = null;
-                Game1.dialogueUp = false;
-                Game1.currentLocation = who.Actor.currentLocation = shop;
-                who.Actor.CanMove = true;
-            }
+            Require(!who.team.Value.buildLock.IsLockHeld() && who.Actor.Money == before - menu.Blueprint.BuildCost,
+                "native construction callback did not finish");
+            who.SendTeam();
+            who.SendFarm();
+            who.SendBag();
+            Console.WriteLine($"CARPENTER {blueprint} {x} {y} {before - who.Actor.Money}");
         }
     }
 }

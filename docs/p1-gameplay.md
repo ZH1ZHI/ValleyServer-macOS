@@ -28,7 +28,7 @@
 
 1. 除周二外，09:00 至 17:00 前到木匠店 (8, 19)。在罗宾的商店菜单买齐木材和石头。每格最多 99 个，服务端会把大额订单分到多格。背包放不下整笔订单时不扣款。也可用 `!buy 388 10` 或 `!buy 390 10`。
 2. 在柜台选择「建造农场建筑」，切换到鸡舍或畜棚蓝图并在农场预览中选址。升级时选择对应的大型或豪华蓝图，再点原建筑。当前仅支持这两类建筑的三个等级。服务端核对费用、材料和位置后才下单。可以用 `!ranch` 确认工期。也可在柜台使用 `!build coop 60 40`、`!build barn 60 40` 或 `!upgrade 60 40`。
-3. 完工后，周三至周日 09:00 至 16:00 前到牧场 (12, 15)。输入 `!animal chicken 60 40` 买鸡。在玛妮的物资菜单买干草（50g）、奶桶或剪刀（各 1,000g）。两种工具每人每天各限购一件，重登不重置。也可用 `!buy 178 5`、`!buy pail 1`、`!buy shears 1`。
+3. 完工后，周三至周日 09:00 至 16:00 前到牧场 (12, 15)。选择购买动物，在农场预览中点有空位的鸡舍或畜棚，填入本场未用的名字，再确认。名字最多 24 个字符，可用中文、字母、数字、空格和常用连接符。买鸡和牛时毛色由客户端决定。用 `!animals` 在舍内确认登记结果，也可在牧场柜台用 `!animal chicken 60 40` 买白鸡。在玛妮的物资菜单买干草（50g）、奶桶或剪刀（各 1,000g）。两种工具每人每天各限购一件，重登不重置。也可用 `!buy 178 5`、`!buy pail 1`、`!buy shears 1`。
 
 **日常照料可以直接操作。** 走近目标，在原版客户端按下表操作。想用指令时，先在舍内输入 `!animals` 查看编号与栏位，再将 ID 换成动物编号。
 
@@ -142,7 +142,7 @@ Enter commands beginning with `!` in **in-game chat**. X and Y are map tile coor
 
 1. Visit Robin at (8, 19) from 09:00 until 17:00, except Tuesdays. Buy wood and stone from the shop menu. The host splits large orders into stacks of up to 99 and declines the whole order without charging if it will not fit. Chat alternatives include `!buy 388 10` and `!buy 390 10`.
 2. Choose **Construct Farm Buildings**, select a coop or barn and pick a clear site on the farm preview. To upgrade, choose the matching Big or Deluxe blueprint and click the existing building. Only these two building types and their three tiers are supported. The host checks the price, materials and site before accepting the order. Use `!ranch` to check progress. The counter also accepts `!build coop 60 40`, `!build barn 60 40` and `!upgrade 60 40`.
-3. Once construction finishes, visit Marnie at (12, 15) Wednesday through Sunday from 09:00 until 16:00. Use `!animal chicken 60 40` for a chicken. Open Supplies for hay (50g), a Milk Pail or Shears (1,000g each). Each player can buy one of each tool per day. Reconnecting preserves that limit. The commands `!buy 178 5`, `!buy pail 1` and `!buy shears 1` also work.
+3. Once construction finishes, visit Marnie at (12, 15) Wednesday through Sunday from 09:00 until 16:00. Select **Purchase Animals**, choose a suitable building with space, then enter a unique name. Names can contain up to 24 characters, including Chinese characters, letters, numbers, spaces and common separators. The client selects the color of chickens and cows. Use `!animals` inside the building to check the roster. The ranch counter also accepts `!animal chicken 60 40` for a white chicken. Open Supplies for hay (50g), a Milk Pail or Shears (1,000g each). Each player can buy one of each tool per day. Reconnecting preserves that limit. The commands `!buy 178 5`, `!buy pail 1` and `!buy shears 1` also work.
 
 **Use the vanilla controls for daily care.** Stand near the target. For chat alternatives, run `!animals` indoors to find the animal ID and stall.
 

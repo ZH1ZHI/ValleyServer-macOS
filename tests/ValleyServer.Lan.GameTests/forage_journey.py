@@ -243,7 +243,8 @@ def exercise(output, scope, run_pair, resume=None, build=None):
                       added[0]["Change"]["InventoryId"] == "player:2" and added[0]["Item"]["Quantity"] == 5
                       and added[0]["Retail"]["UnitPrice"] == 50, "Expected one hay purchase by player 2")
             elif phase == "coop-care":
-                check_egg_sale(added, current["LastSettlement"]["Economy"]["Revenue"])
+                check_egg_sale(added, current["LastSettlement"]["Economy"]["Revenue"],
+                               current["Entities"]["Animals"][0]["Kind"])
             else:
                 check(not added, "Unexpected charge or item during storage or construction")
             prior = current
@@ -521,11 +522,12 @@ def check_coop_cost(flows, building):
                   f["Change"]["After"] is None for f in paid), f"Carpenter order or building debit for {item}")
 
 
-def check_egg_sale(flows, revenue):
+def check_egg_sale(flows, revenue, kind=2):
+    egg = {2: "cc-176", 3: "cc-180"}.get(kind)
     entries = [(f["Change"]["InventoryId"], f["RuleReference"], f["Item"]["DefinitionId"],
                 f["Kind"], f["Item"]["Quantity"], f["Item"]["Quality"]) for f in flows]
     check(entries == [("player:2", "feed", "cc-178", 1, 1, 0)] * 3 +
-          [("player:1", "animal:produce", "cc-176", 0, 1, 0), ("player:1", "shipping:56", "cc-176", 1, 1, 0)]
+          [("player:1", "animal:produce", egg, 0, 1, 0), ("player:1", "shipping:56", egg, 1, 1, 0)]
           and revenue == 50, "Hay, egg or shipping ledger changed")
 
 
@@ -554,7 +556,7 @@ def validate_coop(case, world):
         check(not animals, "No chicken before purchase")
         return
     bird, = animals
-    check(bird["Kind"] == 2 and bird["OwnerId"] == 1 and bird["HomeId"] == building["Id"] and
+    check(bird["Kind"] in (2, 3) and bird["OwnerId"] == 1 and bird["HomeId"] == building["Id"] and
           bird["BornDayId"] == 53 and bird["DayId"] == day and bird["Age"] == day - 53 and
           bird["Adult"] == (day == 57) and not bird["Fed"] and not bird["Petted"] and
           bird["Produce"] is None and bird.get("LastProducedDayId") == (56 if day == 57 else None),

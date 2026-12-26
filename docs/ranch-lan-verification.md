@@ -4,6 +4,9 @@
 
 **本轮自动化双机验收通过。** Mac mini 运行解压后的 [8ad455a 独立服](https://github.com/ZH1ZHI/ValleyServer-macOS/commit/8ad455a8caa9a1721cee228431f7a582b1c8799d)，MacBook 上的无窗口客户端通过局域网 UDP 连接。两台机器核对了相同的 ZIP 和两份服务端程序集的 SHA-256。本轮修改只涉及验收工具和文档，开服包没有变化。
 
+> 本页记录旧版指令流程。本机新版菜单的支持范围见[玩法指南](p1-gameplay.md#zh)。
+> This report covers the earlier chat flow. The [gameplay guide](p1-gameplay.md#en) describes the new menus.
+
 ## 联机结果
 
 | 范围 | 结果 | 核对方式 |

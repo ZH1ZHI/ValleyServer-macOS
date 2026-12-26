@@ -91,6 +91,41 @@ internal static class HusbandryTests
             Backpack(next).Slots[5]?.Quantity == 2, "dawn should clear slots without charging again");
     });
 
+    public static Task NamesAndCapacity() => WithDisk(async store =>
+    {
+        var start = Ready(1);
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: start))
+        {
+            var a = await JoinFarm(e);
+            var b = await JoinFarm(e, 2);
+            await Credit(e, 20000);
+            await Travel(e, a, "AnimalShop", 12, 16);
+            await Travel(e, b, "AnimalShop", 13, 16);
+            foreach (string bad in new[] { "", "  ", " [egg]", "A\nB", "[123]", "X\u202eY", new string('x', 25) })
+                await RejectWith(e, (await Buy(e, a, Coop, AnimalKind.WhiteChicken)) with { Name = bad },
+                    ErrorCode.InvalidPayload);
+            foreach (string name in new[] { "春芽", "Pip", "豆-豆" })
+                await Apply(e, (await Buy(e, a, Coop, AnimalKind.WhiteChicken)) with { Name = name });
+            await RejectWith(e, (await Buy(e, b, Coop, AnimalKind.BrownChicken)) with { Name = "PIP" },
+                ErrorCode.InvalidPayload);
+            var left = (await Buy(e, a, Coop, AnimalKind.BrownChicken)) with { Name = "Ochre" };
+            var right = (await Buy(e, b, Coop, AnimalKind.WhiteChicken)) with { Name = "Snow" };
+            var orders = await Task.WhenAll(e.ExecuteAsync(left), e.ExecuteAsync(right));
+            Require(orders.Count(r => r.Kind == ResultKind.Applied) == 1 &&
+                orders.Count(r => r.Error == ErrorCode.CapacityExceeded) == 1, "last stall race");
+            var w = await Snapshot(e);
+            var herd = w.Entities!.Animals;
+            Require(herd.Length == 4 && herd.Select(x => x.Stall).Distinct().Count() == 4 &&
+                herd.Count(x => x.Name is "Snow" or "Ochre") == 1 && w.Wallet.Balance(1) == 16800, "last stall billed twice");
+            foreach (string bad in new[] { "[1]", "bad\tname", herd[1].Name! })
+                Invalid(w with { Entities = w.Entities with { Animals = herd.SetItem(0, herd[0] with { Name = bad }) } });
+            await e.CheckpointAsync("ranch names");
+        }
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var loaded = (await Snapshot(restored)).Entities!.Animals;
+        Require(loaded.All(a => a.Name != null) && loaded.Any(a => a.Name == "春芽"), "name after restart");
+    });
+
     public static async Task Purchases()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: Ready(1));

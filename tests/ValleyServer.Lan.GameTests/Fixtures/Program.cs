@@ -10,7 +10,7 @@ if (args is ["validate-contracts", var input])
     return;
 }
 if (args.Length != 2 || Directory.Exists(args[1])) throw new ArgumentException("Expected CASE and a new data directory");
-var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "carpenter-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared, playerCount: 2);
+var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "carpenter-separate" or "animal-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared, playerCount: 2);
 // Farm starts dry, has rain on day 3, then wind. Town starts with rain.
 var id = Guid.Parse("00000000-0000-0000-0000-000000000140");
 world = world with
@@ -551,7 +551,7 @@ if (args[0] == "barn-tools")
         }
     };
 }
-if (args[0] is "ranch" or "buy-animal")
+if (args[0] is "ranch" or "buy-animal" or "menu-chicken" or "animal-separate" or "animal-race")
 {
     var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
         BuildingKind.Coop, new(60, 40), 1, 1, null) { AnimalDoorOpen = true };
@@ -580,10 +580,42 @@ if (args[0] is "ranch" or "buy-animal")
         }
     };
 }
-if (args[0] == "buy-animal")
+if (args[0] is "menu-duck" or "menu-rabbit" or "menu-cow" or "menu-goat" or "menu-sheep" or "menu-pig")
+{
+    var species = Ranch.Species.Single(s => s.Key == args[0][5..]);
+    var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
+        species.House, new(60, 40), species.Tier, 1, null);
+    var date = new Calendar(1, 0, 4, 900);
+    var (width, height) = Ranch.RoomSize(house.Kind, house.Level);
     world = world with
     {
-        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 2700) },
+        Revision = 200,
+        Locations = world.Locations.Add(new LocationDefinition(house.RoomId!, width, height, false, house.Id) { BuildingId = house.Id }),
+        Calendar = date, Conditions = DailyConditions.Create(id, 4), Shop = ShopState.Fresh(4),
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 1900 + species.Price) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "AnimalShop", ResumePosition = new(11 + p.Id, 16.25) }).ToImmutableArray(),
+        Entities = world.Entities! with
+        {
+            Buildings = [house], Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision)
+        }
+    };
+}
+if (args[0] == "animal-race")
+{
+    var hen = world.Entities!.Animals.Single();
+    world = world with
+    {
+        Entities = world.Entities with
+        {
+            Animals = Enumerable.Range(0, 3).Select(i => hen with { Id = Guid.NewGuid(), Stall = i }).ToImmutableArray()
+        }
+    };
+}
+if (args[0] is "buy-animal" or "menu-chicken" or "animal-separate" or "animal-race")
+    world = world with
+    {
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(world.Wallet.GoldOwner(1), 2700) },
         Players = world.Players.Select(p => p with
             { ResumeLocationId = "AnimalShop", ResumePosition = new(11 + p.Id, 16.25) }).ToImmutableArray()
     };
