@@ -21,7 +21,8 @@ from farm_snapshot import check, read_snapshot
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
-P1_CASES = ("field", "cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", "workshop",
+P1_CASES = ("field", "cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor",
+            "cut-mixed", "cut-mixed-full", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
 LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu-goat", "menu-sheep",
                    "menu-pig", "animal-separate", "animal-race")
@@ -519,10 +520,15 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [30, 0]
               and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 3,
               "barn harvest, ownership, experience, quality, tools or ledger")
-    elif case in ("cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor"):
+    elif case in ("cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor",
+                  "cut-mixed", "cut-mixed-full"):
         product = {"cut-rice": "cc-271", "cut-wheat": "cc-262", "cut-fiber": "fiber",
                    "cut-indoor": "fiber"}.get(case, "cc-250")
-        full = case == "cut-full"
+        full = case in ("cut-full", "cut-mixed-full")
+        if case in ("cut-mixed", "cut-mixed-full"):
+            patches = {g["Position"]["Y"]: g.get("GrassCuts", 0) for g in entities["Resources"]
+                       if g["LocationId"] == "Farm" and g["Position"]["X"] == 59 and g["Position"]["Y"] in (17, 18)}
+            check(patches == ({17: 3, 18: 0} if full else {18: 1}), "mixed grass and crop persistence")
         total = 0 if full else (8 if product == "fiber" else 2)
         check(count("scythe") == [1, int(case == "cut-race")] and count(product) == [total, 0]
               and not entities["Drops"] and count("cc-178") == [0, 0] and count("cc-770") == [0, 0]

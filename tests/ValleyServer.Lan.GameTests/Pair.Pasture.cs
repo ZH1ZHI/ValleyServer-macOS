@@ -13,6 +13,8 @@ internal sealed partial class Pair
             "cut-rice" => "271", "cut-wheat" => "262", "cut-fiber" or "cut-indoor" => "771", _ => "250"
         };
         bool indoor = scenario == "cut-indoor", race = scenario == "cut-race";
+        bool mixed = scenario is "cut-mixed" or "cut-mixed-full";
+        bool full = scenario is "cut-full" or "cut-mixed-full";
         string area = indoor ? "Greenhouse" : null;
         Contracts.PrepareMining();
         a.Join(port, 1, area);
@@ -37,6 +39,14 @@ internal sealed partial class Pair
             observer.PeerEdit(who.id);
         }
 
+        var patches = new[] { new Vector2(59, 18), new Vector2(59, 17) };
+        void CheckGrass(Pair viewer)
+        {
+            if (!mixed) return;
+            var terrain = viewer.Map.terrainFeatures;
+            Require(((Grass)terrain[patches[0]]).numberOfWeeds.Value == (full ? 4 : 3) &&
+                terrain.ContainsKey(patches[1]) == full, "grass and crops did not settle together");
+        }
         void Swing(Pair who)
         {
             who.Activate();
@@ -52,6 +62,10 @@ internal sealed partial class Pair
                     soil.crop.GetHarvestMethod().ToString() == "Scythe", "ripe scythe crop in field");
                 Require(!soil.performToolAction(scythe, 0, tile) && soil.crop == null, "scythe harvest");
             }
+            if (mixed)
+                foreach (var tile in patches)
+                    if (map.terrainFeatures[tile].performToolAction(scythe, 0, tile))
+                        map.terrainFeatures.Remove(tile);
             Require(map.debris.Count > 0, "client predicted a harvest");
             if (indoor) who.Send(6, w => { w.Write(false); w.Write(area); who.outside.Write(w); });
             else who.SendFarm();
@@ -62,12 +76,14 @@ internal sealed partial class Pair
         Swing(a);
         Receive(a);
         Require(MapOf(a).debris.Count == 0, "removed client-only harvest predictions");
-        if (scenario == "cut-full")
+        if (full)
         {
             a.scene = a.ReceiveMap(false);
             a.ReceiveBag();
             Require(row.All(t => Dirt(a, t).crop != null && Dirt(b, t).crop != null) &&
                 a.Map.debris.Count == 0, "full bag lost a crop");
+            CheckGrass(a);
+            CheckGrass(b);
             return "full backpack restores both crops without duplicate drops";
         }
         foreach (var _ in row) Receive(a);
@@ -76,6 +92,10 @@ internal sealed partial class Pair
         // swing with genuine client-generated keys and creation versions.
         if (race) Swing(b);
         foreach (var _ in row) Receive(b);
+        if (mixed)
+            foreach (var _ in patches) Receive(b);
+        CheckGrass(a);
+        CheckGrass(b);
         if (race)
         {
             Receive(b);

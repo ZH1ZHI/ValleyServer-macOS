@@ -5,18 +5,25 @@ using static TestClients;
 internal static class CropSweepTests
 {
     private static byte[] Sweep(Guid[] ids, uint created = 1, bool remove = false, string item = "cc-250",
-        string location = "Farm") => LobbyProtocol.Frame(6, w =>
+        string location = "Farm", int removed = 0, float start = 59f) => LobbyProtocol.Frame(6, w =>
     {
         var v = new NetVersion(0, 1);
         w.Write(false); w.Write(location);
         w.Root(v, root =>
         {
             root.Fields(ClientMap.Supported[location].FieldCount, 19, 21);
-            root.Edit(NetEdit.Update, default, p =>
+            root.Write7BitEncodedInt(removed);
+            for (int i = 0; i < removed; i++)
             {
-                p.Write(location == "Farm" ? 60f : 10f);
-                p.Write(18f);
-            }, value =>
+                root.Write(true);
+                root.Write(start - i); root.Write(18f);
+                default(NetVersion).Write(root);
+            }
+            root.Write7BitEncodedInt(1);
+            root.Write(location == "Farm" ? 60f : 10f);
+            root.Write(18f);
+            default(NetVersion).Write(root);
+            root.Block(value =>
             {
                 value.Write(false);
                 value.Block(fields =>
@@ -52,6 +59,18 @@ internal static class CropSweepTests
             Check(LocationDelta.ReadBatch(bad, 1) == null, "invalid crop effects");
         for (int i = 0; i < data.Length; i++)
             Check(LocationDelta.ReadBatch(data.AsSpan(0, i), 1) == null, "partial harvest");
-        Console.WriteLine("PASS bounded crop effects, predicted keys, versions and unsupported drop rejection");
+        var mixed = Sweep([id], removed: 1);
+        Check(GrassSweepDelta.Read(mixed, 1) is
+              { Cuts: [{ Remaining: 0 }], Harvests: [{ Action: FarmAction.Harvest }], Effects: [{ Key: var effect }] }
+              && effect == id && LocationDelta.ReadBatch(mixed, 1) == null &&
+              GrassSweepDelta.Read(Sweep([id], removed: FarmToolEdit.MaxTargets - 1), 1) != null,
+              "mixed grass removal plus soil update");
+        foreach (var bad in new[] { data, Sweep([], removed: 1), Sweep([id], removed: 1, start: 60f),
+            Sweep([id], removed: 1, location: "Greenhouse"), Sweep([id], removed: FarmToolEdit.MaxTargets),
+            Sweep([id], removed: 1, item: "wood"), Sweep([id], removed: 1, created: 2) })
+            Check(GrassSweepDelta.Read(bad, 1) == null, "invalid mixed scythe sweep");
+        for (int i = 0; i < mixed.Length; i++)
+            Check(GrassSweepDelta.Read(mixed.AsSpan(0, i), 1) == null, "partial mixed sweep");
+        Console.WriteLine("PASS bounded crop effects, mixed grass and soil, predicted keys, versions and unsupported drop rejection");
     }
 }

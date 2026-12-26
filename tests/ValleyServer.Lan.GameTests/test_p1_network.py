@@ -14,7 +14,9 @@ class P1NetworkTests(unittest.TestCase):
         self.assertIsNone(options.lan_p1)
         self.assertTrue(options.impaired)
         self.assertCountEqual(options.network_case, (
-            "field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", "workshop",
+            "field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe",
+            "cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor",
+            "cut-mixed", "cut-mixed-full", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining"))
         self.assertEqual(len(run.NETWORK_CASES), len(set(run.NETWORK_CASES)))
         self.assertEqual(run.parse_options(["--network-case", "field"]).network_case, ["field"])

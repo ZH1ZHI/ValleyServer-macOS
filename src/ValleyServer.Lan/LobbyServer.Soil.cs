@@ -42,18 +42,19 @@ internal sealed partial class LobbyServer
             farm.Tiles.Forget(tile.Position, seen.Creation);
     }
 
+    private bool ClearPredictions(NetConnection source, PeerSession session, OutdoorSync farm, CropEffect[] effects) =>
+        effects.Length == 0 ||
+        (farm.Location != "Farm" || !effects.Any(effect => session.Farm.Drops.TryGet(effect.Key, out _))) &&
+        farm.Clock.Send(tick => Send(source, LobbyProtocol.ClearHarvestEffects(farm.Location,
+            effects, new(tick, farm.Clock.Received ?? 0))));
+
     private async Task<bool> ApplySoilAsync(NetConnection source, PeerSession session, OnlinePlayer actor, LocationDelta[] changes)
     {
         if (session.Field(actor.LocationId) is not { } farm) return true;
         var change = changes[0];
         if (!farm.Clock.Accept(change.Tick, change.Host)) return true;
-        if (change.HarvestEffects.Length != 0)
-        {
-            if (actor.LocationId == "Farm" && change.HarvestEffects.Any(effect => session.Farm.Drops.TryGet(effect.Key, out _)))
-                return await RefreshFarmAsync(source, session, actor);
-            if (!farm.Clock.Send(tick => Send(source, LobbyProtocol.ClearHarvestEffects(actor.LocationId,
-                    change.HarvestEffects, new(tick, farm.Clock.Received ?? 0))))) return false;
-        }
+        if (!ClearPredictions(source, session, farm, change.HarvestEffects))
+            return await RefreshFarmAsync(source, session, actor);
         // Match both the lifetime of the dictionary reference and the latest
         // content sent on that key. A stale clear must not erase newer fertilizer.
         if (!change.Add)

@@ -48,7 +48,7 @@
 
 **镰刀**　在农场输入 `!scythe` 领取一把普通镰刀，每位玩家限领一次，需要一个空槽。装备后在草旁使用，同一次挥动可削减多格草的密度。完整草丛需割四次，重启后保留剩余密度。清理牧草不产干草或纤维。
 
-**收割**　在农场或温室里选中镰刀，走到成熟的小麦、甘蓝、未碾米或纤维旁挥动。每次可收多格。服务端按实际作物和施肥记录结算，产物直接进背包。小麦、甘蓝、未碾米每格一份，纤维每格四份。客户端可能临时画出干草或混合种子，独立服不会发放这些随机副产物。背包空间容纳不下整次收成时，作物会保留，腾出空间后再试。
+**收割**　在农场或温室里选中镰刀，走到成熟的小麦、甘蓝、未碾米或纤维旁挥动。每次可收多格。服务端按实际作物和施肥记录结算，产物直接进背包。小麦、甘蓝、未碾米每格一份，纤维每格四份。客户端可能临时画出干草或混合种子，独立服不会发放这些随机副产物。同一刀也能削减旁边的牧草。背包容纳不下整次收成时，作物和牧草都保留原状，腾出空间后再试。
 
 **放牧**　在非冬季的晴天或有风天气打开动物门。08:00 至 17:00 前，未施工的鸡舍和畜棚会依次放出动物。每过十个游戏分钟，动物在门前六格范围内走一步，绕开建筑、玩家、作物和障碍物，寻找可达的牧草。吃掉一格即算当天已进食，已吃过干草的动物不再消耗牧草。站在舍内输入 `!animals` 可查室外位置。室外可以抚摸，产蛋和食槽仍留在舍内。
 
@@ -174,7 +174,7 @@ Each portion feeds one unfed animal in that room. The trough slot stays occupied
 
 **Scythe**　Type `!scythe` on the farm with a free slot. Each player can claim one regular scythe. Equip it and swing beside the grass to thin one or more patches. A full patch takes four cuts. Partial cuts survive a restart. Clearing grass awards no hay or fiber.
 
-**Harvesting**　Swing beside mature wheat, kale, unmilled rice or planted fiber on the farm or in the greenhouse. One swing can cover several tiles. The host calculates yield and quality from the planted crops and fertilizer history and puts the harvest directly in your backpack. Each tile yields one crop or four fiber. The client can briefly show hay or mixed seeds. This build omits those random byproducts. If the whole harvest cannot fit, the plants stay in place. Free space and try again.
+**Harvesting**　Swing beside mature wheat, kale, unmilled rice or planted fiber on the farm or in the greenhouse. One swing can cover several tiles. The host calculates yield and quality from the planted crops and fertilizer history and puts the harvest directly in your backpack. Each tile yields one crop or four fiber. The client can briefly show hay or mixed seeds. This build omits those random byproducts. One swing can also thin nearby grass. If the whole harvest cannot fit, the crops and grass stay intact. Free space and try again.
 
 **Grazing**　Open the animal door on a sunny or windy day outside winter. From 08:00 until 17:00, animals can leave a completed coop or barn one at a time. Each ten-minute game tick moves them one tile within six tiles of the door. They avoid players, crops, buildings and obstacles and seek reachable grass. One patch feeds one animal for the day. A hay meal prevents a second meal. Use `!animals` inside to see outdoor positions. Pet animals outside and collect eggs or refill troughs inside.
 

@@ -652,7 +652,7 @@ if (args[0] is "buy-animal" or "menu-chicken" or "animal-separate" or "animal-ra
         Players = world.Players.Select(p => p with
             { ResumeLocationId = "AnimalShop", ResumePosition = new(11 + p.Id, 16.25) }).ToImmutableArray()
     };
-if (args[0] is "cut-crops" or "cut-rice" or "cut-wheat" or "cut-fiber" or "cut-full" or "cut-race" or "cut-indoor")
+if (args[0] is "cut-crops" or "cut-rice" or "cut-wheat" or "cut-fiber" or "cut-full" or "cut-race" or "cut-indoor" or "cut-mixed" or "cut-mixed-full")
 {
     bool indoor = args[0] == "cut-indoor";
     string location = indoor ? "Greenhouse" : "Farm";
@@ -674,7 +674,7 @@ if (args[0] is "cut-crops" or "cut-rice" or "cut-wheat" or "cut-fiber" or "cut-f
             Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
             Soil = cells.Select(t => new SoilTile(location, t, date.DayId, !indoor, 0)).ToImmutableArray(),
             Inventories = entities.Inventories.Select(b =>
-                b.Id == InventoryModel.BackpackId(1) && args[0] != "cut-full"
+                b.Id == InventoryModel.BackpackId(1) && args[0] is not ("cut-full" or "cut-mixed-full")
                     ? b with { Slots = b.Slots.SetItem(9, null).SetItem(10, null) } :
                 b.Id == InventoryModel.BackpackId(2)
                     ? b with { Slots = b.Slots.SetItem(9, new(seed, 2)).SetItem(10, null) } : b)
@@ -711,6 +711,16 @@ if (args[0] is "cut-crops" or "cut-rice" or "cut-wheat" or "cut-fiber" or "cut-f
     world = (await e.InspectAsync()).World;
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = location, ResumePosition = Spawn(p.Id) }).ToImmutableArray() };
+    if (args[0] is "cut-mixed" or "cut-mixed-full")
+        world = world with
+        {
+            Entities = world.Entities! with
+            {
+                Resources = world.Entities.Resources
+                    .Add(new("Farm", new(59, 18), ResourceNodeKind.Grass, 1, world.Revision))
+                    .Add(new("Farm", new(59, 17), ResourceNodeKind.Grass, 1, world.Revision) { GrassCuts = 3 })
+            }
+        };
 }
 if (args[0] == "greenhouse")
 {

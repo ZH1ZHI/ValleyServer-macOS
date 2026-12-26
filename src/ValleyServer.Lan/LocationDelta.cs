@@ -92,7 +92,7 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
         return r.Valid ? edits : null;
     }
 
-    private static LocationDelta? ReadEntry(ref NetReader r, NetVersion clock, NetEdit operation)
+    internal static LocationDelta? ReadEntry(ref NetReader r, NetVersion clock, NetEdit operation)
     {
         var tile = new Position(r.Single(), r.Single());
         if (!WarpRequest.InBounds("Farm", tile) || tile.X != Math.Truncate(tile.X) || tile.Y != Math.Truncate(tile.Y))

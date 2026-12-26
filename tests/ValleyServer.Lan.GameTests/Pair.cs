@@ -262,7 +262,8 @@ internal sealed partial class Pair : IDisposable
             "ranch" => Ranch,
             "pasture" => Pasture,
             "scythe" => Scythe,
-            "cut-crops" or "cut-wheat" or "cut-rice" or "cut-fiber" or "cut-full" or "cut-race" or "cut-indoor" =>
+            "cut-crops" or "cut-wheat" or "cut-rice" or "cut-fiber" or "cut-full" or "cut-race" or "cut-indoor"
+                or "cut-mixed" or "cut-mixed-full" =>
                 (p, a, b) => CutCrops(p, a, b, scenario),
             "grass-starter" or "grass-bag" => (s, x, y) => GrassStarter(s, x, y, scenario == "grass-bag"),
             "ranch-resume" => RanchResume,
