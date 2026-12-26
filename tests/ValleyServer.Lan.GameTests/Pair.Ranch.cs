@@ -140,6 +140,14 @@ internal sealed partial class Pair
         Require(total == 1, "duplicate or missing egg");
     }
 
+    private static void Pet(Pair who, AnimalHouse room, FarmAnimal animal)
+    {
+        animal.currentLocation = room;
+        var point = animal.GetCursorPetBoundingBox().Center;
+        Require(room.CheckPetAnimal(new Vector2(point.X, point.Y), who.Actor) &&
+            animal.wasPet.Value, "pet at animal cursor position");
+    }
+
     private static string Ranch(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
@@ -167,7 +175,18 @@ internal sealed partial class Pair
             p.Actor.Position = new Vector2(60 + p.id, 43.25f) * 64;
             var house = Coop(p);
             Require(!house.magical.Value && house.animalDoorOpen.Value != open, "door before click");
-            house.ToggleAnimalDoor(p.Actor);
+            var previous = Game1.input;
+            try
+            {
+                Contracts.PrepareMenu();
+                house.resetLocalState();
+                house.Update(Game1.currentGameTime);
+                Require(house.isActionableTile(62, 42, p.Actor), "animal door tile");
+                Game1.input = new RightClickInput();
+                Require(house.doAction(new Vector2(62, 42), p.Actor),
+                    "animal door click");
+            }
+            finally { Game1.input = previous; }
             Require(house.animalDoorOpen.Value == open, "client predicted door");
             p.SendFarm();
             a.ReceiveFarm();
@@ -228,9 +247,7 @@ internal sealed partial class Pair
             Game1.currentLocation = a.Actor.currentLocation = room;
             a.Actor.Position = new Vector2(3, 8.25f) * 64;
             Game1.timeOfDay = 900;
-            Hen(a).currentLocation = room;
-            Hen(a).pet(a.Actor);
-            Require(Hen(a).wasPet.Value, "native pet flag");
+            Pet(a, room, Hen(a));
             a.SendFarm();
             a.ReceiveFarm();
             b.ReceiveFarm();

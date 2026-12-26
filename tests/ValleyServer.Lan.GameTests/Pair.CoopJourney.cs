@@ -159,9 +159,7 @@ internal sealed partial class Pair
                     Coop(a).objects[new Vector2(x, y)].ItemId == "178" && Coop(b).objects[new Vector2(x, y)].ItemId == "178",
                     "both peers must see hay");
                 Approach(who, 3, 7, 1);
-                Hen(who).currentLocation = room;
-                Hen(who).pet(who.Actor);
-                Require(Hen(who).wasPet.Value, "native pet");
+                Pet(who, room, Hen(who));
                 who.SendFarm();
                 who.ReceiveFarm();
                 other.ReceiveFarm();
