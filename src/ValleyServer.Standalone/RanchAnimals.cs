@@ -46,6 +46,9 @@ public static partial class Ranch
         Products.Values.OrderBy(p => p.Number).Select(p => new ItemDefinition(p.ItemId, p.Name, 999))
             .Append(new("milk-pail", "Milk Pail", 1)).Append(new("shears", "Shears", 1));
 
+    public static Position TroughPosition(BuildingKind house, int slot) =>
+        new((house == BuildingKind.Coop ? 6 : 8) + slot, 3);
+
     public static Position StallPosition(BuildingKind house, int stall) => house == BuildingKind.Coop
         ? new(3 + stall % 6 * 2, 7 - stall / 6 * 2)
         : new(7 + stall % 5 * 2, 12 - stall / 5 * 2);
@@ -79,7 +82,7 @@ public static partial class Ranch
             product = new(day, new(StandardBundles.ItemId(number), 1, quality));
             last = day;
         }
-        return animal with { DayId = day, Version = animal.Version + 1, Fed = false, Petted = false,
+        return animal with { DayId = day, Version = animal.Version + 1, Fed = false, TroughSlot = null, Petted = false,
             Friendship = friendship, Mood = mood, Produce = product, LastProducedDayId = last };
     }
 }

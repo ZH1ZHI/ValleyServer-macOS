@@ -154,7 +154,17 @@ public sealed partial class ServerEngine
         if (error != ErrorCode.None) return Reject(error);
         if (!_animals.TryGetValue(c.AnimalId, out var current) || current.Version != c.ExpectedVersion) return Reject(ErrorCode.StaleEntity);
         var presence = _animalPositions[current.Id];
-        if (presence.LocationId != actor.LocationId || !CanReachPosition(actor, presence.Position)) return Reject(ErrorCode.OutOfReach);
+        if (presence.LocationId != actor.LocationId) return Reject(ErrorCode.OutOfReach);
+        if (c is FeedAnimal { TroughSlot: int slot })
+        {
+            var building = _buildings[current.HomeId];
+            if (!building.IsRanch || slot < 0 || slot >= building.Capacity) return Reject(ErrorCode.InvalidPayload);
+            if (actor.LocationId != building.RoomId || !CanReachPosition(actor, Ranch.TroughPosition(building.Kind, slot)))
+                return Reject(ErrorCode.OutOfReach);
+            if (_animals.Values.Any(a => a.HomeId == building.Id && a.TroughSlot == slot))
+                return Reject(ErrorCode.ResourceBusy);
+        }
+        else if (!CanReachPosition(actor, presence.Position)) return Reject(ErrorCode.OutOfReach);
         if (_locks.TryGetValue(BuildingLock(current.HomeId), out var lease) && lease.SessionId != actor.SessionId)
             return Reject(ErrorCode.ResourceBusy);
         long id = actor.PlayerId;
@@ -168,7 +178,7 @@ public sealed partial class ServerEngine
                 var consumed = ConsumeResource(id, feed.SourceSlot, feed.ExpectedBackpackVersion,
                     species == null ? "fiber" : "cc-178", 1, "feed", out var costId);
                 if (consumed.Kind != ResultKind.Applied) return consumed;
-                next = next with { Fed = true };
+                next = next with { Fed = true, TroughSlot = feed.TroughSlot };
                 fact = new AnimalFed(id, next, costId);
                 break;
             case PetAnimal:
@@ -197,7 +207,7 @@ public sealed partial class ServerEngine
                     return Reject(ErrorCode.InvalidObject);
                 if (home.Project != null || _locks.ContainsKey(BuildingLock(home.Id))) return Reject(ErrorCode.ResourceBusy);
                 if (BarnFull(home)) return Reject(ErrorCode.CapacityExceeded);
-                next = next with { HomeId = home.Id, Stall = FreeStall(home) };
+                next = next with { HomeId = home.Id, Stall = FreeStall(home), TroughSlot = null };
                 _revision++;
                 fact = new AnimalHomeChanged(id, current, next);
                 break;

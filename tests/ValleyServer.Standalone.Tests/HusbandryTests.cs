@@ -40,6 +40,57 @@ internal static class HusbandryTests
         await Travel(e, p, home.RoomId!, (int)tile.X, (int)tile.Y + 1);
     }
 
+    public static Task Troughs() => WithDisk(async store =>
+    {
+        var initial = Ready(1);
+        var home = initial.Entities!.Buildings.Single(b => b.Id == Coop);
+        var hen = new AnimalState(Guid.NewGuid(), AnimalKind.WhiteChicken, Coop, 2, 3, 1) { OwnerId = 1, Stall = 0 };
+        var chick = hen with { Id = Guid.NewGuid(), Stall = 1 };
+        var seed = initial with { Entities = initial.Entities with { Animals = [hen, chick] } };
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: seed))
+        {
+            var p = await JoinFarm(e);
+            var q = await JoinFarm(e, 2);
+            await Grant(e, 5, "cc-178", 3);
+            await Grant(e, 5, "cc-178", 1, id: 2);
+            async Task<FeedAnimal> Feed(Guid player, AnimalState a, int slot)
+            {
+                var actor = await Actor(e, player);
+                return new FeedAnimal(player, a.Id, a.Version, actor.MovementEpoch, 5,
+                    Backpack(await Snapshot(e), actor.PlayerId).Version) { TroughSlot = slot };
+            }
+            await Visit(e, p, hen);
+            await RejectWith(e, await Feed(p, hen, 0), ErrorCode.OutOfReach);
+            await Travel(e, p, home.RoomId!, 9, 4);
+            await RejectWith(e, await Feed(p, hen, 4), ErrorCode.InvalidPayload);
+            await RejectWith(e, await Feed(p, hen, -1), ErrorCode.InvalidPayload);
+            await Visit(e, q, chick);
+            await Travel(e, q, home.RoomId!, 9, 4);
+            var order = await Feed(p, hen, 3);
+            await Apply(e, order);
+            await RejectWith(e, order, ErrorCode.StaleEntity);
+            await RejectWith(e, await Feed(q, chick, 3), ErrorCode.ResourceBusy);
+            var after = await Snapshot(e);
+            var fed = after.Entities!.Animals.Single(a => a.Id == hen.Id);
+            Require(fed.Fed && fed.TroughSlot == 3 && Backpack(after).Slots[5]?.Quantity == 2 &&
+                Backpack(after, 2).Slots[5]?.Quantity == 1, "one trough, one portion");
+            foreach (var invalid in new[] { chick with { TroughSlot = 1 }, chick with { Fed = true, TroughSlot = 3 },
+                chick with { Fed = true, TroughSlot = 4 } })
+                Invalid(after with { Entities = after.Entities with { Animals = [fed, invalid] } });
+            await e.CheckpointAsync("trough before restart");
+        }
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var saved = await Snapshot(restored);
+        Require(saved.Entities!.Animals.Single(a => a.Id == hen.Id) is { Fed: true, TroughSlot: 3 },
+            "lost the occupied trough on restart");
+        await JoinFarm(restored);
+        await Morning(restored);
+        var next = await Snapshot(restored);
+        Require(next.Entities!.Animals.All(a => !a.Fed && a.TroughSlot == null) &&
+            next.Entities.Animals.Single(a => a.Id == hen.Id).Mood == 56 &&
+            Backpack(next).Slots[5]?.Quantity == 2, "dawn should clear slots without charging again");
+    });
+
     public static async Task Purchases()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: Ready(1));
