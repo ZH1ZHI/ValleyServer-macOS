@@ -29,6 +29,7 @@ public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string Resume
     public ImmutableArray<Position> CabinBeds { get; init; } = [];
     public ImmutableArray<WorldDropState> Drops { get; init; } = [];
     public ImmutableArray<WorldObjectState> Objects { get; init; } = [];
+    public ImmutableArray<TreeState> Trees { get; init; } = [];
     public ImmutableArray<MapForage> Forage { get; init; } = [];
     public ImmutableArray<LocationDefinition> StaticLocations { get; init; } = [];
 }
@@ -141,6 +142,7 @@ public sealed partial class ServerEngine
                 .ToImmutableArray(),
             CabinBeds = _players.Values.Where(p => p.HomeLocationId == "Cabin" && ids.Contains(p.HomeLocationId))
                 .OrderBy(p => p.Id).Select(p => p.BedPosition!.Value).ToImmutableArray(),
+            Trees = CaptureTrees().Where(t => t.LocationId == "Farm" && t.Kind == TreeKind.Orchard).ToImmutableArray(),
             Forage = CaptureResources().Where(n => ids.Contains(n.LocationId) && n.Kind == ResourceNodeKind.Forage)
                 .Select(n => new MapForage(n, _locations[n.LocationId].ForageAt(n.Position).Reward)).ToImmutableArray(),
             Drops = _drops.Values.Where(drop => ids.Contains(drop.LocationId)).OrderBy(d => d.Id, StringComparer.Ordinal).ToImmutableArray()

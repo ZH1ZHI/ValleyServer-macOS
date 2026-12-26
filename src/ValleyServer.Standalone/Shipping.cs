@@ -40,6 +40,7 @@ public sealed record ShippingState([property: JsonRequired] long Version, Immuta
             "cc-80" => 25, "cc-86" => 50, "cc-84" => 75, "cc-82" or "cc-536" => 100, "cc-62" => 180,
             "cc-709" => 15, "cc-257" => 150, "cc-420" => 75, "cc-78" => 25,
             "cc-88" => 100, "cc-90" => 75,
+            var id when Orchard.Products.TryGetValue(id, out var fruit) => fruit.SalePrice,
             var id when MarketCrop.Products.TryGetValue(id, out var product) => product.SalePrice,
             var id when FishSpecies.ByItem.TryGetValue(id, out var fish) => fish.Price,
             var id when TravelingCart.ByItem.TryGetValue(id, out var product) => product.BasePrice,

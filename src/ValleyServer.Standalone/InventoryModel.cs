@@ -261,6 +261,10 @@ public static class InventoryModel
         if (definitions.Values.Any(d => d.Tree == TreeKind.Apple) &&
             (!definitions.TryGetValue("apple", out var apple) || !InventoryModel.SupportsResource(apple, TreeState.MaxFruit)))
             throw new InvalidDataException("Invalid apple definition.");
+        foreach (var sapling in definitions.Values.Where(d => d.Tree == TreeKind.Orchard))
+            if (!Orchard.Seeds.TryGetValue(sapling.Id, out var tree) ||
+                !definitions.TryGetValue(tree.ProductId, out var fruit) || !InventoryModel.SupportsResource(fruit, TreeState.MaxFruit))
+                throw new InvalidDataException("Invalid orchard definition.");
         foreach (var seed in definitions.Values)
             if (seed.Crop is { } crop && (!definitions.TryGetValue(crop.Id, out var produce) || !crop.CanProduce(produce)))
                 throw new InvalidDataException("Invalid crop output.");

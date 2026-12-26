@@ -77,6 +77,14 @@ internal static partial class LobbyProtocol
                 _ => throw new InvalidOperationException($"Missing stock item {item.Number}")
             });
         }
+        Objects.Add("cc-91", new(91, "Banana", -79, 150, Edibility: 30));
+        Objects.Add("cc-834", new(834, "Mango", -79, 130, Edibility: 40));
+        foreach (var sapling in Orchard.All)
+        {
+            var product = Objects[sapling.ProductId];
+            Objects.Add(sapling.SeedId, new(sapling.Sapling, product.Name + " Sapling", -74,
+                sapling.Price == 0 ? 850 : sapling.Price / 4));
+        }
         // A cursor purchase creates a new client object. Its protocol name
         // must match the same item on the server before the bag edit is paired.
         foreach (var crop in MarketCrop.All)
@@ -137,6 +145,12 @@ internal static partial class LobbyProtocol
         int minimumCapacity = 10)
     {
         w.Write(count);
+        WriteItemArray(w, slots, count, version, minimumCapacity);
+    }
+
+    private static void WriteItemArray(BinaryWriter w, IReadOnlyList<ItemStack?> slots, int count, NetVersion version,
+        int minimumCapacity = 10)
+    {
         Reference(w, "Netcode.NetArray`2");
         w.Write("StardewValley.Item"); w.Write("Netcode.NetRef`1"); w.Write("StardewValley.Item");
         int capacity = Math.Max(minimumCapacity, (count + 9) / 10 * 10);

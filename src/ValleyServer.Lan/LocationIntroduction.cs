@@ -81,8 +81,14 @@ internal static partial class LobbyProtocol
         }
         Zeros(w, 2 * 4); // projectiles, large terrain features
         var tiles = snapshot.Soil.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
-        w.Write(tiles.Length);
+        var trees = snapshot.Trees.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
+        w.Write(tiles.Length + trees.Length);
         foreach (var tile in tiles) WriteSoil(w, tile);
+        foreach (var tree in trees)
+        {
+            w.Write((float)tree.Position.X); w.Write((float)tree.Position.Y); w.Write((byte)0);
+            WriteFruitTree(w, tree, snapshot.State.Calendar.DayId);
+        }
         WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions,
             location.Id == "Mine" ? mineHealth : snapshot.State.MineTargetHealth ?? 0,
             snapshot.State.Restoration.BusReady);

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
-public enum TreeKind { Oak, Apple }
+public enum TreeKind { Oak, Apple, Orchard }
 
 public sealed record TreeState(Guid Id, string LocationId, Position Position, string SeedId,
     [property: JsonRequired] TreeKind Kind, long PlantedBy, long PlantedDayId,
@@ -13,7 +13,19 @@ public sealed record TreeState(Guid Id, string LocationId, Position Position, st
     public const int MatureStage = 3;
     public const int MaxHealth = 3;
     public const int MaxFruit = 3;
-    public bool IsMature => Stage == MatureStage;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? RipeSince { get; init; }
+    public bool IsMature => Stage == (Kind == TreeKind.Orchard ? Orchard.Days : MatureStage);
+
+    public ItemStack Harvest(long day) => Kind switch
+    {
+        TreeKind.Orchard => new(Orchard.Seeds[SeedId].ProductId, Fruit, ((day - RipeSince!.Value) / 112) switch
+        {
+            0 => ItemQuality.Normal, 1 => ItemQuality.Silver, 2 => ItemQuality.Gold, _ => ItemQuality.Iridium
+        }),
+        TreeKind.Apple => new("apple", Fruit),
+        _ => new(SeedId, 1)
+    };
 
     internal static readonly ImmutableArray<ItemDefinition> Samples =
     [
@@ -25,12 +37,40 @@ public sealed record TreeState(Guid Id, string LocationId, Position Position, st
     internal static string Destination(string location, Position target) =>
         FormattableString.Invariant($"tree:{location}:{target.X}:{target.Y}");
 
-    internal TreeState Advance(Calendar morning, long revision)
+    internal TreeState Advance(Calendar morning, long revision, HashSet<(string, Position)> obstacles)
     {
+        if (Kind == TreeKind.Orchard)
+        {
+            if (!IsMature && Orchard.Ring(Position).Any(p => obstacles.Contains((LocationId, p)))) return this;
+            int stage = Math.Min(Orchard.Days, Stage + 1);
+            int count = stage == Orchard.Days && morning.Season == Orchard.Seeds[SeedId].Season
+                ? Math.Min(MaxFruit, Fruit + 1) : Fruit;
+            if (stage == Stage && count == Fruit) return this;
+            return this with { Stage = stage, Version = revision, Fruit = count,
+                RipeSince = stage == Orchard.Days ? RipeSince ?? morning.DayId : null };
+        }
         if (!IsMature) return this with { Stage = Stage + 1, Version = revision };
         if (Kind == TreeKind.Apple && morning.Season == 0 && Fruit < MaxFruit)
             return this with { Fruit = Fruit + 1, Version = revision };
         return this;
+    }
+
+    private bool ValidGrowth(long day)
+    {
+        if (Kind != TreeKind.Orchard)
+            return RipeSince == null && Stage == Math.Min(MatureStage, day - PlantedDayId)
+                && (Fruit == 0 || Kind == TreeKind.Apple && Fruit <= day - PlantedDayId - MatureStage)
+                && (LastShakenDayId is not long last || last >= PlantedDayId + MatureStage && last <= day && Fruit <= day - last);
+        if (Stage is < 0 or > Orchard.Days || Stage > day - PlantedDayId) return false;
+        if (!IsMature) return Fruit == 0 && RipeSince == null && LastShakenDayId == null;
+        if (RipeSince is not long ripe || ripe < PlantedDayId + Orchard.Days || ripe > day ||
+            LastShakenDayId is long shaken && (shaken < ripe || shaken > day)) return false;
+        // Only the last year is needed to bound uncollected fruit.
+        long first = Math.Max(LastShakenDayId + 1 ?? ripe, day - 111);
+        int expected = 0;
+        for (long d = first; d <= day && expected < MaxFruit; d++)
+            if ((d - 1) / 28 % 4 == Orchard.Seeds[SeedId].Season) expected++;
+        return Fruit == expected;
     }
 
     internal static void Validate(WorldSnapshot world, Dictionary<string, ItemDefinition> definitions,
@@ -53,11 +93,7 @@ public sealed record TreeState(Guid Id, string LocationId, Position Position, st
                 || !occupied.Add((t.LocationId, t.Position)) || string.IsNullOrWhiteSpace(t.SeedId)
                 || !definitions.TryGetValue(t.SeedId, out var seed) || seed.Tree != t.Kind
                 || t.PlantedDayId < 1 || t.PlantedDayId > day || !world.WasPlayer(t.PlantedBy)
-                || t.Stage != Math.Min(MatureStage, day - t.PlantedDayId) || t.Health is < 1 or > MaxHealth
-                || t.Fruit is < 0 or > MaxFruit || (t.Fruit > 0 && (t.Kind != TreeKind.Apple
-                    || t.Fruit > day - t.PlantedDayId - MatureStage))
-                || (t.LastShakenDayId is long shaken && (shaken < t.PlantedDayId + MatureStage || shaken > day
-                    || t.Fruit > day - shaken))
+                || t.Health is < 1 or > MaxHealth || t.Fruit is < 0 or > MaxFruit || !t.ValidGrowth(day)
                 || t.Version <= 0 || t.Version > world.Revision)
                 throw new InvalidDataException("Invalid tree state.");
         }

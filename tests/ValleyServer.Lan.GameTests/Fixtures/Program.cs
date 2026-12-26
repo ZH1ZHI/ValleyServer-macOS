@@ -282,6 +282,38 @@ if (args[0] == "legacy")
         }
     };
 }
+if (args[0] == "orchard")
+{
+    // Start from real planting and settlement operations so the baseline
+    // includes the seed ledger, a mature tree and an unconsumed sapling.
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    var date = new Calendar(1, 1, 1, 600);
+    world = world with
+    {
+        Calendar = date, Conditions = DailyConditions.Create(id, date.DayId), Shop = ShopState.Fresh(date.DayId),
+        Entities = world.Entities with
+        {
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
+            Inventories = world.Entities.Inventories.Replace(bag, bag with
+                { Slots = bag.Slots.SetItem(9, new("sapling-633", 2)).SetItem(10, null) })
+        }
+    };
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-season"), initialWorld: world);
+    var session = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(session));
+    await e.ExecuteAsync(new JoinPlayer(session, 1));
+    if ((await e.ExecuteAsync(new PlantTree(session, new(59, 18), 9, bag.Version, 0))).Kind != ResultKind.Applied)
+        throw new Exception("fixture orchard planting");
+    for (long day = date.DayId; day < date.DayId + 30; day++)
+    {
+        await e.DrainOutboundAsync(session);
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture orchard night");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
 if (args[0] == "field")
     world = world with { Entities = world.Entities! with
     {

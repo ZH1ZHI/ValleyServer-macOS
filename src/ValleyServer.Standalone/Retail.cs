@@ -36,6 +36,7 @@ public static class RetailCatalog
             if (quality != ItemQuality.Normal) return 0;
             return (location, id) switch
             {
+                ("SeedShop", _) when Orchard.Seeds.TryGetValue(id, out var tree) => tree.Price,
                 ("SeedShop", "turnip-seed") => 20,
                 ("SeedShop", "bean-seed") => 60,
                 ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var crop) && crop.SoldOn(day) => crop.Cost,
@@ -53,6 +54,8 @@ public static class RetailCatalog
 
         int price = (location, id) switch
         {
+            ("SeedShop", _) when Orchard.Products.TryGetValue(id, out var fruit) => fruit.SalePrice,
+            ("SeedShop", _) when Orchard.Seeds.TryGetValue(id, out var tree) => tree.Price / 4,
             ("SeedShop", "turnip") => 35, ("SeedShop", "bean") => 40,
             ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var seed) => seed.SeedNumber == 431 ? 20 : seed.Cost / 2,
             ("SeedShop", _) when MarketCrop.Products.TryGetValue(id, out var product) => product.SalePrice,

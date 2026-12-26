@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Optional local Netcode contract tests. Only --windowed starts interactive clients."""
 import argparse
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 import hashlib
 import ipaddress
 import json
@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "rebase", "outdoors", "spring", "woods",
+                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "rebase", "outdoors", "spring", "woods",
                  "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -392,6 +392,11 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               for node in nodes)
               and len(world["ItemFlows"]) == 4 and all(f["RuleReference"].startswith("forage:Farm:")
               for f in world["ItemFlows"]), "Forage ledger and daily resources")
+    elif case == "orchard":
+        trees = sorted(entities["Trees"], key=lambda t: t["Position"]["X"])
+        check(len(trees) == 2 and trees[0]["Fruit"] == 0 and trees[0]["LastShakenDayId"] == 59
+              and trees[1]["Stage"] == 0 and count("cc-613") == [3, 0] and count("sapling-633") == [0, 0]
+              and not entities["Drops"], "orchard ledger, duplicate debris or seed cost")
     elif case == "field":
         soil = entities["Soil"]
         check(world["Calendar"]["DayId"] == 5 and len(soil) == 3 and
@@ -750,7 +755,9 @@ def main():
     if network and args.windowed:
         parser.error("Headless network options and --windowed are mutually exclusive")
     if not args.windowed:
-        os.nice(10)
+        # Some CI hosts disallow even lowering our own scheduling priority.
+        with suppress(PermissionError):
+            os.nice(10)
     cases = set(args.case or CASES)
     # An observation of host-only story behavior is not a passing story test.
     if not args.case:

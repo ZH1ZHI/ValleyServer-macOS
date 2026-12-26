@@ -187,6 +187,40 @@ internal sealed partial class Pair
         Console.WriteLine("PASS loopback original client actions and scoped forage changes across seven outdoor scenes");
     }
 
+    public static void Orchard(int port)
+    {
+        Game1.fruitTreeData = DataLoader.FruitTrees(Game1.content);
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        var mature = new Vector2(59, 18);
+        var young = new Vector2(62, 18);
+        FruitTree Tree(Pair p, Vector2 at) => (FruitTree)p.Map.terrainFeatures[at];
+        foreach (var p in new[] { a, b })
+            Require(Tree(p, mature).treeId.Value == "633" && Tree(p, mature).fruit.Count == 3 &&
+                Tree(p, mature).fruit.All(i => i.ItemId == "613"), "orchard baseline");
+        a.Activate();
+        Tree(a, mature).shake(mature, true);
+        a.SendFarm();
+        a.scene = a.ReceiveMap(false);
+        a.ReceiveBag();
+        b.ReceiveFarm();
+        Require(a.Actor.Items.Any(i => i?.ItemId == "613" && i.Stack == 3) &&
+            a.Map.debris.Count == 0 && Tree(b, mature).fruit.Count == 0, "shared fruit and predicted debris");
+        a.Walk(61, 17, b);
+        a.Activate();
+        a.Map.terrainFeatures.Add(young, new FruitTree("633", 0));
+        a.SendFarm();
+        a.ReceiveBag();
+        b.ReceiveFarm();
+        Require(a.Actor.Items[9] == null && Tree(b, young).daysUntilMature.Value == 28,
+            "sapling debit and shared placement");
+        Console.WriteLine("PASS loopback orchard baseline, real shake, single credit and shared planting");
+    }
+
     public static void Field(int port)
     {
         using var a = new Pair();

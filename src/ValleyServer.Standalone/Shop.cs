@@ -18,6 +18,7 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
         [new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("fishing-rod", 4, 1, 500),
             new("quality-fertilizer", 10, 6, 150), new("cc-178", 40, 20, 50),
             .. TravelingCart.Products.Select(p => new ShopOffer(p.ItemId, 5, 5, p.BasePrice)),
+            .. Orchard.All.Where(t => t.Price > 0).Select(t => new ShopOffer(t.SeedId, 20, 12, t.Price)),
             .. MarketCrop.All.Select(c => new ShopOffer(c.SeedId, 20, 12, c.Cost))];
     public static ShopOffer? Find(string id) => Catalog.FirstOrDefault(o => o.ItemId == id)
         ?? RetailOnly.FirstOrDefault(o => o.ItemId == id);
@@ -36,6 +37,7 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
             "fertilizer" => product.Fertilizer == FertilizerKind.Basic,
             "quality-fertilizer" => product.Fertilizer == FertilizerKind.Quality,
             "retaining-soil" => product.Fertilizer == FertilizerKind.Retaining,
+            _ when Orchard.Seeds.ContainsKey(ItemId) => product.Tree == TreeKind.Orchard,
             "apple-sapling" => product.Tree == TreeKind.Apple,
             "acorn" => product.Tree == TreeKind.Oak && definitions.TryGetValue("wood", out var wood)
                 && InventoryModel.SupportsResource(wood, UnitCost),
