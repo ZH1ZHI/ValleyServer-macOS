@@ -314,6 +314,15 @@ if (args[0] == "orchard")
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
 }
+if (args[0] == "smelting")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    world = world with { Entities = world.Entities with
+    {
+        Inventories = world.Entities.Inventories.Replace(bag, bag with
+            { Slots = bag.Slots.SetItem(1, new("stone", 25)).SetItem(9, new("ore", 25)).SetItem(10, new("cc-382", 1)) })
+    }};
+}
 if (args[0] is "ranch" or "buy-animal")
 {
     var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),

@@ -113,7 +113,7 @@ internal sealed partial class LobbyServer
                 case ObjectAction.Insert when input.Item != null && seen.State.Machine is { Enabled: true, Batch: null }:
                     int ingredient = FindInputSlot(bag, input.Item);
                     accepted = ingredient >= 0 && (await engine.ExecuteAsync(new InsertMachineInput(session.Id,
-                        seen.State.Id, ingredient, bag.Version, seen.Revision))).Kind == ResultKind.Applied;
+                        seen.State.Id, ingredient, bag.Version, seen.Revision) { VisibleSlots = visible })).Kind == ResultKind.Applied;
                     break;
                 case ObjectAction.Collect when seen.State.Machine?.Batch is { Ready: true } batch:
                     accepted = await engine.CollectFarmOutputAsync(session.Id, actor.MovementEpoch,

@@ -639,6 +639,7 @@ internal static class Contracts
                     case "outdoors-resume": Pair.Outdoors(port, true); break;
                     case "rows": Pair.Rows(port); break;
                     case "rebase": Pair.Rebase(port); break;
+                    case "smelting": Pair.Smelting(port); break;
                     case "buy-animal": Pair.RanchShop(port); break;
                     case "ranch": Pair.Ranch(port); break;
                     case "greenhouse": Pair.Greenhouse(port); break;

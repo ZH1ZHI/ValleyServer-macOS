@@ -6,6 +6,71 @@ using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
+    public static void Smelting(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        a.Activate();
+        var who = a.Actor;
+        Require(who.craftingRecipes.ContainsKey("Furnace") && !who.craftingRecipes.ContainsKey("Keg") &&
+            !b.Actor.craftingRecipes.ContainsKey("Furnace"), "ore discovery or unearned recipes");
+        who.Items[1] = ItemRegistry.Create("(BC)13");
+        who.Items[9].Stack -= 20;
+        who.craftingRecipes["Furnace"]++;
+        a.SendBag();
+        a.ReceiveBag();
+        Require(who.Items[1]?.QualifiedItemId == "(BC)13" && who.Items[9].Stack == 5 &&
+            who.craftingRecipes["Furnace"] == 1, "native two-material furnace recipe");
+        var tile = new Vector2(61, 18);
+        var furnace = new StardewValley.Object(tile, "13");
+        furnace.owner.Value = a.id;
+        a.Map.objects.Add(tile, furnace);
+        a.SendFarm();
+        b.ReceiveFarm();
+        a.ReceiveBag();
+        Require(a.Actor.Items[1] == null && b.Map.objects[tile].QualifiedItemId == "(BC)13", "furnace placement");
+        furnace.heldObject.Value = ItemRegistry.Create<StardewValley.Object>("(O)337");
+        furnace.lastOutputRuleId.Value = "Default_CopperOre";
+        furnace.lastInputItem.Value = ItemRegistry.Create("(O)378");
+        furnace.MinutesUntilReady = 1;
+        a.SendFarm();
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveFarm();
+            p.ReceiveFarm();
+            var started = p.Map.objects[tile];
+            Require(started.heldObject.Value?.QualifiedItemId == "(O)334" && started.MinutesUntilReady == 30,
+                "recipe decision must not trust predicted bar, quantity or duration");
+        }
+        a.ReceiveBag();
+        Require(who.Items[9] == null && who.Items[10] == null, "five ore and one coal");
+        for (int i = 2; i >= 0; i--)
+            foreach (var p in new[] { a, b })
+            {
+                p.ReceiveFarm(12500);
+                var active = p.Map.objects[tile];
+                Require(active.MinutesUntilReady == i * 10 && active.readyForHarvest.Value == (i == 0), "furnace time");
+            }
+        b.Activate();
+        var finished = b.Map.objects[tile];
+        finished.heldObject.Value = null;
+        finished.readyForHarvest.Value = finished.showNextIndex.Value = false;
+        b.SendFarm();
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveFarm();
+            p.ReceiveFarm();
+            Require(p.Map.objects[tile].heldObject.Value == null, "empty furnace");
+        }
+        b.ReceiveBag();
+        Require(b.Actor.Items.Single(t => t?.QualifiedItemId == "(O)334").Stack == 1, "missing copper bar");
+        Console.WriteLine("PASS loopback multi-material crafting, native furnace, fuel, clock and peer collection");
+    }
+
     public static void Signs(int port, bool resume)
     {
         using var a = new Pair();

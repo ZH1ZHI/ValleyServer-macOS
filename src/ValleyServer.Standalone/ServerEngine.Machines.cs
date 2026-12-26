@@ -31,16 +31,31 @@ public sealed partial class ServerEngine
         {
             if (machine.Batch != null) return Reject(ErrorCode.ResourceBusy);
             if (bag.Version != insert.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
-            if (insert.SourceSlot < 0 || insert.SourceSlot >= bag.Slots.Length) return Reject(ErrorCode.InvalidSlot);
+            if (insert.SourceSlot < 0 || insert.SourceSlot >= Math.Min(insert.VisibleSlots, bag.Slots.Length)) return Reject(ErrorCode.InvalidSlot);
             if (bag.Slots[insert.SourceSlot] is not { } stack) return Reject(ErrorCode.InsufficientItems);
             var kind = _itemDefinitions[obj.ReturnItem.DefinitionId].Machine!.Value;
             var recipe = MachineRecipe.Find(kind, stack.DefinitionId, _itemDefinitions);
             if (recipe == null) return Reject(ErrorCode.InvalidRecipe);
             var input = stack with { Quantity = recipe.InputCount };
-            var batch = new ProcessingBatch(id, actor.PlayerId, recipe.Id, input, new(recipe.OutputId, 1, stack.Quality),
-                _calendar.Step, _calendar.Step + recipe.Steps, 0);
-            var consumed = ApplyItemFlow(ItemFlowKind.Consume, id, bag.Id, insert.SourceSlot, input, bag.Version, $"machine:{obj.Id}");
-            if (consumed.Kind != ResultKind.Applied) return consumed;
+            var batch = new ProcessingBatch(id, actor.PlayerId, recipe.Id, input, recipe.Result(input, id),
+                _calendar.Step, recipe.Finish(_calendar.Step), 0);
+            // Validate input and fuel against the same immutable backpack. The
+            // fuel receipt is bound to one run, even after its output is collected.
+            var materials = new List<ItemFlowPlan>();
+            if (recipe.NeedsFuel)
+            {
+                var error = PlanMaterials(actor.PlayerId, bag.Version, insert.VisibleSlots, $"fuel:{id:N}",
+                    [new("cc-382", 1)], out materials);
+                if (error != ErrorCode.None) return Reject(error);
+                bag = materials.Single().After;
+            }
+            var consumed = PlanItemFlow(ItemFlowKind.Consume, id, bag.Id, insert.SourceSlot, input, bag.Version,
+                $"machine:{obj.Id}", bag, _revision + materials.Count, out var plan);
+            if (plan == null) return consumed;
+            if (recipe.Rule != null)
+                plan = plan with { Flow = plan.Flow with { Processing = new(recipe.Id, materials.SingleOrDefault()?.Flow.OperationId) } };
+            foreach (var fuel in materials) CommitItemFlow(fuel);
+            CommitItemFlow(plan);
             var running = obj with { Machine = machine with { Batch = batch }, Version = obj.Version + 1 };
             _objects[obj.Id] = running;
             Broadcast(Emit(new MachineInputAccepted(actor.PlayerId, obj.Id, id, input)));
@@ -56,7 +71,7 @@ public sealed partial class ServerEngine
             case CancelProcessing cancel:
                 if (current.Id != cancel.BatchId) return Reject(ErrorCode.StaleEntity);
                 if (current.PlayerId != actor.PlayerId) return Reject(ErrorCode.AccessDenied);
-                if (current.Ready) return Reject(ErrorCode.InvalidPhase);
+                if (current.Ready || MachineRecipe.ById[current.RecipeId].Rule != null) return Reject(ErrorCode.InvalidPhase);
                 slot = cancel.TargetSlot;
                 expected = cancel.ExpectedBackpackVersion;
                 break;

@@ -6,6 +6,7 @@ public sealed record GrantItems(Guid OperationId, string InventoryId, int Slot, 
 public sealed record ConsumeItems(Guid OperationId, string InventoryId, int Slot, ItemStack Item,
     long ExpectedVersion, string Destination);
 
+public sealed record ProcessingCost(string Recipe, Guid? FuelId);
 public enum ItemFlowKind { Grant, Consume }
 // For grants RuleReference is the source and the inventory slot is the destination.
 // For consumption the slot is the source and RuleReference is the destination.
@@ -15,6 +16,8 @@ public sealed record ItemFlow(Guid OperationId, ItemFlowKind Kind, string RuleRe
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RetailReceipt? Retail { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessingCost? Processing { get; init; }
 }
 public sealed record ItemsGranted(ItemFlow Flow) : ServerEvent;
 public sealed record ItemsConsumed(ItemFlow Flow) : ServerEvent;
@@ -56,6 +59,18 @@ internal static class ItemFlowModel
                     && (last.Revision == f.WorldRevision ? last.Version != v : v.Before < last.Version.After)) || v.Before == long.MaxValue || v.After != v.Before + 1
                 || (inventories.TryGetValue(v.InventoryId, out var current) && current.Version < v.After))
                 throw new InvalidDataException("Invalid item flow.");
+            if (f.Processing is { } run)
+            {
+                if (f.Kind != ItemFlowKind.Consume || !f.RuleReference.StartsWith("machine:", StringComparison.Ordinal) ||
+                    string.IsNullOrEmpty(run.Recipe) || !MachineRecipe.ById.TryGetValue(run.Recipe, out var recipe) || recipe.Rule == null ||
+                    f.Item.DefinitionId != recipe.InputId || f.Item.Quantity != recipe.InputCount ||
+                    recipe.NeedsFuel != run.FuelId.HasValue || run.FuelId is Guid key &&
+                    (!seen.TryGetValue(key, out var fuel) || fuel.Kind != ItemFlowKind.Consume ||
+                     fuel.RuleReference != $"fuel:{f.OperationId:N}" || fuel.Item != new ItemStack("cc-382", 1) ||
+                     fuel.WorldRevision + 1 != f.WorldRevision || fuel.Change.InventoryId != f.Change.InventoryId ||
+                     fuel.InventoryVersion.After != f.InventoryVersion.Before))
+                    throw new InvalidDataException("Invalid machine recipe or missing fuel.");
+            }
             if (f.ClosedOperationId is Guid parent)
             {
                 if (world.SchemaVersion < 35 || f.Kind != ItemFlowKind.Grant || !closed.Add(parent)
@@ -122,8 +137,11 @@ internal static class ItemFlowModel
             return cost.RuleReference.StartsWith("pot:", StringComparison.Ordinal) && cost.Item is { DefinitionId: "bait", Quantity: 1 }
                 && grant.Item is { DefinitionId: "river-fish" or "lake-fish", Quantity: 1, Quality: ItemQuality.Normal };
         if (!cost.RuleReference.StartsWith("machine:", StringComparison.Ordinal)) return false;
-        if (grant.RuleReference == $"refund:{cost.OperationId:N}") return returned;
-        return grant.RuleReference == $"output:{cost.OperationId:N}" && MachineRecipe.All.Any(r =>
+        if (grant.RuleReference == $"refund:{cost.OperationId:N}") return returned && cost.Processing == null;
+        if (grant.RuleReference != $"output:{cost.OperationId:N}") return false;
+        if (cost.Processing is { } run)
+            return grant.Item == MachineRecipe.ById[run.Recipe].Result(cost.Item, cost.OperationId);
+        return MachineRecipe.All.Any(r => r.Rule == null &&
             cost.Item.DefinitionId == r.InputId && cost.Item.Quantity == r.InputCount
             && grant.Item == new ItemStack(r.OutputId, 1, cost.Item.Quality));
     }

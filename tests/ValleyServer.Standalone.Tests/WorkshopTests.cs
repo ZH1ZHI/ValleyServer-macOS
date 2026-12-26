@@ -1,0 +1,135 @@
+using System.Collections.Immutable;
+using ValleyServer.Standalone;
+using static FarmFixture;
+
+internal static class WorkshopTests
+{
+    private static WorldSnapshot World() => StandardBundles.WithDefinitions(InitialWorld.Create());
+    private static WorldObjectState Machine(WorldSnapshot w) => w.Entities!.Objects.Single();
+
+    private static async Task<Guid> Place(ServerEngine e, string machine, string input, int count, ItemQuality quality)
+    {
+        var p = await JoinFarm(e);
+        await Grant(e, 2, machine);
+        await Grant(e, 3, input, count, quality);
+        await Apply(e, new PlaceObject(p, 2, new(2, 1), Backpack(await Snapshot(e)).Version));
+        return p;
+    }
+
+    private static async Task Finish(ServerEngine e, Guid p)
+    {
+        for (int i = 0; i < 12; i++)
+        {
+            await e.DrainOutboundAsync(p);
+            if (Machine(await Snapshot(e)).Machine!.Batch!.Ready) return;
+            await Morning(e);
+        }
+        throw new Exception("machine never ready");
+    }
+
+    public static async Task Furnace()
+    {
+        foreach (var (source, quantity, bar, output, steps) in new[]
+        {
+            ("ore", 5, "cc-334", 1, 3), ("cc-380", 5, "cc-335", 1, 12),
+            ("cc-384", 5, "cc-336", 1, 30), ("cc-386", 5, "cc-337", 1, 48),
+            ("cc-80", 1, "cc-338", 1, 9), ("cc-82", 1, "cc-338", 3, 9)
+        })
+        {
+            await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
+            var p = await Place(e, "furnace", source, quantity, ItemQuality.Normal);
+            var empty = await Snapshot(e);
+            string id = Machine(empty).Id;
+            await RejectWith(e, new InsertMachineInput(p, id, 3, 3, 0), ErrorCode.InsufficientItems);
+            Require(Backpack(await Snapshot(e)) == Backpack(empty), "lost ore without coal");
+            await Grant(e, 2, "cc-382", 2);
+            var command = new InsertMachineInput(p, id, 3, 4, 0);
+            await Apply(e, command);
+            await RejectWith(e, command, ErrorCode.StaleEntity);
+            var saved = await Snapshot(e);
+            var batch = Machine(saved).Machine!.Batch!;
+            Require(batch.Output == new ItemStack(bar, output) && batch.FinishStep - batch.StartedStep == steps
+                && Backpack(saved).Slots[3] == null && Backpack(saved).Slots[2] == new ItemStack("cc-382", 1), "furnace recipe");
+            InitialWorld.Validate(saved);
+            var bad = saved with { ItemFlows = saved.ItemFlows!.RemoveAll(f => f.RuleReference.StartsWith("fuel:")) };
+            try { InitialWorld.Validate(bad); throw new Exception("missing coal ledger"); }
+            catch (InvalidDataException) { }
+            await using var loaded = await ServerEngine.CreateAsync(new MemoryStore { Snapshot = saved });
+            var q = await JoinFarm(loaded);
+            for (int tick = 1; tick < steps; tick++)
+            {
+                await loaded.DrainOutboundAsync(q);
+                await loaded.AdvanceClockAsync(TimeSpan.FromSeconds(7));
+            }
+            var hot = await Snapshot(loaded);
+            var almost = Machine(hot);
+            Require(almost.Machine!.Batch!.CompletedSteps == steps - 1 && !almost.Machine.Batch.Ready, $"early ingot {bar}");
+            await RejectWith(loaded, new CollectMachineOutput(q, id, 3, Backpack(hot).Version, almost.Version, batch.Id), ErrorCode.InvalidPhase);
+            await loaded.AdvanceClockAsync(TimeSpan.FromSeconds(7));
+            var ready = await Snapshot(loaded);
+            var collect = new CollectMachineOutput(q, id, 3, Backpack(ready).Version, Machine(ready).Version, batch.Id);
+            await Apply(loaded, collect);
+            await RejectWith(loaded, collect, ErrorCode.StaleEntity);
+            var final = await Snapshot(loaded);
+            Require(Backpack(final).Slots[3] == batch.Output && final.ItemFlows!.Count(f => f.ClosedOperationId == batch.Id) == 1,
+                "missing or duplicated ingot");
+            InitialWorld.Validate(final);
+        }
+    }
+
+    public static async Task Processing()
+    {
+        foreach (var (device, source, count, target, quality) in new[]
+        {
+            ("mayo", "cc-176", 1, "cc-306", ItemQuality.Normal),
+            ("mayo", "cc-182", 1, "cc-306", ItemQuality.Gold),
+            ("mayo", "cc-442", 1, "cc-307", ItemQuality.Normal),
+            ("press", "cc-184", 1, "cc-424", ItemQuality.Normal),
+            ("press", "cc-186", 1, "cc-424", ItemQuality.Gold),
+            ("press", "cc-438", 1, "cc-426", ItemQuality.Gold),
+            ("loom", "cc-440", 1, "cc-428", ItemQuality.Normal),
+            ("oil-maker", "cc-430", 1, "cc-432", ItemQuality.Normal),
+            ("oil-maker", "cc-270", 1, "cc-247", ItemQuality.Normal),
+            ("kiln", "wood", 10, "cc-382", ItemQuality.Normal),
+            ("keg", "cc-304", 1, "cc-303", ItemQuality.Normal),
+            ("keg", "cc-262", 1, "cc-346", ItemQuality.Normal),
+            ("keg", "seed-433", 5, "cc-395", ItemQuality.Normal),
+            ("seed-maker", "cc-254", 1, "seed-479", ItemQuality.Normal)
+        })
+        {
+            await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
+            var p = await Place(e, device, source, count, ItemQuality.Silver);
+            var before = await Snapshot(e);
+            string id = Machine(before).Id;
+            await Apply(e, new InsertMachineInput(p, id, 3, 3, 0));
+            var batch = Machine(await Snapshot(e)).Machine!.Batch!;
+            Require(batch.Input == new ItemStack(source, count, ItemQuality.Silver), $"intake {device} {source}");
+            Require(batch.Output.Quality == quality && (device == "seed-maker"
+                ? batch.Output.Quantity is >= 1 and <= 4 && batch.Output.DefinitionId is "seed-479" or "seed-499" or "cc-770"
+                : batch.Output.DefinitionId == target && ShippingState.Quote(batch.Output) > 0), $"result {device} {source}");
+            await Finish(e, p);
+            var ready = await Snapshot(e);
+            var existing = Machine(ready);
+            var q = await JoinFarm(e, 2);
+            await Travel(e, q, existing.LocationId, 1, 1);
+            await Apply(e, new CollectMachineOutput(q, id, 2, Backpack(ready, 2).Version, existing.Version, batch.Id));
+            var final = await Snapshot(e);
+            Require(Backpack(final, 2).Slots[2] == batch.Output && Machine(final).Machine!.Batch == null, "shared output");
+            InitialWorld.Validate(final);
+        }
+    }
+
+    public static async Task Craft()
+    {
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
+        var p = await JoinFarm(e);
+        await RejectWith(e, new CraftItem(p, "mayo", 1, 0), ErrorCode.SkillLevelTooLow);
+        await Grant(e, 2, "ore", 20);
+        await Grant(e, 3, "stone", 25);
+        await Apply(e, new CraftItem(p, "furnace", 1, 2));
+        var w = await Snapshot(e);
+        Require(Backpack(w).Slots.Any(i => i == new ItemStack("furnace", 1)) && w.Players[0].KnownRecipes.Contains("furnace"),
+            "furnace from local resources");
+        InitialWorld.Validate(w);
+    }
+}

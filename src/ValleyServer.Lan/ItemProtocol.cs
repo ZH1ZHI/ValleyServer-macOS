@@ -46,6 +46,10 @@ internal static partial class LobbyProtocol
             Objects.Add(id, new(number, name, BundleForage.ByItem[id].Category, ShippingState.Quote(new(id, 1)),
                 number == 536 ? "Basic" : "Minerals"));
         }
+        foreach (var m in Workshop.Machines)
+            Objects.TryAdd(m.ItemId, new(m.Number, m.Name, -9, m.Price, "Crafting"));
+        foreach (var product in Workshop.Products.Values)
+            Objects.Add(product.ItemId, new(product.Number, product.Name, product.Category, product.Price, product.Type, product.Food));
         foreach (var product in Ranch.Products.Values)
             Objects.Add(product.ItemId, new(product.Number, product.Name, product.Category, product.Price, Edibility: product.Food));
         foreach (var item in TravelingCart.Products)
