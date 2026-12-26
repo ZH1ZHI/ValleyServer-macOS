@@ -314,6 +314,41 @@ if (args[0] == "orchard")
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
 }
+if (args[0] == "preserves")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    world = world with { Entities = world.Entities with
+    {
+        Inventories = world.Entities.Inventories.Replace(bag, bag with
+            { Slots = bag.Slots.SetItem(0, new("juice-Broccoli", 1)).SetItem(1, new("cc-613", 1))
+                .SetItem(9, new("cc-454", 1)).SetItem(10, new("keg", 1)) })
+    }};
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-batch"), initialWorld: world);
+    var p = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(p));
+    await e.ExecuteAsync(new JoinPlayer(p, 1));
+    foreach (var (slot, raw, x) in new[] { (10, 9, 61), (11, 1, 60) })
+    {
+        var tile = new Position(x, 18);
+        if ((await e.ExecuteAsync(new PlaceObject(p, slot, tile, bag.Version))).Kind != ResultKind.Applied)
+            throw new Exception("fixture device");
+        var entities = (await e.InspectAsync()).World.Entities!;
+        bag = entities.Inventories.Single(b => b.Id == "player:1");
+        var machine = entities.Objects.Single(o => o.Position == tile);
+        if ((await e.ExecuteAsync(new InsertMachineInput(p, machine.Id, raw, bag.Version, machine.Version))).Kind != ResultKind.Applied)
+            throw new Exception("fixture intake");
+        bag = (await e.InspectAsync()).World.Entities!.Inventories.Single(b => b.Id == "player:1");
+    }
+    for (int day = 1; day <= 7; day++)
+    {
+        await e.DrainOutboundAsync(p);
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture aging");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
 if (args[0] == "smelting")
 {
     var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
@@ -417,6 +452,8 @@ if (args[0] is "machines" or "workshop")
     var entities = world.Entities!;
     world = world with { Entities = entities with
     {
+        // Exercise the original short recipe on a pre-extension farm.
+        ItemDefinitions = entities.ItemDefinitions.RemoveAll(d => Workshop.Flavors.ContainsKey(d.Id)),
         Inventories = entities.Inventories.Select(b => b.Id == InventoryModel.BackpackId(1)
             ? b with { Slots = b.Slots.SetItem(9, new("turnip", 2)) } : b).ToImmutableArray()
     }};

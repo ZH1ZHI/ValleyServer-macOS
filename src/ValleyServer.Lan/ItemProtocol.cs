@@ -128,6 +128,9 @@ internal static partial class LobbyProtocol
         Objects.Add("cc-851", new(851, "Magma Cap", -81, 400));
         Objects.Add("cc-852", new(852, "Dragon Tooth", -28, 500));
         AddSpecialCrops();
+        Objects.TryAdd("cc-396", new(396, "Spice Berry", -79, 80, Edibility: 10));
+        Objects.TryAdd("cc-406", new(406, "Wild Plum", -79, 80, Edibility: 10));
+        AddArtisanGoods();
         // The installed client localizes these IDs. Use the same base price as
         // the shipping ledger. Quality is transmitted separately.
         foreach (int number in StandardBundles.ObjectIds)
@@ -222,7 +225,8 @@ internal static partial class LobbyProtocol
     private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null)
     {
         ObjectInfo obj = Objects[item.DefinitionId];
-        ItemHeader(w, item, "Object", obj.Category, obj.Name, obj.Index, obj.WireId);
+        bool flavored = Workshop.Flavors.TryGetValue(item.DefinitionId, out var good);
+        ItemHeader(w, item, flavored ? "Objects.ColoredObject" : "Object", obj.Category, obj.Name, obj.Index, obj.WireId);
         w.Write((float)(forage?.X ?? 0)); w.Write((float)(forage?.Y ?? 0));
         w.Write(0L);
         Text(w, obj.Type);
@@ -237,7 +241,16 @@ internal static partial class LobbyProtocol
             w.Write(64); w.Write(64);
         }
         else Zeros(w, 16);
-        Zeros(w, 8);
+        if (good == null) Zeros(w, 8);
+        else
+        {
+            w.Write(true);
+            w.Write((short)good.Kind);
+            Text(w, good.Parent);
+            Zeros(w, 6);
+            w.Write(PreserveTint(good.Parent));
+            w.Write(false);
+        }
     }
 
     private static void ItemHeader(BinaryWriter w, ItemStack item, string type, int category, string name, int index, string id)

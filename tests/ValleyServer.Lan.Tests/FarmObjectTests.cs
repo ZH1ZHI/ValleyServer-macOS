@@ -131,7 +131,9 @@ internal static class FarmObjectTests
             FarmObjectDelta.Read(Place("preserver", 2), 1) == null &&
             FarmObjectDelta.Read(hit, 1) is { Action: ObjectAction.Remove, Dirt.Add: true, Debris.Item.Id: "sign" } &&
             FarmObjectDelta.Read(Remove("sign", 61), 1) == null &&
-            FarmObjectDelta.Read(input, 1) is { Action: ObjectAction.Insert, Item: "turnip" }, "object intents");
+            FarmObjectDelta.Read(input, 1) is { Action: ObjectAction.Insert, Item: "turnip" } insertion &&
+            insertion.CanInsert("preserver") && !insertion.CanInsert("keg") && insertion.Quality == ItemQuality.Normal,
+            "object intents or cross-machine prediction");
         foreach (var bytes in new[] { placement, hit, jar, input })
             for (int n = 0; n < bytes.Length; n++)
                 Check(FarmObjectDelta.Read(bytes.AsSpan(0, n), 1) == null, "short world object");
@@ -141,6 +143,8 @@ internal static class FarmObjectTests
         var stock = seed.Entities!;
         seed = seed with { Entities = stock with
         {
+            // Legacy jar recipe in a pre-extension save.
+            ItemDefinitions = stock.ItemDefinitions.RemoveAll(d => Workshop.Flavors.ContainsKey(d.Id)),
             Inventories = stock.Inventories.Select(b => b.Id == InventoryModel.BackpackId(1)
                 ? b with { Slots = b.Slots.SetItem(9, new("turnip", 2)) } : b).ToImmutableArray()
         }};

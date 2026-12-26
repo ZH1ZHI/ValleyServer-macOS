@@ -127,6 +127,9 @@ var tests = new (string Name, Func<Task> Run)[]
     ("planting guards and seed consumption", CropTests.Plant),
     ("field batches, split stacks, rollback, harvest race and quest credit", CropTests.Field),
     ("planting race and seasonal gates", CropTests.Race),
+    ("upgrading a farm preserves unfinished legacy batches", WorkshopTests.Legacy),
+    ("flavored preserves, prices, overnight timers and restart", WorkshopTests.Flavors),
+    ("artisan goods can fill exactly the matching community center slots", RestorationTests.ArtisanOfferings),
     ("furnace fuel, metal tiers, quartz, replay and timing", WorkshopTests.Furnace),
     ("livestock processing, seed maker, kiln and keg", WorkshopTests.Processing),
     ("workshop crafting requirements and receipt", WorkshopTests.Craft),
@@ -319,7 +322,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("host cleanup and pickup orders", DropTests.Cleanup),
     ("persisted claim deadlines and v4 migration", DropTests.ClaimPersistence)
 };
-if (args is ["--p1"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(WorkshopTests) || t.Run.Method.DeclaringType == typeof(HusbandryTests) || t.Run.Method.DeclaringType == typeof(RanchTests) || t.Run.Method.DeclaringType == typeof(OrchardTests) ||
+if (args is ["--p1"]) tests = tests.Where(t => t.Run.Method.Name == nameof(RestorationTests.ArtisanOfferings) || t.Run.Method.DeclaringType == typeof(WorkshopTests) || t.Run.Method.DeclaringType == typeof(HusbandryTests) || t.Run.Method.DeclaringType == typeof(RanchTests) || t.Run.Method.DeclaringType == typeof(OrchardTests) ||
     t.Run.Method.DeclaringType == typeof(SpecialCropTests) || t.Run.Method.DeclaringType == typeof(MarketCropTests)).ToArray();
 if (args is ["--restoration"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(RestorationTests)).ToArray();
 if (tests.Length == 0) throw new InvalidOperationException("No tests selected.");

@@ -6,6 +6,54 @@ using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
+    public static void Preserves(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        bool Matches(Item item, string id, string parent, int kind, int price) =>
+            item is StardewValley.Objects.ColoredObject obj && obj.QualifiedItemId == "(O)" + id &&
+            obj.preservedParentSheetIndex.Value == parent && (int)obj.preserve.Value == kind && obj.Price == price;
+
+        a.Activate();
+        Require(Matches(a.Actor.Items[0], "350", "Broccoli", 3, 157), "named ingredient");
+        a.Actor.Items[1] = a.Actor.Items[0];
+        a.Actor.Items[0] = null;
+        a.SendBag();
+        a.ReceiveBag();
+        Require(Matches(a.Actor.Items[1], "350", "Broccoli", 3, 157), "move flavored object");
+        foreach (var (player, x, id, parent, kind, price) in new[]
+        {
+            (b, 61, "348", "454", 0, 1650), (a, 60, "344", "613", 1, 250)
+        })
+        {
+            var tile = new Vector2(x, 18);
+            foreach (var peer in new[] { a, b })
+            {
+                var machine = peer.Map.objects[tile];
+                Require(machine.readyForHarvest.Value && Matches(machine.heldObject.Value, id, parent, kind, price),
+                    "wrong preserved output " + id);
+            }
+            player.Activate();
+            var finished = player.Map.objects[tile];
+            finished.heldObject.Value = null;
+            finished.readyForHarvest.Value = finished.showNextIndex.Value = false;
+            player.SendFarm();
+            foreach (var peer in new[] { a, b })
+            {
+                peer.ReceiveFarm();
+                peer.ReceiveFarm();
+                Require(peer.Map.objects[tile].heldObject.Value == null, "preserved output still present");
+            }
+            player.ReceiveBag();
+            Require(player.Actor.Items.Count(i => Matches(i, id, parent, kind, price)) == 1, "lost product " + id);
+        }
+        Console.WriteLine("PASS loopback flavored products, shared harvest and private inventories");
+    }
+
     public static void Smelting(int port)
     {
         using var a = new Pair();

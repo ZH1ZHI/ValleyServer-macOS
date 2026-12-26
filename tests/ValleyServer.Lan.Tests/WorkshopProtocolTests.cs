@@ -5,8 +5,30 @@ using static TestClients;
 
 internal static class WorkshopProtocolTests
 {
+    private static void Flavors()
+    {
+        foreach (string id in Workshop.Flavors.Keys)
+        {
+            var stack = new ItemStack(id, 3);
+            Check(LobbyProtocol.Mapped(stack), $"not mapped {id}");
+            using var buffer = new MemoryStream();
+            LobbyProtocol.WriteItem(new BinaryWriter(buffer), stack, default);
+            var bytes = buffer.ToArray();
+            var reader = new NetReader(bytes);
+            Check(LobbyProtocol.ReadHint(ref reader, default, out var hint) && hint == ItemHint.From(stack) && reader.End,
+                $"unrecognised {id}");
+            var shortItem = new NetReader(bytes.AsSpan(0, bytes.Length - 1));
+            Check(!LobbyProtocol.ReadHint(ref shortItem, default, out _), "truncated flavored item");
+            bytes[^12] = 0;
+            var forged = new NetReader(bytes);
+            Check(!LobbyProtocol.ReadHint(ref forged, default, out _), "ingredient mismatch");
+        }
+        Console.WriteLine("PASS flavored goods identify parent, type and quantity and reject mismatches");
+    }
+
     public static async Task Run()
     {
+        Flavors();
         var initial = Farm(2500);
         var before = Bag(initial);
         initial = WithBag(initial, before with { Slots = before.Slots

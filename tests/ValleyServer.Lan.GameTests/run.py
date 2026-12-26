@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "ranch", "buy-animal", "smelting", "greenhouse", "rebase", "outdoors", "spring", "woods",
+                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "ranch", "buy-animal", "smelting", "preserves", "greenhouse", "rebase", "outdoors", "spring", "woods",
                  "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -392,6 +392,10 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               for node in nodes)
               and len(world["ItemFlows"]) == 4 and all(f["RuleReference"].startswith("forage:Farm:")
               for f in world["ItemFlows"]), "Forage ledger and daily resources")
+    elif case == "preserves":
+        check(len(entities["Objects"]) == 2 and all(x["Machine"]["Batch"] is None for x in entities["Objects"])
+              and count("wine-454") == [0, 1] and count("jelly-613") == [1, 0] and count("juice-Broccoli") == [1, 0]
+              and sum(1 for f in world["ItemFlows"] if f["ClosedOperationId"]) == 2, "ingredient or ledger mismatch")
     elif case == "smelting":
         machine = entities["Objects"][0]
         check(machine["ReturnItem"]["DefinitionId"] == "furnace" and machine["Machine"]["Batch"] is None

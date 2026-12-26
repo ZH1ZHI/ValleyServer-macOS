@@ -8,6 +8,11 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
     ObjectAction Action, string? Item = null, LocationDelta? Dirt = null, DropDelta? Debris = null)
 {
     public ItemHint? Icon { get; init; }
+    public ItemQuality Quality { get; private init; }
+    private string? Rule { get; init; }
+
+    public bool CanInsert(string machine) => Item != null && Workshop.ByItem.TryGetValue(machine, out var plan) &&
+        MachineRecipe.ByInput.TryGetValue((plan.Kind, Item), out var recipe) && (recipe.Rule ?? "Default_Pickled") == Rule;
 
     public static FarmObjectDelta? Read(ReadOnlySpan<byte> data, long player, FarmScene scene = default)
     {
@@ -47,6 +52,8 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
         if (!r.Valid || creation.Host > clock.Host || creation.Client > clock.Client) return null;
         ObjectAction action;
         string? item = null;
+        string? rule = null;
+        ItemQuality quality = ItemQuality.Normal;
         LocationDelta? till = null;
         DropDelta? debris = null;
         if (operation != NetEdit.Remove && !fields.Only(16, 22)) return null;
@@ -133,17 +140,18 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
                     predicted.String(64) is not ("StardewValley.Objects.ColoredObject" or "StardewValley.Object") ||
                     predicted.Left is < 100 or > 512 ||
                     !InventoryDelta.ReadRef(ref body, clock, out var input) || input == null || !body.Boolean()) return null;
-                string rule = body.String(64);
+                rule = body.String(64);
                 if (body.Int32() <= 0 || !MachineRecipe.All.Any(recipe => recipe.InputId == input.Id &&
                     (recipe.Rule ?? "Default_Pickled") == rule)) return null;
                 action = ObjectAction.Insert;
                 item = input.Id;
+                quality = input.Quality;
             }
             else return null;
             if (!body.End) return null;
         }
         if (fields.Has(22) && !LocationDelta.SkipAudio(ref r)) return null;
-        return r.End ? new(clock, tile, creation, action, item, till, debris) : null;
+        return r.End ? new(clock, tile, creation, action, item, till, debris) { Quality = quality, Rule = rule } : null;
     }
 }
 

@@ -29,6 +29,10 @@ internal static class WorkshopTests
 
     public static async Task Furnace()
     {
+        foreach (var product in Workshop.Products.Values)
+            if (TravelingCart.ByItem.TryGetValue(product.ItemId, out var cart))
+                Require(product.Price == cart.BasePrice && ShippingState.Quote(new(product.ItemId, 1)) == cart.BasePrice,
+                    $"workshop and cart base price differ for {product.ItemId}");
         foreach (var (source, quantity, bar, output, steps) in new[]
         {
             ("ore", 5, "cc-334", 1, 3), ("cc-380", 5, "cc-335", 1, 12),
@@ -116,6 +120,69 @@ internal static class WorkshopTests
             var final = await Snapshot(e);
             Require(Backpack(final, 2).Slots[2] == batch.Output && Machine(final).Machine!.Batch == null, "shared output");
             InitialWorld.Validate(final);
+        }
+    }
+
+    public static async Task Legacy()
+    {
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: InitialWorld.Create());
+        var p = await Place(e, "preserver", "turnip", 1, ItemQuality.Silver);
+        var existing = Machine(await Snapshot(e));
+        await Apply(e, new InsertMachineInput(p, existing.Id, 3, 3, existing.Version));
+        var upgraded = StandardBundles.WithDefinitions(await Snapshot(e));
+        InitialWorld.Validate(upgraded);
+        await using var loaded = await ServerEngine.CreateAsync(new MemoryStore { Snapshot = upgraded });
+        var q = await JoinFarm(loaded);
+        await loaded.AdvanceClockAsync(TimeSpan.FromSeconds(21));
+        var ready = await Snapshot(loaded);
+        var old = Machine(ready);
+        var batch = old.Machine!.Batch!;
+        Require(batch.Ready && batch.Output == new ItemStack("pickled-turnip", 1, ItemQuality.Silver),
+            "legacy batch lost on upgrade");
+        await Apply(loaded, new CollectMachineOutput(q, old.Id, 3, Backpack(ready).Version, old.Version, batch.Id));
+        await Grant(loaded, 2, "turnip");
+        var modern = await Snapshot(loaded);
+        await Apply(loaded, new InsertMachineInput(q, old.Id, 2, Backpack(modern).Version, Machine(modern).Version));
+        var next = Machine(await Snapshot(loaded)).Machine!.Batch!;
+        Require(next.MinutesLeft == 4000 && next.Output == new ItemStack("pickles-24", 1),
+            "upgraded jar still using legacy recipe");
+    }
+
+    public static async Task Flavors()
+    {
+        foreach (var (device, source, target, price, minutes) in new[]
+        {
+            ("preserver", "turnip", "pickles-24", 120, 4000),
+            ("preserver", "cc-613", "jelly-613", 250, 4000),
+            ("preserver", "cc-284", "pickles-284", 250, 4000),
+            ("keg", "cc-454", "wine-454", 1650, 10000),
+            ("keg", "cc-276", "juice-276", 720, 6000),
+            ("keg", "cc-Powdermelon", "wine-Powdermelon", 180, 10000),
+            ("keg", "cc-Broccoli", "juice-Broccoli", 157, 6000)
+        })
+        {
+            await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: World());
+            var p = await Place(e, device, source, 1, ItemQuality.Gold);
+            var before = Machine(await Snapshot(e));
+            await Apply(e, new InsertMachineInput(p, before.Id, 3, 3, before.Version));
+            var start = Machine(await Snapshot(e)).Machine!.Batch!;
+            Require(start.Output == new ItemStack(target, 1) && ShippingState.Quote(start.Output) == price &&
+                start.MinutesLeft == minutes, $"flavored {source} identity, sale value or timer");
+            await Morning(e);
+            var saved = await Snapshot(e);
+            var progress = Machine(saved).Machine!.Batch!;
+            Require(progress.MinutesLeft == minutes - 1440 && progress.Output == start.Output,
+                $"night processing {source} {progress.MinutesLeft}");
+            await using var loaded = await ServerEngine.CreateAsync(new MemoryStore { Snapshot = saved });
+            var q = await JoinFarm(loaded);
+            await Finish(loaded, q);
+            var ready = await Snapshot(loaded);
+            var machine = Machine(ready);
+            await Travel(loaded, q, machine.LocationId, 1, 1);
+            await Apply(loaded, new CollectMachineOutput(q, machine.Id, 3, Backpack(ready).Version, machine.Version, start.Id));
+            var done = await Snapshot(loaded);
+            Require(Backpack(done).Slots[3] == start.Output, "lost preservation identity on reload");
+            InitialWorld.Validate(done);
         }
     }
 

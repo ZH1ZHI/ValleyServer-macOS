@@ -80,7 +80,7 @@ internal sealed class InventoryDelta
             Rod = RodDelta.Read(ref body, slot);
             if (Rod == null) return false;
         }
-        else if (type == 42)
+        else if (type is 42 or 44)
         {
             var flags = body.Take(6);
             if (flags is not [0 or 16 or 64 or 80, 0 or 4, 0, 0, 0 or 4, 0]) return false;
@@ -142,8 +142,9 @@ internal static partial class LobbyProtocol
             ("StardewValley.Objects.Hat", "0") when length == 47 => "hat",
             ("StardewValley.Objects.Boots", "504") when length == 62 => "boots",
             ("StardewValley.Objects.Ring", "516") when length == 52 => "ring",
+            ("StardewValley.Objects.ColoredObject", _) => ReadPreserve(ref item, category, name, id),
             ("StardewValley.Object", _) => Objects.FirstOrDefault(x =>
-                x.Value.WireId == id &&
+                x.Value.WireId == id && !Workshop.Flavors.ContainsKey(x.Key) &&
                 x.Value.Category == category && x.Value.Name == name && x.Value.Type.Length + 80 == suffix).Key,
             _ => null
         };

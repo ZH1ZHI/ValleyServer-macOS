@@ -20,7 +20,7 @@ public sealed record MachineRecipe(string Id, MachineKind Kind, string InputId, 
 
     public static readonly ImmutableDictionary<string, MachineRecipe> ById = All.ToImmutableDictionary(r => r.Id);
     public static readonly ImmutableDictionary<(MachineKind, string), MachineRecipe> ByInput =
-        All.ToImmutableDictionary(r => (r.Kind, r.InputId));
+        All.Where(r => r.Id != "pickle").ToImmutableDictionary(r => (r.Kind, r.InputId));
 
     internal ItemStack Result(ItemStack input, Guid batch)
     {
@@ -47,9 +47,14 @@ public sealed record MachineRecipe(string Id, MachineKind Kind, string InputId, 
         new("pickled-turnip", "Pickled turnip", 99), new("apple-juice", "Apple juice", 99)
     ];
 
-    internal static MachineRecipe? Find(MachineKind kind, string itemId, IReadOnlyDictionary<string, ItemDefinition> items)
+    internal static MachineRecipe? Find(MachineKind kind, string itemId, IReadOnlyDictionary<string, ItemDefinition> items,
+        string? saved = null)
     {
         if (!ByInput.TryGetValue((kind, itemId), out var recipe)) return null;
+        // Pre-extension farms keep their short parsnip batch. On upgrading
+        // the catalog, finish existing work before using the standard recipe.
+        if (kind == MachineKind.Preserver && itemId == "turnip" && (saved == "pickle" || !items.ContainsKey(recipe.OutputId)))
+            recipe = ById["pickle"];
         bool Stackable(string key, int amount) => items.TryGetValue(key, out var item) && !item.IsInstance &&
             item.ChestCapacity == null && !item.PlaceableObject && item.MaxStack >= amount;
         return Stackable(recipe.InputId, recipe.InputCount) && Stackable(recipe.OutputId, recipe.OutputCount)
@@ -95,7 +100,7 @@ public sealed record MachineState([property: JsonRequired] bool Enabled, Process
             if (machine.Batch is not { } batch) continue;
             if (!machine.Enabled || !pending.TryAdd(batch.Id, obj) || obj.Version < 1
                 || !world.Players.Any(p => p.Id == batch.PlayerId) || batch.Input is null
-                || MachineRecipe.Find(kind.Value, batch.Input.DefinitionId, definitions) is not { } recipe
+                || MachineRecipe.Find(kind.Value, batch.Input.DefinitionId, definitions, batch.RecipeId) is not { } recipe
                 || batch.RecipeId != recipe.Id || batch.Input.Quantity != recipe.InputCount
                 || batch.Input.Instance != null || batch.Output != recipe.Result(batch.Input, batch.Id)
                 || batch.StartedStep < 0 || batch.StartedStep > world.Calendar.Step

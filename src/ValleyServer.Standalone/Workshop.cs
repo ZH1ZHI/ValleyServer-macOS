@@ -44,7 +44,7 @@ public static partial class Workshop
     {
         new(380, "Iron Ore", -15, 10), new(382, "Coal", -15, 15), new(384, "Gold Ore", -15, 25),
         new(386, "Iridium Ore", -15, 100), new(334, "Copper Bar", -15, 60), new(335, "Iron Bar", -15, 120),
-        new(336, "Gold Bar", -15, 250), new(337, "Iridium Bar", -15, 100), new(338, "Refined Quartz", -15, 50),
+        new(336, "Gold Bar", -15, 250), new(337, "Iridium Bar", -15, 1000), new(338, "Refined Quartz", -15, 50),
         new(306, "Mayonnaise", -26, 190, 20), new(307, "Duck Mayonnaise", -26, 375, 30),
         new(424, "Cheese", -26, 230, 50), new(426, "Goat Cheese", -26, 400, 50), new(428, "Cloth", -26, 470),
         new(247, "Oil", 0, 100, 5), new(432, "Truffle Oil", -26, 1065, 15),
@@ -60,7 +60,8 @@ public static partial class Workshop
 
     internal static IEnumerable<ItemDefinition> Definitions => Machines
         .Select(m => new ItemDefinition(m.ItemId, m.Name, 99, PlaceableObject: true, Machine: m.Kind))
-        .Concat(Products.Values.OrderBy(p => p.Number).Select(p => new ItemDefinition(p.ItemId, p.Name, 999)));
+        .Concat(Products.Values.OrderBy(p => p.Number).Select(p => new ItemDefinition(p.ItemId, p.Name, 999)))
+        .Concat(Flavors.Values.OrderBy(p => p.ItemId, StringComparer.Ordinal).Select(p => new ItemDefinition(p.ItemId, p.ItemId, 999)));
 
     internal static IEnumerable<MachineRecipe> Processes()
     {
@@ -94,6 +95,7 @@ public static partial class Workshop
         yield return Process(MachineKind.Keg, "cc-304", 1, "cc-303", 2250, "Default_Hops");
         yield return Process(MachineKind.Keg, "seed-433", 5, "cc-395", 120, "Default_CoffeeBeans");
         yield return Process(MachineKind.Keg, "cc-340", 1, "cc-459", 600, "Default_Honey");
+        foreach (var good in Flavors.Values.OrderBy(p => p.ItemId, StringComparer.Ordinal)) yield return good.Recipe();
         var seeds = new[] { ("turnip", "turnip-seed"), ("bean", "bean-seed") }
             .Concat(MarketCrop.All.Select(c => (c.ProductId, c.SeedId)))
             .Concat(SpecialCrop.All.Where(c => c.Seed is not ("433" or "885")).Select(c => (c.ProductId, c.SeedId)));

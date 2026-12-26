@@ -35,11 +35,13 @@ internal sealed partial class LobbyServer
         return true;
     }
 
-    private static int FindInputSlot(InventoryState bag, string id)
+    private static int FindInputSlot(InventoryState bag, string id, ItemQuality? quality = null)
     {
+        bool Matches(int index) => bag.Slots[index] is { } item && item.DefinitionId == id &&
+            (!quality.HasValue || item.Quality == quality);
         int count = Math.Min(bag.Slots.Length, LobbyProtocol.SlotCount(bag));
-        return bag.ActiveSlot is int index && index < count && bag.Slots[index]?.DefinitionId == id ? index :
-            Enumerable.Range(0, count).FirstOrDefault(i => bag.Slots[i]?.DefinitionId == id, -1);
+        return bag.ActiveSlot is int index && index >= 0 && index < count && Matches(index) ? index :
+            Enumerable.Range(0, count).FirstOrDefault(Matches, -1);
     }
 
     private async Task<bool> ApplyObjectAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
@@ -111,7 +113,8 @@ internal sealed partial class LobbyServer
                     accepted = true;
                     break;
                 case ObjectAction.Insert when input.Item != null && seen.State.Machine is { Enabled: true, Batch: null }:
-                    int ingredient = FindInputSlot(bag, input.Item);
+                    if (!input.CanInsert(seen.State.ReturnItem.DefinitionId)) break;
+                    int ingredient = FindInputSlot(bag, input.Item, input.Quality);
                     accepted = ingredient >= 0 && (await engine.ExecuteAsync(new InsertMachineInput(session.Id,
                         seen.State.Id, ingredient, bag.Version, seen.Revision) { VisibleSlots = visible })).Kind == ResultKind.Applied;
                     break;
