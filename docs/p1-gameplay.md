@@ -42,6 +42,8 @@
 
 一份干草会分给舍内一只尚未喂食的动物，食槽占用保留至次日。动物成熟度、心情、喂食和生产间隔都会影响产出。未收的产物会保留，多人同时拾取时只有一人获得物品和采集奖励。猪产松露还需开动物门，并且是非冬季的晴天或有风天气。
 
+**铺草**　在皮埃尔的杂货店买 100g 的草籽（物品 297），走到农场动物门附近，选中后在相邻空地上使用一次。1,000g 的同名配方暂未接入。非冬季每个原有草丛每夜最多向相邻空格扩散一格。联机农场最多保留 256 格牧草，铺设失败会同步服务端背包。旧档缺少物品定义时，先按下文说明在副本上执行 `--extend-farm`。
+
 **放牧**　在非冬季的晴天或有风天气打开动物门。08:00 至 17:00 前，未施工的鸡舍和畜棚会依次放出动物。每过十个游戏分钟，动物在门前六格范围内走一步，绕开建筑、玩家、作物和障碍物，寻找可达的牧草。吃掉一格即算当天已进食，已吃过干草的动物不再消耗牧草。站在舍内输入 `!animals` 可查室外位置。室外可以抚摸，产蛋和食槽仍留在舍内。
 
 17:00 开始回舍。动物仍在外时不能关门。若回程被堵，19:00 将其送回栏位。换天或重启同样回舍，保存的进食和地块状态照常生效。当前未覆盖繁殖、全图漫游或连续行走动画。
@@ -159,6 +161,8 @@ Enter commands beginning with `!` in **in-game chat**. X and Y are map tile coor
 | Milk and sheep wool | Select the Milk Pail for a cow or goat, or Shears for a sheep, then use the tool | `!collect ID` with the required tool in your bag |
 
 Each portion feeds one unfed animal in that room. The trough slot stays occupied until morning. Maturity, mood, feeding and production intervals affect output. Uncollected produce stays available. When players claim the same item together, only one gets the item and experience. Pigs also require an open animal door and a sunny or windy day outside winter.
+
+**Planting grass**　Buy Grass Starter (item 297, 100g) from Pierre. Use it on an adjacent empty farm tile near an animal door. The 1,000g recipe is unsupported. Outside winter each existing patch can spread to one adjacent tile overnight. LAN farms allow up to 256 patches. A rejected placement restores the authoritative inventory. If an older save lacks the item definition, use `--extend-farm` on a copy as described below.
 
 **Grazing**　Open the animal door on a sunny or windy day outside winter. From 08:00 until 17:00, animals can leave a completed coop or barn one at a time. Each ten-minute game tick moves them one tile within six tiles of the door. They avoid players, crops, buildings and obstacles and seek reachable grass. One patch feeds one animal for the day. A hay meal prevents a second meal. Use `!animals` inside to see outdoor positions. Pet animals outside and collect eggs or refill troughs inside.
 

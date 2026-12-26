@@ -62,7 +62,8 @@ internal sealed partial class Pair
                 var store = Game1.activeClickableMenu as ShopMenu;
                 string shop = map.Name switch { "Forest" => "Traveler", "ScienceHouse" => "Carpenter", _ => map.Name };
                 Require(store?.ShopId == shop, "no merchandise " + context);
-                var (item, offer) = store.itemPriceAndStock.Single(s => s.Key is Item i && i.QualifiedItemId == qualified);
+                var (item, offer) = store.itemPriceAndStock.Single(s => s.Key is Item i &&
+                    i.QualifiedItemId == qualified && i is not StardewValley.Object { IsRecipe: true });
                 Require(offer.Price == price && offer.Stock >= count, "stock or price " + context);
                 if (map.Name != "Forest") Console.WriteLine($"COUNTER {context} unit {price} buyer {who.id}");
                 ClickShelf(who, store, item, price, count, slot);

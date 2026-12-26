@@ -50,6 +50,8 @@ public sealed record ResourceNode(string LocationId, Position Position, [propert
 }
 
 // Host rules seed the first grass patch and place debris. Subsequent growth runs at dawn.
+public sealed record PlantGrassStarter(Guid SessionId, Position Target, int SourceSlot, long ExpectedBackpackVersion,
+    long ExpectedMovementEpoch) : AwakePlayerCommand(SessionId);
 public sealed record SpreadGrass(string LocationId, Position Target, long ExpectedWorldRevision);
 public sealed record GenerateDebris(string LocationId, Position Target, ResourceNodeKind Kind, long ExpectedWorldRevision);
 public sealed record CutGrass(Guid SessionId, Position Target, long ExpectedBackpackVersion, long ExpectedVitalsVersion,

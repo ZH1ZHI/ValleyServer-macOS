@@ -147,6 +147,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("animal products, winter, missing tools, collector races and invalid saves", HusbandryTests.Conflicts),
     ("animal tool selection, range, inventory space and replay", HusbandryTests.ActiveTools),
     ("ground produce, stall spacing, quality and pickup reach", HusbandryTests.Ground),
+    ("grass starter purchase, placement, shared space and growth", HusbandryTests.Starter),
     ("pasture herd, reserved tiles, fair exits and bounded walking", HusbandryTests.Traffic),
     ("pasture route, shared grass, stale movement and restart", HusbandryTests.Pasture),
     ("ranch door, weather, obstructions, traffic and evening return", HusbandryTests.Return),

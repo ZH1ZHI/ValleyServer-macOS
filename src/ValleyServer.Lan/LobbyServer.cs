@@ -316,6 +316,8 @@ internal sealed partial class LobbyServer
                 }
                 if (ChestDelta.Read(packetData, actor.PlayerId, scene) is { } chest)
                     return await ApplyChestAsync(connection, session, actor, chest);
+                if (actor.LocationId == "Farm" && GrassStarterDelta.Read(packetData, actor.PlayerId) is { } grass)
+                    return await ApplyGrassStarterAsync(connection, session, actor, grass);
                 if (actor.LocationId == "Farm" && OrchardDelta.Read(packetData, actor.PlayerId) is { } orchard)
                     return await ApplyOrchardAsync(connection, session, actor, orchard);
                 var soil = LocationDelta.ReadBatch(packetData, actor.PlayerId);

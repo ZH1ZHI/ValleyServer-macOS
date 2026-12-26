@@ -21,14 +21,14 @@ from farm_snapshot import check, read_snapshot
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
-P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "workshop",
+P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
 LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu-goat", "menu-sheep",
                    "menu-pig", "animal-separate", "animal-race")
 MENU_CASES = ("carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
               "deluxe-coop", "deluxe-barn", *LIVESTOCK_CASES)
 RANCH_EXTRA = ("barn-tools", "ranch-supplies")
-RANCH_CASES = ("ranch", "buy-animal", "pasture", *RANCH_EXTRA)
+RANCH_CASES = ("ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", *RANCH_EXTRA)
 RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken")
 # These stages require the saved world from their base case. Only LAN
 # callers select them directly. Local runs schedule them automatically.
@@ -519,12 +519,19 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [30, 0]
               and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 3,
               "barn harvest, ownership, experience, quality, tools or ledger")
+    elif case in ("grass-starter", "grass-bag"):
+        grass = [n for n in entities["Resources"] if n["Kind"] == 0]
+        check(len(grass) == 1 and grass[0]["LocationId"] == "Farm" and grass[0]["Position"]["X"] == 60
+              and grass[0]["Position"]["Y"] == 21 and count("grass-starter") == [0, 0]
+              and world["Wallet"]["Gold"]["0"] == 400
+              and sum(f["RuleReference"] == "grass:plant" for f in world["ItemFlows"]) == 1,
+              "starter quantity, tile, ledger or shared balance")
     elif case == "pasture":
         animal = entities["Animals"][0]
         check(len(entities["Animals"]) == 1 and animal["Fed"] and animal["Petted"]
               and animal.get("TroughSlot") is None and animal["Friendship"] == 5
               and animal["Produce"]["Item"]["DefinitionId"] == "cc-176"
-              and not any(n["Kind"] == "Grass" for n in entities["Resources"])
+              and not any(n["Kind"] == 0 for n in entities["Resources"])
               and count("cc-178") == [1, 0] and world["Calendar"]["TimeOfDay"] >= 1710
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [5, 0],
               "outdoor grazing must preserve the egg and hay and award only one pet")

@@ -11,6 +11,7 @@ server rules, refreshed daily. A sale does not replenish stock.
 | --- | --- | --- | --- | --- | --- |
 | SeedShop | Parsnip Seeds / 防风草种子 | 472 | 20 | 10 | 20, 12 |
 | SeedShop | Bean Starter / 青豆种子 | 473 | 60 | 30 | 12, 8 |
+| SeedShop | Grass Starter / 草籽 | 297 | 100 | 50 | 999, 999 |
 | SeedShop | Basic Fertilizer / 初级肥料 | 368 | 100 (day 15+ / 第 15 天起) | 2 | 10, 6 |
 | SeedShop | Quality Fertilizer / 高级肥料 | 369 | 150 (year 2+ / 第 2 年起) | 10 | 10, 6 |
 | SeedShop | Basic Retaining Soil / 初级保湿土 | 370 | 100 (day 15+ / 第 15 天起) | 4 | 6, 3 |

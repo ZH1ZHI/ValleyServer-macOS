@@ -39,7 +39,7 @@ public sealed partial class ServerEngine
                 continue;
             }
             bool Free(Position p) => Math.Abs(p.X - exit.X) <= PastureRadius && Math.Abs(p.Y - exit.Y) <= PastureRadius &&
-                !occupied.Contains(p) && !blocked.Contains(p) && !_options.FarmExclusions.Contains(p) &&
+                !occupied.Contains(p) && !blocked.Contains(p) && _options.InPasture(p) &&
                 BuildingState.Suitable(_locations["Farm"], p) &&
                 (!_occupancy.Contains(("Farm", p)) || grass.Contains(p));
             Position next;

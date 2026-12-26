@@ -152,7 +152,8 @@ public sealed partial class ServerEngine
             Herd = _animals.Values.Where(a => a.Stall != null).OrderBy(a => a.HomeId).ThenBy(a => a.Stall).ToImmutableArray(),
             Pasture = _animalPositions.Values.Where(p => p.LocationId == "Farm" && _animals[p.AnimalId].Stall != null)
                 .ToImmutableDictionary(p => p.AnimalId, p => p.Position),
-            Grass = _resources.Values.Where(n => n.LocationId == "Farm" && n.Kind == ResourceNodeKind.Grass)
+            Grass = _resources.Values.Where(n => n.LocationId == "Farm" && n.Kind == ResourceNodeKind.Grass &&
+                    _options.InPasture(n.Position))
                 .OrderBy(n => n.Position.Y).ThenBy(n => n.Position.X).ToImmutableArray(),
             Ranches = _buildings.Values.Where(b => b.IsRanch).OrderBy(b => b.Id).ToImmutableArray(),
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))

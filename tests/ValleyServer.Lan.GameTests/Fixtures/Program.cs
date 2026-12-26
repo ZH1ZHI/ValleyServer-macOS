@@ -37,6 +37,16 @@ if (args[0] is "fish-counter" or "smith-counter")
         })
     };
 }
+if (args[0] is "grass-starter" or "grass-bag")
+{
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 930 }, Revision = 25,
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 500) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "SeedShop", ResumePosition = new(3 + p.Id, 19.25) }).ToImmutableArray()
+    };
+}
 if (args[0] is "retail" or "retail-separate")
 {
     var inventories = world.Entities!.Inventories;

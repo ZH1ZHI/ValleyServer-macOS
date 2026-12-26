@@ -27,7 +27,11 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
         ServerEngine.CreateAsync(store, new ServerOptions
         {
             // A loaded save can be extended to add the greenhouse later.
-            FarmExclusions = FarmScene.FixedFarmTiles(greenhouse: true, cabin: true).ToImmutableHashSet(),
+            FarmExclusions = FarmScene.FixedFarmTiles(greenhouse: true, cabin: true)
+                .Concat(Travel.FarmArrivals).ToImmutableHashSet(),
+            // Bound overnight spreading and the resulting full-map introduction.
+            PastureSize = (ClientMap.Supported["Farm"].Width, ClientMap.Supported["Farm"].Height),
+            MaxFarmGrass = 256,
             ReusableFarmTools = true, UseRosterCapacity = true, MaxPlayers = LobbySnapshot.MaxPlayers
         }, initialWorld);
 

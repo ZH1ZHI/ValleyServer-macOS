@@ -27,6 +27,11 @@ public sealed partial class ServerEngine
             return Reject(ErrorCode.OutOfSeason);
         if (!ResourceNode.CanPlace(land, target, kind) || _occupancy.Contains((location, target))
             || _members[location].Any(id => TileOf(_online[id].Position) == target)) return Reject(ErrorCode.PositionBlocked);
+        if (kind == ResourceNodeKind.Grass && location == "Farm")
+        {
+            var error = CheckGrassTile(target);
+            if (error != ErrorCode.None) return Reject(error);
+        }
         if (!_itemDefinitions.TryGetValue(ResourceNode.Output(kind), out var output) || !InventoryModel.SupportsResource(output, 1))
             return Reject(ErrorCode.InvalidPayload);
         var node = new ResourceNode(location, target, kind, _calendar.DayId, ++_revision);
@@ -44,7 +49,37 @@ public sealed partial class ServerEngine
 
     private static Position TileOf(Position p) => new(Math.Floor(p.X), Math.Floor(p.Y));
 
-    private static WorldSnapshot SpreadOvernight(WorldSnapshot world)
+    private ErrorCode CheckGrassTile(Position tile)
+    {
+        if (!_options.InPasture(tile) ||
+            _animalPositions.Values.Any(a => a.LocationId == "Farm" && TileOf(a.Position) == tile))
+            return ErrorCode.PositionBlocked;
+        return _resources.Values.Count(n => n.LocationId == "Farm" && n.Kind == ResourceNodeKind.Grass) >= _options.MaxFarmGrass
+            ? ErrorCode.CapacityExceeded : ErrorCode.None;
+    }
+
+    private CommandResult PlantGrass(PlantGrassStarter request)
+    {
+        var error = CheckActor(request.SessionId, request.ExpectedMovementEpoch, out var actor);
+        if (error != ErrorCode.None) return Reject(error);
+        if (actor.LocationId != "Farm") return Reject(ErrorCode.InvalidLocation);
+        var tile = request.Target;
+        error = CheckPlacement(actor, tile);
+        if (error != ErrorCode.None) return Reject(error);
+        if (!SoilTile.CanTill(_locations["Farm"], tile)) return Reject(ErrorCode.PositionBlocked);
+        error = CheckGrassTile(tile);
+        if (error != ErrorCode.None) return Reject(error);
+        var cost = ConsumeResource(actor.PlayerId, request.SourceSlot, request.ExpectedBackpackVersion,
+            "grass-starter", 1, "grass:plant", out _);
+        if (cost.Kind != ResultKind.Applied) return cost;
+        var patch = new ResourceNode("Farm", tile, ResourceNodeKind.Grass, _calendar.DayId, _revision);
+        _resources.Add(("Farm", tile), patch);
+        _occupancy.Add(("Farm", tile));
+        Broadcast(Emit(new GrassSpread(_calendar.DayId, [patch])));
+        return Applied();
+    }
+
+    private static WorldSnapshot SpreadOvernight(WorldSnapshot world, ServerOptions options)
     {
         var entities = world.Entities!;
         bool spread = world.Calendar.Season != 3 && entities.Resources.Any(n => n.Kind == ResourceNodeKind.Grass);
@@ -71,14 +106,18 @@ public sealed partial class ServerEngine
                     nodes.Add(new(land.Id, site.Tile, ResourceNodeKind.Forage, world.Calendar.DayId, world.Revision));
         }
         // Use the original sorted list only. New grass cannot spread again during this night.
+        int patches = nodes.Count(n => n.LocationId == "Farm" && n.Kind == ResourceNodeKind.Grass);
         foreach (var source in entities.Resources)
         {
-            if (!spread || source.Kind != ResourceNodeKind.Grass) continue;
+            if (!spread || source.Kind != ResourceNodeKind.Grass ||
+                source.LocationId == "Farm" && (patches >= options.MaxFarmGrass || !options.InPasture(source.Position))) continue;
             var land = locations[source.LocationId];
             var (x, y) = source.Position;
             foreach (var target in new Position[] { new(x, y-1), new(x+1, y), new(x, y+1), new(x-1, y) })
             {
+                if (land.Id == "Farm" && !options.InPasture(target)) continue;
                 if (!SoilTile.CanTill(land, target) || !occupied.Add((land.Id, target))) continue;
+                if (land.Id == "Farm") patches++;
                 nodes.Add(new(land.Id, target, ResourceNodeKind.Grass, world.Calendar.DayId, world.Revision));
                 break;
             }

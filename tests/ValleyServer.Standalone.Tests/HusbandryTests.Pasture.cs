@@ -124,6 +124,60 @@ internal static partial class HusbandryTests
         });
     }
 
+    public static Task Starter() => WithDisk(async store =>
+    {
+        var seed = Meadow(time: 1000);
+        var blocked = new Position(7, 10);
+        var patch = new Position(7, 11);
+        var options = new ServerOptions { FarmExclusions = [blocked], PastureSize = (8, 15), MaxFarmGrass = 2 };
+        Require(ShopOffer.Find("grass-starter") is { UnitCost: 100 } offer &&
+            offer.Available(seed.Entities!.ItemDefinitions.ToDictionary(x => x.Id)) &&
+            RetailCatalog.UnitPrice("SeedShop", "grass-starter", false, ItemQuality.Normal, 6) == 100 &&
+            RetailCatalog.UnitPrice("AnimalShop", "grass-starter", false, ItemQuality.Normal, 6) == 0 &&
+            RetailCatalog.UnitPrice("SeedShop", "grass-starter", false, ItemQuality.Gold, 6) == 0, "grass counter");
+        await using (var e = await ServerEngine.CreateAsync(store, options, seed))
+        {
+            var a = await JoinFarm(e);
+            var b = await JoinFarm(e, 2);
+            await Grant(e, 5, "grass-starter", 2);
+            await Grant(e, 5, "grass-starter", id: 2);
+            await Travel(e, a, "Farm", 6, 11);
+            await Travel(e, b, "Farm", 8, 11);
+            async Task<PlantGrassStarter> Place(Guid session)
+            {
+                var p = await Actor(e, session);
+                return new(session, patch, 5, Backpack(await Snapshot(e), p.PlayerId).Version, p.MovementEpoch);
+            }
+            await Host(e.SpreadGrassAsync(new("Farm", blocked, (await Snapshot(e)).Revision)), ErrorCode.PositionBlocked);
+            await Host(e.SpreadGrassAsync(new("Farm", new(8, 12), (await Snapshot(e)).Revision)), ErrorCode.PositionBlocked);
+            await Host(e.SpreadGrassAsync(new("Farm", new(5, 15), (await Snapshot(e)).Revision)), ErrorCode.PositionBlocked);
+            var order = await Place(a);
+            await RejectWith(e, order with { Target = blocked }, ErrorCode.PositionBlocked);
+            await RejectWith(e, order with { Target = new(36, 32) }, ErrorCode.OutOfReach);
+            await RejectWith(e, order with { Target = new(6, 11) }, ErrorCode.PositionBlocked);
+            await RejectWith(e, order with { SourceSlot = 4 }, ErrorCode.InsufficientItems);
+            await RejectWith(e, order with { ExpectedMovementEpoch = 0 }, ErrorCode.StaleUpdate);
+            await Apply(e, order);
+            await RejectWith(e, order with { Target = new(7, 12) }, ErrorCode.StaleInventory);
+            await RejectWith(e, await Place(b), ErrorCode.PositionBlocked);
+            var planted = await Snapshot(e);
+            Require(Backpack(planted).Slots[5]?.Quantity == 1 && Backpack(planted, 2).Slots[5]?.Quantity == 1 &&
+                planted.Entities!.Resources.Single().Position == patch, "starter spent more than once");
+            await Morning(e);
+            var next = await Snapshot(e);
+            Require(next.Entities!.Resources.Length == 2 && next.Entities.Resources.All(n => n.Position != blocked && n.Position.X < 8),
+                "spread onto a fixed fixture");
+            await Host(e.SpreadGrassAsync(new("Farm", new(5, 14), next.Revision)), ErrorCode.CapacityExceeded);
+            await Travel(e, a, "Farm", 6, 14);
+            await RejectWith(e, (await Place(a)) with { Target = new(5, 14) }, ErrorCode.CapacityExceeded);
+            await Morning(e);
+        }
+        await using var restored = await ServerEngine.CreateAsync(store, options);
+        var saved = await Snapshot(restored);
+        Require(saved.Entities!.Resources.Length == 2 && Backpack(saved).Slots[5]?.Quantity == 1 &&
+            saved.ItemFlows!.Count(row => row.RuleReference == "grass:plant") == 1, "growth beyond cap or another debit");
+    });
+
     public static Task Traffic() => WithDisk(async store =>
     {
         var seed = Meadow(12);

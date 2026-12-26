@@ -14,7 +14,7 @@ class P1NetworkTests(unittest.TestCase):
         self.assertIsNone(options.lan_p1)
         self.assertTrue(options.impaired)
         self.assertCountEqual(options.network_case, (
-            "field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "workshop",
+            "field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining"))
         self.assertEqual(len(run.NETWORK_CASES), len(set(run.NETWORK_CASES)))
         self.assertEqual(run.parse_options(["--network-case", "field"]).network_case, ["field"])
@@ -28,7 +28,7 @@ class P1NetworkTests(unittest.TestCase):
 
     def test_ranch_selection_and_lan_restart_are_explicit(self):
         selected = run.parse_options(["--network-case", "ranch-controls", "--network-case", "ranch"])
-        self.assertEqual(selected.network_case, ["ranch", "buy-animal", "pasture", "barn-tools", "ranch-supplies"])
+        self.assertEqual(selected.network_case, ["ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "barn-tools", "ranch-supplies"])
         combined = run.parse_options(["--network-case", "ranch-controls", "--network-case", "p1"])
         self.assertCountEqual(combined.network_case, (*run.P1_CASES, "barn-tools", "ranch-supplies"))
         endpoint = ["--lan-p1", "10.0.0.10:24761", "--network-case"]

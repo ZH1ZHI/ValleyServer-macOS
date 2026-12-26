@@ -6,6 +6,50 @@ using StardewValley.TerrainFeatures;
 
 internal sealed partial class Pair
 {
+    private static string GrassStarter(int port, Pair a, Pair b, bool bagFirst)
+    {
+        a.Join(port, 1, "SeedShop");
+        b.Join(port, 2, "SeedShop");
+        b.Peer(1);
+        a.Peer(2);
+        new ForageWalk(a, b, a.outside.Value).StartPasture(bagFirst);
+        return "seed shop purchase, grass placed on a shared farm and one starter consumed";
+    }
+
+    private sealed partial class ForageWalk
+    {
+        internal void StartPasture(bool bagFirst)
+        {
+            Buy(a, 9, "297", 100);
+            Go("Town");
+            Go("BusStop");
+            Go("Farm");
+            var tile = new Vector2(60, 21);
+            Approach(a, 60, 20, 0);
+            a.Activate();
+            Game1.currentLocation = a.Actor.currentLocation = a.Map;
+            a.owner.MarkClean();
+            a.owner.TickTree();
+            a.Actor.CurrentToolIndex = 9;
+            a.SendBag();
+            b.PeerEdit(1);
+            Game1.floorPathData ??= DataLoader.FloorsAndPaths(Game1.content);
+            var starter = (StardewValley.Object)a.Actor.Items[9];
+            Require(starter.QualifiedItemId == "(O)297" && starter.placementAction(a.Map, (int)tile.X * 64,
+                (int)tile.Y * 64, a.Actor) && a.Map.terrainFeatures[tile] is Grass, "original grass placement");
+            a.Actor.reduceActiveItemByOne();
+            Console.WriteLine("CHECK starter placed at " + tile);
+            if (bagFirst) a.SendBag();
+            a.SendFarm();
+            if (!bagFirst) a.SendBag();
+            a.ReceiveBag();
+            b.PeerEdit(1);
+            b.ReceiveFarm();
+            Require(a.Actor.Items[9] == null && a.Map.terrainFeatures[tile] is Grass &&
+                b.Map.terrainFeatures[tile] is Grass, "grass starter debit and shared terrain");
+        }
+    }
+
     private static string Pasture(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);

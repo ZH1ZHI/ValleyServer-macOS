@@ -44,6 +44,7 @@ public static partial class Ranch
 
     internal static IEnumerable<ItemDefinition> Definitions =>
         Products.Values.OrderBy(p => p.Number).Select(p => new ItemDefinition(p.ItemId, p.Name, 999))
+            .Append(new("grass-starter", "Grass Starter", 999))
             .Append(new("milk-pail", "Milk Pail", 1)).Append(new("shears", "Shears", 1));
 
     public static Position TroughPosition(BuildingKind house, int slot) =>
