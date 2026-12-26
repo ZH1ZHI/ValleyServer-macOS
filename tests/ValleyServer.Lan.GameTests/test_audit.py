@@ -1,4 +1,6 @@
 """Offline evidence checks, including failures that must not count as a successful replay."""
+import gzip
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,6 +12,37 @@ from forage_journey import verify_nights
 
 
 class AuditTests(unittest.TestCase):
+    def test_stop_archive_survives_rotation_and_rejects_mismatches(self):
+        from farm_snapshot import archive_stop
+        key = "a" * 32
+        server = ("Introduced player 2 with 1 scenes from revision 21\n"
+                  "Introduced player 1 with 1 scenes from revision 22\n"
+                  f"Shutdown saved revision 25 ({key})\n")
+        with TemporaryDirectory() as tmp:
+            saved = Path(tmp) / "spring/world"
+            saved.mkdir(parents=True)
+            path = saved / f"snapshot-{key}.json"
+            world = dict(Revision=25, TeamFlags={})
+            raw = json.dumps(world, indent=2).encode()
+            path.write_bytes(raw)
+            sha = hashlib.sha256(raw).hexdigest().upper()
+            (saved / "current.json").write_text(json.dumps(dict(Current=dict(File=path.name, Sha256=sha))))
+            archive = Path(tmp) / "checkpoints"
+            with self.assertRaises(RuntimeError):
+                archive_stop(saved, archive, dict(world, Revision=26))
+            self.assertEqual(archive_stop(saved, archive, world), sha)
+            self.assertEqual(archive_stop(saved, archive, world), sha)
+            path.unlink()
+            self.assertEqual(checkpoint(saved, server, 25, 21, archive=archive, sha=sha), world)
+            path.write_bytes(raw)
+            copy = archive / (path.name + ".gz")
+            self.assertEqual(gzip.decompress(copy.read_bytes()), raw)
+            copy.write_bytes(gzip.compress(b"{}"))
+            with self.assertRaises(RuntimeError):
+                checkpoint(saved, server, 25, 21, archive=archive, sha=sha)
+            with self.assertRaises(RuntimeError):
+                archive_stop(saved, archive, world)
+
     def test_restart_must_use_the_previous_generation_and_reverse_logins(self):
         key = "f" * 32
         server = ("Introduced player 2 with 1 scenes from revision 21\n"

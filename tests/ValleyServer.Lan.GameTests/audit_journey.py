@@ -9,7 +9,7 @@ import sys
 import uuid
 
 import center_journey as center
-from farm_snapshot import check, read_snapshot
+from farm_snapshot import archived_stop, check, read_snapshot
 from forage_journey import check_bin_clicks, check_history, verify_nights
 
 
@@ -52,13 +52,15 @@ def retail_id(flow):
     return f"(O){object_id(flow)}"
 
 
-def checkpoint(saved, server, revision, prior, *, first=False):
+def checkpoint(saved, server, revision, prior, *, first=False, archive=None, sha=None):
     starts = re.findall(r"^Introduced player (\d+) with \d+ scenes from revision (\d+)$", server, re.M)
     actors = ("1", "2") if first else ("2", "1")
     check(starts == [(actors[0], str(prior)), (actors[1], str(prior + 1))], "Login order or saved revision changed")
     stops = re.findall(r"^Shutdown saved revision (\d+) \(([a-f0-9]{32})\)$", server, re.M)
     check(len(stops) == 1 and int(stops[0][0]) == revision, "Not a single clean stop at the reported revision")
-    world = json.loads((saved / f"snapshot-{stops[0][1]}.json").read_bytes())
+    name = f"snapshot-{stops[0][1]}.json"
+    # Earlier evidence directories kept all generations in the live farm.
+    world = json.loads((saved / name).read_bytes()) if sha is None else archived_stop(archive, name, sha)
     check(world["Revision"] == revision and "travel.practice" not in world["TeamFlags"],
           "Wrong generation or scene test")
     return world
@@ -263,13 +265,15 @@ def audit_stops(folder, rows, require_menus=False, require_answers=False, *, del
             revision = row["unchanged_after_interruption"]
             logs = [p for p in folder.glob("*/server.log") if f"Shutdown saved revision {revision} (" in p.read_text()]
             check(len(logs) == 1 and revision > prior, "Missing interrupted login")
-            login = checkpoint(saved, logs[0].read_text(), revision, prior)
+            login = checkpoint(saved, logs[0].read_text(), revision, prior,
+                               archive=folder / "checkpoints", sha=row.get("interrupted_sha256"))
             check(login == dict(previous, Revision=revision), "Interrupted session changed gameplay")
             interrupted.append(revision)
             prior = revision
         # The short race reverses the two players again for each read-only return.
         first_order = i == 0 or case in ("race-confirm", "race-return")
-        world = checkpoint(saved, server, row["revision"], prior, first=first_order)
+        world = checkpoint(saved, server, row["revision"], prior, first=first_order,
+                           archive=folder / "checkpoints", sha=row.get("stop_sha256"))
         check_history(rows[:i + 1], world)
         day = world["Calendar"]["DayId"]
         check(re.findall(r"^ASSEMBLY (\S+)$", client, re.M) == [row["client"]] and

@@ -2,7 +2,7 @@
 import json
 import re
 
-from farm_snapshot import check, digest
+from farm_snapshot import archive_stop, check, digest
 
 FORAGE_IDS = ((16, 18, 20, 22), (396, 398, 402), (404, 406, 408, 410), (412, 414, 416, 418))
 CRAFT_SITES = {
@@ -142,6 +142,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
     """Use the same ordinary directory for every stage, including read-only rejoins."""
     saved = output / "spring/world"
     report = output / "journey.jsonl"
+    archive = output / "checkpoints"
     previous_day = 1
     previous_flows = 0
     interrupted_revision = None
@@ -191,10 +192,12 @@ def exercise(output, scope, run_pair, resume=None, build=None):
                                        r"RACE|DOCK|PROMPT|ANSWER|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
+        row["stop_sha256"] = archive_stop(saved, archive, world)
         if retry:
             row["directory"] = folder.name
         if interrupted_revision is not None:
             row["unchanged_after_interruption"] = interrupted_revision
+            row["interrupted_sha256"] = interrupted_sha
             interrupted_revision = None
         with report.open("a") as stream:
             print(json.dumps(row, sort_keys=True), file=stream)
@@ -210,6 +213,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         resume, previous = resume
         interrupted_revision = resume_checkpoint(rows, resume, previous)
         if interrupted_revision is not None:
+            interrupted_sha = archive_stop(saved, archive, resume)
             print(f"Previous interrupted session changed only revision to {interrupted_revision}", flush=True)
         previous_day = resume["Calendar"]["DayId"]
         previous_flows = len(resume["ItemFlows"])
