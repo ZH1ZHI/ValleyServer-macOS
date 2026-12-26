@@ -9,6 +9,16 @@ CRAFT_SITES = {
     ("Woods", 54, 14): (709, 2, None), ("Woods", 52, 16): (257, 1, 0), ("Woods", 53, 13): (420, 1, 1),
     ("Mine", 17, 10): (78, 1, None), ("Desert", 16, 31): (88, 1, None), ("Desert", 20, 31): (90, 1, None),
 }
+FARM_SITES = {
+    ("Railroad", 27, 58): ("seed-CarrotSeeds", 2, 0),
+    ("Railroad", 28, 58): ("seed-SummerSquashSeeds", 2, 1),
+    ("Railroad", 30, 58): ("seed-BroccoliSeeds", 2, 2),
+    ("Railroad", 31, 58): ("seed-PowdermelonSeeds", 2, 3),
+    ("Railroad", 29, 56): (330, 2, None), ("Forest", 72, 4): (770, 1, None),
+    ("Forest", 70, 5): (92, 5, None), ("IslandSouth", 19, 29): (881, 2, None),
+    ("IslandSouth", 22, 29): (851, 1, None), ("IslandSouth", 24, 27): (852, 1, None),
+    ("IslandSouth", 18, 27): (719, 5, None),
+}
 MINE_SITES = {
     ("UndergroundMine1", 9, 5): (80, 1, None), ("UndergroundMine1", 8, 7): (86, 1, None),
     ("UndergroundMine2", 7, 6): (84, 1, None), ("UndergroundMine2", 8, 7): (82, 1, None),
@@ -37,7 +47,7 @@ CASES = ({"spring", "spring-resume", "capital-confirm"} | MINERALS | CART | LAKE
 
 def check_unpicked_materials(world):
     """Unvisited outdoor and mine sites keep their own seasons and creation dates."""
-    supplies = {**CRAFT_SITES, **MINE_SITES}
+    supplies = {**CRAFT_SITES, **MINE_SITES, **FARM_SITES}
     calendar = world["Calendar"]
     start = calendar["DayId"] - calendar["Day"] + 1
     expected = {key: 1 if season is None else start for key, (_, _, season) in supplies.items()
@@ -46,8 +56,9 @@ def check_unpicked_materials(world):
              for site in land.get("ForageSites", [])}
     for key, (number, amount, season) in supplies.items():
         site = sites[key]
-        check(site.get("Season") == season and site["ForagingExperience"] == 7 and
-              site["Reward"] == dict(DefinitionId=f"cc-{number}", Quality=0, Quantity=amount, Instance=None),
+        material = number if isinstance(number, str) else f"cc-{number}"
+        check(site.get("Season") == season and site.get("ForagingExperience", 0) == (0 if key in FARM_SITES else 7) and
+              site["Reward"] == dict(DefinitionId=material, Quality=0, Quantity=amount, Instance=None),
               f"Wrong material site {key}")
     other = []
     for node in world["Entities"]["Resources"]:

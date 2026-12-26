@@ -117,7 +117,7 @@ internal sealed partial class Pair
             b.PeerEdit(1);
             a.PeerEdit(2);
             foreach (var p in new[] { a, b })
-                Require(p.Map.objects.Count() == 4 && p.outside.Value.objects.Count() == 2 &&
+                Require(p.Map.objects.Count() == 4 && p.outside.Value.objects.Count() == 4 &&
                     p.outside.Value.objects[new Vector2(68, 3)].QualifiedItemId == "(O)16" &&
                     p.outside.Value.objects[key].QualifiedItemId == "(O)188", "replenishment on return");
             Console.WriteLine("PASS loopback preloaded forest after restart, cached and full return after sleep");
@@ -134,7 +134,10 @@ internal sealed partial class Pair
             var tile = new Vector2(tx, ty);
             var partner = who == a ? b : a;
             var area = who.outside.Value;
-            int expected = name is "Forest" or "BusStop" or "Backwoods" or "Mountain" ? 2 : 1;
+            int expected = name switch
+            {
+                "Forest" => 4, "Railroad" => 3, "BusStop" or "Backwoods" or "Mountain" => 2, _ => 1
+            };
             foreach (var p in new[] { who, partner })
                 Require(p.outside.Value.objects.Count() == expected && p.outside.Value.objects[tile].IsSpawnedObject &&
                     p.outside.Value.objects[tile].Stack == amount && p.outside.Value.objects[tile].QualifiedItemId == item,
@@ -185,6 +188,36 @@ internal sealed partial class Pair
         Collect("Forest", 69, 2, 70, 3, a, 9, "(O)188", 1);
         Require(a.Actor.experiencePoints[2] == 7 && b.Actor.experiencePoints[2] == 7, "authoritative gathering XP");
         Console.WriteLine("PASS loopback original client actions and scoped forage changes across seven outdoor scenes");
+    }
+
+    public static void Greenhouse(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1, "Greenhouse");
+        b.Join(port, 2, "Greenhouse");
+        b.Peer(1);
+        a.Peer(2);
+        var at = new Vector2(10, 17);
+        foreach (var p in new[] { a, b })
+        {
+            var entry = p.Map.buildings.OfType<StardewValley.Buildings.GreenhouseBuilding>().Single();
+            Require(entry.nonInstancedIndoorsName.Value == "Greenhouse" && p.Map.greenhouseUnlocked.Value &&
+                p.outside.Value.IsGreenhouse && !p.outside.Value.IsOutdoors, "missing greenhouse link");
+        }
+        a.Activate();
+        var map = a.outside.Value;
+        Game1.currentLocation = map;
+        a.Actor.currentLocation = map;
+        ((HoeDirt)map.terrainFeatures[at]).crop = new Crop("802", 10, 17, map);
+        a.Send(6, w => { w.Write(false); w.Write("Greenhouse"); a.outside.Write(w); });
+        a.ReceiveLocation(a.outside);
+        a.ReceiveBag();
+        b.ReceiveLocation(b.outside);
+        Require(a.Actor.Items[9] == null &&
+            ((HoeDirt)b.outside.Value.terrainFeatures[at]).crop?.indexOfHarvest.Value == "90",
+            "cactus planting or shared map");
+        Console.WriteLine("PASS loopback two greenhouse roots and native cactus planting");
     }
 
     public static void Orchard(int port)

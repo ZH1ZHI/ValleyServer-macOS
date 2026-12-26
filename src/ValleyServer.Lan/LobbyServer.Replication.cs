@@ -16,6 +16,12 @@ internal sealed partial class LobbyServer
         public OnlinePlayer? Actor { get; set; }
         public Dictionary<string, LocationDefinition> Destinations { get; } = new(StringComparer.Ordinal);
         public FarmSync Farm { get; } = new();
+        public OutdoorSync? Field(string location) => location switch
+        {
+            "Farm" => Farm,
+            "Greenhouse" => Outdoors.GetValueOrDefault(location),
+            _ => null
+        };
         public Dictionary<string, OutdoorSync> Outdoors { get; } = new(StringComparer.Ordinal);
         public long ChatSequence { get; set; }
         public uint ChestSent { get; set; }
@@ -239,19 +245,19 @@ internal sealed partial class LobbyServer
                     checkOrchard = true;
                     break;
                 case SoilTilled till:
-                    SyncSoil(connection, session.Farm, till.Tile,
+                    SyncSoil(connection, session.Field(till.Tile.LocationId), till.Tile,
                         Heard(update.Event, till.PlayerId, till.Tile, "tool.hit") ? FarmImpact.Hoe : FarmImpact.None);
                     break;
                 case SoilWatered water:
-                    SyncSoil(connection, session.Farm, water.Tile,
+                    SyncSoil(connection, session.Field(water.Tile.LocationId), water.Tile,
                         Heard(update.Event, water.PlayerId, water.Tile, "water.pour") ? FarmImpact.Water : FarmImpact.None);
                     break;
                 case SoilRemoved removal:
-                    RemoveSoil(connection, session.Farm, removal.Tile);
+                    RemoveSoil(connection, session.Field(removal.Tile.LocationId), removal.Tile);
                     break;
                 default:
                     foreach (var tile in SoilChanges(update.Event.Payload))
-                        SyncSoil(connection, session.Farm, tile);
+                        SyncSoil(connection, session.Field(tile.LocationId), tile);
                     break;
             }
         }
@@ -332,7 +338,6 @@ internal sealed partial class LobbyServer
             location == "Farm" && Travel.IsFarmArrival(tile);
         public ReplicaMap<(string Location, Position Tile), WorldObjectState> Objects { get; } = new();
         public ReplicaMap<Position, TreeState> Trees { get; } = new();
-        public ReplicaMap<Position, SoilTile> Tiles { get; } = new();
 
         public void Reset(EntryMapSnapshot snapshot)
         {
@@ -354,9 +359,6 @@ internal sealed partial class LobbyServer
             InstallForage(snapshot);
             Trees.Reset();
             foreach (var tree in snapshot.Trees) Trees.Remember(tree.Position, default, tree.Version, tree);
-            Tiles.Reset();
-            foreach (var tile in snapshot.Soil.Where(t => t.LocationId == "Farm"))
-                Tiles.Remember(tile.Position, default, tile.Version, tile);
         }
     }
 

@@ -37,6 +37,7 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         new("Mine", 77, 20, "StardewValley.Locations.Mine", WeatherRegion.Town, 44, Indoors: true),
         new("UndergroundMine1", 20, 20, "StardewValley.Locations.MineShaft", WeatherRegion.Town, 66, @"Mines\1", true),
         new("UndergroundMine2", 35, 35, "StardewValley.Locations.MineShaft", WeatherRegion.Town, 66, @"Mines\2", true),
+        new("Greenhouse", 20, 24, "StardewValley.GameLocation", WeatherRegion.Farm, 44, Indoors: true),
         new("SandyHouse", 20, 10, "StardewValley.GameLocation", WeatherRegion.Farm, 44, Indoors: true),
         new("Desert", 50, 60, "StardewValley.Locations.Desert", WeatherRegion.Farm, 44),
         new("IslandSouth", 43, 60, "StardewValley.Locations.IslandSouth", WeatherRegion.Town, 52, "Island_S")
@@ -54,6 +55,7 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         return result.Select(l => l.Id switch
         {
             "Town" => l with { Width = Supported[l.Id].Width, Height = Supported[l.Id].Height, ForageSites = Sites(l.Id) },
+            "Greenhouse" => l with { WaterSource = new(10, 7) },
             "Farm" => l with { WaterSource = new(71, 28), ShippingBin = new(64, 18), ForageSites = Sites(l.Id) },
             _ => l with { ForageSites = Sites(l.Id) }
         }).ToImmutableArray();
@@ -161,6 +163,7 @@ internal static class Travel
     {
         "Cabin" => [new(FarmScene.LandingX, FarmScene.LandingY + 1, "Farm",
             (int)FarmScene.Entrance.X, (int)FarmScene.Entrance.Y)],
+        "Greenhouse" => [new(10, 23, "Farm", 30, 16)],
         "Farm" => [..Vertical(80, 15, 18, "BusStop", 12, 24),
                    ..Horizontal(65, 40, 42, "Forest", 69, 2), ..Horizontal(-1, 40, 41, "Backwoods", 14, 37)],
         "BusStop" => [..Vertical(9, 22, 25, "Farm", 77, 17), ..Vertical(44, 22, 25, "Town", 2, 54),

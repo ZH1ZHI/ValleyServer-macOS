@@ -40,7 +40,8 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
         var additions = ClientMap.Supported.Values.OrderBy(m => m.Id, StringComparer.Ordinal)
             .Where(m => !world.Locations.Any(l => l.Id == m.Id)).ToArray();
         var locations = world.Locations.AddRange(additions.Select(m =>
-            new LocationDefinition(m.Id, m.Width, m.Height, false, Region: m.Region)));
+            new LocationDefinition(m.Id, m.Width, m.Height, false, Region: m.Region,
+                WaterSource: m.Id == "Greenhouse" ? new(10, 7) : null)));
         bool changed = false;
         if (supplies)
         {

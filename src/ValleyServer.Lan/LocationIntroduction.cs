@@ -95,7 +95,7 @@ internal static partial class LobbyProtocol
         WriteDrops(w, snapshot, location.Id);
         Zeros(w, 8); // audio and lights
         Zeros(w, 8 + 1 + 8); // splash point, frenzy species, ore pan point
-        w.Write(false); // greenhouse
+        w.Write(location.Id == "Greenhouse");
         w.Write(0); Text(w, ""); w.Write(false); // jukebox
         w.Write(0); // clumps
         w.Write(true); // Register preloaded scenes while the client waits for world state.
@@ -107,9 +107,11 @@ internal static partial class LobbyProtocol
             var home = snapshot.Locations.FirstOrDefault(l => l.Id == "Cabin" && l.InstanceId == null);
             var bin = location.ShippingBin is { } site && Fits(site) && Fits(site with { X = site.X + 1 })
                 ? location.ShippingBin : null;
-            w.Write((home == null ? 0 : 1) + (bin.HasValue ? 1 : 0));
+            bool greenhouse = FarmScene.HasGreenhouse(snapshot);
+            w.Write((home == null ? 0 : 1) + (bin.HasValue ? 1 : 0) + (greenhouse ? 1 : 0));
             if (home != null) WriteBuilding(w, snapshot, home, new(FarmScene.CabinX, FarmScene.CabinY));
             if (bin is { } tile) WriteBuilding(w, snapshot, null, tile);
+            if (greenhouse) WriteBuilding(w, snapshot, null, new(FarmScene.GlassX, FarmScene.GlassY), greenhouse: true);
         }
         else w.Write(0);
         Zeros(w, 2 * 4); // animals, hay
@@ -121,7 +123,8 @@ internal static partial class LobbyProtocol
                 WriteShipping(w, snapshot.Shipping, default);
             else Inventory(w);
             w.Write(0); // evaluation
-            Zeros(w, 3); // greenhouse and cave flags
+            w.Write(FarmScene.HasGreenhouse(snapshot) && snapshot.State.Restoration.RestoredRooms.Contains(0));
+            Zeros(w, 2); // greenhouse moved, cave ready
         }
         else if (cabin)
         {

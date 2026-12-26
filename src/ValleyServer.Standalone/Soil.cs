@@ -12,6 +12,7 @@ public sealed record SoilTile(string LocationId, Position Position, long TilledD
 
     internal static bool CanTill(LocationDefinition location, Position target) =>
         location.Region == WeatherRegion.Farm && location.WaterSource != target && location.Contains(target)
+        && (location.Id != "Greenhouse" || target is { X: >= 4 and <= 15, Y: >= 10 and <= 19 })
         && target.X == Math.Floor(target.X) && target.Y == Math.Floor(target.Y);
 
     internal static bool Raining(WeatherKind weather) => weather is WeatherKind.Rain or WeatherKind.Storm;

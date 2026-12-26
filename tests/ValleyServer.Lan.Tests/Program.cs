@@ -37,6 +37,7 @@ if (args is ["--p1"])
     await CropProtocolTests.Run();
     await OrchardTests.Run();
     await PlantSupplyTests.Run();
+    await GreenhouseTests.Run();
     return;
 }
 if (args is ["--supply"])
@@ -106,6 +107,7 @@ await CraftingProtocolTests.Run();
 await CropProtocolTests.Run();
 await OrchardTests.Run();
 await PlantSupplyTests.Run();
+await GreenhouseTests.Run();
 ChestBatchTests.Run();
 await ChestProtocolTests.Run();
 await CabinTests.Run();

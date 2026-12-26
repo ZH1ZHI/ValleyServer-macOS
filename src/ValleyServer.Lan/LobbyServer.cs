@@ -267,6 +267,9 @@ internal sealed partial class LobbyServer
                     if (prediction is { } version)
                         return await ApplyShippingAsync(connection, session, actor, version, shipment);
                 }
+                if (actor.LocationId == "Greenhouse" &&
+                    LocationDelta.ReadBatch(packetData, actor.PlayerId, actor.LocationId) is { } indoor)
+                    return await ApplySoilAsync(connection, session, actor, indoor);
                 if (actor.LocationId is not ("Farm" or "Cabin")) return true;
                 var scene = session.Farm.Scene(actor.LocationId);
                 if (DropDelta.Read(packetData, actor.PlayerId, scene) is { } drop)
@@ -502,6 +505,7 @@ internal sealed partial class LobbyServer
         {
             string? message = (result.Error, warp.Location) switch
             {
+                (ErrorCode.MissingPrerequisite, "Greenhouse") => "Restore the pantry / 需要先修复茶水间",
                 (ErrorCode.MissingPrerequisite, "CommunityCenter") => "Community Center is locked / 社区中心尚未开放",
                 (ErrorCode.MissingPrerequisite, "Desert") => "Desert bus needs repairs / 前往沙漠的巴士尚未修复",
                 (ErrorCode.MissingPrerequisite, "IslandSouth") => "Island ferry unavailable / 姜岛航线尚未开通或已停航",
@@ -540,7 +544,7 @@ internal sealed partial class LobbyServer
             }
             // A cached center may have missed room completions and releases
             // while away. Refresh its root even when the client knows the map.
-            else if (!warp.NeedsMap && warp.Location != "CommunityCenter" &&
+            else if (!warp.NeedsMap && warp.Location is not ("CommunityCenter" or "Greenhouse") &&
                      session.Outdoors.TryGetValue(warp.Location, out var cached))
             {
                 if (!SyncForage(connection, cached, maps) || !SyncResident(connection, session, moved.LocationId) ||

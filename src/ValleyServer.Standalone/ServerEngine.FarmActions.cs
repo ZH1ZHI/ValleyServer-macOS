@@ -16,7 +16,7 @@ public sealed partial class ServerEngine
     {
         var (session, epoch, operation, targets, visible, itemId) = command;
         if (!TryPlayer(session, out var actor)) return Reject(ErrorCode.InvalidSession);
-        if (actor.LocationId != "Farm") return Reject(ErrorCode.InvalidLocation);
+        if (actor.LocationId is not ("Farm" or "Greenhouse")) return Reject(ErrorCode.InvalidLocation);
         if (targets.IsDefaultOrEmpty || targets.Length > FarmToolEdit.MaxTargets || visible <= 0 ||
             !Enum.IsDefined(operation) || (operation == FarmOperation.ApplyItem) != (itemId != null))
             return Reject(ErrorCode.InvalidPayload);
@@ -32,7 +32,7 @@ public sealed partial class ServerEngine
         foreach (var (target, version) in targets)
         {
             if (!visited.Add(target)) return Reject(ErrorCode.InvalidPayload);
-            if (!_soil.TryGetValue(("Farm", target), out var tile)) return Reject(ErrorCode.InvalidSoil);
+            if (!_soil.TryGetValue((actor.LocationId, target), out var tile)) return Reject(ErrorCode.InvalidSoil);
             if (tile.Giant != null) return Reject(ErrorCode.InvalidCrop);
             SoilAction request;
             if (input != null)

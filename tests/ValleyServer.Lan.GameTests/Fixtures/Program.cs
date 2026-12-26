@@ -138,7 +138,7 @@ if (args[0] == "vault-menu")
         Restoration = world.Restoration with { Version = 2 + slots.Values.Sum(v => v.Length), Slots = slots }
     };
 }
-if (args[0] is "boat-repair" or "boat-ferry" or "dock-pair" or "sail-pair")
+if (args[0] is "boat-repair" or "boat-ferry" or "dock-pair" or "sail-pair" or "greenhouse")
 {
     // The repair test starts before donating. The ferry test starts after the overnight repair.
     var date = new Calendar(2, 0, 15, 1200);
@@ -313,6 +313,20 @@ if (args[0] == "orchard")
     world = (await e.InspectAsync()).World;
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
+if (args[0] == "greenhouse")
+{
+    var bag = world.Entities!.Inventories.Single(i => i.Id == InventoryModel.BackpackId(1));
+    world = world with
+    {
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Greenhouse", ResumePosition = new(9 + p.Id, 18) }).ToImmutableArray(),
+        Entities = world.Entities with
+        {
+            Soil = [new("Greenhouse", new(10, 17), world.Calendar.DayId, false, 0)],
+            Inventories = world.Entities.Inventories.Replace(bag, bag with { Slots = bag.Slots.SetItem(9, new("seed-802", 1)) })
+        }
+    };
 }
 if (args[0] == "field")
     world = world with { Entities = world.Entities! with

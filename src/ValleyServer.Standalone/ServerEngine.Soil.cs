@@ -26,7 +26,8 @@ public sealed partial class ServerEngine
             var error = CheckPlacement(actor, command.Target);
             if (error != ErrorCode.None) return error;
             var weather = _conditions.ForLocation(location)!.Today.Kind;
-            next = new(actor.LocationId, command.Target, _calendar.DayId, _worldEvents.Mist != null || SoilTile.Raining(weather), _lastSoilRemovalRevision);
+            next = new(actor.LocationId, command.Target, _calendar.DayId, actor.LocationId != "Greenhouse" &&
+                (_worldEvents.Mist != null || SoilTile.Raining(weather)), _lastSoilRemovalRevision);
             return ErrorCode.None;
         }
         if (command is RemoveSoil remove)
@@ -80,8 +81,9 @@ public sealed partial class ServerEngine
         SoilTile AdvanceTile(SoilTile tile)
         {
             var crop = tile.Crop?.AdvanceCropGrowth(seeds[tile.Crop.SeedId], tile, world.Calendar.DayId);
-            var fertilizer = world.Calendar.Day == 1 ? null : tile.Fertilizer;
-            bool nextWet = wet || (tile.IsWet && fertilizer?.Kind == FertilizerKind.Retaining);
+            bool indoor = tile.LocationId == "Greenhouse";
+            var fertilizer = !indoor && world.Calendar.Day == 1 ? null : tile.Fertilizer;
+            bool nextWet = !indoor && wet || (tile.IsWet && fertilizer?.Kind == FertilizerKind.Retaining);
             if (crop == tile.Crop && fertilizer == tile.Fertilizer) return tile.WithMoisture(nextWet);
             return tile with { Crop = crop, Giant = crop is { IsWithered: true } ? null : tile.Giant,
                 Fertilizer = fertilizer, IsWet = nextWet, Version = checked(tile.Version + 1) };

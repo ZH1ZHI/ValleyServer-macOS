@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "rebase", "outdoors", "spring", "woods",
+                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "greenhouse", "rebase", "outdoors", "spring", "woods",
                  "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -261,7 +261,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         first = world["Calendar"]["DayId"] - world["Calendar"]["Day"] + 1
         required = forage_journey.FORAGE_IDS[season]
         sites = {(land["Id"], s["Tile"]["X"], s["Tile"]["Y"]): s for land in world["Locations"]
-                 for s in land.get("ForageSites", []) if s.get("Season") is not None and land["Id"] != "Woods"}
+                 for s in land.get("ForageSites", []) if s.get("Season") is not None and land["Id"] not in ("Woods", "Railroad")}
         expected = {key for key, site in sites.items() if site["Season"] == season}
         check(len(sites) == 15 and len(expected) == len(required) and
               {sites[key]["Reward"]["DefinitionId"] for key in expected} == {f"cc-{n}" for n in required},
@@ -392,6 +392,10 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               for node in nodes)
               and len(world["ItemFlows"]) == 4 and all(f["RuleReference"].startswith("forage:Farm:")
               for f in world["ItemFlows"]), "Forage ledger and daily resources")
+    elif case == "greenhouse":
+        check(len(entities["Soil"]) == 1 and entities["Soil"][0]["LocationId"] == "Greenhouse"
+              and entities["Soil"][0]["Crop"]["SeedId"] == "seed-802" and count("seed-802") == [0, 0],
+              "greenhouse root or cactus debit")
     elif case == "orchard":
         trees = sorted(entities["Trees"], key=lambda t: t["Position"]["X"])
         check(len(trees) == 2 and trees[0]["Fruit"] == 0 and trees[0]["LastShakenDayId"] == 59

@@ -15,7 +15,7 @@ public sealed partial class ServerEngine
         if (c.Steps is < 1 or > 12) return Reject(ErrorCode.InvalidPayload);
         long end = Math.Min(_calendar.DayId * 120, _calendar.Step + c.Steps);
         var mist = new FarmMist(Guid.NewGuid(), _calendar.DayId, _calendar.Step, end);
-        var wet = CaptureSoil().Select(t => t.WithMoisture(true)).ToImmutableArray();
+        var wet = CaptureSoil().Select(t => t.LocationId == "Greenhouse" ? t : t.WithMoisture(true)).ToImmutableArray();
         _worldEvents = _worldEvents with { Mist = mist };
         _revision++;
         Broadcast(Emit(new SpecialWeatherStarted(mist)));

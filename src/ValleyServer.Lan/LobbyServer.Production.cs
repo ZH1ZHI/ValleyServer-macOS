@@ -22,7 +22,7 @@ internal sealed partial class LobbyServer
         if (verb == "!harvest")
         {
             if (args.Length != 3 || !Number(args[1], out int x) || !Number(args[2], out int y) ||
-                actor.LocationId != "Farm" || !session.Farm.Tiles.TryGet(new(x, y), out var tile))
+                session.Field(actor.LocationId) is not { } field || !field.Tiles.TryGet(new(x, y), out var tile))
                 return Reply("Use !harvest X Y next to a planted tile.");
             var result = await engine.ExecuteAsync(new CultivateFarm(session.Id, actor.MovementEpoch,
                 FarmOperation.Harvest, [new(new(x, y), tile.Revision)], visible));

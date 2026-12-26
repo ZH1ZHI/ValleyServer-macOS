@@ -35,7 +35,7 @@ public sealed partial class ServerEngine
         Broadcast(Emit(forecast ? new WeatherForecastChanged(region, before, after)
             : new LocationWeatherChanged(region, before, after)));
         if (!forecast && region == WeatherRegion.Farm && SoilTile.Raining(kind))
-            ApplySoilUpdates(CaptureSoil().Select(t => t.WithMoisture(true)).ToImmutableArray(), MoistureCause.Rain);
+            ApplySoilUpdates(CaptureSoil().Select(t => t.LocationId == "Greenhouse" ? t : t.WithMoisture(true)).ToImmutableArray(), MoistureCause.Rain);
         return Applied();
     }
 
