@@ -62,6 +62,18 @@ class CapacityDriverTests(unittest.TestCase):
             capacity.protocol(args, Path(directory), Path(directory))
             self.assertEqual(client.call_args.args[4], ["capacity", "0"])
 
+    def test_ninth_window_opens_only_after_four_pairs(self):
+        self.assertEqual(list(capacity.launch_groups(9)), [(1, 2), (3, 4), (5, 6), (7, 8), (9,)])
+        for n in (4, 8):
+            self.assertEqual(list(capacity.launch_groups(n)), [(i, i+1) for i in range(1, n, 2)])
+        with TemporaryDirectory() as directory, patch("capacity.stage"), patch("capacity.windowed") as run:
+            argv = ["capacity.py", "--address", "127.0.0.1", "--ninth-join", "--windowed",
+                    "--output", str(Path(directory) / "logs")]
+            with patch("sys.argv", argv):
+                capacity.main()
+            args = run.call_args.args[0]
+            self.assertEqual((args.players, args.days, args.smapi_installer), (9, 0, None))
+
     def test_unverified_payload_never_reaches_extraction(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "SMAPI-4.5.2-installer.zip"

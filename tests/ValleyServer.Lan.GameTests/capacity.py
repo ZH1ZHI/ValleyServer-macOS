@@ -55,6 +55,12 @@ def isolate(runtime, home):
             shutil.copytree(source, destination)
 
 
+def launch_groups(players):
+    # Wait for each pair to enter the world before opening the next menu.
+    for role in range(1, players + 1, 2):
+        yield (role, role + 1) if role < players else (role,)
+
+
 def windowed(args, work, output, build, installer):
     # The game normally loads platform libraries through its desktop launcher.
     # These LAN-only tests use the game's own managed code with isolated homes.
@@ -99,14 +105,17 @@ def windowed(args, work, output, build, installer):
                   (proc.poll() is None or "RETURNED_TO_TITLE" in text), f"{log}\n{text[-1200:]}")
 
     try:
-        for role in range(1, args.players + 1, 2):
-            first = launch(role)
-            wait_for(clients[first], first, "CHECK two simultaneous choices", 70)
-            pair = [first, launch(role + 1)]
-            for slot, log in enumerate(pair, start=role):
+        for group in launch_groups(args.players):
+            logs = [launch(group[0])]
+            if len(group) == 2:
+                wait_for(clients[logs[0]], logs[0], "CHECK two simultaneous choices", 70)
+                logs.append(launch(group[1]))
+            else:
+                wait_for(clients[logs[0]], logs[0], "CHECK only slot nine offered", 70)
+            for slot, log in zip(group, logs):
                 wait_for(clients[log], log, f"JOINED {slot} ", 75)
                 healthy()
-            print(f"Paired selection {role + 1}/{args.players}", flush=True)
+            print(f"Selected {group[-1]}/{args.players}", flush=True)
 
         departing = None
         if not args.resume:
@@ -142,9 +151,22 @@ def windowed(args, work, output, build, installer):
                 errors = [line for line in smapi.splitlines() if " ERROR " in line and
                           not line.endswith("ERROR game] Error connecting to Steam.")]
                 check(not errors, f"SMAPI errors in {log}: {errors[:3]}")
+            if args.players == 9:
+                rejoin = log.name == "client-9-rejoin.log"
+                if log.name in ("client-9.log", "client-9-rejoin.log"):
+                    check("CHECK only slot nine offered" in text, f"Missing single menu choice in {log}")
+                phases = ["restored", "east"] if args.resume else []
+                if not args.resume:
+                    if not rejoin:
+                        phases.extend(["spawn", "west"])
+                    if log != departing:
+                        phases.extend(["reclaimed", "returned"])
+                        check("CHECK roster 9 on Cabin" in text, f"Missing map transition in {log}")
+                for phase in phases:
+                    check(f"CHECK positions {phase} 9/9" in text, f"Missing {phase} in {log}")
             if log == departing:
                 check("CHECK leave while others stay" in text, f"Missing departure in {log}")
-            else:
+            elif args.players != 9:
                 check(text.count("CHECK farm slot ") == args.players and
                       (args.resume or text.count("CHECK wake position ") == args.players),
                       f"Missing position checks in {log}")
@@ -170,7 +192,7 @@ def main():
     roster.add_argument("--ninth-join", dest="players", action="store_const", const=9,
                         help="Test the ninth vanilla join on an isolated probe host, without sleeping")
     p.add_argument("--days", type=int, help="Nights to play, or nights already played with --resume (default 1)")
-    p.add_argument("--windowed", action="store_true", help="Open one graphical game window per slot for one night")
+    p.add_argument("--windowed", action="store_true", help="Open one graphical game window per slot")
     p.add_argument("--smapi-installer", type=Path,
                    help="Use the local SMAPI 4.5.2 installer zip for even-numbered windows")
     p.add_argument("--resume", action="store_true", help="Check the same farm after a clean server restart")
@@ -183,12 +205,12 @@ def main():
     if not 1 <= args.port <= 65535 or args.days is not None and not 1 <= args.days <= 112:
         p.error("Expected port 1..65535 and days 1..112")
     if args.players == 9:
-        if args.days is not None or args.smapi_installer or args.windowed:
-            p.error("--ninth-join requires a vanilla protocol run with no --days")
+        if args.days is not None or args.smapi_installer:
+            p.error("--ninth-join uses vanilla clients and does not support --days")
         args.days = 0
     elif args.days is None:
         args.days = 1
-    if args.windowed and args.days != 1:
+    if args.windowed and args.days > 1:
         p.error("The windowed test covers exactly one night")
     if args.resume_time is not None:
         clock = args.resume_time
