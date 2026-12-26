@@ -80,9 +80,10 @@
 
 需要断线后重试时，可在柜台用带唯一订单号的命令，如 `!buy 472 1 spring-001`。普通菜单没有跨连接订单号，重连后请先核对背包和余额。
 
-| 截至 2026-12-25 | 已验证 |
+| 截至 2026-12-26 | 已验证 |
 | --- | --- |
-| 独立版自动化测试 | 引擎 300/300、LAN 226/226、管理器 47/47、验收脚本 42/42。解压包常规回环 30/30、模拟弱网 30/30、居民日程 2/2 |
+| [P1 玩法验收](docs/p1-verification.md) | 14 个专项分别通过常规回环、模拟弱网和 Mac mini 跨机复测。双人普通新档从零建成鸡舍并出售首枚鸡蛋。八个无窗口客户端连续过夜 112 次，逆序重连后仅修订号变化 |
+| 独立版自动化测试 | 两台 Mac 各通过引擎 326/326、LAN 245/245。管理器 47/47、验收脚本 48/48。解压包常规回环 42/42、模拟弱网 42/42、居民日程 2/2。Mac mini 跨机 44 项均有通过记录，含修船复测 |
 | [MP-1 四人与八人验收](docs/mp1-acceptance.md) | Mac mini 开服，另一台 Mac 分别运行 4 个和 8 个原版图形窗口，实测满员、补位、切图、过夜和重启。旧档扩至八人后，八个无窗口客户端连续过夜 112 次并逆序重连 |
 | 独立版场景测试 | [8 个单窗口用例和 1 个双窗口用例通过](docs/scene-testing.md)，含新增 14 处往返、9 位 NPC 对话和两种种子跨重启购买 |
 | 独立版双机联测 | [Mac mini 验收报告](docs/lan-acceptance.md)记录了 11 项无窗口联机和 5 项图形联机。两份 #3 测试档分别正常启动、补图重启，存档字段均保持一致 |
@@ -166,9 +167,10 @@ The [stage 6 report](docs/stage-6-report.md#english) covers last-unit races, ret
 
 At a counter, use a unique order ID such as `!buy 472 1 spring-001` for safe retries. Menu clicks have no persistent request ID. Check your wallet and bag before repeating a purchase after reconnecting.
 
-| As of 2026-12-25 | Verified |
+| As of 2026-12-26 | Verified |
 | --- | --- |
-| Standalone automated tests | 300/300 engine, 226/226 LAN, 47/47 manager and 42/42 acceptance-driver checks. The extracted package passed 30/30 loopback cases, 30/30 under simulated network faults and 2/2 NPC schedule cases. |
+| [P1 gameplay tests](docs/p1-verification.md#english) | 14 cases passed on loopback, with simulated network faults and on a Mac mini LAN host. Two players built a coop from scratch and shipped the first egg. Eight headless clients completed 112 nights. Only the revision changed on reverse-order rejoin. |
+| Standalone automated tests | Each Mac passed 326/326 engine and 245/245 LAN tests. The manager passed 47/47 and the test tools passed 48/48. The extracted package passed 42/42 loopback cases, 42/42 with network faults and 2/2 NPC cases. All 44 LAN cases passed, including the dock retest. |
 | [MP-1 four- and eight-player tests](docs/mp1-acceptance.md#english) | A Mac mini hosted groups of four and eight scripted vanilla windows on another Mac. Both groups filled the farm, reclaimed a slot, changed maps, slept and rejoined after restart. Eight headless clients also played 112 nights on an expanded save and rejoined in reverse order. |
 | Standalone scene tests | [8 single-window cases and 1 two-window route passed](docs/scene-testing.md#english), including 14 new destinations, 9 NPC dialogues and two seed purchases across a restart |
 | Standalone LAN test | The [Mac mini report](docs/lan-acceptance.md) covers 11 headless and five graphical cases. Two copied #3 saves retained all fields across regular startup and a restart with `--extend-maps`. |
