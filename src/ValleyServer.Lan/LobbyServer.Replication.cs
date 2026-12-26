@@ -34,6 +34,7 @@ internal sealed partial class LobbyServer
         public FishBook Fish { get; } = new();
         public BackpackDraft? Drag { get; set; }
         public PendingCast? Cast { get; set; }
+        public BuildOrder? Construction { get; set; }
         public SalePair? Sale { get; set; }
         public Guid WorldId { get; set; }
         public ShopStockBook Stock { get; } = new();
@@ -66,6 +67,7 @@ internal sealed partial class LobbyServer
         {
             Cast = null;
             CancelSale(this);
+            CancelConstruction(this);
             if (Discard == null && Drag == null) return;
             Discard = null;
             Drag = null;
@@ -106,6 +108,8 @@ internal sealed partial class LobbyServer
             session.Discard = null;
             session.CorrectPlayer = true;
         }
+        if (session.Construction?.Expired(actor, session.Private, tradeClock.ElapsedMilliseconds) == true)
+            CancelConstruction(session);
         if (session.Sale?.Expired(actor, session.Private, tradeClock.ElapsedMilliseconds) == true) CancelSale(session);
         bool restorePeers = false;
         bool refresh = session.CorrectPlayer;

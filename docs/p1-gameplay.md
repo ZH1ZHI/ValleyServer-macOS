@@ -24,10 +24,10 @@
 
 ### 2. 建造和照料
 
-**建造和购买动物仍用聊天框。** 以下假设鸡舍左上角是 (60, 40)，请先确认场地空闲。
+**可在木匠柜台新建和升级鸡舍、畜棚。** 以下示例使用左上角为 (60, 40) 的空地。
 
 1. 除周二外，09:00 至 17:00 前到木匠店 (8, 19)。在罗宾的商店菜单买齐木材和石头。每格最多 99 个，服务端会把大额订单分到多格。背包放不下整笔订单时不扣款。也可用 `!buy 388 10` 或 `!buy 390 10`。
-2. 在柜台输入 `!build coop 60 40` 建鸡舍，建畜棚则用 `!build barn 60 40`。用 `!ranch` 查看建筑位置、容量和工期。升级时到柜台用 `!upgrade 60 40`。
+2. 在柜台选择「建造农场建筑」，切换到鸡舍或畜棚蓝图并在农场预览中选址。升级时选择对应的大型或豪华蓝图，再点原建筑。当前仅支持这两类建筑的三个等级。服务端核对费用、材料和位置后才下单。可以用 `!ranch` 确认工期。也可在柜台使用 `!build coop 60 40`、`!build barn 60 40` 或 `!upgrade 60 40`。
 3. 完工后，周三至周日 09:00 至 16:00 前到牧场 (12, 15)。输入 `!animal chicken 60 40` 买鸡。在玛妮的物资菜单买干草（50g）、奶桶或剪刀（各 1,000g）。两种工具每人每天各限购一件，重登不重置。也可用 `!buy 178 5`、`!buy pail 1`、`!buy shears 1`。
 
 **日常照料可以直接操作。** 走近目标，在原版客户端按下表操作。想用指令时，先在舍内输入 `!animals` 查看编号与栏位，再将 ID 换成动物编号。
@@ -138,10 +138,10 @@ Enter commands beginning with `!` in **in-game chat**. X and Y are map tile coor
 
 ### 2. Buildings and animals
 
-**Use chat for construction, upgrades and livestock orders.** The example uses a clear building site with its upper-left corner at (60, 40).
+**Build and upgrade coops and barns at the carpenter’s counter.** The example uses a clear site with its upper-left corner at (60, 40).
 
 1. Visit Robin at (8, 19) from 09:00 until 17:00, except Tuesdays. Buy wood and stone from the shop menu. The host splits large orders into stacks of up to 99 and declines the whole order without charging if it will not fit. Chat alternatives include `!buy 388 10` and `!buy 390 10`.
-2. At the counter, send `!build coop 60 40` for a coop or `!build barn 60 40` for a barn. Use `!ranch` to check sites, capacity and nights left. Return to the counter for `!upgrade 60 40`.
+2. Choose **Construct Farm Buildings**, select a coop or barn and pick a clear site on the farm preview. To upgrade, choose the matching Big or Deluxe blueprint and click the existing building. Only these two building types and their three tiers are supported. The host checks the price, materials and site before accepting the order. Use `!ranch` to check progress. The counter also accepts `!build coop 60 40`, `!build barn 60 40` and `!upgrade 60 40`.
 3. Once construction finishes, visit Marnie at (12, 15) Wednesday through Sunday from 09:00 until 16:00. Use `!animal chicken 60 40` for a chicken. Open Supplies for hay (50g), a Milk Pail or Shears (1,000g each). Each player can buy one of each tool per day. Reconnecting preserves that limit. The commands `!buy 178 5`, `!buy pail 1` and `!buy shears 1` also work.
 
 **Use the vanilla controls for daily care.** Stand near the target. For chat alternatives, run `!animals` indoors to find the animal ID and stall.

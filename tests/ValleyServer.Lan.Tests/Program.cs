@@ -59,6 +59,11 @@ if (args is ["--mines"])
     await RunMines();
     return;
 }
+if (args is ["--menus"])
+{
+    await CarpenterTests.Run();
+    return;
+}
 if (args is ["--p1"])
 {
     await CropProtocolTests.Run();
@@ -67,6 +72,7 @@ if (args is ["--p1"])
     await GreenhouseTests.Run();
     await SoilBatchTests.Run();
     await RanchBuildTests.Run();
+    await CarpenterTests.Run();
     await HerdTests.Run();
     await RanchInputTests.Run();
     await RanchStockTests.Run();
@@ -143,6 +149,7 @@ await OrchardTests.Run();
 await PlantSupplyTests.Run();
 await GreenhouseTests.Run();
 await RanchBuildTests.Run();
+await CarpenterTests.Run();
 await HerdTests.Run();
 await RanchInputTests.Run();
 await RanchStockTests.Run();

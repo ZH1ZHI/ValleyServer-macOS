@@ -10,7 +10,7 @@ if (args is ["validate-contracts", var input])
     return;
 }
 if (args.Length != 2 || Directory.Exists(args[1])) throw new ArgumentException("Expected CASE and a new data directory");
-var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared, playerCount: 2);
+var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "carpenter-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared, playerCount: 2);
 // Farm starts dry, has rain on day 3, then wind. Town starts with rain.
 var id = Guid.Parse("00000000-0000-0000-0000-000000000140");
 world = world with
@@ -470,7 +470,7 @@ if (args[0] == "smelting")
             { Slots = bag.Slots.SetItem(1, new("stone", 25)).SetItem(9, new("ore", 25)).SetItem(10, new("cc-382", 1)) })
     }};
 }
-if (args[0] == "ranch-supplies")
+if (args[0] is "ranch-supplies" or "carpenter-menu")
 {
     var date = new Calendar(1, 0, 4, 900);
     world = world with
@@ -487,6 +487,38 @@ if (args[0] == "ranch-supplies")
             {
                 Slots = b.Slots.Select((s, i) => i >= (b.Id == "player:1" ? 5 : 9) ? null : s).ToImmutableArray()
             }).ToImmutableArray()
+        }
+    };
+}
+if (args[0] is "barn-menu" or "carpenter-separate" or "upgrade-coop" or "upgrade-barn" or "deluxe-coop" or "deluxe-barn")
+{
+    var date = new Calendar(1, 0, 4, 900);
+    int level = args[0].StartsWith("upgrade-") ? 1 : args[0].StartsWith("deluxe-") ? 2 : 0;
+    var kind = args[0].Contains("barn") ? BuildingKind.LivestockBarn : BuildingKind.Coop;
+    var cost = Ranch.Next(kind, level)!;
+    var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
+        kind, new(60, 40), level, 1, null);
+    var (width, height) = Ranch.RoomSize(kind, level);
+    var inventories = world.Entities!.Inventories;
+    var bag = inventories.Single(i => i.Id == "player:1");
+    var slots = new ItemStack?[bag.Slots.Length];
+    int slot = 0;
+    foreach (var (material, amount) in new[] { ("wood", cost.Wood + 10), ("stone", cost.Stone) })
+        for (int left = amount; left > 0; left -= 99) slots[slot++] = new(material, Math.Min(99, left));
+    world = world with
+    {
+        Revision = 200,
+        Locations = level == 0 ? world.Locations : world.Locations.Add(new LocationDefinition(
+            house.RoomId!, width, height, false, house.Id) { BuildingId = house.Id }),
+        Calendar = date, Conditions = DailyConditions.Create(id, 4), Shop = ShopState.Fresh(4),
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(world.Wallet.GoldOwner(1), cost.Gold + 3100) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "ScienceHouse", ResumePosition = new(7 + p.Id, 20.25) }).ToImmutableArray(),
+        Entities = world.Entities with
+        {
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
+            Buildings = level > 0 ? [house] : [],
+            Inventories = inventories.Replace(bag, bag with { Slots = slots.ToImmutableArray() })
         }
     };
 }

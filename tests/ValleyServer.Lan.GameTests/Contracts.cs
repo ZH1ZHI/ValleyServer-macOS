@@ -51,7 +51,7 @@ internal static class Contracts
     {
         public override void globalChatInfoMessage(string key, params string[] args)
         {
-            if (key is not ("BundleDonate" or "Bundle")) base.globalChatInfoMessage(key, args);
+            if (key is not ("BundleDonate" or "Bundle" or "BuildingBuild")) base.globalChatInfoMessage(key, args);
         }
     }
 
@@ -153,6 +153,59 @@ internal static class Contracts
         if (!Game1.locations.Any(l => l.Name == "FarmHouse"))
             Game1.locations.Add(new StardewValley.Locations.FarmHouse(
                 Game1.locationData["FarmHouse"].CreateOnLoad.MapPath, "FarmHouse"));
+    }
+
+    // The game loads these locations before opening the remote building view.
+    // A non-instanced interior missing from the lookup recurses through the farm.
+    // Supply dimensions and key bindings only. No window, audio device or game loop.
+    private sealed class PlacementInput : InputState
+    {
+        public override Microsoft.Xna.Framework.Input.MouseState GetMouseState() => new(384, 320, 0, Microsoft.Xna.Framework.Input.ButtonState.Released,
+            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
+            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+        public override Microsoft.Xna.Framework.Input.KeyboardState GetKeyboardState() => default;
+    }
+
+    internal static void PreparePlacement(GameLocation farm, GameLocation shop)
+    {
+        PrepareNoteMenu();
+        PrepareCounter(farm);
+        PrepareDeparture();
+        Game1.farmAnimalData ??= DataLoader.FarmAnimals(Game1.content);
+        var chars = Enumerable.Range(32, 95).Select(i => (char)i).ToList();
+        var rects = chars.Select(_ => new Rectangle(0, 0, 8, 16)).ToList();
+        Game1.smallFont = Game1.dialogueFont = Game1.tinyFont = new SpriteFont(Game1.mouseCursors, rects, rects,
+            chars, 16, 0, chars.Select(_ => new Vector3(0, 8, 0)).ToList(), '?');
+        if (!Game1.locations.Contains(farm)) Game1.locations.Add(farm);
+        if (!Game1.locations.Any(x => x.Name == "FarmHouse"))
+            Game1.locations.Add(new StardewValley.Locations.FarmHouse(
+                Game1.locationData["FarmHouse"].CreateOnLoad.MapPath, "FarmHouse"));
+        foreach (string name in farm.buildings.Select(b => b.nonInstancedIndoorsName.Value)
+            .Where(n => !string.IsNullOrEmpty(n)).Distinct())
+            if (!Game1.locations.Any(x => x.Name == name))
+                Game1.locations.Add(new GameLocation(Game1.locationData[name].CreateOnLoad.MapPath, name));
+        if (!Game1.locations.Contains(shop)) Game1.locations.Add(shop);
+        Game1.activeClickableMenu = null;
+        Game1.input = new PlacementInput();
+        Set("zoomModifier", 1f, Game1.game1);
+        Game1.options.desiredBaseZoomLevel = Game1.options.desiredUIScale = 1;
+        Game1.options.baseZoomLevel = Game1.options.baseUIScale = 1;
+        foreach (var field in typeof(Options).GetFields(BindingFlags.Instance | BindingFlags.Public))
+            if (field.FieldType == typeof(InputButton[]) && field.GetValue(Game1.options) == null)
+                field.SetValue(Game1.options, Array.Empty<InputButton>());
+    }
+
+    internal static void PlacePointer(int x, int y)
+    {
+        Game1.oldMouseState = Game1.input.GetMouseState();
+        Game1.viewport = new xTile.Dimensions.Rectangle(x * 64 - Game1.getMouseX(), y * 64 - Game1.getMouseY(), 1280, 720);
+    }
+
+    internal static void FinishFade()
+    {
+        var fade = (StardewValley.BellsAndWhistles.ScreenFade)typeof(Game1).GetField("screenFade", Flags).GetValue(null);
+        for (int i = 0; i < 300 && Game1.globalFade; i++) fade.UpdateGlobalFade();
+        Check(!Game1.globalFade, "placement fade");
     }
 
     private static void Check(bool ok, string label)

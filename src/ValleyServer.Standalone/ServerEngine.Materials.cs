@@ -34,11 +34,18 @@ public sealed partial class ServerEngine
         return ErrorCode.None;
     }
 
-    private ErrorCode PrepareRanch(OnlinePlayer actor, BuildingState building, RanchCost cost, long? expected, int visible)
+    public static ErrorCode CheckCarpenter(OnlinePlayer actor, Calendar date)
     {
         if (actor.LocationId != "ScienceHouse" || !CanReachPosition(actor, new(8, 19))) return ErrorCode.OutOfReach;
-        if (!RetailCatalog.CarpenterDay(_calendar.DayId) || !RetailCatalog.WithinHours(actor.LocationId, _calendar.TimeOfDay))
+        if (!RetailCatalog.CarpenterDay(date.DayId) || !RetailCatalog.WithinHours(actor.LocationId, date.TimeOfDay))
             return ErrorCode.InvalidPhase;
+        return ErrorCode.None;
+    }
+
+    private ErrorCode PrepareRanch(OnlinePlayer actor, BuildingState building, RanchCost cost, long? expected, int visible)
+    {
+        var check = CheckCarpenter(actor, _calendar);
+        if (check != ErrorCode.None) return check;
         var error = PlanMaterials(actor.PlayerId, expected, visible, $"build:{building.Id:N}:{building.Level + 1}",
             [new("wood", cost.Wood), new("stone", cost.Stone)], out var plans);
         if (error != ErrorCode.None) return error;

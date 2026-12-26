@@ -34,7 +34,28 @@ internal static partial class LobbyProtocol
         });
     }, HostId);
 
-    private static string HouseName(BuildingKind kind, int level) =>
+    // Keep the live interior and its residents attached throughout an upgrade.
+    internal static byte[] UpgradeEdit(BuildingState house, NetVersion clock, NetVersion creation) => Frame(6, w =>
+    {
+        w.Write(false); w.Write("Farm");
+        w.Root(clock, root =>
+        {
+            root.Fields(NetSchema.Farm, 39);
+            root.Edit(NetEdit.Update, creation, key => key.Write(house.Id.ToByteArray()), entry =>
+            {
+                entry.Write(false);
+                entry.Block(fields =>
+                {
+                    fields.Fields(NetSchema.Building, 10, 24);
+                    fields.Write(house.Project?.DaysLeft ?? 0);
+                    if (house.Project != null) Text(fields, HouseName(house.Kind, house.Level + 1));
+                    else fields.Write(false);
+                });
+            });
+        });
+    }, HostId);
+
+    internal static string HouseName(BuildingKind kind, int level) =>
         (level switch { 2 => "Big ", 3 => "Deluxe ", _ => "" }) + (kind == BuildingKind.Coop ? "Coop" : "Barn");
 
     private static void WriteRanch(BinaryWriter w, EntryMapSnapshot snapshot, BuildingState house)

@@ -26,6 +26,7 @@ internal sealed partial class LobbyServer
             await ApplyMealAsync(session, actor, delta, delta.Meal);
         }
         else if (delta.Items != null && session.Private is { } currentBag &&
+            !await ApplyBuildItemsAsync(session, actor, delta) &&
             !await ApplyShopItemsAsync(connection, session, actor, delta) &&
             !await ApplyLayoutAsync(connection, session, currentBag, delta.Items, delta.Acknowledged))
         {
