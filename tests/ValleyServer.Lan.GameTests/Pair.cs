@@ -241,6 +241,34 @@ internal sealed partial class Pair : IDisposable
         Require(quantity == 0 ? bin.Count == 0 : bin.Single().Stack == quantity, "shared bin contents");
     }
 
+    // The two fixture clients always share an explicit endpoint. All other
+    // suites retain their own loopback, capacity or four-player setup.
+    public static void RunP1(int port, string scenario, IPAddress address)
+    {
+        Func<int, Pair, Pair, string> run = scenario switch
+        {
+            "field" => Field,
+            "orchard" => Orchard,
+            "woodlot" => Woodlot,
+            "greenhouse" => Greenhouse,
+            "ranch" => Ranch,
+            "buy-animal" => RanchShop,
+            "workshop" => Workshop,
+            "smelting" => Smelting,
+            "preserves" => Preserves,
+            "passive" => OutdoorMachines,
+            "elevator" => Elevator,
+            "combat" => Combat,
+            "sword" => Sword,
+            "mining" => Mining,
+            _ => throw new ArgumentException("Unrecognized case " + scenario)
+        };
+        using var a = new Pair(address);
+        using var b = new Pair(address);
+        string transport = IPAddress.IsLoopback(address) ? "loopback" : "LAN " + scenario;
+        Console.WriteLine($"PASS {transport} {run(port, a, b)}");
+    }
+
     public static void Test(int port)
     {
         using var a = new Pair();

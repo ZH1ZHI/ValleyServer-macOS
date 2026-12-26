@@ -6,10 +6,8 @@ using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
-    public static void OutdoorMachines(int port)
+    private static string OutdoorMachines(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -55,13 +53,11 @@ internal sealed partial class Pair
             Require(a.Actor.Items[slot] == null && b.Map.objects[tile].QualifiedItemId == item.QualifiedItemId &&
                 !b.Map.objects[tile].readyForHarvest.Value, "paid placement in both views");
         }
-        Console.WriteLine("PASS loopback hive and lightning rod, direct placement, shared collection and private inventory");
+        return "hive and lightning rod, direct placement, shared collection and private inventory";
     }
 
-    public static void Preserves(int port)
+    private static string Preserves(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -103,13 +99,11 @@ internal sealed partial class Pair
             player.ReceiveBag();
             Require(player.Actor.Items.Count(i => Matches(i, id, parent, kind, price)) == 1, "lost product " + id);
         }
-        Console.WriteLine("PASS loopback flavored products, shared harvest and private inventories");
+        return "flavored products, shared harvest and private inventories";
     }
 
-    public static void Smelting(int port)
+    private static string Smelting(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -168,7 +162,7 @@ internal sealed partial class Pair
         }
         b.ReceiveBag();
         Require(b.Actor.Items.Single(t => t?.QualifiedItemId == "(O)334").Stack == 1, "missing copper bar");
-        Console.WriteLine("PASS loopback multi-material crafting, native furnace, fuel, clock and peer collection");
+        return "multi-material crafting, native furnace, fuel, clock and peer collection";
     }
 
     public static void Signs(int port, bool resume)
@@ -528,10 +522,8 @@ internal sealed partial class Pair
         Console.WriteLine("PASS loopback crafted fence and gate, occupancy, blocked movement and overnight wear");
     }
 
-    public static void Workshop(int port)
+    private static string Workshop(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -609,6 +601,6 @@ internal sealed partial class Pair
         }
         b.ReceiveBag();
         Require(b.Actor.Items.Single(i => i?.QualifiedItemId == "(O)342").Stack == 1, "collected output");
-        Console.WriteLine("PASS loopback cabin sign, timed jar, shared progress and collection by second player");
+        return "cabin sign, timed jar, shared progress and collection by second player";
     }
 }

@@ -554,6 +554,17 @@ internal static class Contracts
             else
             {
                 Setup();
+                if (args.Length == 4 && args[1] == "lan-p1")
+                {
+                    var address = System.Net.IPAddress.Parse(args[3]);
+                    var bytes = address.GetAddressBytes();
+                    if (bytes.Length != 4 || !(bytes[0] == 10 || bytes[0] == 172 && bytes[1] is >= 16 and <= 31 ||
+                        bytes[0] == 192 && bytes[1] == 168))
+                        throw new ArgumentException("Expected a private LAN test address");
+                    Console.WriteLine("READY network client");
+                    Pair.RunP1(int.Parse(args[0]), args[2], address);
+                    return 0;
+                }
                 if (args.Length == 3 && args[1] is "capacity" or "capacity-resume")
                 {
                     var address = System.Net.IPAddress.Parse(Environment.GetEnvironmentVariable("TEST_SERVER"));
@@ -677,19 +688,6 @@ internal static class Contracts
                     case "outdoors-resume": Pair.Outdoors(port, true); break;
                     case "rows": Pair.Rows(port); break;
                     case "rebase": Pair.Rebase(port); break;
-                    case "mining": Pair.Mining(port); break;
-                    case "sword": Pair.Sword(port); break;
-                    case "combat": Pair.Combat(port); break;
-                    case "elevator": Pair.Elevator(port); break;
-                    case "passive": Pair.OutdoorMachines(port); break;
-                    case "preserves": Pair.Preserves(port); break;
-                    case "smelting": Pair.Smelting(port); break;
-                    case "buy-animal": Pair.RanchShop(port); break;
-                    case "ranch": Pair.Ranch(port); break;
-                    case "greenhouse": Pair.Greenhouse(port); break;
-                    case "woodlot": Pair.Woodlot(port); break;
-                    case "orchard": Pair.Orchard(port); break;
-                    case "field": Pair.Field(port); break;
                     case "npc-day": Pair.Residents(port, false); break;
                     case "npc-resume": Pair.Residents(port, true); break;
                     case "pair": Pair.Test(port); break;
@@ -706,11 +704,10 @@ internal static class Contracts
                     case "sign": Pair.Signs(port, false); break;
                     case "sign-resume": Pair.Signs(port, true); break;
                     case "cabin": Pair.Cabin(port); break;
-                    case "workshop": Pair.Workshop(port); break;
                     case "craft": Pair.Craft(port); break;
                     case "barriers": Pair.Barriers(port); break;
                     case "craft-resume": Pair.CraftResume(port); break;
-                    default: throw new ArgumentException("Unrecognized case");
+                    default: Pair.RunP1(port, args[1], System.Net.IPAddress.Loopback); break;
                 }
             }
             return 0;

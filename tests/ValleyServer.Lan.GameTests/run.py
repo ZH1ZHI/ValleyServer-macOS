@@ -21,9 +21,11 @@ from farm_snapshot import check, read_snapshot
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
-NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "woodlot", "ranch", "buy-animal", "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining", "greenhouse", "rebase", "outdoors", "spring", "woods",
-                 "dock-pair", "sail-pair")
+P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "workshop",
+            "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
+NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
+                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, "rebase", "outdoors",
+                 "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
@@ -107,6 +109,15 @@ def network_client(work, log, env, port, options, timeout):
     else:
         print(transcript, end="", flush=True)
     check(client.returncode == 0, f"Network client exited with code {client.returncode}. See {log}")
+    return transcript
+
+
+def lan_p1(work, output, env, endpoint, case):
+    address, port = endpoint
+    check(case in P1_CASES, "Expected one P1 test fixture")
+    transcript = network_client(work, output / "pair.log", env, port, ["lan-p1", case, str(address)], 90)
+    check(any(line.split()[:3] == ["PASS", "LAN", case] for line in transcript.splitlines()),
+          f"{case} did not report its LAN result")
     return transcript
 
 
@@ -761,7 +772,22 @@ def run(case, work, output, executable):
     return validate_world(case, save, logs, initial)
 
 
-def main():
+def private_address(value):
+    address = ipaddress.IPv4Address(value)
+    if not any(address in ipaddress.ip_network(cidr)
+               for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+        raise argparse.ArgumentTypeError("Use the private IPv4 address of your test server")
+    return address
+
+
+def lan_endpoint(value):
+    host, _, port = value.partition(":")
+    if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        raise argparse.ArgumentTypeError("Use PRIVATE_IP:PORT with a UDP port from 1 to 65535")
+    return private_address(host), int(port)
+
+
+def parse_options(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--continue-journey", type=Path, metavar="EVIDENCE",
                         help="Advance a completed ordinary farm from this runner's local journey directory")
@@ -772,10 +798,12 @@ def main():
                         help="Run a two-peer resident schedule test and restart on temporary loopback ports")
     parser.add_argument("--network", action="store_true",
                         help="Also test two and four headless loopback sessions on temporary ports")
-    parser.add_argument("--lan-four", type=ipaddress.IPv4Address, metavar="PRIVATE_IP",
+    parser.add_argument("--lan-p1", type=lan_endpoint, metavar="PRIVATE_IP:PORT",
+                        help="Join one disposable LAN test fixture selected by --network-case. Modifies that farm.")
+    parser.add_argument("--lan-four", type=private_address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
-    parser.add_argument("--network-case", action="append", choices=NETWORK_CASES,
-                        help="Only run these headless cases and their restart checks. Implies --network")
+    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, "p1"),
+                        help="Select headless cases and their restart checks. Use p1 for all 14 local gameplay cases.")
     parser.add_argument("--impaired", action="store_true",
                         help="Inject per-player delay, loss and duplicates on loopback only. Implies --network")
     parser.add_argument("--days", type=int, help="Run 1 to 1120 nights in the four-player case. Implies --network")
@@ -785,7 +813,14 @@ def main():
     parser.add_argument("--server", type=Path, help="Run the network suite against a published server, or use it with --windowed")
     parser.add_argument("--case", action="append", choices=(*CASES, "locked-travel"),
                         help="Repeat to select cases. locked-travel checks all three exits. intro-probe observes day 5 town entry only")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.lan_p1:
+        if (args.lan_four or args.forage_journey or args.npc_network or args.network or args.impaired or
+                args.windowed or args.server or args.case or args.days is not None or
+                len(args.network_case or []) != 1 or args.network_case[0] not in P1_CASES):
+            parser.error("--lan-p1 requires one P1 --network-case and accepts only --game in addition")
+    elif "p1" in (args.network_case or []):
+        args.network_case = [case for case in NETWORK_CASES if case in P1_CASES or case in args.network_case]
     if args.continue_journey and args.forage_journey not in forage_journey.EXTENSIONS:
         parser.error("--continue-journey requires a longer --forage-journey route")
     if args.forage_journey and (args.npc_network or args.lan_four or args.windowed or args.case or args.network or
@@ -794,20 +829,21 @@ def main():
     if args.npc_network and (args.lan_four or args.windowed or args.case or args.network or
                              args.network_case or args.impaired or args.days is not None):
         parser.error("--npc-network accepts only --game and --server")
-    if args.lan_four:
-        if (args.windowed or args.network or args.network_case or args.impaired or
-                args.days is not None or args.server or args.case):
-            parser.error("--lan-four connects to an existing test host. Only --game can be combined with it.")
-        if not any(args.lan_four in ipaddress.ip_network(cidr)
-                   for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
-            parser.error("--lan-four requires the private IPv4 address of your test server")
+    if args.lan_four and (args.windowed or args.network or args.network_case or args.impaired or
+                          args.days is not None or args.server or args.case):
+        parser.error("--lan-four connects to an existing test host. Only --game can be combined with it.")
     if not args.windowed and args.case:
         parser.error("--case selects the interactive suite. Use --windowed to open game windows.")
     if args.days is not None and (not 1 <= args.days <= 1120 or args.network_case and "four" not in args.network_case):
         parser.error("--days requires 1 to 1120 nights and the four-player case")
-    network = args.network or args.network_case or args.days or args.impaired
-    if network and args.windowed:
+    if (args.network or args.network_case or args.days or args.impaired) and args.windowed:
         parser.error("Headless network options and --windowed are mutually exclusive")
+    return args
+
+
+def main():
+    args = parse_options()
+    network = args.network or args.network_case or args.days or args.impaired
     if not args.windowed:
         # Some CI hosts disallow even lowering our own scheduling priority.
         with suppress(PermissionError):
@@ -847,7 +883,10 @@ def main():
         work = Path(tmp)
         server = args.server.expanduser().resolve(strict=True) if args.server else None
         stage(args.game.expanduser().resolve(), work, server, args.windowed, lan_only=bool(
-            args.lan_four or args.forage_journey and server))
+            args.lan_four or args.lan_p1 or args.forage_journey and server))
+        if args.lan_p1:
+            lan_p1(work, output, client_environment(work), args.lan_p1, args.network_case[0])
+            return
         if args.forage_journey:
             env = client_environment(work)
 

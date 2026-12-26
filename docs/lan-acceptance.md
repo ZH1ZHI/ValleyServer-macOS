@@ -198,6 +198,51 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-La
 python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-Lan-osx-arm64/启动独立服.command" --npc-network
 ```
 
+### P1 分组回归
+
+在装有游戏的开发机上，可以先点名运行修改过的用例。下列命令从仓库根目录执行，`server` 指向解压目录内的启动脚本。第二、三条分别运行全部 14 个 P1 专项，每项使用独立测试档。
+
+```sh
+runner=tests/ValleyServer.Lan.GameTests/run.py
+server="/path/to/ValleyServer-Lan-osx-arm64/start.sh"
+python3 -B "$runner" --server "$server" --network-case orchard
+python3 -B "$runner" --server "$server" --network-case p1
+python3 -B "$runner" --server "$server" --network-case p1 --impaired
+```
+
+| 分组 | 用例 |
+| --- | --- |
+| 农场 | `field`、`orchard`、`woodlot`、`greenhouse` |
+| 牧场 | `ranch`、`buy-animal` |
+| 加工 | `workshop`、`smelting`、`preserves`、`passive` |
+| 矿井 | `elevator`、`combat`、`sword`、`mining` |
+
+`--network-case p1` 会去除重复选择。完整的 `--network` 也包含这些用例。另见[普通双人开荒](fresh-farm.md)，其中 `--forage-journey coop` 从第 1 天开始，不预置鸡舍或资金。
+
+### 在另一台 Mac 上复测 P1 用例
+
+先在开发机生成要测的专用存档。以下以 `field` 为例。这套测试会实际改动世界和角色，请使用一次性目录。不要指向日常游玩的服务器。
+
+```sh
+trial=$(mktemp -d)
+dotnet run --project tests/ValleyServer.Lan.GameTests/Fixtures -c Release -- field "$trial/field"
+printf '%s\n' "$trial/field"
+```
+
+将生成的 `field` 目录复制到开服 Mac 上的新测试目录。下面假设开服 Mac 的局域网地址为 `192.168.1.20`，存档副本为 `~/Documents/ValleyTests/field`。在开服 Mac 的解压包目录执行
+
+```sh
+./start.sh --bind 192.168.1.20 --port 24761 --data "$HOME/Documents/ValleyTests/field"
+```
+
+看到服务端开始监听后，在开发机的仓库根目录运行
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/run.py --lan-p1 192.168.1.20:24761 --network-case field
+```
+
+两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。它不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
+
 ### 本机模拟延迟、丢包和重复包
 
 合并前的 #4 解压包以默认一天的四人用例复跑 21 个场景，全部通过。当时双向共收到 8,108 个 UDP 数据报，丢弃 269 个，转发 7,839 个原包，另发 356 个副本，438 个原包增加了额外延迟。重传和调度会影响总包数。这些计数来自本机模拟，真实跨机弱网尚未验证。
@@ -211,7 +256,7 @@ python3 tests/ValleyServer.Lan.GameTests/test_impair.py
 python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-Lan-osx-arm64/启动独立服.command" --impaired
 ```
 
-`--impaired` 仅限本机无窗口测试，不能与 `--lan-four` 或 `--windowed` 合用。每个玩家独立使用一个本地 UDP 端口，上下行分别从 1 开始计数。第 13 个数据报起每 31 个丢弃一个。其余数据报单程至少延迟 12 毫秒，第 7 个起每 17 个额外延迟 26 毫秒，第 11 个起每 23 个在 3 毫秒后再发一个副本。接收顺序可能变化。脚本不修改系统网络设置或放宽协议超时。
+`--impaired` 仅限本机无窗口测试，不能与 `--lan-p1`、`--lan-four` 或 `--windowed` 合用。每个玩家独立使用一个本地 UDP 端口，上下行分别从 1 开始计数。第 13 个数据报起每 31 个丢弃一个。其余数据报单程至少延迟 12 毫秒，第 7 个起每 17 个额外延迟 26 毫秒，第 11 个起每 23 个在 3 毫秒后再发一个副本。接收顺序可能变化。脚本不修改系统网络设置或放宽协议超时。
 
 每个弱网场景的 `network.json` 按连接顺序保存 `up` 和 `down` 统计。检查原始包数等于转发数加丢弃数，副本另计。每名玩家都须有双向流量，整场必须实际触发丢包、复制和额外延迟三种情况，否则测试会报错。原有存档、物品守恒、隐私与重启断言保持启用。
 

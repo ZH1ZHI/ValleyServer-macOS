@@ -199,10 +199,8 @@ internal sealed partial class Pair
         Console.WriteLine("PASS loopback original client actions and scoped forage changes across seven outdoor scenes");
     }
 
-    public static void Greenhouse(int port)
+    private static string Greenhouse(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1, "Greenhouse");
         b.Join(port, 2, "Greenhouse");
         b.Peer(1);
@@ -226,13 +224,11 @@ internal sealed partial class Pair
         Require(a.Actor.Items[9] == null &&
             ((HoeDirt)b.outside.Value.terrainFeatures[at]).crop?.indexOfHarvest.Value == "90",
             "cactus planting or shared map");
-        Console.WriteLine("PASS loopback two greenhouse roots and native cactus planting");
+        return "two greenhouse roots and native cactus planting";
     }
 
-    public static void Woodlot(int port)
+    private static string Woodlot(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -283,14 +279,12 @@ internal sealed partial class Pair
         b.ReceiveFarm();
         Require(a.Actor.Items[11] == null && ((Tree)b.Map.terrainFeatures[oak]).growthStage.Value == 0,
             "acorn or replicated seed");
-        Console.WriteLine("PASS loopback shared mature pine, tar collection, next cycle and oak planting");
+        return "shared mature pine, tar collection, next cycle and oak planting";
     }
 
-    public static void Orchard(int port)
+    private static string Orchard(int port, Pair a, Pair b)
     {
         Game1.fruitTreeData = DataLoader.FruitTrees(Game1.content);
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -317,13 +311,11 @@ internal sealed partial class Pair
         b.ReceiveFarm();
         Require(a.Actor.Items[9] == null && Tree(b, young).daysUntilMature.Value == 28,
             "sapling debit and shared placement");
-        Console.WriteLine("PASS loopback orchard baseline, real shake, single credit and shared planting");
+        return "orchard baseline, real shake, single credit and shared planting";
     }
 
-    public static void Field(int port)
+    private static string Field(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -370,7 +362,7 @@ internal sealed partial class Pair
         Require(players.All(p => row.All(t => Soil(p, t).crop == null)) &&
             a.Actor.Items.Single(i => i?.QualifiedItemId == "(O)24").Stack == 3 &&
             a.Actor.experiencePoints[0] == 24 && b.Actor.experiencePoints[0] == 0, "shared harvest");
-        Console.WriteLine("PASS loopback grouped fertilizer, planting, four mornings, crop clearing and harvest credit");
+        return "grouped fertilizer, planting, four mornings, crop clearing and harvest credit";
     }
 
     public static void Rebase(int port)

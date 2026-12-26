@@ -5,11 +5,9 @@ using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
-    public static void RanchShop(int port)
+    private static string RanchShop(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1, "AnimalShop");
         b.Join(port, 2, "AnimalShop");
         b.Peer(1);
@@ -27,14 +25,12 @@ internal sealed partial class Pair
                 chick.Value.ownerID.Value == 1 && chick.Value.age.Value == 0 && p.team.Value.money.Value == 1900,
                 "purchase ledger or room residents");
         }
-        Console.WriteLine("PASS loopback purchase into an existing coop and synchronize resident IDs and shared gold");
+        return "purchase into an existing coop and synchronize resident IDs and shared gold";
     }
 
-    public static void Ranch(int port)
+    private static string Ranch(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -79,6 +75,6 @@ internal sealed partial class Pair
         Require(Hen(b).currentProduce.Value == null && a.Actor.Items.Any(i => i?.ItemId == "176"), "egg synchronization");
         a.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
         b.PeerEdit(1);
-        Console.WriteLine("PASS loopback shared coop, tool types, feed, pet, collect and door round trip");
+        return "shared coop, tool types, feed, pet, collect and door round trip";
     }
 }

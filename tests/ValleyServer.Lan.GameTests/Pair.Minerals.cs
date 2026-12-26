@@ -6,10 +6,8 @@ using StardewValley.Locations;
 
 internal sealed partial class Pair
 {
-    public static void Mining(int port)
+    private static string Mining(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         Contracts.PrepareMining();
         const string map = "UndergroundMine4";
         a.Join(port, 1, map);
@@ -66,13 +64,11 @@ internal sealed partial class Pair
         }
         Require(a.Actor.Items[0].Stack == 25 && a.Actor.Items.Single(item => item?.ItemId == "382").Stack == 1,
             "copper and coal missing");
-        Console.WriteLine("PASS loopback pickaxe, rock removal, ore and coal pickup and peer sync");
+        return "pickaxe, rock removal, ore and coal pickup and peer sync";
     }
 
-    public static void Sword(int port)
+    private static string Sword(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         Contracts.PrepareMining();
         const string map = "UndergroundMine101";
         a.Join(port, 1, map);
@@ -131,13 +127,11 @@ internal sealed partial class Pair
             Require(mine.debris.Single(d => d.item != null).item.Stack == 3 &&
                 mine.Map.GetLayer("Buildings").Tiles[8, 8]?.TileIndex == 173, "sword drop and ladder");
         }
-        Console.WriteLine("PASS loopback starter sword, native attacks, shared health and ladder");
+        return "starter sword, native attacks, shared health and ladder";
     }
 
-    public static void Combat(int port)
+    private static string Combat(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         const string map = "UndergroundMine101";
         a.Join(port, 1, map);
         b.Join(port, 2, map);
@@ -182,13 +176,11 @@ internal sealed partial class Pair
         a.ReceiveBag();
         Require(!b.outside.Value.debris.Any(d => d.item != null) &&
             a.Actor.Items.Single(item => item?.QualifiedItemId == "(O)767").Stack == 3, "peer collection");
-        Console.WriteLine("PASS loopback deep combat, progression, bat wings and collection by the other player");
+        return "deep combat, progression, bat wings and collection by the other player";
     }
 
-    public static void Elevator(int port)
+    private static string Elevator(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1, "Mine");
         b.Join(port, 2, "Mine");
         a.Peer(2);
@@ -205,7 +197,7 @@ internal sealed partial class Pair
         foreach (var peer in new[] { a, b })
             Require(peer.outside.Value.characters.Count == 1 && peer.Actor.deepestMineLevel == 101, "shaft progress");
         walk.Go("Mine");
-        Console.WriteLine("PASS loopback team elevator, rest floor, three-digit descent and return");
+        return "team elevator, rest floor, three-digit descent and return";
     }
 
     private sealed partial class ForageWalk
