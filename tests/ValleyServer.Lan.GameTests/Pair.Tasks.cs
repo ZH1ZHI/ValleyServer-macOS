@@ -3,9 +3,9 @@ using StardewValley;
 
 internal sealed partial class Pair
 {
-    private void Board(string command, string expected)
+    private void Board(string command, string expected, short language = 0)
     {
-        Send(10, w => { w.Write(0L); w.Write((short)0); w.Write(command); });
+        Send(10, w => { w.Write(0L); w.Write(language); w.Write(command); });
         Expect(10, -2, r =>
         {
             Require(r.ReadInt64() == id && r.ReadInt16() == 0, "private board reply");

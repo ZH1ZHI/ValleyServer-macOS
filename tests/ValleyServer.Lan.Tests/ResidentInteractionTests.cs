@@ -30,8 +30,49 @@ internal static class ResidentInteractionTests
             });
         }, 1);
 
+    private static void Directions()
+    {
+        var farm = LobbySnapshot.NewFarm();
+        var rooms = farm.Locations.ToDictionary(l => l.Id);
+        string[] names = ["海莉", "谢恩", "皮埃尔", "艾米丽", "山姆", "德米特里厄斯", "威利", "玛妮", "罗宾", "哈维", "克林特"];
+        foreach (int day in new[] { 1, 2, 3, 7 })
+        foreach (int time in new[] { 600, 900, 1550, 1600, 1700, 2240 })
+        foreach (var kind in new[] { WeatherKind.Sunny, WeatherKind.Rain, WeatherKind.Storm, WeatherKind.Snow })
+        {
+            var date = new Calendar(1, 0, day, time);
+            var weather = DailyConditions.Create(farm.WorldId, day);
+            weather = weather with
+            {
+                Regions = weather.Regions.SetItem(WeatherRegion.Town, new(new(day, kind, 0), new(day + 1, WeatherKind.Sunny, 0)))
+            };
+            string Find(string name, bool zh = false) => LobbyProtocol.ResidentLocation(["!find", name], zh, date, weather, rooms);
+            foreach (var (profile, name) in ResidentProfile.All.Zip(names))
+            {
+                var (room, npc) = rooms.Keys.SelectMany(id => ResidentSchedule.ResidentsAt(id, date, weather)
+                    .Where(r => r.Name == profile.Name).Select(r => (id, r))).Single();
+                string point = $"{room} {npc.X},{npc.Y}";
+                var english = Find(profile.Name.ToLowerInvariant());
+                var chinese = Find(name, true);
+                Check(english.StartsWith(profile.Name + " · ") && chinese.StartsWith(name + " · ") &&
+                    english.Contains(point) && chinese.Contains(point) && chinese.Contains("门外") &&
+                    english.Contains("Outside") && english.Length < 256 && chinese.Length < 256, "resident lookup " + point);
+            }
+            Check(Find("Marnie").Contains("Counter closed today") == (day <= 2) &&
+                Find("Robin").Contains("Counter closed today") == (day == 2) &&
+                Find("Clint").Contains("09:00–16:00") && !Find("Shane").Contains("Counter") &&
+                Find("Demetrius").Contains("Outside Mountain 12,26"), "counter ownership or front door");
+        }
+        rooms.Remove("SeedShop");
+        Check(LobbyProtocol.ResidentLocation(["!find", "Pierre"], false, farm.Calendar, farm.Conditions, rooms)
+            .Contains("unavailable"), "unavailable indoor map");
+        Check(LobbyProtocol.ResidentLocation(["!find", "Robin"], false, farm.Calendar, null, rooms)
+            .Contains("Waiting"), "no projected conditions");
+        Console.WriteLine("PASS bilingual location queries match 11 residents, weather, shifts and counter hours");
+    }
+
     public static async Task Run()
     {
+        Directions();
         Check(LobbyProtocol.NearbyBirthdays(112).StartsWith("Haley", StringComparison.Ordinal) &&
             LobbyProtocol.NearbyBirthdays(112).Contains("+14d") &&
             LobbyProtocol.NearbyBirthdays(138).StartsWith("Pierre Today", StringComparison.Ordinal),

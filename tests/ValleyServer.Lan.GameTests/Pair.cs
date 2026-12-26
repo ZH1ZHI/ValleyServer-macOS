@@ -435,6 +435,7 @@ internal sealed partial class Pair : IDisposable
                 saved.GiftsToday == 1 && saved.GiftsThisWeek == weekly &&
                 saved.LastGiftDate?.DayOfMonth == day && actor.Items[0].Stack == 9, "saved private NPC friendship");
             viewer.Board("!friends Pierre", birthday ? "56/100" : "12/100");
+            viewer.Board("!find 皮埃尔", "SeedShop 4,17", 3);
             Console.WriteLine("PASS loopback private resident dialogue, gifts and points after server restart");
             return;
         }
@@ -446,6 +447,10 @@ internal sealed partial class Pair : IDisposable
         viewer.Board("!friends", birthday ? "Pierre" : "Haley");
         viewer.Board("!friends pIeRrE", birthday ? "Today" : "Parsnip");
         viewer.Board("!friends Unknown", "!friends Pierre");
+        viewer.Board("!find pIeRrE", "Town 43,57");
+        viewer.Board("!find 皮埃尔", "杂货店", 3);
+        viewer.Board("!friends 皮埃尔", birthday ? "Today" : "Parsnip", 3);
+        viewer.Board("!find", "Pierre");
         viewer.Activate();
         Game1.characterData = DataLoader.Characters(Game1.content);
         Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
@@ -463,6 +468,7 @@ internal sealed partial class Pair : IDisposable
         observer.PeerEdit(1);
         var resident = shop.Value.characters.Single();
         Require(resident.isBirthday() == birthday, "resident birthday on the client");
+        viewer.Board("!find Pierre", $"SeedShop {(int)(resident.Position.X / 64)},{(int)(resident.Position.Y / 64)}");
         Game1.locations.Add(shop.Value);
         Game1.currentLocation = shop.Value;
         actor.currentLocation = shop.Value;
@@ -647,6 +653,7 @@ internal sealed partial class Pair : IDisposable
             b.Peer(1);
             Require(a.host.Value.stats.DaysPlayed == 2 && b.host.Value.stats.DaysPlayed == 2, "saved day");
             Compare(5);
+            b.Board("!find 皮埃尔", "SeedShop 5,17", 3);
             Console.WriteLine("PASS loopback scheduled residents after restart and reverse login");
             return;
         }
@@ -670,6 +677,7 @@ internal sealed partial class Pair : IDisposable
         a.ReceiveResident(first);
         b.ReceiveResident(second);
         Compare(4);
+        a.Board("!find Pierre", "SeedShop 4,17");
         Require(first.Value.characters.Single() == residentA && second.Value.characters.Single() == residentB,
             "NPC replaced at opening");
         MeetIndoors(a, b);
@@ -681,6 +689,7 @@ internal sealed partial class Pair : IDisposable
         second = new NetRoot<GameLocation>();
         Visit();
         Compare(5);
+        a.Board("!find Pierre", "SeedShop 5,17");
         Console.WriteLine("PASS loopback two independent residents at dawn, opening and next morning");
     }
 

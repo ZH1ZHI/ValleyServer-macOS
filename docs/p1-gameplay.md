@@ -14,6 +14,8 @@
 
 在**游戏内公共聊天**输入 `!help` 查看分类，输入 `!help farm` 查看农场用法。用 `!where` 查当前地图和脚下的 X Y 坐标。向右一格 X 加 1，向下一格 Y 加 1。例如站在 (8, 7) 时，右侧是 `9 7`。查询结果仅自己可见。私聊里的指令保留为普通消息。
 
+输入 `!find` 查看居民名单。例如 `!find 罗宾` 或 `!find Robin` 会显示木匠店内的当前站位、门外坐标和当天的柜台营业时间。进屋后可以用 `!where` 对照站位。
+
 用 `!help day` 查看日程指令。日期按这座农场的游戏时间计算。
 
 | 公共聊天指令 | 仅自己可见的结果 |
@@ -168,6 +170,8 @@ Extract the archive and choose one of the options below. In the game select **Co
 - **Play on another device**　Run `./start.sh --bind 192.168.1.20` from the extracted directory. Use the host Mac’s actual private IPv4 address in place of the example. Players on the same subnet join at that address. Use a trusted LAN because players are unauthenticated.
 
 Type `!help` in **public game chat** to see topics. Try `!help farm` or `!where` to see your current map and tile. Moving one tile right adds 1 to X. Moving down adds 1 to Y. At (8, 7), the tile on your right is `9 7`. Only you see the replies. Direct messages remain ordinary messages.
+
+Type `!find` to list residents. For example, `!find Robin` or `!find 罗宾` shows her current tile in the carpenter's shop, the front entrance and today's counter hours. Compare with `!where` once inside.
 
 Use `!help day` for the farm calendar. Dates follow the in-game clock.
 

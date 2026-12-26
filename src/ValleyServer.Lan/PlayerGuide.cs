@@ -41,8 +41,8 @@ internal static partial class LobbyProtocol
             "mail" => (zh ? "寄件立即扣物，次日送达" : "Sending spends items now for next-day delivery") +
                 " · !mail · !mail players · !mail send 2 wood 1 · !mail read 1 · !mail claim 1",
             "friends" => zh
-                ? "!friends 查生日 · !friends list 查姓名 · !friends Pierre 查好感与建议礼物。每日一份，通常每周两份。"
-                : "!friends for birthdays · !friends list for names · !friends Pierre for hearts and a gift idea. One gift a day, usually two a week.",
+                ? "!find 皮埃尔 查居民和门口坐标 · !friends 查生日 · !friends list 查姓名 · !friends 皮埃尔 查好感与建议礼物。每日一份，通常每周两份。"
+                : "!find Pierre for the current spot and entrance · !friends for birthdays · !friends list for names · !friends Pierre for hearts and a gift idea. One gift a day, usually two a week.",
             _ => (zh ? "帮助 · !where 查坐标 · 输入 !help farm 或替换最后一词" :
                 "Guide · !where shows your tile · Try !help farm or pick a topic") +
                 " · day / farm / ranch / machines / mine / shop / smith / tasks / mail / friends"
