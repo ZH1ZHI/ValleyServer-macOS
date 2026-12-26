@@ -1,0 +1,122 @@
+# P1 · 农场、牧场与矿井 / Farm, ranch and mine
+
+独立联机测试版 · Standalone multiplayer preview · 1.6.15
+
+[中文](#zh) · [English](#en) · [指令与配方 / Reference](#reference)
+
+<a id="zh"></a>
+## 从普通农场开始
+
+解压后双击 `启动独立服.command` 或在解压目录运行 `./start.sh`。原版玩家从「合作 → 加入局域网游戏」连接开服 Mac 的 IP，默认端口为 UDP 24642。新档默认四个可玩角色，最多八个。服务端无需 Steam、游戏文件、SMAPI、Docker 或另装 .NET。
+
+以下带 `!` 的指令发在**游戏内聊天框**。X、Y 是地图格坐标。先在目标附近站好。商店操作要在营业时间靠近对应柜台，交易和箱子界面不要同时打开。生产设备和地面物品由全队共享，收取前留一个空背包格。
+
+### 1. 种植和树木
+
+- 春季开垦、播种、浇水。新档防风草需要四个生长日，青豆需要十个，之后每三天再收。收割类作物可站到旁边用 `!harvest X Y`。再生作物每轮重新计算施肥天数。
+- 50 种播种配置包含季节作物、四季野种、特殊种子和 1.6 新增种子。杂货店按季节与年份供货。另有沙漠绿洲、春 13 日镇上摊位、春夏旅行货车、姜岛兑换和 [采集点](#reference)。远古种子可由种子生产器低概率产出，咖啡豆可由灰尘精灵掉落。齐豆有种植数据，尚未开放获取它的任务。四季野种产出采用固定代表品种。
+- 在杂货店买树苗，例如 `!buy 633 1` 买苹果树。用手中树苗在农场种下，周围八格保持空旷，两棵果树中心至少沿一个方向相隔三格。正常生长 28 晚后按季结果，最多挂三枚，摇树收取。支持樱桃、杏、橙、桃、石榴、苹果、香蕉和芒果。
+- 茶水间修复后从农场 (30, 16) 附近进入温室。温室作物能跨季生长，室外降雨不会浇到室内。仙人掌种在温室，果树种在农场。
+- 从森林 (68, 6)、(70, 6)、(72, 6) 取得橡实、枫树种子、松果。用原版操作或 `!plant oak X Y` 种植，另可选 `maple`、`pine`。采集 4 级后用 40 木材和 2 铜锭 `!craft tapper`，在成熟树旁用 `!tap X Y` 安装、查询或收取，`!untap X Y` 拆下。松焦油、橡树树脂、枫糖浆分别需 5、7、9 晚。
+
+### 2. 建造和照料
+
+木匠店柜台 (8, 19) 除周二外 09:00–17:00 营业。例子使用左上角 (60, 40)，请先确认农场有足够空地。输入 `!build coop 60 40` 或 `!build barn 60 40`。用 `!ranch` 查看坐标、容量和还需几晚，再到柜台用 `!upgrade 60 40` 升级。缺木石可用 `!buy 388 10` 或 `!buy 390 10`。
+
+完工后周三至周日 09:00–16:00 到牧场柜台 (12, 15)。用 `!animal chicken 60 40` 买鸡，`!buy 178 5` 买五份干草。牛和山羊需要背包里有奶桶，绵羊需要剪刀，可用 `!buy pail 1` 或 `!buy shears 1`。
+
+进鸡舍或畜棚后用 `!animals` 查编号和栏位。在动物旁依次用 `!feed ID`、`!pet ID`、`!collect ID`，把 ID 换成列表里的编号。每天每只动物吃一份干草。产出受成熟度、间隔、心情和喂食影响，未领取的产物会保留。猪产松露还需要打开动物门、非冬季，且天气为晴或有风。用 `!door 60 40 open` 或 `!door 60 40 close`。当前使用固定栏位和聊天操作，不模拟自由放牧、繁殖和完整寻路。
+
+### 3. 采矿、冶炼和加工
+
+1. 在矿井大厅用 `!sword` 和 `!pickaxe` 分别领取新手剑和十字镐。每个角色每件限一次，丢弃后不会补发。十字镐也可在铁匠铺领取。
+2. 从 (23, 9) 梯子进入。靠近敌人，选中剑或锄头攻击，也可用 `!attack`。用 `!mine` 查看敌人或矿点，手持十字镐直接挥动或用 `!mine X Y`。别忘记拾取掉落。队伍每深入五层解锁电梯站点，大厅电梯在 (17, 3)。
+3. 两个起始层保留原有矿物拾取点。第 3 层起，符合条件的楼层按 1–40、41–80、81–119 分区提供铜、铁、金，第 119 层提供铱。每十层休息，最深第 120 层。矿点次日刷新。当前战斗层各有一个固定敌人，共 12 种，尚未模拟追击和完整战斗行为。
+4. 备齐 20 铜矿石和 25 石头，输入 `!craft furnace`。在农场空地或小屋放置，例如 `!place furnace 61 18`。把 5 铜矿石放到背包第 10 格并带 1 煤，站在旁边发 `!load 61 18 10`。30 游戏分钟后用 `!take 61 18` 取铜锭。背包格从 **1** 起算。
+5. `!machine X Y` 查状态，`!pickup X Y` 收回机器。先收成品再搬运，加工中的投料不能直接拆走。蜂房和避雷针仅放在农场，自动生产。蜂房累计四个非冬季夜晚产一份野蜂蜜，暂不区分花蜜。独立服每个雷雨日最多给一根空杆充电，已消耗在作物上的雷击不会再充电。两者都可直接点击收取。
+
+### 旧独立服存档
+
+停服并完整备份整个数据目录。将副本放在解压目录下，首次升级副本时运行 `./start.sh --data ./farm-copy --extend-farm`，之后用 `./start.sh --data ./farm-copy`。该操作追加缺少的定义、地图和可用采集点，不修改原有生长周期，不解锁社区中心、温室、沙漠或姜岛。只想补定义和地图可改用 `--extend-maps`。原版游戏存档与独立服不通用。
+
+<a id="reference"></a>
+## 指令与配方 / Reference
+
+### 物资与种子 / Supplies and seeds
+
+| 地点 / Location | 操作 / Action |
+| --- | --- |
+| 铁路 / Railroad | 春夏秋冬依次 / Spring to winter · (27, 58) carrot · (28, 58) summer squash · (30, 58) broccoli · (31, 58) powdermelon |
+| 森林 + 铁路 / Forest + Railroad | (72, 4) mixed seeds · (70, 5) sap · (29, 56) clay · `!craft fiber-seeds` |
+| 季节野种 / Wild seeds | `!craft spring-seeds` / `summer-seeds` / `fall-seeds` / `winter-seeds` · 采集 / Foraging 1, 4, 6, 7 |
+| 杂货店 / General store | 树苗 / Saplings · `!buy 628 1` cherry · 629 apricot · 630 orange · 631 peach · 632 pomegranate · 633 apple |
+| 镇上 / Town (43, 57) | 春 13 日 / Spring 13 · 09:00–14:00 · `!buy 745 1` strawberry |
+| 旅行货车 / Traveling cart (27, 11) | 春夏周五及周日 / Fri & Sun in spring and summer · `!buy 347 1` rare seed |
+| 绿洲 / Oasis (2, 6) | `!buy 478 1` rhubarb · 486 starfruit · 494 beet · 802 cactus |
+| 姜岛南部 / Island South | `!trade 69` banana sapling · `!trade 835` mango sapling · `!trade 831` taro · `!trade 833` pineapple |
+| 岛上物资 / Island supplies | (24, 27) dragon tooth · (18, 27) mussel · (19, 29) bone fragment · (22, 29) magma cap |
+
+### 牧场 / Ranch
+
+| 建筑 / Building | 普通 / Basic | 大型 / Big | 豪华 / Deluxe |
+| --- | --- | --- | --- |
+| 容量 / Capacity | 4 | 8 | 12 |
+| 工期 / Nights | 3 | 2 | 2 |
+| 鸡舍 / Coop · g + 木 / wood + 石 / stone | 4,000 + 300 + 100 | 10,000 + 400 + 150 | 20,000 + 500 + 200 |
+| 畜棚 / Barn · g + 木 / wood + 石 / stone | 6,000 + 350 + 150 | 12,000 + 450 + 200 | 25,000 + 550 + 300 |
+| 新增鸡舍动物 / Coop unlocks | `chicken`, `brown-chicken` | `duck` | `rabbit` |
+| 新增畜棚动物 / Barn unlocks | `cow`, `brown-cow` | `goat` | `sheep`, `pig` |
+
+### 机器 / Machines
+
+用 `!craft TYPE` 制作，用 `!place TYPE X Y` 放置。输入下表的英文名称。
+Use the key in the first column with `!craft TYPE` and `!place TYPE X Y`.
+
+| 类型 / Key | 技能 / Skill | 用途 / Use |
+| --- | --- | --- |
+| `furnace` | 采矿 / Mining 0 | 矿石或石英 + 煤 / Ore or quartz + coal |
+| `kiln` | 采集 / Foraging 2 | 木材制煤 / Wood to coal |
+| `mayo` | 耕种 / Farming 2 | 蛋黄酱 / Mayonnaise |
+| `bee-house` | 耕种 / Farming 3 | 野蜂蜜 / Wild honey |
+| `jar` | 耕种 / Farming 4 | 果酱和腌菜 / Jelly and pickles |
+| `press` | 耕种 / Farming 6 | 奶酪 / Cheese |
+| `lightning-rod` | 采集 / Foraging 6 | 电池组 / Battery pack |
+| `loom` | 耕种 / Farming 7 | 布 / Cloth |
+| `keg` | 耕种 / Farming 8 | 果酒、蔬菜汁、啤酒、咖啡等 / Wine, juice, beer, coffee and more |
+| `oil-maker` | 耕种 / Farming 8 | 油和松露油 / Oil and truffle oil |
+| `seed-maker` | 耕种 / Farming 9 | 种子 / Seeds |
+
+<a id="en"></a>
+## Starting an ordinary farm
+
+Extract the archive and double-click `启动独立服.command` or run `./start.sh`. On the stock client choose **Co-op → Join LAN Game** and enter the server's IP. The default is UDP 24642. A new farm has four playable slots by default, with up to eight supported. The Mac running the server needs no game installation, Steam, SMAPI, Docker or separate .NET runtime.
+
+Enter commands beginning with `!` in **in-game chat**. X and Y are map tile coordinates. Stand near the target or the open shop counter. Finish inventory or shop transactions first and keep a free backpack slot. Machines, their outputs and ground pickups are shared. See the [reference tables](#reference) for seed sources, animal keys, building costs and machine types.
+
+### 1. Crops, fruit and tappers
+
+- Till, plant and water in spring. A new farm needs four growing days for parsnips and ten for beans, then three per bean regrowth. Stand beside scythe crops and use `!harvest X Y`. Fertilizer coverage starts over for each regrowth cycle.
+- The 50 planting profiles include wild seeds, specialist crops and the four seasonal additions from 1.6. Shop availability depends on the season and year. Other sources include the Oasis, the spring 13 stall, the traveling cart, island trades and ground pickups. The seed maker can occasionally produce an ancient seed. Dust sprites can drop coffee beans. Qi beans have planting data but no quest source yet. Each wild seed season yields a fixed representative crop.
+- Buy a sapling at the general store, for example `!buy 633 1` for apple. Plant on the farm and leave the eight surrounding tiles clear. Space fruit trees at least three tiles apart on one axis. After 28 unobstructed nights, trees bear fruit in season and hold up to three fruit each. Shake to collect. Cherry, apricot, orange, peach, pomegranate, apple, banana and mango are supported.
+- After the Pantry is restored, enter the greenhouse near (30, 16) on the farm. Crops survive season changes. Rain does not water them. Grow cactus inside and fruit trees outside on the farm.
+- Pick up acorns, maple seeds and pine cones in the Forest at (68, 6), (70, 6) and (72, 6). Plant normally or use `!plant oak X Y`, substituting `maple` or `pine` as needed. At Foraging 4, use `!craft tapper` with 40 wood and two copper bars. At the mature tree use `!tap X Y` to attach, inspect or collect and `!untap X Y` to detach. Pine tar, oak resin and maple syrup take five, seven and nine nights respectively.
+
+### 2. Buildings and animals
+
+Visit the carpenter at (8, 19), 09:00–17:00 except Tuesdays. Choose a clear site on the farm. For a top-left corner of (60, 40), order `!build coop 60 40` or `!build barn 60 40`. Use `!ranch` to check locations, capacity and nights remaining. Order upgrades with `!upgrade 60 40`. Buy extra wood or stone at the counter with `!buy 388 10` or `!buy 390 10`.
+
+Once built, visit Marnie's counter at (12, 15), Wednesday through Sunday, 09:00–16:00. Use `!animal chicken 60 40` to buy a chicken for the coop and `!buy 178 5` for five hay. For cows and goats carry a milk pail. For sheep carry shears. Buy them with `!buy pail 1` and `!buy shears 1`.
+
+Inside the building, `!animals` lists animal IDs and stall coordinates. Stand nearby and use `!feed ID`, `!pet ID` and `!collect ID`. Each animal eats one hay per day. Maturity, mood, feeding and production intervals affect output. Uncollected produce stays available. Pigs also require an open animal door and a sunny or windy day outside winter. Use `!door 60 40 open` or `!door 60 40 close`. This preview uses fixed stalls and chat controls. Free grazing, breeding and full movement simulation are outside this build.
+
+### 3. Mining and processing
+
+1. At the mine entrance, request a starter sword with `!sword` and a pickaxe with `!pickaxe`. Each character receives each tool once. Discarding a tool does not unlock another. The blacksmith also issues the pickaxe.
+2. Descend at (23, 9). Approach an enemy with a sword or hoe equipped and swing or use `!attack`. Use `!mine` to check the encounter or find ore. Swing a pickaxe or enter `!mine X Y` and pick up the drop. The shared elevator at (17, 3) unlocks stops every five floors.
+3. The first two levels retain six shared mineral pickups. Eligible floors starting at 3 offer copper through 40, iron through 80 and gold deeper down, with iridium at 119. Every tenth floor is a rest stop and 120 is the last floor. Ore refreshes daily. Each combat floor has one stationary enemy drawn from 12 types. Pursuit and the full combat simulation are still pending.
+4. Use `!craft furnace` with 20 copper ore and 25 stone. On the farm or inside the cabin use `!place furnace 61 18`, choosing a nearby free tile. Put five copper ore in slot 10 and carry one coal. Use `!load 61 18 10` and, 30 game minutes later, `!take 61 18`. Slot numbering starts at **1**.
+5. Inspect with `!machine X Y` and recover with `!pickup X Y`. Finish processing and collect the output before moving a machine. Bee houses and lightning rods work automatically outdoors on the farm. Wild honey takes four non-winter nights. Flower variants are pending. Each storm day charges at most one empty rod on the farm, unless a crop already took the strike. Click to collect either output.
+
+### Older standalone farms
+
+Stop the server and back up the entire data directory. Put a copy named `farm-copy` beside the launcher and run `./start.sh --data ./farm-copy --extend-farm` once. On later starts use `./start.sh --data ./farm-copy`. This adds missing definitions, maps and eligible supply sites while preserving previous growth schedules and unlock requirements. Use `--extend-maps` for definitions and maps only. Vanilla game saves are incompatible.

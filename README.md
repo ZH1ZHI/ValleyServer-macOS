@@ -19,7 +19,9 @@
 
 **可选图形界面**　[Valley Manager 本机预览版](macOS/README.md)可从菜单栏启停农场、复制地址，关窗后仍能联机。主窗口展示角色位置、钱包、日期、天气与存档进度。可同时管理多个独立服农场，批量停服时可逐个核对保存结果。支持在线立即保存、查看存档占用、停服后备份和恢复到新目录。可在仓库根目录执行 `./macOS/build-app.sh` 构建。命令行与 SSH 部署保持独立。
 
-独立版使用自己的世界规则和存档。可以测试移动切图、多格耕种采收、批量存取、木牌展示、制作、出货、聊天和多人过夜。新世界有 21 个常驻采集点、17 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。已有存档保留原来的采集点与箱子容量。共有 25 个地面和室内场景，另有[矿井前两层](docs/mine-combat.md)、10 名[室内居民](docs/resident-schedule.md)、15 种作物和 4 种制作配方。可与 NPC [对话、送礼并按玩家保存好感](docs/resident-interactions.md)、在[四家店铺和旅行货车](docs/retail.md)选购部分商品，用竹鱼竿钓 19 种鱼，或下矿用锄头攻击并查看同层受击提示。完整商店目录、更多钓鱼地点、养殖、更深矿层、完整战斗和剧情仍在开发。暂不支持原版存档导入。
+独立服使用自己的世界规则和存档。新农场支持 50 种播种配置、8 种果树、温室、三级鸡舍和畜棚、9 类动物、11 种机器和 120 层共享矿井。参见 [P1 玩法与指令](docs/p1-gameplay.md#zh)，包括各类材料来源、建造费用和旧档升级步骤。齐豆任务、动物自由活动、敌人追击和完整剧情仍未开放。
+
+普通农场有 31 个常驻点、21 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。玩家可以在 27 个非矿层场景间移动，遇见 10 名[室内居民](docs/resident-schedule.md)，与居民[对话、赠礼并分别保存好感](docs/resident-interactions.md)，在[店铺和旅行货车](docs/retail.md)购买部分商品，用竹鱼竿钓 19 种鱼，以及共同耕作、出货和过夜。旧档保留已有采集点和箱子容量，暂不支持原版存档导入。
 
 **客户端模组（实验性）**　已实测四个原版窗口与四个 SMAPI 4.5.2 窗口同时加入独立服。仅限不改变联机数据的本地功能。服务端不加载模组，也不转发模组消息。见[混合联机测试和限制](docs/smapi-client.md)。
 
@@ -103,7 +105,9 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 **Optional desktop manager**　[Valley Manager](macOS/README.md#english) is a local SwiftUI preview. Run multiple standalone farms concurrently and check each save when stopping them together. Save while players are online, check storage usage, back up stopped farms and restore to new folders. Start or stop each farm and copy its address from the menu bar. Close the window to keep hosting, then reopen it to see players, locations, balances, weather and save progress. Run `./macOS/build-app.sh` from the repository root to build it. Existing CLI and SSH deployments work independently.
 
-The standalone host runs its own world simulation. You can try travel, multi-tile farming, bulk chest transfers, signs, crafting, shipping, chat and synchronized sleep. New worlds include 21 year-round sites, 17 [seasonal forage sites](docs/fresh-farm.md) and 36-slot chests. Existing saves keep their forage sites and chest sizes. The standalone world has 25 locations plus the [first two mine floors](docs/mine-combat.md#english), ten [indoor residents](docs/resident-schedule.md#english), 15 crops and four crafting recipes. Players can [talk to villagers, give gifts and keep individual friendship records](docs/resident-interactions.md#english), [buy selected items from four stores and the traveling cart](docs/retail.md), catch 19 fish species with a Bamboo Pole and use a hoe in a shared mine encounter. Full shop catalogs, additional fishing locations, livestock, deeper levels, full combat and story events are still in development. Vanilla save imports are unsupported.
+The standalone host uses its own world rules and save format. New farms include 50 planting profiles, eight fruit trees, the greenhouse, three tiers of coops and barns, nine animal types, 11 machines and 120 shared mine floors. See the [P1 guide](docs/p1-gameplay.md#en) for supplies, building costs, commands and upgrades. Qi's bean quest, animal roaming, enemy pursuit and the full story are still pending.
+
+New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md), 36-slot chests and 27 locations outside the mine floors. Players can [meet ten indoor residents](docs/resident-schedule.md#english), [talk, give gifts and keep individual friendships](docs/resident-interactions.md#english), [shop for selected goods](docs/retail.md), catch 19 fish species with a Bamboo Pole, tend crops, ship goods and sleep together. Existing saves keep their sites and chest sizes. Vanilla save imports are unsupported.
 
 **Client mods (experimental)** — Four vanilla and four SMAPI 4.5.2 windows joined the same standalone farm in testing. Support is limited to client-only changes that preserve the vanilla protocol. The host does not load mods or relay their messages. See [tested combinations and limits](docs/smapi-client.md#english).
 

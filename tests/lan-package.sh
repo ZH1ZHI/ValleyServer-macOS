@@ -13,6 +13,10 @@ ditto -x -k "dist/$name.zip" "$trial/unpacked"
 release="$trial/unpacked/$name"
 test -s "$release/licenses/dotnet.txt"
 test -s "$release/licenses/dotnet-third-party.txt"
+test -s "$release/p1-gameplay.md"
+grep -Fq '(p1-gameplay.md#en)' "$release/README.md"
+grep -Fq '(p1-gameplay.md#zh)' "$release/README.md"
+grep -Fq "!pickup X Y" "$release/p1-gameplay.md"
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动独立服.command" --help
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动场景测试.command" --help
 test ! -e "$release/scene-test-data"
