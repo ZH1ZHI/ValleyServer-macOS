@@ -64,6 +64,19 @@ These SHA-256 values identify the local test archives only. The manager is ad ho
 | CLI · arm64 | `26575603966ea1b3c1e89d807c8be3d932641ac52894f79b74d5b24c149bc5e6` |
 | Valley Manager 0.4.0 · arm64 | `f02a12cb7aad47f4ad39ca1135a824b738c8a7384dced307a4c905bcebd37431` |
 
+## 单机无窗口长测
+
+在装有本地游戏、.NET 10 SDK 和命令行开发工具的测试 Mac 上，从源码根目录运行。将路径换成已解压的服务端。日常快速检查可改用 `--days 1`，也能用 `--players 4` 复测四人。
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/local_capacity.py \
+  --server ./dist/ValleyServer-Lan-osx-arm64/start.sh --players 8 --days 112 --impaired
+```
+
+脚本在新目录建档，只监听回环地址。它检查抢位、拒绝超员、断线补位、同步起床和离线清理，再安全停服，用同一存档重启并逆序重连。两次停服都校验存档摘要，比较世界 ID、角色住处、背包、钱包和任务等状态。输出目录保留两次日志、测试档与服务端进程资源记录。客户端临时目录会自动清理。
+
+去掉 `--impaired` 可直接走本机 UDP。启用时，转发器为每个来源端口的两个方向分别注入延迟、丢包和重复包，写入 `network.json`。最多 11 个来源端口，包括 8 个玩家、抢位失败者、满员拒绝和补位。服务端仍为八人上限。此项不验证图形界面、真实跨机线路或长期在线内存占用。
+
 ## 复测方法
 
 只用全新的临时农场，测试会推进日期并改写存档。开服机在独立包目录运行首条命令，替换为自己的局域网地址。测试机在仓库根目录执行第二条命令，需要 macOS、游戏本体、.NET 10 SDK、Clang 和运行游戏 x64 组件所需的 Rosetta。等客户端退出且在线数归零后安全停服，再用同一条命令启动同一农场，执行第三条命令。
@@ -107,3 +120,11 @@ To reproduce, use a disposable day-one farm. The tests advance and save the worl
 For a mixed run, use a fresh farm and add `--smapi-installer ~/Downloads/SMAPI-4.5.2-installer.zip` to both graphical client commands. Use the single ZIP from the [official SMAPI 4.5.2 release](https://github.com/Pathoschild/SMAPI/releases/tag/4.5.2). The driver verifies its SHA-256, reads the macOS payload and builds the HUD test mod in temporary directories. It leaves the original game and personal mods untouched and never runs the installer. These isolated profiles disable online updates and omit Steam platform libraries. The only permitted SMAPI log error is the expected `Error connecting to Steam.`.
 
 **范围 / Scope**　未验证八台独立设备、Steam 邀请、FRP 公网链路、长时间挂机或任意第三方模组组合。Eight physical client devices, Steam invites, public FRP links, long-term uptime and arbitrary third-party mod combinations remain untested.
+
+### Single-Mac headless soak
+
+Use the [local command](#单机无窗口长测) from a source checkout on a test Mac with an installed game, .NET 10 SDK and command line developer tools. Point `--server` at the extracted release. Set `--days 1` for a quick check or `--players 4` for a smaller roster.
+
+The runner creates a fresh farm, binds only to loopback, exercises slot contention, excess join denial, replacement and synchronized mornings, and waits for all lobbies to close. It restarts the same farm and rejoins in reverse order. It checks both saved generations and compares the world ID, homes, inventories, wallet and progression. The output directory retains the farm, logs and host process usage. The staged clients are temporary.
+
+Omit `--impaired` for direct UDP. With faults enabled, the relay records delays, losses and duplicates by source port and direction in `network.json`. Up to eleven source ports cover eight players, a failed claim, a full-farm denial and a reconnect. Capacity remains eight. These accelerated checks leave graphical play, real networks and long-term memory use to separate tests.

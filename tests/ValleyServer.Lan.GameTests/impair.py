@@ -16,7 +16,7 @@ def _endpoint(stack):
     return sock
 
 
-def _forward(front, server_port, stop, results):
+def _forward(front, server_port, stop, results, max_peers):
     # Keep an independent source port per player. Decisions depend only on
     # datagram ordinal within each player/direction, never on packet contents.
     pending = []
@@ -43,8 +43,8 @@ def _forward(front, server_port, stop, results):
                     if sender[0] != "127.0.0.1":
                         continue
                     if sender not in back:
-                        if len(back) >= 4:
-                            raise RuntimeError("Unexpected fifth loopback client")
+                        if len(back) >= max_peers:
+                            raise RuntimeError(f"More than {max_peers} loopback client endpoints")
                         upstream = _endpoint(stack)
                         peer = {d: dict(received=0, dropped=0, forwarded=0, duplicates=0, delayed=0)
                                 for d in ("up", "down")}
@@ -73,14 +73,18 @@ def _forward(front, server_port, stop, results):
 
 
 @contextmanager
-def impaired_link(port, log):
+def impaired_link(port, log, *, max_peers=4):
     """Give the clients a private local port. No changes to host networking."""
+    # Capacity exercises up to eight slots with one losing claim, a full
+    # farm refusal and a fresh port for the reconnect. Count ports, not slots.
+    if not 1 <= max_peers <= 11:
+        raise ValueError("Expected 1..11 client endpoints")
     stop = threading.Event()
     results = []
     with ExitStack() as stack:
         front = _endpoint(stack)
         pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
-        worker = pool.submit(_forward, front, int(port), stop, results)
+        worker = pool.submit(_forward, front, int(port), stop, results, max_peers)
         try:
             yield str(front.getsockname()[1])
         finally:
