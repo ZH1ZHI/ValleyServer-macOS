@@ -61,6 +61,18 @@ def launch_groups(players):
         yield (role, role + 1) if role < players else (role,)
 
 
+def visit_address(address, port):
+    # Match what players type in Join LAN Game on the default port.
+    return str(address) if port == 24642 else f"{address}:{port}"
+
+
+def check_ninth_join(text, log):
+    events = iter(text.splitlines())
+    for marker in ("CHECK LAN address prompt", "CHECK LAN address opened character selection",
+                   "CHECK only slot nine offered", "JOINED 9 Farm day=1", "CHECK roster 9 on Farm"):
+        check(marker in events, f"Missing or out of order {marker} in {log}")
+
+
 def windowed(args, work, output, build, installer):
     # The game normally loads platform libraries through its desktop launcher.
     # These LAN-only tests use the game's own managed code with isolated homes.
@@ -81,11 +93,12 @@ def windowed(args, work, output, build, installer):
         case = "ninth-visit"
 
     def launch(role, rejoin=False):
+        address = visit_address(args.address, args.port) if role == 9 else f"{args.address}:{args.port}"
         name = f"client-{role}" + ("-rejoin" if rejoin else "")
         home = work / name
         env = dict(HOME=str(home), CFFIXED_USER_HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                    ROLE=str(role), CASE=case, CAPACITY=str(args.players), SYNC_DIR=str(sync),
-                   REJOIN="1" if rejoin else "0", TEST_SERVER=f"{args.address}:{args.port}",
+                   REJOIN="1" if rejoin else "0", TEST_SERVER=address,
                    DYLD_LIBRARY_PATH=str(home), PATH="/usr/bin:/bin", LANG="en_US.UTF-8",
                    SDL_AUDIODRIVER="dummy", ALSOFT_DRIVERS="null")
         runtime, assembly = work, "client.dll"
@@ -156,16 +169,14 @@ def windowed(args, work, output, build, installer):
                 errors = [line for line in smapi.splitlines() if " ERROR " in line and
                           not line.endswith("ERROR game] Error connecting to Steam.")]
                 check(not errors, f"SMAPI errors in {log}: {errors[:3]}")
-            if args.visit_ninth:
-                start, end = (68, 66) if log == departing else (66, 68)
-                for marker in ("CHECK only slot nine offered", "CHECK roster 9 on Farm",
-                               f"CHECK visitor walked {start} to {end}"):
-                    check(marker in text, f"Missing {marker} in {log}")
-                continue
             if args.players == 9:
                 rejoin = log.name == "client-9-rejoin.log"
-                if log.name in ("client-9.log", "client-9-rejoin.log"):
-                    check("CHECK only slot nine offered" in text, f"Missing single menu choice in {log}")
+                if log.name == "client-9.log" or rejoin:
+                    check_ninth_join(text, log)
+                if args.visit_ninth:
+                    start, end = (66, 68) if rejoin else (68, 66)
+                    check(f"CHECK visitor walked {start} to {end}" in text, f"Missing visit walk in {log}")
+                    continue
                 phases = ["restored", "east"] if args.resume else []
                 if not args.resume:
                     if not rejoin:

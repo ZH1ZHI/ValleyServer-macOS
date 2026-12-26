@@ -16,9 +16,37 @@ sealed partial class Client
     private static bool Rejoining => Environment.GetEnvironmentVariable("REJOIN") == "1";
     private static int RoleNumber => int.Parse(Environment.GetEnvironmentVariable("ROLE"));
     private static int Capacity => int.Parse(Environment.GetEnvironmentVariable("CAPACITY"));
+
+    private static bool IsNinth => TestingRoster && Capacity == 9 && RoleNumber == 9;
+
+    // Exercise the game's own Join LAN Game callback, including address
+    // parsing and the default port. No fallback to a prebuilt network client.
+    private sealed class JoinMenu : CoopMenu
+    {
+        private int waited;
+        internal JoinMenu() : base(false, initialTab: Tab.JOIN_TAB) { }
+
+        internal FarmhandMenu JoinLan(string address)
+        {
+            var slot = MenuSlots.OfType<LanSlot>().SingleOrDefault();
+            if (slot == null)
+            {
+                if (++waited > 600) throw new InvalidOperationException("Missing Join LAN Game entry");
+                return null;
+            }
+            slot.Activate();
+            Check(TitleMenu.subMenu is TitleTextInputMenu, "LAN address prompt");
+            var input = (TitleTextInputMenu)TitleMenu.subMenu;
+            input.textBox.Text = address;
+            input.textBoxEnter(input.textBox);
+            Check(TitleMenu.subMenu is FarmhandMenu, "LAN address opened character selection");
+            return (FarmhandMenu)TitleMenu.subMenu;
+        }
+    }
+
     private bool ReadyToSelect()
     {
-        if (Capacity == 9 && RoleNumber == 9)
+        if (IsNinth)
         {
             Check(TitleMenu.subMenu == menu && menu.MenuSlots.Count == 1, "only slot nine offered");
             return true;

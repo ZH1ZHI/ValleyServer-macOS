@@ -74,6 +74,19 @@ class CapacityDriverTests(unittest.TestCase):
             args = run.call_args.args[0]
             self.assertEqual((args.players, args.days, args.smapi_installer), (9, 0, None))
 
+    def test_default_port_and_address_menu_are_required_for_every_ninth_join(self):
+        host = "192.168.1.20"
+        self.assertEqual(capacity.visit_address(host, 24642), host)
+        self.assertEqual(capacity.visit_address(host, 24760), host + ":24760")
+        lines = ["CHECK LAN address prompt", "CHECK LAN address opened character selection",
+                 "CHECK only slot nine offered", "JOINED 9 Farm day=1", "CHECK roster 9 on Farm"]
+        for missing in lines:
+            with self.subTest(missing=missing), self.assertRaises(RuntimeError):
+                capacity.check_ninth_join("\n".join(line for line in lines if line != missing), "test.log")
+        with self.assertRaises(RuntimeError):
+            capacity.check_ninth_join("\n".join(reversed(lines)), "test.log")
+        capacity.check_ninth_join("\n".join(lines), "test.log")
+
     def test_single_visitor_uses_one_window_per_visit_and_a_fresh_probe(self):
         argv = ["capacity.py", "--address", "127.0.0.1", "--visit-ninth"]
         with TemporaryDirectory() as directory, patch("capacity.stage"), patch("capacity.windowed") as run:

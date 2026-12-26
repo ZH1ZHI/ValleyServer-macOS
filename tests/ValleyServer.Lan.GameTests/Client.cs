@@ -80,9 +80,20 @@ sealed partial class Client : GameComponent
                 ? frames >= 120 && Game1.gameMode == 0 && Game1.activeClickableMenu is TitleMenu
                 : frames == 30))
         {
-            if (!keepInput) Game1.input = new Neutral();
+            if (!keepInput && Game1.input is not Neutral) Game1.input = new Neutral();
             string address = TestingRoster ? Environment.GetEnvironmentVariable("TEST_SERVER") : "127.0.0.1";
-            TitleMenu.subMenu = menu = new FarmhandMenu(new LidgrenClient(address));
+            if (IsNinth)
+            {
+                // Let the game populate the Join tab on its next update.
+                if (TitleMenu.subMenu is not JoinMenu join)
+                {
+                    TitleMenu.subMenu = new JoinMenu();
+                    return;
+                }
+                menu = join.JoinLan(address);
+                if (menu == null) return;
+            }
+            else TitleMenu.subMenu = menu = new FarmhandMenu(new LidgrenClient(address));
         }
         if (!selected && menu != null && menu.MenuSlots.Count > 0)
         {
