@@ -15,6 +15,25 @@ internal static partial class LobbyProtocol
         });
     }, HostId);
 
+    internal static byte[] DoorEdit(BuildingState house, NetVersion clock, NetVersion creation) => Frame(6, w =>
+    {
+        w.Write(false); w.Write("Farm");
+        w.Root(clock, root =>
+        {
+            root.Fields(NetSchema.Farm, 39);
+            root.Edit(NetEdit.Update, creation, k => k.Write(house.Id.ToByteArray()), entry =>
+            {
+                entry.Write(false);
+                entry.Block(fields =>
+                {
+                    fields.Fields(NetSchema.Building, 16, 21);
+                    fields.Write(house.AnimalDoorOpen);
+                    fields.Write(house.AnimalDoorOpen ? 1f : 0f);
+                });
+            });
+        });
+    }, HostId);
+
     private static string HouseName(BuildingKind kind, int level) =>
         (level switch { 2 => "Big ", 3 => "Deluxe ", _ => "" }) + (kind == BuildingKind.Coop ? "Coop" : "Barn");
 
@@ -38,7 +57,7 @@ internal static partial class LobbyProtocol
         Text(w, HouseName(house.Kind, house.Level));
         w.Write(1); w.Write(house.Plan.Height - 1);
         w.Write(coop ? 2 : house.Level > 1 ? 4 : 3); w.Write(house.Plan.Height - 1);
-        w.Write(house.AnimalDoorOpen); w.Write(true); w.Write(false);
+        w.Write(false); w.Write(true); w.Write(house.AnimalDoorOpen); // magical, fade, animal door
         w.Write(0L); w.Write(0);
         WriteBuildingDecor(w);
         w.Write(house.AnimalDoorOpen ? 1f : 0f); w.Write(0);

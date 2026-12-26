@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
+using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Buildings;
 using StardewValley.Tools;
 
 internal sealed partial class Pair
@@ -44,6 +46,29 @@ internal sealed partial class Pair
             Require(coop.indoors.Value is AnimalHouse room && room.NameOrUniqueName == name &&
                 room.animalLimit.Value == 4 && room.warps.Single().TargetX == 61, "coop interior link");
         }
+        Building Coop(Pair p) => p.Map.buildings.Single(h => h.buildingType.Value == "Coop");
+        var homes = new[] { Coop(a).indoors.Value, Coop(b).indoors.Value };
+        void Toggle(Pair p, bool open)
+        {
+            p.Activate();
+            Game1.currentLocation = p.Actor.currentLocation = p.Map;
+            Game1.locations.Clear();
+            Game1.locations.Add(p.Map);
+            p.Actor.Position = new Vector2(60 + p.id, 43.25f) * 64;
+            var house = Coop(p);
+            Require(!house.magical.Value && house.animalDoorOpen.Value != open, "door before click");
+            house.ToggleAnimalDoor(p.Actor);
+            Require(house.animalDoorOpen.Value == open, "client predicted door");
+            p.SendFarm();
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            Require(Coop(a).indoors.Value == homes[0] && Coop(b).indoors.Value == homes[1], "live room replaced");
+            foreach (var client in new[] { a, b })
+                Require(Coop(client).animalDoorOpen.Value == open &&
+                    Coop(client).animalDoorOpenAmount.Value == (open ? 1f : 0f), "door synchronization");
+        }
+        Toggle(a, false);
+        Toggle(b, true);
         FarmAnimal Hen(Pair p)
         {
             var room = (AnimalHouse)p.Map.buildings.Single(h => h.buildingType.Value == "Coop").indoors.Value;

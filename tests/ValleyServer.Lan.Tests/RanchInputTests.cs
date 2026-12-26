@@ -1,0 +1,68 @@
+using ValleyServer.Lan;
+using ValleyServer.Standalone;
+using static TestClients;
+
+internal static class RanchInputTests
+{
+    private static byte[] Edit(Guid building, NetVersion tick, Action<BinaryWriter> fields,
+        NetVersion creation = default, long sender = 1) => LobbyProtocol.Frame(6, w =>
+    {
+        w.Write(false);
+        w.Write("Farm");
+        w.Root(tick, root =>
+        {
+            root.Fields(NetSchema.Farm, 39);
+            root.Edit(NetEdit.Update, creation, k => k.Write(building.ToByteArray()), entry =>
+            {
+                entry.Write(false);
+                entry.Block(fields);
+            });
+        });
+    }, sender);
+
+    private static byte[] Door(Guid home, NetVersion tick, bool open, int bit = 16,
+        NetVersion creation = default, float? animation = null) => Edit(home, tick, b =>
+    {
+        b.Fields(NetSchema.Building, animation.HasValue ? [bit, 21] : [bit]);
+        b.Write(open);
+        if (animation.HasValue) b.Write(animation.Value);
+    }, creation);
+
+    public static async Task Run()
+    {
+        var coop = new BuildingState(Guid.NewGuid(), BuildingKind.Coop, new(60, 40), 1, 1, null);
+        var home = coop.Id;
+        var first = Door(home, new(0, 1), true);
+        Check(RanchDoorDelta.Read(first, 1) == new RanchDoorDelta(new(new(0, 1), home, default), true), "door edit");
+        for (int i = 0; i < first.Length; i++)
+            Check(RanchDoorDelta.Read(first.AsSpan(0, i), 1) == null, "short door edit");
+        Check(RanchDoorDelta.Read(first, 2) == null &&
+            RanchDoorDelta.Read(Door(home, new(0, 1), true, bit: 14), 1) == null &&
+            RanchDoorDelta.Read(Door(home, new(0, 1), true, creation: new(1, 0)), 1) == null &&
+            RanchDoorDelta.Read(Door(home, new(0, 1), true, animation: float.NaN), 1) == null &&
+            RanchDoorDelta.Read(Door(home, new(0, 1), true, animation: 1.1f), 1) == null &&
+            RanchDoorDelta.Read(Door(home, new(0, 1), true, animation: 0.3f), 1) != null, "unrelated or invalid field");
+        await using var e = await LobbySnapshot.OpenAsync(new Store(), HerdTests.Setup(coop));
+        await using var lan = new LanFixture(e);
+        await lan.Join(1);
+        // The initial spawn is far away. Undo the local prediction, including its animation.
+        lan.Send(1, first);
+        var undo = RanchDoorDelta.Read(await lan.Expect(1, 6, LobbyProtocol.HostId, true), LobbyProtocol.HostId);
+        Check(undo is { Open: false, Target.Clock.Host: 1 }, "out-of-reach door correction");
+        await RetailTests.Enter(lan, 1, "Farm", 61, 43);
+        // A new farm root has its own baseline. A stale click must not change the house.
+        lan.Send(1, Door(home, new(0, 2), true));
+        await RetailTests.Order(lan, 1, "!ranch");
+        Check((await e.InspectAsync()).World.Entities!.Buildings.Single() == coop, "stale farm root");
+        var valid = Door(home, new(2, 1), true);
+        lan.Send(1, valid);
+        var changed = RanchDoorDelta.Read(await lan.Expect(1, 6, LobbyProtocol.HostId, true), LobbyProtocol.HostId);
+        Check(changed is { Open: true, Target.Clock.Host: 3 }, "opening the door");
+        lan.Send(1, Door(home, new(3, 1), false)); // replay
+        lan.Send(1, Door(home, new(2, 2), false)); // unseen state
+        var stale = RanchDoorDelta.Read(await lan.Expect(1, 6, LobbyProtocol.HostId, true), LobbyProtocol.HostId);
+        Check(stale is { Open: true } && (await e.InspectAsync()).World.Entities!.Buildings.Single()
+            is { AnimalDoorOpen: true, Version: 2 }, "replayed door closed the coop");
+        Console.WriteLine("PASS native animal door, prediction correction, old farm, stale clicks and replay");
+    }
+}

@@ -473,7 +473,7 @@ if (args[0] == "smelting")
 if (args[0] is "ranch" or "buy-animal")
 {
     var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
-        BuildingKind.Coop, new(60, 40), 1, 1, null);
+        BuildingKind.Coop, new(60, 40), 1, 1, null) { AnimalDoorOpen = true };
     var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
         BuildingKind.LivestockBarn, new(50, 40), 0, 1, new(4, 6000, 3));
     var date = new Calendar(1, 0, 4, 900);

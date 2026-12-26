@@ -59,6 +59,26 @@ internal sealed partial class LobbyServer
         }
     }
 
+    private async Task<bool> ApplyAnimalDoorAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
+        RanchDoorDelta input)
+    {
+        var farm = session.Farm;
+        var target = input.Target;
+        if (!farm.Houses.TryGet(target.Home, out var seen) || target.Creation != seen.Creation ||
+            !farm.Clock.Accept(target.Clock.Client, target.Clock.Host)) return true;
+        if (actor.LocationId == "Farm" && target.Clock.Host >= seen.LastSent &&
+            (await engine.ExecuteAsync(new SetAnimalDoor(session.Id, target.Home, seen.Revision,
+                actor.MovementEpoch, input.Open))).Kind == ResultKind.Applied)
+        {
+            checkpoints?.Request("animal door");
+            return true;
+        }
+        // Even rejected clicks change the sender's local door. Repair just
+        // that prediction without detaching anybody's current interior.
+        return farm.Clock.Send(tick => Send(source, LobbyProtocol.DoorEdit(seen.State,
+            new(tick, target.Clock.Client), seen.Creation)));
+    }
+
     private static void InstallRanchRooms(PeerSession session, EntryMapSnapshot maps)
     {
         foreach (var old in session.Destinations.Keys.Where(Ranch.IsRoom).ToArray()) session.Destinations.Remove(old);
@@ -76,7 +96,9 @@ internal sealed partial class LobbyServer
         InstallRanchRooms(session, maps);
         foreach (var (id, old) in farm.Houses.Entries.ToArray())
         {
-            if (maps.Ranches.Any(b => b.Id == id && b.Version == old.State.Version)) continue;
+            var next = maps.Ranches.FirstOrDefault(b => b.Id == id);
+            if (next != null && (next.Version == old.Revision ||
+                next == (old.State with { Version = next.Version, AnimalDoorOpen = next.AnimalDoorOpen }))) continue;
             if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.HouseEdit(old.State, maps,
                 NetEdit.Remove, new(tick, farm.Clock.Received ?? 0), old.Creation)))) return false;
             farm.Houses.Forget(id, old.Creation);
@@ -87,7 +109,9 @@ internal sealed partial class LobbyServer
         {
             bool added = !farm.Houses.TryGet(house.Id, out _);
             if (!farm.Houses.Publish(farm.Clock, house.Id, house.Version, house, (edit, tick, creation) =>
-                Send(target, LobbyProtocol.HouseEdit(house, maps, edit, new(tick, farm.Clock.Received ?? 0), creation))))
+                Send(target, edit == NetEdit.Update
+                    ? LobbyProtocol.DoorEdit(house, new(tick, farm.Clock.Received ?? 0), creation)
+                    : LobbyProtocol.HouseEdit(house, maps, edit, new(tick, farm.Clock.Received ?? 0), creation))))
                 return false;
             if (added)
                 foreach (var animal in maps.Herd.Where(a => a.HomeId == house.Id))

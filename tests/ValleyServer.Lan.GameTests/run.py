@@ -446,7 +446,9 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         check(len(entities["Buildings"]) == 2 and players[1]["ResumeLocationId"] == "Farm"
               and players[1]["ResumePosition"]["Y"] == 43.25 and count("cc-176") == [1, 0]
               and count("cc-178") == [0, 0] and entities["Animals"][0]["Fed"] and entities["Animals"][0]["Petted"]
-              and entities["Animals"][0]["Produce"] is None, "ranch construction, care, egg or warp")
+              and entities["Animals"][0]["Produce"] is None
+              and any(h["AnimalDoorOpen"] and h["Version"] == 3 for h in entities["Buildings"]),
+              "ranch construction, animal door, care, egg or warp")
     elif case == "greenhouse":
         check(len(entities["Soil"]) == 1 and entities["Soil"][0]["LocationId"] == "Greenhouse"
               and entities["Soil"][0]["Crop"]["SeedId"] == "seed-802" and count("seed-802") == [0, 0],

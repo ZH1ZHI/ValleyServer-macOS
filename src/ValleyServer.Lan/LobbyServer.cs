@@ -245,6 +245,8 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 6)
             {
+                if (RanchDoorDelta.Read(packetData, actor.PlayerId) is { } door)
+                    return await ApplyAnimalDoorAsync(connection, session, actor, door);
                 if (actor.LocationId == "CommunityCenter" && CenterLock.Read(packetData, actor.PlayerId) is { } action)
                     return HandleNoteLock(connection, session, actor, action);
                 // Object removals, encounter updates and debris share
