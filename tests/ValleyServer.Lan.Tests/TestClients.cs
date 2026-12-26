@@ -36,9 +36,10 @@ internal static class TestClients
         return result!;
     }
 
-    public static async Task<byte[]> Connect(NetClient client, int port)
+    public static async Task<byte[]> Connect(NetClient client, int port, IPAddress? local = null)
     {
-        var endpoint = new IPEndPoint(IPAddress.Loopback, port);
+        var endpoint = new IPEndPoint(local ?? IPAddress.Loopback, port);
+        if (local != null) client.Configuration.LocalAddress = local;
         client.Configuration.EnableMessageType(NetIncomingMessageType.DiscoveryResponse);
         client.Start();
         client.DiscoverKnownPeer(endpoint);
@@ -58,10 +59,10 @@ internal static class TestClients
     public static NetClient Client() => new(new NetPeerConfiguration("StardewValley") { LocalAddress = IPAddress.Loopback, UseMessageRecycling = false });
 }
 
-internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
+internal sealed class LanFixture(ServerEngine engine, LobbyServer? runningLobby = null, IPAddress? local = null) : IAsyncDisposable
 {
     private readonly CancellationTokenSource stop = new();
-    private readonly LobbyServer server = new(engine, 0);
+    private readonly LobbyServer server = runningLobby ?? new(engine, 0);
     private readonly Dictionary<long, NetClient> clients = [];
     private Task? run;
     public ServerEngine Engine => engine;
@@ -69,12 +70,12 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
 
     public async Task Join(long id, Action<long, byte[]>? onPeer = null, int scenes = 1, byte[]? context = null)
     {
-        run ??= server.RunAsync(stop.Token);
+        if (runningLobby == null) run ??= server.RunAsync(stop.Token);
         var world = (await engine.InspectAsync()).World;
         var player = world.Players.Single(p => p.Id == id);
         var client = TestClients.Client();
         clients.Add(id, client);
-        await TestClients.Connect(client, server.Port);
+        await TestClients.Connect(client, server.Port, local);
         if (context != null) Send(id, context);
         Send(id, SelectionTests.Request(new(id, player.Name, player.HomeLocationId, player.Facing,
             Resume: LobbySnapshot.Resume(player.ResumeLocationId, player.ResumePosition, world.Calendar))));
@@ -87,6 +88,16 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
             var frame = await Expect(id, 2, other);
             onPeer?.Invoke(other, frame);
             await Expect(other, 2, id);
+        }
+    }
+
+    // Long-lived observers still need to consume their incoming queues.
+    public void Drain()
+    {
+        foreach (var client in clients.Values)
+        {
+            TestClients.Check(client.ConnectionStatus == NetConnectionStatus.Connected, "Lost a test observer");
+            while (client.ReadMessage(out var message)) client.Recycle(message);
         }
     }
 

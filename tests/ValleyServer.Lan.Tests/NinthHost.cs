@@ -44,10 +44,12 @@ internal static class NinthHost
 
     public static async Task RunAsync(string[] args)
     {
+        bool hold = args is [.., "--hold-eight"];
+        if (hold) args = args[..^1];
         if (args is not ["--ninth-host", var directory, var address, var value, ..] ||
             !int.TryParse(value, out int port) || port is < 1 or > 65535 ||
             !(args.Length == 4 || args.Length == 5 && Guid.TryParseExact(args[4], "D", out _)))
-            throw new ArgumentException("Usage: --ninth-host NEW_DIRECTORY LOCAL_IPV4 PORT [RESUME_WORLD_ID]");
+            throw new ArgumentException("Usage: --ninth-host DIRECTORY LOCAL_IPV4 PORT [RESUME_WORLD_ID] [--hold-eight]");
         var binding = LanBinding.Resolve(address);
         Guid? resume = args.Length == 5 ? Guid.Parse(args[4]) : null;
         var path = Path.GetFullPath(directory);
@@ -62,7 +64,49 @@ internal static class NinthHost
         Console.Error.WriteLine("MP-2 join probe only. Unauthenticated LAN, nine roles, eight playable beds.");
         await engine.CheckpointAsync("initialize ninth-player test");
         var lobby = new LobbyServer(engine, port, TimeSpan.FromMinutes(1), binding);
-        await LanStatus.RunAsync(engine, lobby, binding, path, stop.Token, managerInput: false);
+        if (hold) await HoldEightAsync(engine, lobby, binding, path, stop.Token);
+        else await LanStatus.RunAsync(engine, lobby, binding, path, stop.Token, managerInput: false);
         LanStatus.Saved(await engine.ShutdownAsync());
+    }
+
+    // Eight real UDP sessions on the same bound interface. A tester needs just
+    // one installed game to exercise the normal Co-op menu in the final slot.
+    internal static async Task HoldEightAsync(ServerEngine engine, LobbyServer lobby, LanBinding binding,
+        string path, CancellationToken stop)
+    {
+        // Let a pending UDP handshake finish before stopping its packet pump.
+        // Otherwise a signal between claim and introduction strands Join until its timeout.
+        using var running = new CancellationTokenSource();
+        var pump = LanStatus.RunAsync(engine, lobby, binding, path, running.Token, managerInput: false);
+        await using var peers = new LanFixture(engine, lobby, binding.Address);
+        try
+        {
+            for (int id = 1; id < Count; id++)
+            {
+                if (stop.IsCancellationRequested) return;
+                await peers.Join(id);
+            }
+            Console.WriteLine("READY eight UDP observers. Join as Farmhand 9, walk and reconnect. No overnight play.");
+            OnlinePlayer? last = null;
+            while (!stop.IsCancellationRequested && !pump.IsCompleted)
+            {
+                peers.Drain();
+                var guest = (await engine.InspectAsync()).OnlinePlayers.SingleOrDefault(p => p.PlayerId == Count);
+                if (last?.SessionId != guest?.SessionId)
+                {
+                    if (last != null) Console.WriteLine("VISIT 9 left");
+                    if (guest != null) Console.WriteLine($"VISIT 9 joined {guest.LocationId} {guest.Position}");
+                }
+                else if (guest != null && (last!.LocationId != guest.LocationId || last.Position != guest.Position))
+                    Console.WriteLine($"VISIT 9 moved {guest.LocationId} {guest.Position}");
+                last = guest;
+                await Task.Delay(150);
+            }
+        }
+        finally
+        {
+            running.Cancel();
+            await pump;
+        }
     }
 }

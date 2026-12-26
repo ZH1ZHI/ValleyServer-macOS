@@ -12,7 +12,7 @@ using StardewValley.Objects;
 // when drivers act. Assertions read objects populated by the game's LAN client.
 sealed partial class Client
 {
-    private static bool TestingRoster => Scenario is "capacity" or "capacity-resume";
+    private static bool TestingRoster => Scenario is "capacity" or "capacity-resume" or "ninth-visit";
     private static bool Rejoining => Environment.GetEnvironmentVariable("REJOIN") == "1";
     private static int RoleNumber => int.Parse(Environment.GetEnvironmentVariable("ROLE"));
     private static int Capacity => int.Parse(Environment.GetEnvironmentVariable("CAPACITY"));
@@ -58,7 +58,8 @@ sealed partial class Client
         Check(Game1.netWorldState.Value.CurrentPlayerLimit == Capacity &&
               Game1.netWorldState.Value.HighestPlayerLimit == Capacity &&
               Game1.netWorldState.Value.farmhandData.Count() == Capacity, $"roster {Capacity} on {location}");
-        foreach (var delay in Gather(step)) yield return delay;
+        if (Scenario != "ninth-visit")
+            foreach (var delay in Gather(step)) yield return delay;
     }
 
     private static IEnumerable<int> WalkToTile(int x, int y)
@@ -78,6 +79,18 @@ sealed partial class Client
         Me.Halt();
         Check(Me.Tile == new Vector2(x, y) && Game1.activeClickableMenu == null,
             $"walk to ({x},{y}) from actual tile {Me.Tile}, pixel {Me.Position}");
+    }
+
+    private static IEnumerable<int> CheckNinthVisit()
+    {
+        foreach (var delay in SeeEveryone("Farm", "visit")) yield return delay;
+        int start = Rejoining ? 66 : 68, end = Rejoining ? 68 : 66;
+        yield return 75;
+        Check(RoleNumber == 9 && Me.Tile == new Vector2(start, 17) && Quantity("(O)388") == 10,
+            $"visitor at {start} with private inventory");
+        foreach (var delay in WalkToTile(end, 17)) yield return delay;
+        yield return 75;
+        Check(Me.Tile == new Vector2(end, 17) && Map.farmers.Count() == 9, $"visitor walked {start} to {end}");
     }
 
     private static IEnumerable<int> CheckRow(int offset, string phase)

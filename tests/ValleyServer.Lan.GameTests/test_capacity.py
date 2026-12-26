@@ -74,6 +74,20 @@ class CapacityDriverTests(unittest.TestCase):
             args = run.call_args.args[0]
             self.assertEqual((args.players, args.days, args.smapi_installer), (9, 0, None))
 
+    def test_single_visitor_uses_one_window_per_visit_and_a_fresh_probe(self):
+        argv = ["capacity.py", "--address", "127.0.0.1", "--visit-ninth"]
+        with TemporaryDirectory() as directory, patch("capacity.stage"), patch("capacity.windowed") as run:
+            with patch("sys.argv", [*argv, "--output", str(Path(directory) / "logs")]):
+                capacity.main()
+            args = run.call_args.args[0]
+            self.assertEqual((args.players, args.windowed, args.visit_ninth, args.days), (9, True, True, 0))
+        for extras in (["--players", "8"], ["--ninth-join"], ["--days", "2"], ["--resume"],
+                       ["--smapi-installer", "unused.zip"]):
+            with self.subTest(args=extras), patch("capacity.stage") as stage, redirect_stderr(StringIO()):
+                with patch("sys.argv", [*argv, *extras]), self.assertRaises(SystemExit):
+                    capacity.main()
+                stage.assert_not_called()
+
     def test_unverified_payload_never_reaches_extraction(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "SMAPI-4.5.2-installer.zip"

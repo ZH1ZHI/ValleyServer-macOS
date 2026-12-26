@@ -191,6 +191,8 @@ internal static class CapacityTests
             await using (var reopened = await NinthHost.OpenAsync(store, worldId))
                 Check(reopened.PlayerLimit == 9 && (await reopened.InspectAsync()).World.WorldId == worldId,
                     "ninth slot missing on resume");
+            await using (var replay = await NinthHost.OpenAsync(store, worldId))
+                await SingleVisitor(replay, root.FullName);
             var ordinary = LobbySnapshot.NewFarm(playerCount: 8);
             await store.WriteAsync(Guid.NewGuid(), ordinary);
             await Refuse(ordinary.WorldId);
@@ -207,6 +209,38 @@ internal static class CapacityTests
             }
         }
         finally { root.Delete(recursive: true); }
+    }
+
+    private static async Task SingleVisitor(ServerEngine engine, string path)
+    {
+        using var stop = new CancellationTokenSource();
+        var lobby = new LobbyServer(engine, 0);
+        var host = NinthHost.HoldEightAsync(engine, lobby, LanBinding.Local, path, stop.Token);
+        try
+        {
+            await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Length == 8);
+            var residents = (await engine.InspectAsync()).OnlinePlayers.Select(p => p.SessionId).ToHashSet();
+            await using var visitor = new LanFixture(engine, lobby);
+            for (int i = 0; i < 2; i++)
+            {
+                await visitor.Join(9);
+                for (int id = 1; id < 9; id++) await visitor.Expect(9, 2, id);
+                await visitor.Drop(9);
+                Check(residents.SetEquals((await engine.InspectAsync()).OnlinePlayers.Select(p => p.SessionId)),
+                    "observer displaced by ninth visit");
+            }
+        }
+        finally { stop.Cancel(); await host; }
+        Check((await engine.InspectAsync()).OnlinePlayers.IsEmpty, "observer left a slot occupied");
+        Console.WriteLine("PASS eight UDP observers held their sessions across two independent ninth visits");
+
+        using var early = new CancellationTokenSource();
+        var restart = NinthHost.HoldEightAsync(engine, new LobbyServer(engine, 0), LanBinding.Local, path, early.Token);
+        try { await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Length > 0); }
+        finally { early.Cancel(); await restart; }
+        Check((await engine.InspectAsync()).OnlinePlayers.IsEmpty, "observer leaked after cancelling setup");
+        await engine.ShutdownAsync();
+        Console.WriteLine("PASS shutdown during observer setup drains clients and saves");
     }
 
     private static async Task FillAndRejoin(ServerEngine engine, int count)

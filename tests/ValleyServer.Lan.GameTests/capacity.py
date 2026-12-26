@@ -77,6 +77,9 @@ def windowed(args, work, output, build, installer):
     mixed = {}
     case = "capacity-resume" if args.resume else "capacity"
 
+    if args.visit_ninth:
+        case = "ninth-visit"
+
     def launch(role, rejoin=False):
         name = f"client-{role}" + ("-rejoin" if rejoin else "")
         home = work / name
@@ -105,7 +108,8 @@ def windowed(args, work, output, build, installer):
                   (proc.poll() is None or "RETURNED_TO_TITLE" in text), f"{log}\n{text[-1200:]}")
 
     try:
-        for group in launch_groups(args.players):
+        groups = [(9,)] if args.visit_ninth else launch_groups(args.players)
+        for group in groups:
             logs = [launch(group[0])]
             if len(group) == 2:
                 wait_for(clients[logs[0]], logs[0], "CHECK two simultaneous choices", 70)
@@ -121,7 +125,8 @@ def windowed(args, work, output, build, installer):
         if not args.resume:
             departing = output / f"client-{args.players}.log"
             deadline = time.monotonic() + 90
-            while clients[departing].poll() is None or len(list(sync.glob("left.*"))) != args.players - 1:
+            expected_witnesses = 0 if args.visit_ninth else args.players - 1
+            while clients[departing].poll() is None or len(list(sync.glob("left.*"))) != expected_witnesses:
                 healthy()
                 check(time.monotonic() < deadline, f"Departure not seen on every window. See {output}")
                 time.sleep(.15)
@@ -151,6 +156,12 @@ def windowed(args, work, output, build, installer):
                 errors = [line for line in smapi.splitlines() if " ERROR " in line and
                           not line.endswith("ERROR game] Error connecting to Steam.")]
                 check(not errors, f"SMAPI errors in {log}: {errors[:3]}")
+            if args.visit_ninth:
+                start, end = (68, 66) if log == departing else (66, 68)
+                for marker in ("CHECK only slot nine offered", "CHECK roster 9 on Farm",
+                               f"CHECK visitor walked {start} to {end}"):
+                    check(marker in text, f"Missing {marker} in {log}")
+                continue
             if args.players == 9:
                 rejoin = log.name == "client-9-rejoin.log"
                 if log.name in ("client-9.log", "client-9-rejoin.log"):
@@ -173,7 +184,11 @@ def windowed(args, work, output, build, installer):
         if installer:
             check(len(mixed) == args.players // 2 + (not args.resume), "Missing modded client")
             print(f"PASS {args.players // 2} vanilla + {args.players // 2} SMAPI and local HUD", flush=True)
-        print(f"PASS {args.players}/{args.players} graphical clients {case}", flush=True)
+        if args.visit_ninth:
+            check(len(clients) == 2, "Expected two ninth-player visits")
+            print("PASS two graphical visits in slot nine alongside eight UDP observers", flush=True)
+        else:
+            print(f"PASS {args.players}/{args.players} graphical clients {case}", flush=True)
     finally:
         for proc in clients.values():
             stop(proc, signal.SIGTERM)
@@ -191,6 +206,8 @@ def main():
     roster.add_argument("--players", type=int, choices=(4, 8))
     roster.add_argument("--ninth-join", dest="players", action="store_const", const=9,
                         help="Test the ninth vanilla join on an isolated probe host, without sleeping")
+    roster.add_argument("--visit-ninth", action="store_true",
+                        help="Open one game window twice against a fresh --hold-eight probe")
     p.add_argument("--days", type=int, help="Nights to play, or nights already played with --resume (default 1)")
     p.add_argument("--windowed", action="store_true", help="Open one graphical game window per slot")
     p.add_argument("--smapi-installer", type=Path,
@@ -204,9 +221,13 @@ def main():
         p.error("Select a loopback or private IPv4 test host")
     if not 1 <= args.port <= 65535 or args.days is not None and not 1 <= args.days <= 112:
         p.error("Expected port 1..65535 and days 1..112")
+    if args.visit_ninth:
+        if args.resume:
+            p.error("--visit-ninth expects a fresh --hold-eight probe")
+        args.players, args.windowed = 9, True
     if args.players == 9:
         if args.days is not None or args.smapi_installer:
-            p.error("--ninth-join uses vanilla clients and does not support --days")
+            p.error("Ninth-player probes use vanilla clients and do not support --days")
         args.days = 0
     elif args.days is None:
         args.days = 1
