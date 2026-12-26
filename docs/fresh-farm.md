@@ -119,6 +119,10 @@ P1 新档有 31 个常驻点和 21 个季节点，覆盖 14 张地图。旧档�
 
 ## 证据与范围
 
+### P1 同一构建复测 · 2026-12-26
+
+[双人长档](evidence/p1-island.json)从空目录开始，使用同一个服务端构建，126 次运行、2,498 次双人过夜。第 1,401 天确认全部房间修复。第 2,498 天交齐修船材料。第 2,499 天两人首航并免费返程。重启后[两名乘客都在船坞](evidence/p1-rejoin.json)，余额 51,213g。每一笔材料来源见[本轮流水](evidence/p1-materials.csv)。
+
 [P1 验收报告](p1-verification.md)收录了更新后的普通双人路线与存档验证。[建造鸡舍](#双人合建鸡舍)和[开荒到姜岛](#离线核对完整路线)使用不同的新档。下面保留原先各轮测试的版本、材料和失败记录。
 
 服务端运行在解压后的独立目录里，启动时只传入临时 HOME 和系统 PATH。自包含包不含游戏 DLL、Content、MonoGame 或地图。客户端测试程序在本机使用已安装的 1.6.15.24356 程序集、地图和 Netcode，运行两个独立网络会话。每个普通新档均从空数据目录开始。后续阶段正常停服并重启原目录，不导入场景档，不发物，不改存档，不直接设置解锁标记。
@@ -428,10 +432,12 @@ python3 -I ./record-visit.pyz --server ./start.sh --data ./fresh-farm --log visi
 
 ## English
 
+The [P1 rerun](evidence/p1-island.json) reached all six rooms on day 1,401. Both players sailed and returned on day 2,499. The [material ledger](evidence/p1-materials.csv) traces 106 contributions and three repair payments. The [rejoin report](evidence/p1-rejoin.json) confirms both passengers at the dock with 51,213g. The earlier runs below used different farms.
+
 Run `--forage-journey coop` for a separate two-player farm. The pair earn 10,290g by day 50, buy 300 wood and 95 stone, contribute five starter stones and pay the 4,000g construction fee. After three nights one player buys a chick and the other buys five hay and looks after it. The first egg ships for 50g. The test restarts the server and reverses the login order on day 57. It checks the 390g shared balance, two remaining hay and all saved fields except the revision. This route uses the server’s ranch chat commands and the installed shipping menu.
 
 The server has an obtainable combination for each of the 26 standard material bundles and all three boat repairs. The installed 1.6.15.24356 menu matches 125 candidate slots, 106 required contributions and four Vault payments worth 42,500g. Certain products rely on the shared traveling cart and can take many in-game years. Use the `island` route above for a headless ordinary farm or `--farm-report` to inspect a saved generation without opening the lobby.
 
-The [single-build run](evidence/issue-5-island.json) used `8381ed9394ef` throughout. Two players completed all rooms on day 1,359 and returned from their first island trips on day 1,886. The [material ledger](evidence/issue-5-materials.csv) covers every delivery, including five starter stones. The [restart record](evidence/issue-5-rejoin.json) shows both passengers back at the dock with 45,148g in the shared wallet.
+The [earlier single-build run](evidence/issue-5-island.json) used `8381ed9394ef` throughout. Two players completed all rooms on day 1,359 and returned from their first island trips on day 1,886. The [material ledger](evidence/issue-5-materials.csv) covers every delivery, including five starter stones. The [restart record](evidence/issue-5-rejoin.json) shows both passengers back at the dock with 45,148g in the shared wallet.
 
 The managed runner uses two sessions, local game libraries and temporary worlds. It does not play the full graphical cutscenes. The Mac mini host and unmodified MacBook client acceptance remains open. Seeded transport tests and fresh farms have separate evidence.

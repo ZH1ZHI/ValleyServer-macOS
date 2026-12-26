@@ -46,7 +46,13 @@
 
 - [双人养鸡](fresh-farm.md#双人合建鸡舍)从第 1 天开始采集出货，第 50 天攒到 10,290g，其中 8,900g 用于采购木石和建造鸡舍，第 53 天买鸡与干草。另一名玩家喂养三天，鸡主人收取首枚鸡蛋并出货。第 57 天重登时共享余额 390g，还剩 2 份干草。常规与弱网各自从新档跑完 12 个阶段、56 晚、16 次出货操作与 208 笔物品流水。弱网这轮丢弃 2,548 个数据报，注入 3,332 份副本并延迟 4,470 个原包。最后交换两人的登录顺序，修订号从 13162 变到 13166，其他字段不变。
 - 另外三份新档分别完成矿井六种物资拾取、刷新与重连（第 3 天），购入 10 份干草后重连（第 4 天），以及建筑收集包（第 22 天）。
-- 另有一份普通双人长档在第 341 天收获金星防风草，第 366 天完成工艺室修复，第 757 天重连时已攒下 105,092g。第 845 天完成十份小麦献祭，前 69 个阶段的日志与账本逐项一致。后续房间、修船和首航仍在验证。
+- [同一构建的双人长档](evidence/p1-island.json)完成六室、修船、首航、返程和重连。共 126 个阶段，最后为第 2,499 天，余额 51,213g。逐次核对 86 次购买、101 次出货操作和 15 次交通对话确认。另见[106 项献祭和三笔修船物资](evidence/p1-materials.csv)。
+
+第 1,401 天修复六室，重启后两位玩家都有邀请。此路线在秘密森林采齐 200 份硬木，从旅行货车买齐 5 份电池组和 5 个铱锭。第 2,497 天买到最后一个铱锭，第 2,498 天重登时材料齐全，与六室修复相隔 1,097 个游戏日。这个等待时间取决于货车的随机库存。避雷针、采矿和冶炼在独立场景验证，这次长档没有靠它们取得修船物资。
+
+**长档资金核对**　出货 177,428g，减去购物 79,715g、金库 42,500g、公交 2,000g 和船票 2,000g，余额 51,213g。两名玩家返程均免费。
+
+[重登记录](evidence/p1-rejoin.json)显示两人都在船坞 (6, 9.25)，已乘船标记、个人识读和 2,993 条物品流水均保留。返程后重启，修订号从 281428 增至 281432。将重启前后的快照逐字段比较，除修订号外完全一致。读取报告前后的存档清单也相同。
 
 旧档来自 MP-1 服务端实际运行的双人测试农场。用三份副本分别启动两次，再让两人重连。原始档保持不变。三份副本都保留第 4 天的玩家、85g、10 份干草和旧物品记录。升级只在第一次执行时追加内容。原版游戏存档不能直接导入独立服。
 
@@ -67,7 +73,7 @@
 
 按[分组命令](lan-acceptance.md#p1-分组回归)在本机选择受影响的场景，阶段结束后用同一个发布包集中运行跨机验收。每个场景使用独立存档。可用 `--network-case p1` 运行本机整组，用 `--lan-p1 私网地址:端口 --network-case 场景名` 连接已启动的单个测试档。跨机时由测试人员准备目录、切换存档和重启。本轮复用了开服端的解压包，14 份测试档通过 SSH 一次传完，仓库不保存主机地址或凭据。开服玩家无需配置 SSH。
 
-本次本地候选包为 `ValleyServer-Lan-P1-osx-arm64.zip`，SHA-256 为 `c176cf99653b92fc6fa20d11b9677bc6809d6f1f9f429786c380254885cd6f18`。与早期验收包逐条比较了 203 个条目，仅 README 和玩法指南有调整。服务端程序、启动脚本和文件权限相同。测试期间没有替换服务器程序。复测以程序摘要和场景结果为准，重新打包的时间戳可能不同。
+本次本地候选包为 `ValleyServer-Lan-P1-osx-arm64.zip`，SHA-256 为 `c176cf99653b92fc6fa20d11b9677bc6809d6f1f9f429786c380254885cd6f18`。与早期验收包逐条比较了 203 个条目，仅 README 和玩法指南有调整。服务端程序、启动脚本和文件权限相同。两个服务端程序集的构建提交为 `e7a836662d9e`。长档各阶段记录的程序集摘要均与本包一致。复测以程序摘要和场景结果为准，重新打包的时间戳可能不同。
 
 ## English
 
@@ -77,7 +83,7 @@ The full LAN suite passed 43 of 44 cases initially. The dock test mistook an ear
 
 Eight independent headless clients on one Mac connected to the Mac mini. Two competed for the final slot. Only one got it. The host refused an extra connection, let another player reclaim a released slot and completed 112 synchronized nights. All eight rejoined in reverse order on day 113. Only the save revision changed.
 
-Two fresh farms, one with simulated packet faults, earned the construction cost, built a coop, bought a chick, shared care and shipped the first egg. Both retained 390g and two hay on day 57. Three copies of an MP-1 save retained their existing inventories and 85g across restart, with the original left untouched. The ongoing long run passed the wheat donation on day 845. Client, host and save checks agree across 69 stages. The remaining rooms and boat trip are being checked separately.
+Two players earned enough to build a coop, bought a chick, shared care and shipped the first egg on two fresh farms. One run included simulated network faults. Both retained 390g and two hay on day 57. Three copies of an MP-1 save retained their existing inventories and 85g across restart, with the original left untouched. The [single-build farm](evidence/p1-island.json) completed all six rooms, repaired the boat and brought both players back from the island on day 2499. The [material ledger](evidence/p1-materials.csv) covers all 106 bundle deliveries and the three dock payments. The [final rejoin record](evidence/p1-rejoin.json) shows both players back at the dock with a shared 51,213g. The two snapshots bracketing this restart differ only in revision.
 
 For a local batch use `--network-case p1`, optionally with `--impaired`. For a disposable LAN fixture, use `--lan-p1 PRIVATE_IP:PORT --network-case field` with the matching farm running on the host. [Commands](lan-acceptance.md#p1-分组回归) and [fresh-farm runs](fresh-farm.md#english) are documented separately.
 
