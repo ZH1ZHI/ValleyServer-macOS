@@ -252,8 +252,7 @@ internal static class CapacityTests
         var extra = Client();
         try
         {
-            extra.Start();
-            extra.Connect(new IPEndPoint(IPAddress.Loopback, lan.Port));
+            await BeginConnect(extra, lan.Port);
             bool denied = false;
             await Until(() =>
             {

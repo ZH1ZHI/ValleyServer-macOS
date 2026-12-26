@@ -36,18 +36,45 @@ internal static class TestClients
         return result!;
     }
 
-    public static async Task<byte[]> Connect(NetClient client, int port, IPAddress? local = null)
+    // Lidgren 0.3.1 iterates pending handshakes in Heartbeat without locking
+    // against Connect. Start the handshake inline on the discovery callback
+    // so the fixture never mutates that collection from the test runner.
+    private sealed class InlineContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback callback, object? state) => callback(state);
+    }
+
+    public static async Task BeginConnect(NetClient client, int port, IPAddress? local = null)
     {
         var endpoint = new IPEndPoint(local ?? IPAddress.Loopback, port);
         if (local != null) client.Configuration.LocalAddress = local;
         client.Configuration.EnableMessageType(NetIncomingMessageType.DiscoveryResponse);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool connecting = false;
+        client.RegisterReceivedCallback(_ =>
+        {
+            if (connecting || !client.ReadMessage(out var message)) return;
+            try
+            {
+                if (message.MessageType == NetIncomingMessageType.WarningMessage) throw new Exception(message.ReadString());
+                if (message.MessageType != NetIncomingMessageType.DiscoveryResponse) return;
+                Check(endpoint.Equals(message.SenderEndPoint) && message.ReadString() == "1.6.15"
+                    && message.ReadString() == "ValleyServer", "wrong discovery response");
+                connecting = true; // Connect can synchronously emit a status notification.
+                client.Connect(endpoint);
+                started.TrySetResult();
+            }
+            catch (Exception ex) { connecting = true; started.TrySetException(ex); }
+            finally { client.Recycle(message); }
+        }, new InlineContext());
         client.Start();
         client.DiscoverKnownPeer(endpoint);
-        var discovery = await Receive(client, NetIncomingMessageType.DiscoveryResponse);
-        Check(discovery.SenderEndPoint!.Equals(endpoint) && discovery.ReadString() == "1.6.15"
-            && discovery.ReadString() == "ValleyServer", "wrong discovery response");
-        client.Recycle(discovery);
-        client.Connect(endpoint);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(6));
+    }
+
+    public static async Task<byte[]> Connect(NetClient client, int port, IPAddress? local = null)
+    {
+        await BeginConnect(client, port, local);
         var data = await Receive(client, NetIncomingMessageType.Data);
         Check(data.DeliveryMethod == NetDeliveryMethod.ReliableOrdered && client.ConnectionStatus == NetConnectionStatus.Connected,
             "missing reliable connection");
@@ -56,7 +83,17 @@ internal static class TestClients
         return bytes;
     }
 
-    public static NetClient Client() => new(new NetPeerConfiguration("StardewValley") { LocalAddress = IPAddress.Loopback, UseMessageRecycling = false });
+    private sealed class FixtureClient(NetPeerConfiguration config) : NetClient(config)
+    {
+        public override NetConnection Connect(IPEndPoint endpoint, NetOutgoingMessage? hail)
+        {
+            Check(Thread.CurrentThread.Name == Configuration.NetworkThreadName,
+                "fixture added a handshake off the Lidgren network thread");
+            return base.Connect(endpoint, hail);
+        }
+    }
+
+    public static NetClient Client() => new FixtureClient(new NetPeerConfiguration("StardewValley") { LocalAddress = IPAddress.Loopback, UseMessageRecycling = false });
 }
 
 internal sealed class LanFixture(ServerEngine engine, LobbyServer? runningLobby = null, IPAddress? local = null) : IAsyncDisposable
@@ -97,7 +134,11 @@ internal sealed class LanFixture(ServerEngine engine, LobbyServer? runningLobby 
         foreach (var client in clients.Values)
         {
             TestClients.Check(client.ConnectionStatus == NetConnectionStatus.Connected, "Lost a test observer");
-            while (client.ReadMessage(out var message)) client.Recycle(message);
+            while (client.ReadMessage(out var message))
+            {
+                if (message.MessageType == NetIncomingMessageType.WarningMessage) throw new Exception(message.ReadString());
+                client.Recycle(message);
+            }
         }
     }
 
