@@ -36,6 +36,9 @@ internal sealed partial class Pair
             b.Walk(6, 8, a);
             b.Walk(9, 7.25f, a);
             Settle(new[] { a, b }, null, false);
+            var wake = a.peer.Value.Tile;
+            b.Board("!where", $"Cabin · {(int)wake.X} {(int)wake.Y} ·");
+            b.Board("!help mail", "!mail players");
             b.Board("!mail", "#1");
             b.Board("!mail claim 1", "read");
             b.Board("!mail read 1", "3 wood");
@@ -66,8 +69,16 @@ internal sealed partial class Pair
         second.Join(port, resume ? 1 : 2);
         second.Peer(resume ? 2 : 1);
         first.Peer(resume ? 1 : 2);
+        first.Board("!help", "!where");
+        second.Board("!help tasks", "!quest take wood");
+        // The headless driver has no local arrival animation. Use the
+        // position delivered to the other client, then test a real move.
+        var tile = second.peer.Value.Tile;
+        first.Board("!where", $"Farm · {(int)tile.X} {(int)tile.Y} ·");
         if (!resume)
         {
+            first.Walk(60, 17.75f, second);
+            first.Board("!where", $"Farm · {(int)first.Actor.Tile.X} {(int)first.Actor.Tile.Y} ·");
             a.Board("!quest take wood", "wood 0/3 active");
             b.Board("!quest", "wood 0/3 open");
             b.Board("!quest submit wood", "InvalidPhase");

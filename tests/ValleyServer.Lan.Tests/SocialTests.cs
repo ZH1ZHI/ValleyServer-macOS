@@ -10,6 +10,30 @@ internal static class SocialTests
 
     public static async Task Run()
     {
+        var user = new OnlinePlayer(1, Guid.NewGuid(), "Farm", new(8.49, 7.74), 2, 0, 0);
+        string? Guide(string text, string language = "en", long to = 0) =>
+            LobbyProtocol.PlayerGuide(user, new(to, language, text));
+        Check(Guide("!where")!.Contains("Farm · 8 7") &&
+            LobbyProtocol.PlayerGuide(user with { Position = new(8.5, 7.75) }, new(0, "zh", "!WHERE"))!
+                .Contains("Farm · 9 8"), "standing tile rounded at the wrong pixel");
+        Check(Guide("!help", to: 2) == null && Guide("!where", to: 2) == null &&
+            Guide("!helper") == null && Guide("hello") == null && Guide("!quest") == null,
+            "guide intercepted a message");
+        string[] examples = ["!harvest", "!animal", "!load", "!mine", "!buy", "!quest", "!mail", "!friends"];
+        string[] topics = ["farm", "ranch", "machines", "mine", "shop", "tasks", "mail", "friends"];
+        foreach (string language in new[] { "en", "zh", "ja" })
+        {
+            var menu = Guide("!HELP", language)!;
+            Check(menu == Guide("!help unknown", language) && menu.Contains("!where"), "guide fallback");
+            foreach (var (topic, example) in topics.Zip(examples))
+            {
+                string detail = Guide("!help  " + topic, language)!;
+                Check(menu.Contains(topic) && detail.Contains(example) && detail.Length <= 256 &&
+                    System.Text.Encoding.UTF8.GetByteCount(detail) < 512, $"guide length or topic {topic}");
+            }
+        }
+        Console.WriteLine("PASS bilingual private guide, command topics and client standing tile boundaries");
+
         var line = Chat(1, 2, "一起种田");
         Check(ChatInput.Read(line, 1) == new ChatInput(2, "zh", "一起种田"), "language");
         foreach (var invalid in new[] { Chat(3, 2, "sender"), Chat(1, -2, "host"), Chat(1, 1, "self"),
@@ -39,6 +63,14 @@ internal static class SocialTests
         await lan.Join(1);
         await lan.Join(2);
         await lan.Join(3);
+        var revision = (await engine.InspectAsync()).World.Revision;
+        lan.Send(1, Chat(1, 0, "!help"));
+        Check((await RetailTests.Reply(lan, 1)).Contains("帮助"), "Chinese guide");
+        Check((await RetailTests.Order(lan, 2, "!help ranch")).Contains("!animals"), "ranch guide");
+        Check((await engine.InspectAsync()).World.Revision == revision, "help modified world");
+        var direct = Chat(1, 2, "!where");
+        lan.Send(1, direct);
+        Check((await lan.Expect(2, 10, 1)).SequenceEqual(direct), "direct message treated as a command");
         lan.Send(1, Chat(2, 0, "forged"));
         lan.Send(1, Chat(1, 4, "offline"));
         lan.Send(1, line);

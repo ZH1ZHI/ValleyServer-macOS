@@ -37,6 +37,11 @@ if (args is ["--history-restarts"])
     await RotationTests.RestartProcesses();
     return;
 }
+if (args is ["--guide"])
+{
+    await SocialTests.Run();
+    return;
+}
 if (args is ["--residents"])
 {
     await NpcProtocolTests.Run();
