@@ -29,6 +29,18 @@ grep -Fq '(p1-gameplay.md#zh)' "$release/README.md"
 grep -Fq "!pickup X Y" "$release/p1-gameplay.md"
 grep -Fq -- './start.sh --bind ' "$release/p1-gameplay.md"
 grep -Fq '127.0.0.1' "$release/p1-gameplay.md"
+# The ZIP must be readable offline. Check relative file links from each
+# packaged Markdown guide even if the target exists in the source tree.
+grep -hEo '\]\([^)]+\)' "$release"/*.md | sed -E 's/^..//;s/.$//;s/#.*$//' |
+while IFS= read -r target; do
+    case "$target" in
+        ""|https://*|http://*|mailto:*) continue ;;
+    esac
+    if [ ! -f "$release/$target" ]; then
+        echo "Missing packaged guide target: $target" >&2
+        exit 1
+    fi
+done
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/start.sh" --help
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动独立服.command" --help
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动场景测试.command" --help
