@@ -48,6 +48,21 @@ if (args is ["--expand"])
     await ExpansionTests.Run();
     return;
 }
+if (args is ["--ninth-host", ..])
+{
+    try { await NinthHost.RunAsync(args); }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Ninth host failed: {ex.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+if (args is ["--ninth"])
+{
+    await CapacityTests.Ninth();
+    return;
+}
 if (args is ["--capacity"])
 {
     await CapacityTests.Run();
@@ -63,6 +78,7 @@ if (args is ["--status"]) return;
 
 await SmapiJoinTests.Run();
 await CapacityTests.Run();
+await CapacityTests.Ninth();
 await ExpansionTests.Run();
 await AnglingTests.Run();
 await CartTests.Run();

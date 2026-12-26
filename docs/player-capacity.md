@@ -4,6 +4,8 @@
 
 新档默认四人，支持 1–8 名玩家。服务端不占床位。这里的人数是可同时操作的角色数，同一角色不能同时登录两次。适用于本项目的独立服存档，不接受游戏本体的 XML 存档。SMAPI 和多人模组都不是扩容的前提。
 
+第九位原版玩家已完成[独立实验档的入场测试](mp2-ninth-join.md)。实验档只有八张床，请勿用于日常联机。
+
 ## 新建与扩容
 
 - 新建八人档可在管理器中选「8 人」，或在独立包目录运行 `./start.sh --new-players 8 --data ./farm`。默认仅本机可连。局域网开服时另加 `--bind` 和主机的局域网 IPv4 地址。
@@ -38,6 +40,8 @@
 ## English
 
 A new standalone farm defaults to four playable slots. Choose 1–8 when creating it. The server takes no slot and each character can be claimed once. This feature uses this project's own saves. It does not import vanilla XML saves or require multiplayer mods.
+
+The [ninth-player LAN probe](mp2-ninth-join.md#english) passed on a separate experimental save. It has eight usable beds and covers admission only.
 
 Create an eight-player farm with `./start.sh --new-players 8 --data ./farm`. For a LAN host add `--bind` followed by the host's private IPv4 address. The default listener is loopback. Creation flags preserve the roster and wallet of an existing farm.
 

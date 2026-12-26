@@ -12,12 +12,45 @@ using StardewValley.Objects;
 // when drivers act. Assertions read objects populated by the game's LAN client.
 sealed partial class Client
 {
-    private static bool TestingRoster => Scenario is "capacity" or "capacity-resume";
+    private static bool TestingRoster => Scenario is "capacity" or "capacity-resume" or "ninth-visit";
     private static bool Rejoining => Environment.GetEnvironmentVariable("REJOIN") == "1";
     private static int RoleNumber => int.Parse(Environment.GetEnvironmentVariable("ROLE"));
     private static int Capacity => int.Parse(Environment.GetEnvironmentVariable("CAPACITY"));
+
+    private static bool IsNinth => TestingRoster && Capacity == 9 && RoleNumber == 9;
+
+    // Exercise the game's own Join LAN Game callback, including address
+    // parsing and the default port. No fallback to a prebuilt network client.
+    private sealed class JoinMenu : CoopMenu
+    {
+        private int waited;
+        internal JoinMenu() : base(false, initialTab: Tab.JOIN_TAB) { }
+
+        internal FarmhandMenu JoinLan(string address)
+        {
+            var slot = MenuSlots.OfType<LanSlot>().SingleOrDefault();
+            if (slot == null)
+            {
+                if (++waited > 600) throw new InvalidOperationException("Missing Join LAN Game entry");
+                return null;
+            }
+            slot.Activate();
+            Check(TitleMenu.subMenu is TitleTextInputMenu, "LAN address prompt");
+            var input = (TitleTextInputMenu)TitleMenu.subMenu;
+            input.textBox.Text = address;
+            input.textBoxEnter(input.textBox);
+            Check(TitleMenu.subMenu is FarmhandMenu, "LAN address opened character selection");
+            return (FarmhandMenu)TitleMenu.subMenu;
+        }
+    }
+
     private bool ReadyToSelect()
     {
+        if (IsNinth)
+        {
+            Check(TitleMenu.subMenu == menu && menu.MenuSlots.Count == 1, "only slot nine offered");
+            return true;
+        }
         if (Rejoining) return true;
         int other = (RoleNumber % 2 == 0) ? RoleNumber - 1 : RoleNumber + 1;
         string prefix = Path.Combine(Sync, "offer.");
@@ -53,7 +86,8 @@ sealed partial class Client
         Check(Game1.netWorldState.Value.CurrentPlayerLimit == Capacity &&
               Game1.netWorldState.Value.HighestPlayerLimit == Capacity &&
               Game1.netWorldState.Value.farmhandData.Count() == Capacity, $"roster {Capacity} on {location}");
-        foreach (var delay in Gather(step)) yield return delay;
+        if (Scenario != "ninth-visit")
+            foreach (var delay in Gather(step)) yield return delay;
     }
 
     private static IEnumerable<int> WalkToTile(int x, int y)
@@ -75,15 +109,49 @@ sealed partial class Client
             $"walk to ({x},{y}) from actual tile {Me.Tile}, pixel {Me.Position}");
     }
 
+    private static IEnumerable<int> CheckNinthVisit()
+    {
+        foreach (var delay in SeeEveryone("Farm", "visit")) yield return delay;
+        int start = Rejoining ? 66 : 68, end = Rejoining ? 68 : 66;
+        yield return 75;
+        Check(RoleNumber == 9 && Me.Tile == new Vector2(start, 17) && Quantity("(O)388") == 10,
+            $"visitor at {start} with private inventory");
+        foreach (var delay in WalkToTile(end, 17)) yield return delay;
+        yield return 75;
+        Check(Me.Tile == new Vector2(end, 17) && Map.farmers.Count() == 9, $"visitor walked {start} to {end}");
+    }
+
+    private static IEnumerable<int> CheckRow(int offset, string phase)
+    {
+        // Each window waits on its own game state, including interpolated remote
+        // movements. Files only prevent the next action racing a slower observer.
+        bool Ready() => Map.NameOrUniqueName == "Farm" && Map.farmers.Count() == Capacity &&
+            Map.farmers.Select(p => p.UniqueMultiplayerID).OrderBy(i => i)
+                .SequenceEqual(Enumerable.Range(1, Capacity).Select(i => (long)i)) &&
+            Map.farmers.All(p => p.Tile == new Vector2(offset + p.UniqueMultiplayerID, 17));
+        for (int attempt = 0; attempt < 300 && !Ready(); attempt++) yield return 1;
+        if (!Ready())
+            Console.WriteLine("OBSERVED " + string.Join(", ", Map.farmers.Select(p => $"{p.UniqueMultiplayerID}={p.Tile}")));
+        Check(Ready(), $"positions {phase} {Capacity}/{Capacity}");
+        foreach (var delay in Gather(phase)) yield return delay;
+    }
+
     private static IEnumerable<int> CheckFullFarm()
     {
         var resumed = Scenario == "capacity-resume";
         // Joining the scene precedes the private inventory update.
         Console.WriteLine($"ENTRY role {RoleNumber} wood {Quantity("(O)388")}");
         foreach (var delay in SeeEveryone("Farm", Rejoining ? "rejoined" : "arrived")) yield return delay;
-        Check(Game1.dayOfMonth == (resumed ? 2 : 1) && Game1.MasterPlayer.stats.DaysPlayed == Game1.dayOfMonth,
+        Check(Game1.dayOfMonth == (resumed && Capacity != 9 ? 2 : 1) && Game1.MasterPlayer.stats.DaysPlayed == Game1.dayOfMonth,
             "farm date " + Game1.dayOfMonth);
         Check(Quantity("(O)388") == 10, "personal wood stack");
+        if (Capacity == 9 && !Rejoining)
+        {
+            foreach (var delay in CheckRow(resumed ? 58 : 59, resumed ? "restored" : "spawn")) yield return delay;
+            foreach (var delay in WalkToTile((resumed ? 59 : 58) + RoleNumber, 17)) yield return delay;
+            foreach (var delay in CheckRow(resumed ? 59 : 58, resumed ? "east" : "west")) yield return delay;
+            if (resumed) yield break;
+        }
         if (!resumed)
         {
             if (!Rejoining)
@@ -98,8 +166,17 @@ sealed partial class Client
                 using (File.Create(Path.Combine(Sync, "left." + RoleNumber))) { }
                 foreach (var delay in SeeEveryone("Farm", "rejoined")) yield return delay;
             }
+            if (Capacity == 9)
+                foreach (var delay in CheckRow(58, "reclaimed")) yield return delay;
             foreach (var delay in GoHome()) yield return delay;
             foreach (var delay in SeeEveryone("Cabin", "inside")) yield return delay;
+            if (Capacity == 9)
+            {
+                Game1.warpFarmer("Farm", 58 + RoleNumber, 17, 2, false);
+                foreach (var delay in SeeEveryone("Farm", "outside")) yield return delay;
+                foreach (var delay in CheckRow(58, "returned")) yield return delay;
+                yield break;
+            }
             var beds = Map.furniture.OfType<BedFurniture>().Select(b => b.GetBedSpot()).ToArray();
             Check(beds.Length == Capacity && beds.ToHashSet().SetEquals(ExpectedCabin.Beds(Capacity)),
                 $"distinct beds {beds.Length}");

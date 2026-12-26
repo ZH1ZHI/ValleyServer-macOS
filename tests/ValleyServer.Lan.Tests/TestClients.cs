@@ -36,17 +36,45 @@ internal static class TestClients
         return result!;
     }
 
-    public static async Task<byte[]> Connect(NetClient client, int port)
+    // Lidgren 0.3.1 iterates pending handshakes in Heartbeat without locking
+    // against Connect. Start the handshake inline on the discovery callback
+    // so the fixture never mutates that collection from the test runner.
+    private sealed class InlineContext : SynchronizationContext
     {
-        var endpoint = new IPEndPoint(IPAddress.Loopback, port);
+        public override void Post(SendOrPostCallback callback, object? state) => callback(state);
+    }
+
+    public static async Task BeginConnect(NetClient client, int port, IPAddress? local = null)
+    {
+        var endpoint = new IPEndPoint(local ?? IPAddress.Loopback, port);
+        if (local != null) client.Configuration.LocalAddress = local;
         client.Configuration.EnableMessageType(NetIncomingMessageType.DiscoveryResponse);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool connecting = false;
+        client.RegisterReceivedCallback(_ =>
+        {
+            if (connecting || !client.ReadMessage(out var message)) return;
+            try
+            {
+                if (message.MessageType == NetIncomingMessageType.WarningMessage) throw new Exception(message.ReadString());
+                if (message.MessageType != NetIncomingMessageType.DiscoveryResponse) return;
+                Check(endpoint.Equals(message.SenderEndPoint) && message.ReadString() == "1.6.15"
+                    && message.ReadString() == "ValleyServer", "wrong discovery response");
+                connecting = true; // Connect can synchronously emit a status notification.
+                client.Connect(endpoint);
+                started.TrySetResult();
+            }
+            catch (Exception ex) { connecting = true; started.TrySetException(ex); }
+            finally { client.Recycle(message); }
+        }, new InlineContext());
         client.Start();
         client.DiscoverKnownPeer(endpoint);
-        var discovery = await Receive(client, NetIncomingMessageType.DiscoveryResponse);
-        Check(discovery.SenderEndPoint!.Equals(endpoint) && discovery.ReadString() == "1.6.15"
-            && discovery.ReadString() == "ValleyServer", "wrong discovery response");
-        client.Recycle(discovery);
-        client.Connect(endpoint);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(6));
+    }
+
+    public static async Task<byte[]> Connect(NetClient client, int port, IPAddress? local = null)
+    {
+        await BeginConnect(client, port, local);
         var data = await Receive(client, NetIncomingMessageType.Data);
         Check(data.DeliveryMethod == NetDeliveryMethod.ReliableOrdered && client.ConnectionStatus == NetConnectionStatus.Connected,
             "missing reliable connection");
@@ -55,13 +83,23 @@ internal static class TestClients
         return bytes;
     }
 
-    public static NetClient Client() => new(new NetPeerConfiguration("StardewValley") { LocalAddress = IPAddress.Loopback, UseMessageRecycling = false });
+    private sealed class FixtureClient(NetPeerConfiguration config) : NetClient(config)
+    {
+        public override NetConnection Connect(IPEndPoint endpoint, NetOutgoingMessage? hail)
+        {
+            Check(Thread.CurrentThread.Name == Configuration.NetworkThreadName,
+                "fixture added a handshake off the Lidgren network thread");
+            return base.Connect(endpoint, hail);
+        }
+    }
+
+    public static NetClient Client() => new FixtureClient(new NetPeerConfiguration("StardewValley") { LocalAddress = IPAddress.Loopback, UseMessageRecycling = false });
 }
 
-internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
+internal sealed class LanFixture(ServerEngine engine, LobbyServer? runningLobby = null, IPAddress? local = null) : IAsyncDisposable
 {
     private readonly CancellationTokenSource stop = new();
-    private readonly LobbyServer server = new(engine, 0);
+    private readonly LobbyServer server = runningLobby ?? new(engine, 0);
     private readonly Dictionary<long, NetClient> clients = [];
     private Task? run;
     public ServerEngine Engine => engine;
@@ -69,12 +107,12 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
 
     public async Task Join(long id, Action<long, byte[]>? onPeer = null, int scenes = 1, byte[]? context = null)
     {
-        run ??= server.RunAsync(stop.Token);
+        if (runningLobby == null) run ??= server.RunAsync(stop.Token);
         var world = (await engine.InspectAsync()).World;
         var player = world.Players.Single(p => p.Id == id);
         var client = TestClients.Client();
         clients.Add(id, client);
-        await TestClients.Connect(client, server.Port);
+        await TestClients.Connect(client, server.Port, local);
         if (context != null) Send(id, context);
         Send(id, SelectionTests.Request(new(id, player.Name, player.HomeLocationId, player.Facing,
             Resume: LobbySnapshot.Resume(player.ResumeLocationId, player.ResumePosition, world.Calendar))));
@@ -87,6 +125,20 @@ internal sealed class LanFixture(ServerEngine engine) : IAsyncDisposable
             var frame = await Expect(id, 2, other);
             onPeer?.Invoke(other, frame);
             await Expect(other, 2, id);
+        }
+    }
+
+    // Long-lived observers still need to consume their incoming queues.
+    public void Drain()
+    {
+        foreach (var client in clients.Values)
+        {
+            TestClients.Check(client.ConnectionStatus == NetConnectionStatus.Connected, "Lost a test observer");
+            while (client.ReadMessage(out var message))
+            {
+                if (message.MessageType == NetIncomingMessageType.WarningMessage) throw new Exception(message.ReadString());
+                client.Recycle(message);
+            }
         }
     }
 
