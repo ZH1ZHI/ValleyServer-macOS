@@ -6,8 +6,8 @@ using ValleyServer.Standalone;
 
 using static TestClients;
 
-// Runs from a self-contained test publish, including on a host without the
-// SDK. The full regression suite also starts child processes through dotnet.
+// Set VALLEY_SERVER_EXECUTABLE to a published host for the full test
+// suite, including process recovery and farm reports, without an SDK.
 static async Task RunTransport()
 {
     await UnavailableTravelTests.Run();
@@ -32,12 +32,21 @@ if (args is ["--perf-local", ..])
     await PerformanceClient.Run(args);
     return;
 }
-if (args is ["--mines"])
+if (args is ["--persistence"])
+{
+    await PersistenceTests.Run();
+    return;
+}
+static async Task RunMines()
 {
     await ShaftTests.Run();
     await EncounterTests.Run();
     MineAttackTests.Run();
     await MineDropTests.Run();
+}
+if (args is ["--mines"])
+{
+    await RunMines();
     return;
 }
 if (args is ["--p1"])
@@ -50,7 +59,7 @@ if (args is ["--p1"])
     await RanchBuildTests.Run();
     await HerdTests.Run();
     await WorkshopProtocolTests.Run();
-    await ShaftTests.Run();
+    await RunMines();
     return;
 }
 if (args is ["--supply"])

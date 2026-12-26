@@ -18,3 +18,10 @@ env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动场景测试.command" --
 test ! -e "$release/scene-test-data"
 test ! -e "$release/lan-data"
 echo "PASS clean-cache build and extracted LAN launcher"
+
+# Exercise the extracted host and its CLI with no SDK on PATH. Pointing the
+# .NET fallback at a missing file also guards against a false positive on CI.
+dotnet publish tests/ValleyServer.Lan.Tests -c Release -r osx-arm64 --self-contained true -o "$trial/harness"
+env -i HOME="$trial" PATH=/usr/bin:/bin DOTNET_HOST_PATH="$trial/no-dotnet" \
+    VALLEY_SERVER_EXECUTABLE="$release/app/ValleyServer.Lan" \
+    "$trial/harness/ValleyServer.Lan.Tests" --persistence
