@@ -18,8 +18,19 @@
 | Snapshots | 目录顶层的 `snapshot-*.json` 数量 |
 | ReferencedBytes | 当前及上一代快照合计的逻辑字节数 |
 | UnreferencedBytes | 其他顶层快照的逻辑字节数，可能包含手动保留的历史 |
+| RotationState / ManagedSnapshots | 轮换状态和已登记快照数。`Legacy` 代表未登记，`Managed` 为有轮换记录，`Invalid` 为登记或摘要异常，`Archive` 为自动备份 |
+| UntrackedBytes | 未被两代清单引用且未通过登记校验的顶层快照字节数，是 UnreferencedBytes 的一部分 |
+| Backup | 自动备份的状态、修订号和已引用字节数。`Verified` 已验证，`Missing` 未找到，`Blocked` 无法验证，`ReadOnly` 表示正在查看备份本身 |
 
-这两个字节数都不计清单、其他文件、子目录或磁盘压缩。未引用的文件也可能是旧服写入的备份，不能仅凭大小或文件名决定删除。
+顶层统计不计清单、其他文件、子目录或磁盘压缩。单独列出的备份字节数也只包含所引用的快照。未引用的文件也可能是旧服写入的备份，不能仅凭大小或文件名决定删除。
+
+## 日常保存
+
+独立服在 `current.json` 里登记新写入的快照。正常情况下，跨重启保留最近 16 份已登记快照。首次成功保存时建立 `auto-backup/`，此后每 8 次成功保存更新，保留最近两代备份。这里计算实际保存次数，同一修订号可以对应多份快照。自动备份可落后于当前进度，和主存档在同一磁盘。重要存档请另做异盘备份。
+
+服务端先提交主存档，再检查自动备份、当前及上一代和待移除快照的归属、摘要及模型。备份路径被占用、备份损坏、快照被改写或检查失败时，控制台会提示暂停维护，已提交的主存档仍然有效。先停服、复制完整目录，再核对报告。不要直接清空 `auto-backup/`。出现问题的目录可以保留，另起新副本续玩。
+
+旧版未登记的快照、手动备份和未发布的临时文件不会被扫描删除。索引丢失或格式未知时，会从新写入的快照重新登记。连续失败时最多记住 64 份额外待处理快照，超出的旧文件留在原处。因此 16 份是正常轮换目标，磁盘占用可能更高。
 
 ## 复制到新目录
 
@@ -39,11 +50,31 @@
 ./start.sh --data ./lan-data --restore-to ./recovered --generation previous
 ```
 
+### 从自动备份恢复
+
+先停服，再恢复到全新目录。自动备份不能直接作为运行目录。
+
+```sh
+./start.sh --data ./lan-data/auto-backup --snapshot-report
+./start.sh --data ./lan-data/auto-backup --restore-to ./farm-rescue
+./start.sh --data ./farm-rescue
+```
+
 ## English
 
 From an extracted LAN release, run `./start.sh --data ./lan-data --snapshot-report` with your own standalone farm directory. The command verifies SHA-256, world identity and the model of each generation in `current.json`. It prints one JSON object without opening the server, creating a lock or falling back to an older state. If the manifest changes during inspection, stop the host and retry.
 
 `Snapshots` counts top-level `snapshot-*.json` files. `ReferencedBytes` sums the current and optional previous snapshot. `UnreferencedBytes` sums all other matching files, including possible manual archives. These are logical byte counts. They exclude subdirectories, manifests and filesystem compression. Never use size or file names alone to decide what to remove.
+
+### Retention and automatic backup
+
+`RotationState` indicates a legacy farm, managed history, an invalid index or an archive. `ManagedSnapshots` counts verified tracked generations. `UntrackedBytes` is the subset of unreferenced bytes outside verified ownership. `Backup` shows the status, revisions and logical snapshot size of the separate backup. Check for `Verified`, `Missing`, `Blocked` or `ReadOnly` when inspecting the archive itself.
+
+The host normally retains the 16 most recent tracked generations across restarts. It creates `auto-backup/` on the first save and updates it every eight successful saves, keeping two generations. Saves can share a revision. Backups can lag behind live play. Keep an additional copy on another disk.
+
+A failure to verify the backup or a retirement candidate pauses cleanup after the primary commit. Watch for warnings and inspect a stopped copy. A damaged or unknown index starts a fresh tracking period. Up to 64 extra pending entries can be retried. Older untracked files stay in place. Legacy snapshots, manual backups and interrupted files can make disk usage exceed the normal target.
+
+After shutdown, use `./start.sh --data ./lan-data/auto-backup --restore-to ./farm-rescue` to recover from the read-only automatic archive. Then start the new directory with `./start.sh --data ./farm-rescue`.
 
 ### Restore into a new directory
 

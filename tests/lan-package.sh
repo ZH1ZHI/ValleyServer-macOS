@@ -13,6 +13,10 @@ ditto -x -k "dist/$name.zip" "$trial/unpacked"
 release="$trial/unpacked/$name"
 test -s "$release/licenses/dotnet.txt"
 test -s "$release/licenses/dotnet-third-party.txt"
+test -s "$release/snapshot-history.md"
+grep -Fq '(snapshot-history.md)' "$release/README.md"
+grep -Fq '(snapshot-history.md#english)' "$release/README.md"
+grep -Fq -- '--restore-to' "$release/snapshot-history.md"
 test -s "$release/p1-gameplay.md"
 grep -Fq '(p1-gameplay.md#en)' "$release/README.md"
 grep -Fq '(p1-gameplay.md#zh)' "$release/README.md"
@@ -31,3 +35,6 @@ dotnet publish tests/ValleyServer.Lan.Tests -c Release -r osx-arm64 --self-conta
 env -i HOME="$trial" PATH=/usr/bin:/bin DOTNET_HOST_PATH="$trial/no-dotnet" \
     VALLEY_SERVER_EXECUTABLE="$release/app/ValleyServer.Lan" \
     "$trial/harness/ValleyServer.Lan.Tests" --persistence
+env -i HOME="$trial" PATH=/usr/bin:/bin DOTNET_HOST_PATH="$trial/no-dotnet" \
+    VALLEY_SERVER_EXECUTABLE="$release/app/ValleyServer.Lan" \
+    "$trial/harness/ValleyServer.Lan.Tests" --history-restarts

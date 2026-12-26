@@ -6,6 +6,7 @@ internal static class LanDataDirectory
 {
     public static FileStream Acquire(string directory)
     {
+        FileSnapshotStore.CheckHostingDirectory(directory);
         Directory.CreateDirectory(directory);
         string path = Path.Combine(directory, ".lan.lock");
         try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }

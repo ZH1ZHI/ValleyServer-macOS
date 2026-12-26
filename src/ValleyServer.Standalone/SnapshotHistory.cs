@@ -3,8 +3,11 @@ using System.Text.Json;
 
 namespace ValleyServer.Standalone;
 
+public sealed record BackupReport(string State, long? Revision = null, long? PreviousRevision = null, long ReferencedBytes = 0);
+
 public sealed record SnapshotReport(Guid WorldId, long Revision, long? PreviousRevision,
-    int Snapshots, long ReferencedBytes, long UnreferencedBytes);
+    int Snapshots, long ReferencedBytes, long UnreferencedBytes,
+    string RotationState, int ManagedSnapshots, long UntrackedBytes, BackupReport Backup);
 
 public sealed partial class FileSnapshotStore
 {
@@ -63,17 +66,48 @@ public sealed partial class FileSnapshotStore
             referenced += copy.Length;
             prior = older.Revision;
         }
-        int count = 0;
-        long other = 0;
+        var index = Decode(manifest, world.WorldId);
+        string state = manifest.Automatic ? "Archive" : manifest.Rotation == null ? "Legacy"
+            : index == null ? "Invalid" : "Managed";
+        var tracked = index?.Files.ToDictionary(entry => entry.File) ?? [];
+        int count = 0, managed = 0;
+        long other = 0, untracked = 0;
         foreach (var info in directory.EnumerateFiles("snapshot-*.json"))
         {
             if (info.LinkTarget != null) throw new InvalidDataException("Cannot inspect linked snapshots.");
             count++;
-            if (info.Name != manifest.Current.File && info.Name != manifest.Previous?.File)
-                other = checked(other + info.Length);
+            bool referencedFile = info.Name == manifest.Current.File || info.Name == manifest.Previous?.File;
+            if (!referencedFile) other = checked(other + info.Length);
+            if (tracked.TryGetValue(info.Name, out var entry))
+            {
+                bool valid = referencedFile || info.Length > 0 && await MatchesAsync(info, entry);
+                if (valid) { managed++; continue; }
+                state = "Invalid";
+            }
+            if (!referencedFile) untracked = checked(untracked + info.Length);
         }
+        var backup = manifest.Automatic ? new BackupReport("ReadOnly") : await BackupStatusAsync(world.WorldId);
         var after = await ReadPointerAsync();
         if (!pointer.SequenceEqual(after)) throw new IOException("Farm changed during inventory. Try again.");
-        return new(world.WorldId, world.Revision, prior, count, referenced, other);
+        return new(world.WorldId, world.Revision, prior, count, referenced, other, state, managed, untracked, backup);
+    }
+
+    private static async Task<bool> MatchesAsync(FileInfo info, Entry entry)
+    {
+        await using var stream = info.OpenRead();
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream)) == entry.Sha256;
+    }
+
+    private async Task<BackupReport> BackupStatusAsync(Guid worldId)
+    {
+        var path = Path.Combine(_directory, ArchiveFolder);
+        if (new DirectoryInfo(path).LinkTarget != null || File.Exists(path)) return new("Blocked");
+        if (!Directory.Exists(path)) return new("Missing");
+        try
+        {
+            var (_, report) = await new FileSnapshotStore(path).VerifyBackupAsync(worldId);
+            return report;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return new("Blocked"); }
     }
 }

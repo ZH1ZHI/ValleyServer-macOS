@@ -18,7 +18,12 @@ internal static class FarmExpansion
                 throw new InvalidDataException("Expand a local save with no linked manifest or lock file.");
         using var lease = LanDataDirectory.Acquire(path);
         var store = new FileSnapshotStore(path);
-        var load = await store.LoadWithMetadataAsync();
+        SnapshotLoad load;
+        try { load = await store.LoadWithMetadataAsync(); }
+        catch (AggregateException ex)
+        {
+            throw new InvalidDataException("Cannot expand a farm without a verified, unlinked generation.", ex);
+        }
         if (load.Recovered || load.World is not { } source)
             throw new InvalidDataException("Restore a verified backup before expanding this farm.");
         if (expectedWorld.HasValue && expectedWorld != source.WorldId)

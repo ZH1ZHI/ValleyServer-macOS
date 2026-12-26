@@ -88,6 +88,15 @@ internal static class SnapshotHistoryTests
         string root = Directory.CreateTempSubdirectory("valley-history-").FullName;
         try
         {
+            await RotationTests.Run(root);
+            var stats = (await Command(Path.Combine(root, "new-index"), 0, "--snapshot-report"))!;
+            Check(stats["RotationState"]!.GetValue<string>() == "Managed" &&
+                stats["ManagedSnapshots"]!.GetValue<int>() == 2 && stats["UntrackedBytes"]!.GetValue<long>() > 0 &&
+                stats["Backup"]!["State"]!.GetValue<string>() == "Verified" &&
+                stats["Backup"]!["Revision"]!.GetValue<int>() == 3 && stats["Backup"]!["PreviousRevision"]!.GetValue<int>() == 1,
+                "inventory missed separate backup and legacy files");
+            var blocked = (await Command(Path.Combine(root, "blocked"), 0, "--snapshot-report"))!;
+            Check(blocked["Backup"]!["State"]!.GetValue<string>() == "Blocked", "bad backup reported as safe");
             string data = Path.Combine(root, "live");
             await Command(data, 1, "--snapshot-report");
             await Command(data, 2, "--snapshot-report", "--status-json");
@@ -111,7 +120,9 @@ internal static class SnapshotHistoryTests
             Check(report["WorldId"]!.GetValue<Guid>() == world.WorldId && report["Revision"]!.GetValue<int>() == 1 &&
                 report["PreviousRevision"]!.GetValue<int>() == world.Revision && report["Snapshots"]!.GetValue<int>() == 3 &&
                 report["ReferencedBytes"]!.GetValue<long>() == new FileInfo(current).Length + new FileInfo(previous).Length &&
-                report["UnreferencedBytes"]!.GetValue<long>() == 3 && before.SequenceEqual(Fingerprint(data)),
+                report["UnreferencedBytes"]!.GetValue<long>() == 3 && report["UntrackedBytes"]!.GetValue<long>() == 3 &&
+                report["ManagedSnapshots"]!.GetValue<int>() == 0 && report["Backup"]!["State"]!.GetValue<string>() == "Missing" &&
+                before.SequenceEqual(Fingerprint(data)),
                 "incorrect logical bytes or inspection modified the farm");
             string link = Path.Combine(data, "snapshot-link.json");
             File.CreateSymbolicLink(link, previous);
