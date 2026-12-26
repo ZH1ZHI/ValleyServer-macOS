@@ -162,7 +162,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             UnequipItem c => ChangeEquipment(c.SessionId, c.TargetSlot, c.Slot, c.ExpectedBackpackVersion, equip: false),
             BeginToolCharge c => BeginCharge(c), CancelToolCharge c => CancelCharge(c), TargetedToolCommand c => ResolveTool(c),
             RefillTool c => Refill(c),
-            PlantTree c => Plant(c), ShakeTree c => Shake(c),
+            PlantTree c => Plant(c), ShakeTree c => Shake(c), UseTapper c => Tap(c),
             GatherCommand c => Gather(c),
             EnterDungeonLevel c => EnterMine(c), DungeonCommand c => Explore(c),
             ReadMail c => Inbox(c, c.MailId), ClaimMailAttachment c => Inbox(c, c.MailId),

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
-public enum TreeKind { Oak, Apple, Orchard }
+public enum TreeKind { Oak, Apple, Orchard, Wild }
 
 public sealed record TreeState(Guid Id, string LocationId, Position Position, string SeedId,
     [property: JsonRequired] TreeKind Kind, long PlantedBy, long PlantedDayId,
@@ -15,7 +15,12 @@ public sealed record TreeState(Guid Id, string LocationId, Position Position, st
     public const int MaxFruit = 3;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? RipeSince { get; init; }
-    public bool IsMature => Stage == (Kind == TreeKind.Orchard ? Orchard.Days : MatureStage);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TapperState? Tap { get; init; }
+    public bool IsMature => Stage == (Kind switch
+    {
+        TreeKind.Orchard => Orchard.Days, TreeKind.Wild => Woodlot.Mature, _ => MatureStage
+    });
 
     public ItemStack Harvest(long day) => Kind switch
     {
@@ -39,6 +44,13 @@ public sealed record TreeState(Guid Id, string LocationId, Position Position, st
 
     internal TreeState Advance(Calendar morning, long revision, HashSet<(string, Position)> obstacles)
     {
+        if (Kind == TreeKind.Wild)
+        {
+            if (Tap is { } tap && tap.Remaining(SeedId, morning.DayId - 1) > 0)
+                return this with { Version = revision };
+            var grown = Woodlot.Grow(this, morning);
+            return grown == this ? this : grown with { Version = revision };
+        }
         if (Kind == TreeKind.Orchard)
         {
             if (!IsMature && Orchard.Ring(Position).Any(p => obstacles.Contains((LocationId, p)))) return this;
@@ -57,6 +69,9 @@ public sealed record TreeState(Guid Id, string LocationId, Position Position, st
 
     private bool ValidGrowth(long day)
     {
+        if (Kind == TreeKind.Wild)
+            return LocationId == "Farm" && RipeSince == null && LastShakenDayId == null && Fruit == 0 &&
+                (Stage is >= 0 and <= 3 || Stage == Woodlot.Mature) && (IsMature ? 4 : Stage) <= day - PlantedDayId;
         if (Kind != TreeKind.Orchard)
             return RipeSince == null && Stage == Math.Min(MatureStage, day - PlantedDayId)
                 && (Fruit == 0 || Kind == TreeKind.Apple && Fruit <= day - PlantedDayId - MatureStage)
@@ -106,6 +121,7 @@ public sealed record TreeState(Guid Id, string LocationId, Position Position, st
                 throw new InvalidDataException("Tree consumption mismatch.");
         }
         if (pending.Count != 0) throw new InvalidDataException("Missing tree consumption.");
+        TapperState.Validate(world, definitions);
     }
 }
 

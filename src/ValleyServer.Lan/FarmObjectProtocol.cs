@@ -180,7 +180,7 @@ internal static partial class LobbyProtocol
 
     private static int Minutes(ProcessingBatch? batch) => batch?.MinutesLeft ?? 0;
 
-    internal static void WriteObjectAt(BinaryWriter w, WorldObjectState obj, long player = 0)
+    internal static void WriteObjectAt(BinaryWriter w, WorldObjectState obj, long player = 0, TapperView? tap = null)
     {
         if (obj.Fixture is { Kind: FixtureKind.Gate or FixtureKind.Fence } fixture)
         {
@@ -191,7 +191,7 @@ internal static partial class LobbyProtocol
         var info = Objects[obj.ReturnItem.DefinitionId];
         var tile = obj.Position;
         var batch = obj.Machine?.Batch;
-        bool ready = batch?.Ready == true;
+        bool ready = tap?.Ready ?? batch?.Ready == true;
         w.Write((byte)0);
         ItemHeader(w, obj.ReturnItem, sign ? "Objects.Sign" : "Object", info.Category, info.Name,
             info.Index, info.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -201,11 +201,11 @@ internal static partial class LobbyProtocol
         w.Write(0); w.Write(info.Price); w.Write(info.Edibility); w.Write(0);
         w.Write(true); w.Write(true); w.Write(true);
         w.Write(ready); w.Write(ready); Zeros(w, 2);
-        WriteItem(w, batch?.Output, default);
+        WriteItem(w, tap?.Output ?? batch?.Output, default);
         WriteItem(w, batch?.Input, default);
         if (batch == null) w.Write(false);
         else Text(w, MachineRecipe.ById[batch.RecipeId].Rule ?? "Default_Pickled");
-        w.Write(Minutes(batch));
+        w.Write(tap?.Minutes ?? Minutes(batch));
         w.Write((int)tile.X * 64); w.Write((int)tile.Y * 64); w.Write(64); w.Write(64);
         Zeros(w, 8);
         if (sign)

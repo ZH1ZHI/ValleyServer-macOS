@@ -679,6 +679,7 @@ internal static class Contracts
                     case "buy-animal": Pair.RanchShop(port); break;
                     case "ranch": Pair.Ranch(port); break;
                     case "greenhouse": Pair.Greenhouse(port); break;
+                    case "woodlot": Pair.Woodlot(port); break;
                     case "orchard": Pair.Orchard(port); break;
                     case "field": Pair.Field(port); break;
                     case "npc-day": Pair.Residents(port, false); break;

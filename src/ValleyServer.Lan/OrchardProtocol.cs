@@ -19,8 +19,20 @@ internal sealed record OrchardDelta(NetVersion Clock, Position Tile, NetVersion 
         string? seed = null;
         if (op == NetEdit.Add)
         {
-            if (created.Client == 0 || mask.Has(21) || r.Version() != default ||
-                !r.Match("StardewValley.TerrainFeatures.FruitTree"u8) || r.Int64() != 0 || !r.Boolean()) return null;
+            if (created.Client == 0 || mask.Has(21) || r.Version() != default) return null;
+            string type = r.String(64);
+            if (type == "StardewValley.TerrainFeatures.Tree")
+            {
+                if (r.Int64() != 0 || !r.Boolean()) return null;
+                var treeId = r.String(3);
+                seed = Woodlot.Species.FirstOrDefault(t => t.TreeId == treeId)?.SeedId;
+                if (seed == null || r.Single() != 10) return null;
+                r.Boolean(); // random sprite orientation
+                if (r.Take(19) is not { Length: 19 } rest || rest.ContainsAnyExcept((byte)0) || r.Count(0) != 0 ||
+                    mask.Has(22) && !LocationDelta.SkipAudio(ref r)) return null;
+                return r.End ? new(clock, tile, created, seed) : null;
+            }
+            if (type != "StardewValley.TerrainFeatures.FruitTree" || r.Int64() != 0 || !r.Boolean()) return null;
             seed = "sapling-" + r.String(3);
             if (!Orchard.Seeds.ContainsKey(seed) || r.Int32() != Orchard.Days || r.Int32() != 0 ||
                 !EmptyArray(ref r, clock) || r.Int32() != 0 || r.Single() != 10) return null;
@@ -86,8 +98,20 @@ internal sealed record OrchardDelta(NetVersion Clock, Position Tile, NetVersion 
 
 internal static partial class LobbyProtocol
 {
-    private static void WriteFruitTree(BinaryWriter w, TreeState tree, long day)
+    private static void WriteTree(BinaryWriter w, TreeState tree, long day)
     {
+        if (tree.Kind == TreeKind.Wild)
+        {
+            Reference(w, "StardewValley.TerrainFeatures.Tree");
+            w.Write(0);
+            w.Write(tree.Stage);
+            Text(w, Woodlot.Seeds[tree.SeedId].TreeId);
+            w.Write(10f);
+            Zeros(w, 2);
+            w.Write(tree.Tap != null);
+            Zeros(w, 17);
+            return;
+        }
         Reference(w, "StardewValley.TerrainFeatures.FruitTree");
         w.Write(0);
         w.Write(tree.Stage / 7);
@@ -104,10 +128,17 @@ internal static partial class LobbyProtocol
     internal static byte[] OrchardUpdate(TreeState tree, long day, NetEdit edit, NetVersion clock, NetVersion creation) =>
         FarmTerrain(clock.Host, clock.Client, tree.Position, edit, creation, value =>
         {
-            if (edit == NetEdit.Add) { WriteFruitTree(value, tree, day); return; }
+            if (edit == NetEdit.Add) { WriteTree(value, tree, day); return; }
             value.Write(false);
             value.Block(w =>
             {
+                if (tree.Kind == TreeKind.Wild)
+                {
+                    w.Fields(17, 1, 6);
+                    w.Write(tree.Stage);
+                    w.Write(tree.Tap != null);
+                    return;
+                }
                 w.Fields(14, 1, 3, 4);
                 w.Write(tree.Stage / 7);
                 w.Write(Orchard.Days - tree.Stage);

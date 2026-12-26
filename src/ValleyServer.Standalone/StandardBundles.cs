@@ -73,7 +73,7 @@ public static partial class StandardBundles
         var known = entities.ItemDefinitions.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         var extra = Definitions.Concat(MarketCrop.All.Select(c => c.Definition))
             .Concat(MarketCrop.All.Select(c => new ItemDefinition(c.ProductId, c.ProductId, 999)))
-            .Concat(Workshop.Definitions).Concat(Ranch.Definitions).Concat(FarmMaterials).Concat(SpecialCrop.Definitions).Concat(Orchard.Definitions).Append(FertilizerState.Quality)
+            .Concat(Workshop.Definitions).Concat(Ranch.Definitions).Concat(FarmMaterials).Concat(SpecialCrop.Definitions).Concat(Orchard.Definitions).Concat(Woodlot.Definitions).Append(FertilizerState.Quality)
             .Where(d => known.Add(d.Id)).ToArray();
         return extra.Length == 0 ? world : world with { Entities = entities with
             { ItemDefinitions = entities.ItemDefinitions.AddRange(extra) } };

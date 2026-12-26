@@ -151,7 +151,7 @@ public sealed partial class ServerEngine
                 .ToImmutableArray(),
             CabinBeds = _players.Values.Where(p => p.HomeLocationId == "Cabin" && ids.Contains(p.HomeLocationId))
                 .OrderBy(p => p.Id).Select(p => p.BedPosition!.Value).ToImmutableArray(),
-            Trees = CaptureTrees().Where(t => t.LocationId == "Farm" && t.Kind == TreeKind.Orchard).ToImmutableArray(),
+            Trees = CaptureTrees().Where(t => t.LocationId == "Farm" && t.Kind is TreeKind.Orchard or TreeKind.Wild).ToImmutableArray(),
             Forage = CaptureResources().Where(n => ids.Contains(n.LocationId) && n.Kind == ResourceNodeKind.Forage)
                 .Select(n => new MapForage(n, _locations[n.LocationId].ForageAt(n.Position).Reward))
                 .Concat(VisibleVeins(player.ResumeLocationId)).ToImmutableArray(),

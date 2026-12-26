@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "ranch", "buy-animal", "smelting", "preserves", "elevator", "combat", "mining", "greenhouse", "rebase", "outdoors", "spring", "woods",
+                 "rows", "forage", "storage", "legacy", "sign", "field", "orchard", "woodlot", "ranch", "buy-animal", "smelting", "preserves", "elevator", "combat", "mining", "greenhouse", "rebase", "outdoors", "spring", "woods",
                  "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -427,6 +427,12 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         check(len(entities["Soil"]) == 1 and entities["Soil"][0]["LocationId"] == "Greenhouse"
               and entities["Soil"][0]["Crop"]["SeedId"] == "seed-802" and count("seed-802") == [0, 0],
               "greenhouse root or cactus debit")
+    elif case == "woodlot":
+        pine, oak = sorted(entities["Trees"], key=lambda t: t["Position"]["X"])
+        check(pine["SeedId"] == "wild-311" and pine["Tap"]["LastHarvest"] is None
+              and pine["Tap"]["Started"] == world["Calendar"]["DayId"]
+              and oak["SeedId"] == "wild-309" and oak["Stage"] == 0 and count("cc-726") == [1, 0]
+              and count("tapper") == count("wild-309") == [0, 0], "pine tar credit or oak seed debit")
     elif case == "orchard":
         trees = sorted(entities["Trees"], key=lambda t: t["Position"]["X"])
         check(len(trees) == 2 and trees[0]["Fruit"] == 0 and trees[0]["LastShakenDayId"] == 59

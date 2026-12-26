@@ -282,6 +282,45 @@ if (args[0] == "legacy")
         }
     };
 }
+if (args[0] == "woodlot")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    var planted = new Position(59, 18);
+    world = world with { Entities = world.Entities with
+    {
+        Inventories = world.Entities.Inventories.Replace(bag, bag with { Slots = bag.Slots
+            .SetItem(9, new("wild-311", 1)).SetItem(10, new("tapper", 1)).SetItem(11, new("wild-309", 1)) })
+    }};
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-grove"), initialWorld: world);
+    var session = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(session));
+    await e.ExecuteAsync(new JoinPlayer(session, 1));
+    if ((await e.ExecuteAsync(new PlantTree(session, planted, 9, bag.Version, 0))).Kind != ResultKind.Applied)
+        throw new Exception("fixture pine");
+    for (int i = 0; i < 224; i++)
+    {
+        await e.DrainOutboundAsync(session);
+        var snapshot = await e.InspectAsync();
+        var player = snapshot.OnlinePlayers.Single();
+        var tree = snapshot.World.Entities!.Trees.Single();
+        long day = snapshot.World.Calendar.DayId;
+        if (tree.IsMature && tree.Tap == null)
+        {
+            if (player.LocationId != "Farm" || player.Position != new Position(60, 17))
+                await e.ExecuteAsync(new ChangePlayerLocation(session, "Farm", new(60, 17), 2, player.MovementEpoch));
+            var epoch = (await e.InspectAsync()).OnlinePlayers.Single().MovementEpoch;
+            long version = snapshot.World.Entities.Inventories.Single(b => b.Id == bag.Id).Version;
+            if ((await e.ExecuteAsync(new UseTapper(session, planted, TapAction.Attach, tree.Version, version, epoch, 12)))
+                .Kind != ResultKind.Applied) throw new Exception("fixture tapper");
+        }
+        if (tree.Tap?.Remaining(tree.SeedId, day) == 0) break;
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture forest night");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
 if (args[0] == "orchard")
 {
     // Start from real planting and settlement operations so the baseline

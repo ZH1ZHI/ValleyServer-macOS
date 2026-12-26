@@ -15,6 +15,7 @@ internal static partial class LobbyProtocol
 
     private static readonly Dictionary<string, ObjectInfo> Objects = new(StringComparer.Ordinal)
     {
+        ["tapper"] = new(105, "Tapper", -9, 0, "Crafting"),
         ["ore"] = new(378, "Copper Ore", -15, 5),
         ["bait"] = new(685, "Bait", -21, 1),
         ["wood"] = new(388, "Wood", -16, 2),
@@ -88,6 +89,8 @@ internal static partial class LobbyProtocol
         }
         Objects.Add("cc-91", new(91, "Banana", -79, 150, Edibility: 30));
         Objects.Add("cc-834", new(834, "Mango", -79, 130, Edibility: 40));
+        foreach (var species in Woodlot.Species)
+            Objects.Add(species.SeedId, new(species.Number, species.Name, -74, species.Price, "Crafting"));
         foreach (var sapling in Orchard.All)
         {
             var product = Objects[sapling.ProductId];

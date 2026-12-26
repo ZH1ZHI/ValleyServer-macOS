@@ -22,6 +22,9 @@ public sealed partial class ServerEngine
         if (slot < 0 || slot >= bag.Slots.Length) return Reject(ErrorCode.InvalidSlot);
         if (bag.Slots[slot] is not { } seed) return Reject(ErrorCode.InsufficientItems);
         if (_itemDefinitions[seed.DefinitionId].Tree is not { } kind) return Reject(ErrorCode.InvalidSeed);
+        if (kind == TreeKind.Wild && (actor.LocationId != "Farm" ||
+            Orchard.Ring(command.Target).Any(p => _trees.TryGetValue(("Farm", p), out var other) &&
+                other.Kind is TreeKind.Orchard or TreeKind.Wild))) return Reject(ErrorCode.PositionBlocked);
         if (kind == TreeKind.Orchard &&
             (actor.LocationId != "Farm" || Orchard.Ring(command.Target, 2).Any(p =>
                 _trees.TryGetValue(("Farm", p), out var other) && other.Kind == TreeKind.Orchard) ||
@@ -90,6 +93,7 @@ public sealed partial class ServerEngine
         if (tool.DefinitionId != "tool" || tool.Instance!.Charge.HasValue) return ErrorCode.InvalidTool;
         if (!_trees.TryGetValue((actor.LocationId, command.Target), out var tree)) return ErrorCode.InvalidTree;
         if (tree.Version != command.ExpectedTreeVersion) return ErrorCode.StaleEntity;
+        if (tree.Tap != null) return ErrorCode.PositionBlocked;
         int damage = Math.Min(1 + level, tree.Health);
         var drops = ImmutableArray.CreateBuilder<WorldDropState>();
         if (damage == tree.Health)
@@ -154,6 +158,7 @@ public sealed partial class ServerEngine
             var before = _trees[key];
             if (before == tree) continue;
             _trees[key] = tree;
+            if (tree.Tap != null) Broadcast(Emit(new TapperChanged(new(before, tree))));
             if (before.Stage != tree.Stage) growth.Add(new(before, tree));
             if (before.Fruit != tree.Fruit) fruit.Add(new(before, tree));
         }

@@ -19,6 +19,22 @@ internal sealed partial class LobbyServer
             if (!farm.Trees.Publish(farm.Clock, tile, tree.Version, tree, (edit, tick, version) =>
                 Send(target, LobbyProtocol.OrchardUpdate(tree, maps.State.Calendar.DayId, edit,
                     new(tick, farm.Clock.Received ?? 0), version)))) return false;
+        foreach (var (tile, old) in farm.Tappers.Entries.ToArray())
+        {
+            if (current.TryGetValue(tile, out var tree) && tree.Tap?.Id == old.State.Id) continue;
+            if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.TapperUpdate(old.State, null,
+                    NetEdit.Remove, new(tick, farm.Clock.Received ?? 0), old.Creation)))) return false;
+            farm.Tappers.Forget(tile, old.Creation);
+        }
+        foreach (var (tile, tree) in current)
+        {
+            if (tree.Tap == null) continue;
+            var tap = TapperView.At(tree, maps.State.Calendar.DayId);
+            var previous = farm.Tappers.TryGet(tile, out var seen) ? seen.State : null;
+            if (!farm.Tappers.Publish(farm.Clock, tile, tree.Version, tap, (edit, tick, version) =>
+                Send(target, LobbyProtocol.TapperUpdate(tap, previous, edit, new(tick, farm.Clock.Received ?? 0), version))))
+                return false;
+        }
         return true;
     }
 

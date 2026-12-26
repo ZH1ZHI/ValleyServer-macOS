@@ -44,13 +44,14 @@ internal sealed class CraftBook
 
     static CraftBook()
     {
+        Mapped.Add("Tapper", Recipe("tapper"));
         foreach (var machine in Workshop.Machines) Mapped.Add(machine.Name, Recipe(machine.Key));
     }
 
     internal static bool Available(PrivatePlayerState state, RecipeDefinition recipe)
     {
         if (state.KnownRecipes.Contains(recipe.Id)) return true;
-        if (!Workshop.ByItem.ContainsKey(recipe.Output.DefinitionId) || recipe.Skill is not { } skill) return false;
+        if (recipe.Skill is not { } skill || recipe.Id != "tapper" && !Workshop.ByItem.ContainsKey(recipe.Output.DefinitionId)) return false;
         if (recipe.Id == "furnace") return state.Backpack.Slots.Any(s => s?.DefinitionId == "ore");
         return state.Skills[skill].Level >= recipe.Level;
     }

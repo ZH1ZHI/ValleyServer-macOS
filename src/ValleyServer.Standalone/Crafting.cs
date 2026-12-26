@@ -31,6 +31,8 @@ public static class CraftingRecipes
         new("wood-fence", [new("wood", 2)], new("fence", 1)),
         new("wood-gate", [new("wood", 10)], new("gate", 1)),
         .. Workshop.Schematics,
+        new("tapper", [new("wood", 40), new("cc-334", 2)], new("tapper", 1))
+            { Skill = SkillKind.Foraging, Level = 4 },
         Wild(0, "spring-seeds", "seed-495", 1), Wild(1, "summer-seeds", "seed-496", 4),
         Wild(2, "fall-seeds", "seed-497", 6), Wild(3, "winter-seeds", "seed-498", 7),
         new("fiber-seeds", [new("cc-770", 1), new("cc-92", 5), new("cc-330", 1)], new("seed-885", 4))

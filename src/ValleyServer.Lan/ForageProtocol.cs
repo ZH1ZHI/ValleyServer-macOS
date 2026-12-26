@@ -22,6 +22,7 @@ internal static partial class LobbyProtocol
         WarpRequest.InBounds(pile.Node.LocationId, pile.Node.Position) &&
         (pile.Reward.DefinitionId is "wood" or "stone" or "turnip-seed" or "bean-seed" or "turnip" or "bean" ||
          pile.Reward.DefinitionId is "cc-770" or "cc-92" or "cc-330" or "cc-881" or "cc-851" or "cc-852" or "cc-719" ||
+         Woodlot.Seeds.ContainsKey(pile.Reward.DefinitionId) ||
          SpecialCrop.Seeds.ContainsKey(pile.Reward.DefinitionId) || BundleForage.ByItem.ContainsKey(pile.Reward.DefinitionId));
 
     private static void WriteForage(BinaryWriter w, MapForage pile)

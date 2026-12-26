@@ -67,7 +67,15 @@ internal static partial class LobbyProtocol
         var objects = snapshot.Objects.Where(o => o.LocationId == location.Id && Fits(o.Position) && VisibleObject(o)).ToArray();
         var forage = snapshot.Forage.Where(f => f.Node.LocationId == location.Id && Fits(f.Node.Position) &&
             VisibleForage(f)).ToArray();
-        w.Write(chests.Length + objects.Length + forage.Length);
+        var tappers = snapshot.Trees.Where(t => t.LocationId == location.Id && t.Tap != null && Fits(t.Position))
+            .Select(t => TapperView.At(t, snapshot.State.Calendar.DayId)).ToArray();
+        w.Write(chests.Length + objects.Length + forage.Length + tappers.Length);
+        foreach (var tap in tappers)
+        {
+            w.Write((float)tap.Tile.X); w.Write((float)tap.Tile.Y);
+            w.Write((byte)0);
+            WriteTapper(w, tap);
+        }
         foreach (var chest in chests)
         {
             w.Write((float)chest.Position.X); w.Write((float)chest.Position.Y);
@@ -94,7 +102,7 @@ internal static partial class LobbyProtocol
         foreach (var tree in trees)
         {
             w.Write((float)tree.Position.X); w.Write((float)tree.Position.Y); w.Write((byte)0);
-            WriteFruitTree(w, tree, snapshot.State.Calendar.DayId);
+            WriteTree(w, tree, snapshot.State.Calendar.DayId);
         }
         WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions,
             location.Id == "Mine" ? mineHealth : snapshot.State.MineTargetHealth ?? 0,

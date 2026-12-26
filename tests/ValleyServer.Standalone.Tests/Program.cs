@@ -150,6 +150,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("seasonal, forage, island and perennial seeds through harvest and restart", SpecialCropTests.Grow),
     ("foraging level, quality, recipe costs and replay", SpecialCropTests.WildSeeds),
     ("desert stock, festival date and spring or summer traveling sales", SpecialCropTests.Sources),
+    ("shared tappers, season pause, syrup timing and restart", OrchardTests.Tapping),
+    ("wild tree seeds, tapper crafting and material supply", OrchardTests.TreeMaterials),
     ("orchard calendar, shared harvest, three-fruit cap and restart", OrchardTests.Fruit),
     ("orchard growth stops when a crop occupies the ring", OrchardTests.Clearance),
     ("market seed seasons, second-year stock and vendor restrictions", MarketCropTests.Offers),

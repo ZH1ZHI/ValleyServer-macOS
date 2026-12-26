@@ -15,6 +15,8 @@ internal sealed partial class LobbyServer
         if (chat.Recipient != 0 || !chat.Text.StartsWith('!')) return false;
         string[] args = chat.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string verb = args[0].ToLowerInvariant();
+        if (verb is "!plant" or "!tap" or "!untap")
+            return await UseTreeAsync(connection, session, actor, args);
         if (verb is "!place" or "!load" or "!take" or "!machine")
             return await UseWorkshopAsync(connection, session, actor, args);
         if (verb is not ("!craft" or "!trade" or "!harvest")) return false;

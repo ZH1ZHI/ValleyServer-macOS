@@ -15,7 +15,7 @@
 - `...Changed` 不代表每帧都广播或存盘；只在有业务意义的变化或规定的同步节拍产生。
 
 
-共 28 类、320 个候选事件，320 个均有独立原型实现。客户端本地行为另列。
+共 28 类、321 个候选事件，321 个均有独立原型实现。客户端本地行为另列。
 
 
 ## 1. 服务端与世界生命周期
@@ -200,6 +200,7 @@
 | `FruitProduced` | 果树产出果实 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `FruitHarvested` | 果实被采集 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `TreeShaken` | 摇树及产物结算 | 已实现 | [S4](implementation-roadmap.md#s4) |
+| `TapperChanged` | 野树上的采集器安装、进度、收取或拆卸 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `GrassSpread` | 草地扩展 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `GrassCut` | 割草及产物结算 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `DebrisGenerated` | 生成石头、杂草、枝条等环境杂物 | 已实现 | [S4](implementation-roadmap.md#s4) |

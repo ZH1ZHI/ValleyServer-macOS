@@ -19,6 +19,10 @@ FARM_SITES = {
     ("IslandSouth", 22, 29): (851, 1, None), ("IslandSouth", 24, 27): (852, 1, None),
     ("IslandSouth", 18, 27): (719, 5, None),
 }
+WOODLOT_SITES = {
+    ("Forest", 68, 6): ("wild-309", 1, None), ("Forest", 70, 6): ("wild-310", 1, None),
+    ("Forest", 72, 6): ("wild-311", 1, None),
+}
 MINE_SITES = {
     ("UndergroundMine1", 9, 5): (80, 1, None), ("UndergroundMine1", 8, 7): (86, 1, None),
     ("UndergroundMine2", 7, 6): (84, 1, None), ("UndergroundMine2", 8, 7): (82, 1, None),
@@ -47,7 +51,7 @@ CASES = ({"spring", "spring-resume", "capital-confirm"} | MINERALS | CART | LAKE
 
 def check_unpicked_materials(world):
     """Unvisited outdoor and mine sites keep their own seasons and creation dates."""
-    supplies = {**CRAFT_SITES, **MINE_SITES, **FARM_SITES}
+    supplies = {**CRAFT_SITES, **MINE_SITES, **FARM_SITES, **WOODLOT_SITES}
     calendar = world["Calendar"]
     start = calendar["DayId"] - calendar["Day"] + 1
     expected = {key: 1 if season is None else start for key, (_, _, season) in supplies.items()

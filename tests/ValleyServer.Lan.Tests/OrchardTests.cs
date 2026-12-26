@@ -55,8 +55,35 @@ internal static class OrchardTests
         });
     }, 1);
 
+    private static async Task WildTrees()
+    {
+        var w = LobbySnapshot.NewFarm(playerCount: 2);
+        var forest = w.Locations.Single(x => x.Id == "Forest");
+        foreach (var seed in Woodlot.Seeds.Keys)
+            Check(forest.ForageSites.Any(x => x.Reward.DefinitionId == seed) &&
+                LobbyProtocol.Mapped(new(seed, 1)), "missing forest seeds or wire mapping " + seed);
+        Check(LobbyProtocol.Mapped(new("tapper", 1)), "tapper mapping");
+        var first = RetailTests.Bag(w);
+        w = w with { Entities = w.Entities! with { Inventories = w.Entities.Inventories.Replace(first,
+            first with { Slots = first.Slots.SetItem(9, new("wild-311", 1)).SetItem(10, new("tapper", 1)) }) } };
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), w);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await lan.Join(2);
+        Check((await RetailTests.Order(lan, 1, "!plant pine 59 18")).Contains("Planted"), "plant pine");
+        await lan.Expect(2, 6, LobbyProtocol.HostId, true);
+        Check((await RetailTests.Order(lan, 1, "!tap 59 18")).Contains("mature"), "tapped young pine");
+        Check((await RetailTests.Order(lan, 1, "!plant pine 59 18")).Contains("seed"), "seed spent twice");
+        var grown = (await engine.InspectAsync()).World;
+        Check(RetailTests.Bag(grown).Slots[10] == new ItemStack("tapper", 1) &&
+            grown.Entities!.Trees.Single() is { SeedId: "wild-311", Tap: null }, "immature tree debit");
+        InitialWorld.Validate(grown);
+        Console.WriteLine("PASS three wild seed sources, shared farm planting and early attachment rejection");
+    }
+
     public static async Task Run()
     {
+        await WildTrees();
         Check(OrchardDelta.Read(Shake("cc-613", false), 1) != null &&
             OrchardDelta.Read(Shake("cc-613", true), 1) == null &&
             OrchardDelta.Read(Shake("wood", false), 1) == null, "malformed shake suffix");

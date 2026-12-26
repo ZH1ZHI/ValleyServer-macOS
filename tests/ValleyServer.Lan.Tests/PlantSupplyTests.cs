@@ -38,6 +38,30 @@ internal static class PlantSupplyTests
         await LobbySnapshot.ExtendMapsAsync(store, supplies: true);
         Check(saved == store.Current, "second supply migration rewrote save");
         Console.WriteLine("PASS additive optional farm supply upgrade leaves custom nodes and live resources alone");
+
+        var forest = farm.Locations.Single(l => l.Id == "Forest");
+        var previous = forest with { ForageSites = forest.ForageSites.RemoveAll(s => Woodlot.Seeds.ContainsKey(s.Reward.DefinitionId)) };
+        var older = farm with
+        {
+            Locations = farm.Locations.Replace(forest, previous),
+            Entities = farm.Entities! with
+            {
+                ItemDefinitions = farm.Entities.ItemDefinitions.RemoveAll(d => d.Tree == TreeKind.Wild || d.Id == "tapper"),
+                Resources = farm.Entities.Resources.RemoveAll(r => r.LocationId == "Forest" &&
+                    !previous.ForageSites.Any(x => x.Tile == r.Position))
+            }
+        };
+        InitialWorld.Validate(older);
+        store = new Save(older);
+        await LobbySnapshot.ExtendMapsAsync(store, supplies: true);
+        saved = store.Current;
+        Check(saved.Entities!.ItemDefinitions.Any(d => d.Id == "tapper") &&
+            Woodlot.Seeds.Keys.All(id => saved.Locations.Single(l => l.Id == "Forest").ForageSites
+                .Count(s => s.Reward.DefinitionId == id) == 1), "old farm lacks tapper or tree seeds");
+        await LobbySnapshot.ExtendMapsAsync(store, supplies: true);
+        Check(saved == store.Current && saved.Entities!.Inventories == older.Entities.Inventories &&
+            saved.Entities.Resources == older.Entities.Resources, "woodlot upgrade rewrote save or live resources");
+        Console.WriteLine("PASS old world tree seed upgrade, existing inventory, active nodes and idempotence");
     }
 
     public static async Task Run()

@@ -250,7 +250,7 @@ internal sealed partial class LobbyServer
                 case WorldDropClaimChanged claim:
                     SyncDrop(connection, session.Farm, claim.After.Id, claim.After);
                     break;
-                case TreePlanted or TreeGrowthAdvanced or FruitProduced or TreeShaken or TreeFelled:
+                case TreePlanted or TapperChanged or TreeGrowthAdvanced or FruitProduced or TreeShaken or TreeFelled:
                     checkOrchard = true;
                     break;
                 case SoilTilled till:
@@ -350,6 +350,7 @@ internal sealed partial class LobbyServer
         public ReplicaMap<Guid, BuildingState> Houses { get; } = new();
         public ReplicaMap<Guid, AnimalState> Herd { get; } = new();
         public ReplicaMap<Position, TreeState> Trees { get; } = new();
+        public ReplicaMap<Position, TapperView> Tappers { get; } = new();
 
         public void Reset(EntryMapSnapshot snapshot)
         {
@@ -374,7 +375,13 @@ internal sealed partial class LobbyServer
                 Objects.Remember((obj.LocationId, obj.Position), default, obj.Version, obj);
             InstallForage(snapshot);
             Trees.Reset();
-            foreach (var tree in snapshot.Trees) Trees.Remember(tree.Position, default, tree.Version, tree);
+            Tappers.Reset();
+            foreach (var tree in snapshot.Trees)
+            {
+                Trees.Remember(tree.Position, default, tree.Version, tree);
+                if (tree.Tap != null)
+                    Tappers.Remember(tree.Position, default, tree.Version, TapperView.At(tree, DayId));
+            }
         }
     }
 

@@ -49,6 +49,17 @@ internal sealed partial class LobbyServer
     {
         var farm = session.Farm;
         if (!farm.Clock.Accept(input.Clock.Client, input.Clock.Host)) return true;
+        if (actor.LocationId == "Farm" && input.Action == ObjectAction.Collect &&
+            farm.Tappers.TryGet(input.Tile, out var tap))
+        {
+            if (tap.Creation == input.Creation && input.Clock.Host >= tap.LastSent && tap.State.Ready &&
+                session.Private is { Backpack: var inventory } && CanExchange(session) && session.Sale == null &&
+                (await engine.ExecuteAsync(new UseTapper(session.Id, input.Tile, TapAction.Collect, tap.Revision,
+                    inventory.Version, actor.MovementEpoch, LobbyProtocol.SlotCount(inventory)))).Kind == ResultKind.Applied)
+                checkpoints?.Request("tree product");
+            session.CorrectPlayer = true;
+            return await RefreshFarmAsync(source, session, actor);
+        }
         var key = (actor.LocationId, input.Tile);
         var scene = farm.Scene(actor.LocationId);
         bool known = farm.Objects.TryGet(key, out var seen);

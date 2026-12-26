@@ -62,8 +62,8 @@ internal static class ForageTests
         var sites = world.Locations.Where(l => l.Id != "Farm" && !l.ForageSites.IsDefaultOrEmpty)
             .SelectMany(l => l.ForageSites.Select(site => (l.Id, Site: site))).ToArray();
         Position Permanent(string id) => sites.Single(s => s.Id == id && s.Site.Season == null).Site.Tile;
-        Check(sites.Select(s => s.Id).Distinct().Count() == 13 && sites.Length == 45 &&
-            world.Entities!.Resources.Length == 34, "new outdoor sites");
+        Check(sites.Select(s => s.Id).Distinct().Count() == 13 && sites.Length == 48 &&
+            world.Entities!.Resources.Length == 37, "new outdoor sites");
         foreach (var (id, site) in sites)
         {
             var request = Request(1, site.Tile, new(0, 9), location: id);
