@@ -60,7 +60,6 @@ internal static partial class LobbyProtocol
 
     private static void WriteRanch(BinaryWriter w, EntryMapSnapshot snapshot, BuildingState house)
     {
-        bool coop = house.Kind == BuildingKind.Coop;
         Reference(w, "StardewValley.Buildings.Building");
         w.Write(house.Id.ToByteArray());
         if (house.RoomId is { } room)
@@ -77,7 +76,7 @@ internal static partial class LobbyProtocol
         w.Write(house.Level > 0 ? house.Project?.DaysLeft ?? 0 : 0);
         Text(w, HouseName(house.Kind, house.Level));
         w.Write(1); w.Write(house.Plan.Height - 1);
-        w.Write(coop ? 2 : house.Level > 1 ? 4 : 3); w.Write(house.Plan.Height - 1);
+        w.Write((int)(Ranch.AnimalExit(house).X - house.Origin.X)); w.Write(house.Plan.Height - 1);
         w.Write(false); w.Write(true); w.Write(house.AnimalDoorOpen); // magical, fade, animal door
         w.Write(0L); w.Write(0);
         WriteBuildingDecor(w);

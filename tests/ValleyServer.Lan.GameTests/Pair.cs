@@ -260,6 +260,7 @@ internal sealed partial class Pair : IDisposable
             "barn-tools" => BarnTools,
             "barn-tools-resume" => BarnToolsResume,
             "ranch" => Ranch,
+            "pasture" => Pasture,
             "ranch-resume" => RanchResume,
             "animal-race" => LastStall,
             "menu-chicken" or "menu-chicken-resume" or "menu-duck" or "menu-rabbit" or "menu-cow" or

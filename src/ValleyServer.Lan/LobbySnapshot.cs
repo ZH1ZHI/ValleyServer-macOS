@@ -26,6 +26,8 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
     public static Task<ServerEngine> OpenAsync(ISnapshotStore store, WorldSnapshot initialWorld) =>
         ServerEngine.CreateAsync(store, new ServerOptions
         {
+            // A loaded save can be extended to add the greenhouse later.
+            FarmExclusions = FarmScene.FixedFarmTiles(greenhouse: true, cabin: true).ToImmutableHashSet(),
             ReusableFarmTools = true, UseRosterCapacity = true, MaxPlayers = LobbySnapshot.MaxPlayers
         }, initialWorld);
 

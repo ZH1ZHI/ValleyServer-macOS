@@ -30,6 +30,8 @@ public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string Resume
 {
     public long WalletVersion { get; init; }
     public ImmutableArray<AnimalState> Herd { get; init; } = [];
+    public ImmutableDictionary<Guid, Position> Pasture { get; init; } = ImmutableDictionary<Guid, Position>.Empty;
+    public ImmutableArray<ResourceNode> Grass { get; init; } = [];
     public ImmutableArray<BuildingState> Ranches { get; init; } = [];
     public ImmutableArray<FarmMember> Members { get; init; } = [];
     public ShippingState Shipping { get; init; } = ShippingState.Empty;
@@ -148,6 +150,10 @@ public sealed partial class ServerEngine
         {
             WalletVersion = _wallet.Version,
             Herd = _animals.Values.Where(a => a.Stall != null).OrderBy(a => a.HomeId).ThenBy(a => a.Stall).ToImmutableArray(),
+            Pasture = _animalPositions.Values.Where(p => p.LocationId == "Farm" && _animals[p.AnimalId].Stall != null)
+                .ToImmutableDictionary(p => p.AnimalId, p => p.Position),
+            Grass = _resources.Values.Where(n => n.LocationId == "Farm" && n.Kind == ResourceNodeKind.Grass)
+                .OrderBy(n => n.Position.Y).ThenBy(n => n.Position.X).ToImmutableArray(),
             Ranches = _buildings.Values.Where(b => b.IsRanch).OrderBy(b => b.Id).ToImmutableArray(),
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
                 .ToImmutableArray(),

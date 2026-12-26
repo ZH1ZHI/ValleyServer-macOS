@@ -53,6 +53,69 @@ internal static class RanchInputTests
         body.Write(petted);
     }, member);
 
+    private static byte[] PasturePet(long id, NetVersion clock, NetVersion creation = default,
+        string location = "Farm", bool warp = false, bool? instance = null) => LobbyProtocol.Frame(6, w =>
+    {
+        w.Write(false); w.Write("Farm");
+        w.Root(clock, root =>
+        {
+            root.Fields(NetSchema.Farm, 40);
+            root.Edit(NetEdit.Update, creation, key => key.Write(id), value =>
+            {
+                value.Write(false);
+                value.Block(animal =>
+                {
+                    animal.Fields(NetSchema.FarmAnimal, warp ? [1, 7, 29] : [7, 29]);
+                    if (warp) { animal.Fields(3, 0); animal.Write(0f); animal.Write(0f); }
+                    animal.Fields(2, instance.HasValue ? [0, 1] : [0]);
+                    animal.Write(true); animal.Write(location);
+                    if (instance.HasValue) animal.Write(instance.Value);
+                    animal.Write(true);
+                });
+            });
+        });
+    }, 1);
+
+    private static async Task PastureCare(BuildingState coop)
+    {
+        var hen = new AnimalState(Guid.NewGuid(), AnimalKind.WhiteChicken, coop.Id, 3, 3, 1) { OwnerId = 1, Stall = 0 };
+        var id = Ranch.NetworkId(hen.Id);
+        var input = PasturePet(id, new(2, 1), new(2, 0));
+        Check(RanchCareDelta.Read(input, 1) is { Outside: true, Collect: false } &&
+            RanchCareDelta.Read(PasturePet(id, new(2, 1), instance: false), 1) is { Outside: true } &&
+            RanchCareDelta.Read(PasturePet(id, new(2, 1), instance: true), 1) == null &&
+            RanchCareDelta.Read(PasturePet(id, new(2, 1), warp: true), 1) == null &&
+            RanchCareDelta.Read(PasturePet(id, new(2, 1), location: coop.RoomId!), 1) == null &&
+            RanchCareDelta.Read(PasturePet(id, new(2, 1), new(3, 0)), 1) == null &&
+            RanchCareDelta.Read(PasturePet(id, new(2, 1), new(2, 1)), 1) == null &&
+            RanchCareDelta.Read(input, 2) == null, "pasture care identity or location");
+        for (int i = 0; i < input.Length; i++)
+            Check(RanchCareDelta.Read(input.AsSpan(0, i), 1) == null, "truncated outdoor pet");
+
+        var seed = HerdTests.Setup(coop with { AnimalDoorOpen = true });
+        var weather = seed.Conditions.Regions[WeatherRegion.Farm];
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), seed with
+        {
+            Entities = seed.Entities! with { Animals = [hen] },
+            Conditions = seed.Conditions with { Regions = seed.Conditions.Regions.SetItem(WeatherRegion.Farm,
+                weather with { Today = weather.Today with { Kind = WeatherKind.Sunny } }) }
+        });
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        await RetailTests.Enter(lan, 1, "Farm", 61, 43);
+        lan.Send(1, PasturePet(id, new(0, 1)));
+        await RetailTests.Order(lan, 1, "!ranch");
+        Check((await engine.InspectAsync()).World.Entities!.Animals.Single() == hen, "pasture action on indoor resident");
+        await engine.ExecuteAsync(new AdvanceSimulation(TimeSpan.FromSeconds(7)));
+        await Until(async () => (await engine.InspectAsync()).AnimalPositions.Single().LocationId == "Farm");
+        await RetailTests.Order(lan, 1, "!ranch");
+        lan.Send(1, Pet(coop.Id, id, 1, new(0, 2)));
+        lan.Send(1, PasturePet(id, new(0, 3)));
+        await RetailTests.Order(lan, 1, "!ranch");
+        Check((await engine.InspectAsync()).World.Entities!.Animals.Single() == hen, "stale care survived a map transfer");
+        Console.WriteLine("PASS outdoor animal reference, wrong room, stale generation and rejected position edits");
+    }
+
     private static void ToolShape(Guid home)
     {
         var tick = new NetVersion(1, 2);
@@ -175,6 +238,7 @@ internal static class RanchInputTests
         ToolShape(coop.Id);
         TroughShape(coop.Id);
         await SharedPet(coop);
+        await PastureCare(coop);
         var home = coop.Id;
         var first = Door(home, new(0, 1), true);
         Check(RanchDoorDelta.Read(first, 1) == new RanchDoorDelta(new(new(0, 1), home, default), true), "door edit");

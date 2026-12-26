@@ -205,7 +205,7 @@ internal sealed partial class Pair
         Require(total == 1, "duplicate or missing egg");
     }
 
-    private static void Pet(Pair who, AnimalHouse room, FarmAnimal animal)
+    private static void Pet(Pair who, GameLocation room, FarmAnimal animal)
     {
         animal.currentLocation = room;
         var point = animal.GetCursorPetBoundingBox().Center;

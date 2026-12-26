@@ -4,14 +4,14 @@ namespace ValleyServer.Lan;
 
 internal static partial class LobbyProtocol
 {
-    private static void WriteHerd(BinaryWriter w, AnimalState[] herd)
+    private static void WriteHerd(BinaryWriter w, AnimalState[] herd, IReadOnlyDictionary<Guid, Position> outside)
     {
         w.Write(herd.Length);
         foreach (var animal in herd)
         {
             w.Write(Ranch.NetworkId(animal.Id));
             w.Write((byte)0); // dictionary creation
-            WriteAnimal(w, animal);
+            WriteAnimal(w, animal, outside.TryGetValue(animal.Id, out var point) ? point : null);
         }
     }
 
@@ -45,15 +45,15 @@ internal static partial class LobbyProtocol
         }
     }
 
-    private static void WriteAnimal(BinaryWriter w, AnimalState a)
+    private static void WriteAnimal(BinaryWriter w, AnimalState a, Position? tile = null)
     {
         var species = Ranch.Kinds[a.Kind];
-        var position = Ranch.StallPosition(species.House, a.Stall!.Value);
+        var position = tile ?? Ranch.StallPosition(species.House, a.Stall!.Value);
         Reference(w, "StardewValley.FarmAnimal");
         WriteAnimalSprite(w, a);
         w.Write((float)position.X * 64); w.Write((float)position.Y * 64); w.Write(false);
         w.Write(2); w.Write(2); w.Write(0f);
-        Text(w, a.Name ?? species.Name + " " + (a.Stall.Value + 1));
+        Text(w, a.Name ?? species.Name + " " + (a.Stall!.Value + 1));
         w.Write(1f); Zeros(w, 4);
         w.Write(-1); w.Write(0); w.Write(false);
         Zeros(w, 9); w.Write(true); Zeros(w, 8);
@@ -115,24 +115,62 @@ internal static partial class LobbyProtocol
                     {
                         if (edit == NetEdit.Update) room.Fields(NetSchema.AnimalHouse, 40);
                         else room.Fields(NetSchema.AnimalHouse, 40, 45);
-                        room.Edit(edit, created, k => k.Write(key), member =>
-                        {
-                            ArgumentNullException.ThrowIfNull(a);
-                            if (edit == NetEdit.Add) { WriteAnimal(member, a); return; }
-                            member.Write(false);
-                            member.Block(animal =>
-                            {
-                                animal.Fields(NetSchema.FarmAnimal, 0, 21, 22, 23, 24, 25, 26, 27, 28, 29, 44);
-                                animal.Write(false);
-                                animal.Block(sprite => WriteAnimalSprite(sprite, a, delta: true));
-                                WriteCare(animal, a);
-                                animal.Write((int)Math.Min(int.MaxValue, a.Age));
-                            });
-                        });
+                        WriteMember(room, key, a, edit, created);
                         if (edit != NetEdit.Update) WriteResidents(room, herd, home.Capacity, true);
                     });
                 });
             });
         });
     }, HostId);
+
+    internal static byte[] PastureEdit(AnimalState animal, Position tile, NetEdit edit, NetVersion clock,
+        NetVersion created, bool care = true) => Frame(6, w =>
+    {
+        w.Write(false); w.Write("Farm");
+        w.Root(clock, farm =>
+        {
+            farm.Fields(NetSchema.Farm, 40);
+            WriteMember(farm, Ranch.NetworkId(animal.Id), animal, edit, created, tile, care);
+        });
+    }, HostId);
+
+    private static void WriteMember(BinaryWriter target, long key, AnimalState? a, NetEdit edit,
+        NetVersion created, Position? tile = null, bool care = true)
+    {
+        target.Edit(edit, created, k => k.Write(key), member =>
+        {
+            ArgumentNullException.ThrowIfNull(a);
+            if (edit == NetEdit.Add) { WriteAnimal(member, a, tile); return; }
+            member.Write(false);
+            member.Block(animal =>
+            {
+                animal.Fields(NetSchema.FarmAnimal, !care ? [1] :
+                    tile.HasValue ? [0, 1, 21, 22, 23, 24, 25, 26, 27, 28, 29, 44] :
+                    [0, 21, 22, 23, 24, 25, 26, 27, 28, 29, 44]);
+                if (care)
+                {
+                    animal.Write(false);
+                    animal.Block(sprite => WriteAnimalSprite(sprite, a, delta: true));
+                }
+                if (tile is Position point)
+                {
+                    animal.Fields(3, 0);
+                    animal.Write((float)point.X * 64);
+                    animal.Write((float)point.Y * 64);
+                }
+                if (!care) return;
+                WriteCare(animal, a);
+                animal.Write((int)Math.Min(int.MaxValue, a.Age));
+            });
+        });
+    }
+
+    private static void WriteGrass(BinaryWriter w)
+    {
+        Reference(w, "StardewValley.TerrainFeatures.Grass");
+        w.Write(0); w.Write((byte)1); w.Write(4); w.Write(0);
+    }
+
+    internal static byte[] GrassEdit(Position tile, NetEdit edit, NetVersion clock, NetVersion created) =>
+        FarmTerrain(clock.Host, clock.Client, tile, edit, created, edit == NetEdit.Add ? WriteGrass : null);
 }
