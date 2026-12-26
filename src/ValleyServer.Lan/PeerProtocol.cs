@@ -73,7 +73,12 @@ internal static partial class LobbyProtocol
         w.Write(false);
     }
 
-    public static byte[] PeerLeft(long id) => Frame(19, _ => { }, id);
+    private const byte Leave = 19;
+    public static byte[] PeerLeft(long id) => Frame(Leave, _ => { }, id);
+
+    // A return to title is an empty, uncompressed frame from the actor itself.
+    public static bool IsDeparture(ReadOnlySpan<byte> packet, long actorId) =>
+        packet is [Leave, ..] && NetReader.Frame(packet, Leave, actorId, out _).End;
 }
 
 // A peer only sees a single copy of the held item and worn equipment, without

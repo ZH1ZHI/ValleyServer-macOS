@@ -37,10 +37,9 @@ internal sealed partial class LobbyServer
             session.WakeLocation = null;
             session.CorrectPosition = false;
             var bed = view.World.Players.Single(p => p.Id == player.PlayerId).BedPosition;
-            // A 1.6.15 cabin shifts its occupant one tile left and half a tile
-            // down. The position edit can be coalesced with unrelated progress.
+            // The position edit can be coalesced with unrelated progress.
             session.WakeDefault = player.LocationId == "Cabin" && bed is { X: >= 2 and <= 10, Y: >= 5 and <= 9 } tile
-                ? new Position(tile.X - 1, tile.Y + 0.5) : null;
+                ? FarmScene.WakePosition(view.World, tile) : null;
             // The engine has released all leases. Retain the last private chest
             // projection until reconciliation can clear it on the cached Cabin.
             session.CancelPendingItems();

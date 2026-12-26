@@ -29,7 +29,7 @@ internal static class BindingTests
                 !socket.Allows(IPAddress.Parse("203.0.113.9")), "wrong subnet");
         }
         Console.WriteLine("PASS loopback default, explicit private IPv4 interface, non-octet prefix and off-subnet filtering");
-        foreach (int count in Enumerable.Range(1, 4))
+        foreach (int count in Enumerable.Range(1, 8))
         {
             var world = LobbySnapshot.NewFarm(WalletMode.Separate, count);
             InitialWorld.Validate(world);
@@ -41,6 +41,6 @@ internal static class BindingTests
                     b == other || Math.Abs(other.X - b.X) >= 2 || Math.Abs(other.Y - b.Y) >= 3)),
                 "bed collision or duplicate tool identity");
         }
-        Console.WriteLine("PASS one to four new farmhands, independent tools, non-overlapping beds and validated snapshots");
+        Console.WriteLine("PASS one to eight new farmhands, independent tools, non-overlapping beds and validated snapshots");
     }
 }

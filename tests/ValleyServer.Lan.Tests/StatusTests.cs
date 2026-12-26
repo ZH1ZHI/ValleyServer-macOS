@@ -16,6 +16,7 @@ internal static class StatusTests
         try
         {
             await StartupError(root, 2, "--port", "0", "--status-json");
+            await StartupError(root, 2, "--new-players", "9", "--status-json");
             using (LanDataDirectory.Acquire(root))
                 await StartupError(root, 1, "--status-json");
             Console.WriteLine("PASS managed CLI and directory errors never report listening or saved");
@@ -160,10 +161,10 @@ internal static class StatusTests
                 ready.GetProperty("time").GetInt32() == 1230 && ready.GetProperty("wallet").GetString() == "shared",
                 "missing practice preset");
             Check(ready.GetProperty("sharedGold").GetInt64() == 100 &&
-                ready.GetProperty("players").GetArrayLength() == 2 &&
+                ready.GetProperty("maxPlayers").GetInt32() == 4 && ready.GetProperty("players").GetArrayLength() == 4 &&
                 ready.GetProperty("players").EnumerateArray().All(p => p.GetProperty("gold").ValueKind == JsonValueKind.Null),
                 "team balance must appear once, never as individual gold");
-            Console.WriteLine("PASS shared practice wallet reported once for both slots");
+            Console.WriteLine("PASS shared practice wallet reported once for four default slots");
             // Invalidate only this throwaway world's manifest before the final save.
             await File.WriteAllTextAsync(Path.Combine(data, "current.json"), "broken");
             var request = Guid.NewGuid();

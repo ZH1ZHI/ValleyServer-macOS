@@ -26,7 +26,7 @@ internal static class SocialTests
             "emote event");
         Console.WriteLine("PASS bounded UTF-8 chat, language, identity, built-in emote and recipient checks");
 
-        var world = LobbySnapshot.NewFarm();
+        var world = LobbySnapshot.NewFarm(playerCount: 2);
         await using (var seed = await ServerEngine.CreateAsync(new Store(), initialWorld: world))
         {
             Check((await seed.CreatePlayerAsync(new(3, "Ivy", "Cabin", new(4, 2), world.Revision))).Kind == ResultKind.Applied, "third player");

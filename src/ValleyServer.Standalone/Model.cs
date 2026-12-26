@@ -140,6 +140,8 @@ public sealed record ServerOptions
     public bool ReusableFarmTools { get; init; }
     public int MaxWorldDrops { get; init; } = 4096;
     public int MaxPlayers { get; init; } = 4;
+    // A fixed LAN roster derives its actual connection limit from the loaded save.
+    public bool UseRosterCapacity { get; init; }
     public TimeSpan TimePerTenMinutes { get; init; } = TimeSpan.FromSeconds(7);
     public TimeSpan MaxElapsedPerInput { get; init; } = TimeSpan.FromSeconds(30);
     public int MaxTimeStepsPerInput { get; init; } = 100;
@@ -157,11 +159,12 @@ public sealed record ServerOptions
 public static class InitialWorld
 {
     public const int CurrentSchema = 56;
+    public const int MaxInitialPlayers = 8;
     internal static readonly Position FarmWater = new(2, 3);
     // Synthetic fixtures: these locations do not represent original game maps.
     public static WorldSnapshot Create(Calendar? date = null, int playerCount = 2)
     {
-        if (playerCount is < 1 or > 4) throw new ArgumentOutOfRangeException(nameof(playerCount));
+        if (playerCount is < 1 or > MaxInitialPlayers) throw new ArgumentOutOfRangeException(nameof(playerCount));
         var players = Enumerable.Range(1, playerCount).Select(id => PlayerRoster.New(id,
             id == 1 ? "Farmhand" : $"Farmhand {id}", "Cabin", new(id + 1, 2))).ToImmutableArray();
         var world = new WorldSnapshot(CurrentSchema, Guid.NewGuid(), 0, date ?? new(1, 0, 1, 600),

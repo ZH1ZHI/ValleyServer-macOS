@@ -15,9 +15,23 @@ final class FarmTests: XCTestCase {
         XCTAssertNotEqual(first.directory, Farm.fresh(in: root).directory)
         XCTAssertEqual(try first.arguments(interfaces: []), [
             "--data", first.directory.path, "--bind", "127.0.0.1", "--port", "24642",
-            "--autosave-seconds", "60", "--new-players", "2", "--new-wallet", "shared"
+            "--autosave-seconds", "60", "--new-players", "4", "--new-wallet", "shared"
         ])
         XCTAssertFalse(FileManager.default.fileExists(atPath: first.directory.path))
+    }
+
+    func testCapacityRangeMatchesLANHost() throws {
+        var farm = Farm.fresh(in: root)
+        for count in 0...9 {
+            farm.players = count
+            if (1...8).contains(count) {
+                let arguments = try farm.arguments(interfaces: [])
+                let flag = try XCTUnwrap(arguments.firstIndex(of: "--new-players"))
+                XCTAssertEqual(arguments[flag + 1], String(count))
+            } else {
+                XCTAssertThrowsError(try farm.arguments(interfaces: []))
+            }
+        }
     }
 
     func testCollisionAfterWorldCreationRequiresExplicitResumeWithoutCreationFlags() throws {

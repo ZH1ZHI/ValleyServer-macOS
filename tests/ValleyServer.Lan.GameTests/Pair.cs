@@ -106,6 +106,13 @@ internal sealed partial class Pair : IDisposable
 
     private void Join(int port, long actor, string resume = null)
     {
+        Offer(port, actor);
+        SelectRole();
+        EnterFarm(resume);
+    }
+
+    private void Offer(int port, long actor)
+    {
         id = actor;
         client.Start();
         long start = Environment.TickCount64;
@@ -124,6 +131,10 @@ internal sealed partial class Pair : IDisposable
             }
         });
         Require(owner != null, "missing available role");
+    }
+
+    private void SelectRole()
+    {
         var selected = owner.Value;
         Require(selected.eventsSeen.Contains("100162") && selected.eventsSeen.Count == 1,
             "offered LAN farmhand skips only the mine introduction");
@@ -134,6 +145,10 @@ internal sealed partial class Pair : IDisposable
         owner.Value = selected;
         Send(2, w => owner.CreateConnectionPacket(w, 2L));
         owner.MarkClean();
+    }
+
+    private void EnterFarm(string resume = null)
+    {
         scene = ReceiveMap(false);
         if (resume != null) outside = ReceiveMap(false, resume);
         Expect(1, -2, r =>
@@ -662,44 +677,108 @@ internal sealed partial class Pair : IDisposable
     private T WorldField<T>(string name) => (T)typeof(NetWorldState).GetField(name,
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(world.Value);
 
-    private void CheckFourDay(int day)
+    private void CheckRosterDay(int day, int count, long? joiningSince = null, int startTime = 600)
     {
+        // The host clock runs while the other slots are still being selected.
+        // A freshly settled morning must still be exactly 06:00.
+        int clock = WorldField<NetInt>("timeOfDay").Value;
+        long minutes = joiningSince.HasValue ? (Environment.TickCount64 - joiningSince.Value) / 7000 * 10 : 0;
+        int elapsed = (clock / 100 - startTime / 100) * 60 + clock % 100 - startTime % 100;
+        Require(clock >= startTime && clock < 2600 && clock % 100 < 60 && clock % 10 == 0 && elapsed <= minutes,
+            $"unexpected clock {clock} on peer {id}, day {day}, at most {minutes} minutes since {startTime}");
         Require(WorldField<NetInt>("year").Value == (day - 1) / 112 + 1 &&
             (int)WorldField<NetEnum<Season>>("season").Value == (day - 1) / 28 % 4 &&
             WorldField<NetInt>("dayOfMonth").Value == (day - 1) % 28 + 1 &&
-            WorldField<NetInt>("timeOfDay").Value == 600 && WorldField<NetInt>("daysPlayed").Value == day &&
+            WorldField<NetInt>("daysPlayed").Value == day &&
             host.Value.stats.DaysPlayed == day, $"calendar on peer {id} day {day}");
         Require(Actor.Items[0]?.Stack == 10 && Actor.craftingRecipes.Count() == 4 &&
-            world.Value.farmhandData.Count() == 4 && peers.Count == 3 &&
+            world.Value.CurrentPlayerLimit == count && world.Value.HighestPlayerLimit == count &&
+            world.Value.farmhandData.Count() == count && peers.Count == count - 1 &&
+            Enumerable.Range(1, count).All(n => world.Value.farmhandData.ContainsKey(n) &&
+                (n == id || peers.ContainsKey(n))) &&
             Map.objects.Values.Count(o => o.IsSpawnedObject) == 4,
             $"inventory, recipes, peers or sites on peer {id} day {day}");
     }
 
-    public static void Four(int port, int days, bool resume, IPAddress server = null)
+    public static void Four(int port, int days, bool resume, IPAddress server = null) =>
+        RunRoster(port, days, resume, 4, server, false);
+
+    public static void RunRoster(int port, int days, bool resume, int count, IPAddress server, bool testContention,
+        int entryClock = 600)
     {
-        using var one = new Pair(server);
-        using var two = new Pair(server);
-        using var three = new Pair(server);
-        using var four = new Pair(server);
-        var players = new[] { one, two, three, four };
-        for (int i = 0; i < players.Length; i++)
+        if (count is not (4 or 8)) throw new ArgumentOutOfRangeException(nameof(count));
+        var players = Enumerable.Range(0, count).Select(_ => new Pair(server)).ToArray();
+        try
+        {
+            PlayRoster(players, port, days, resume, server, testContention, entryClock);
+            if (testContention)
+            {
+                foreach (var player in players) player.client.Disconnect("roster complete");
+                Require(SpinWait.SpinUntil(() => players.All(p => p.client.ConnectionStatus ==
+                    NetConnectionStatus.Disconnected), 5000), "UDP disconnect did not flush");
+            }
+        }
+        finally { foreach (var player in players) player.Dispose(); }
+    }
+
+    private static void PlayRoster(Pair[] players, int port, int days, bool resume, IPAddress server, bool testContention,
+        int entryClock)
+    {
+        int count = players.Length;
+        long? joiningSince = testContention ? Environment.TickCount64 : null;
+        string label = count == 8 ? "eight" : "four";
+        string transport = server == null ? "loopback" : "LAN";
+        void Introduce(int i)
         {
             var current = players[i];
-            current.Join(port, resume ? players.Length - i : i + 1);
             foreach (var other in players.Take(i))
             {
                 other.Peer(current.id);
                 current.Peer(other.id);
             }
             var home = current.Map.buildings.Single(b => b.indoors.Value != null).indoors.Value;
-            if (!resume) Require(current.host.Value.stats.DaysPlayed == 1, "Use a fresh four-player test farm on day one");
-            Require(current.world.Value.farmhandData.Count() == 4 &&
-                home.furniture.OfType<StardewValley.Objects.BedFurniture>().Count() == 4, "four beds or profiles");
+            if (!resume) Require(current.host.Value.stats.DaysPlayed == 1, "Use a fresh day-one test farm");
+            var beds = home.furniture.OfType<StardewValley.Objects.BedFurniture>().Select(b => b.GetBedSpot()).ToHashSet();
+            Require(beds.SetEquals(ExpectedCabin.Beds(count)), $"{count} distinct usable beds");
         }
-        foreach (var p in players) p.CheckFourDay(resume ? days + 1 : 1);
+        for (int i = 0; i < count; i++)
+        {
+            if (testContention && !resume && i == count - 1) RaceLastSlot(players, port, server);
+            else players[i].Join(port, resume ? count - i : i + 1);
+            Introduce(i);
+        }
+        // The first introduction carries the saved time. Subsequent ones
+        // may see a later tick if selecting and connecting takes a while.
+        for (int i = 0; i < count; i++)
+            players[i].CheckRosterDay(resume ? days + 1 : 1, count, i == 0 ? null : joiningSince,
+                resume ? entryClock : 600);
+        if (testContention)
+        {
+            using var extra = new Pair(server);
+            try { extra.Offer(port, 1); throw new InvalidDataException("full farm offered a role"); }
+            catch (IOException ex) when (ex.Message == "Disconnected Farm is full") { }
+            Console.WriteLine($"CHECK {count}/{count} active, extra connection denied");
+            // Keep the roster full for at least one host status heartbeat.
+            Thread.Sleep(1300);
+            if (!resume)
+            {
+                players[^1].client.Disconnect("test reconnect");
+                foreach (var observer in players.Take(count - 1))
+                {
+                    observer.Expect(19, count, _ => { });
+                    Require(observer.peers.Remove(count), "missing departing actor");
+                }
+                players[^1].Dispose();
+                players[^1] = new Pair(server);
+                players[^1].Join(port, count);
+                Introduce(count - 1);
+                foreach (var p in players) p.CheckRosterDay(1, count, joiningSince);
+                Console.WriteLine($"CHECK slot {count} released, reclaimed and visible to all players");
+            }
+        }
         if (resume)
         {
-            Console.WriteLine($"PASS loopback four players rejoined in reverse order on day {days + 1}");
+            Console.WriteLine($"PASS {transport} {label} players rejoined in reverse order on day {days + 1}");
             return;
         }
         for (int i = 0; i < players.Length; i++)
@@ -716,7 +795,8 @@ internal sealed partial class Pair : IDisposable
                 var current = players[i];
                 // Local animations are disabled. Simulate the step back to bed
                 // with a distinct, valid position each night.
-                var bed = new Vector2(5 + i % 2 * 4, 5 + i / 2 * 4 + (night % 2) * 0.25f);
+                var spot = ExpectedCabin.Beds(count)[i];
+                var bed = new Vector2(spot.X, spot.Y + (night % 2) * 0.25f);
                 if (night == 1) Step(new Vector2(6, 8));
                 Step(bed);
 
@@ -732,11 +812,49 @@ internal sealed partial class Pair : IDisposable
                 }
             }
             Settle(players, null, false, day: night + 1);
-            foreach (var p in players) p.CheckFourDay(night + 1);
+            foreach (var p in players)
+            {
+                p.CheckRosterDay(night + 1, count);
+                if (testContention)
+                {
+                    // The local wake animation runs only in the windowed driver.
+                    // Each network actor must land beside its bed on every other client.
+                    foreach (var root in p.peers.Values)
+                    {
+                        Require(root.Value.Position == ExpectedCabin.Wake(count, root.Value.UniqueMultiplayerID),
+                            $"wake position of {root.Value.UniqueMultiplayerID} on {p.id}: {root.Value.Position}");
+                    }
+                }
+            }
             Console.WriteLine($"MORNING {night + 1}");
         }
-        string transport = server == null ? "loopback" : "LAN";
-        Console.WriteLine($"PASS {transport} four occupied beds, 12 peer roots and {days} synchronized morning{(days == 1 ? "" : "s")}");
+        Console.WriteLine($"PASS {transport} {label} occupied beds, {count * (count - 1)} peer roots and {days} synchronized morning{(days == 1 ? "" : "s")}");
+    }
+
+    private static void RaceLastSlot(Pair[] players, int port, IPAddress server)
+    {
+        // Both snapshots must offer the last ID. Send both claims before reading either result.
+        int last = players.Length;
+        var first = players[^1];
+        var second = new Pair(server);
+        try
+        {
+            first.Offer(port, last);
+            second.Offer(port, last);
+            first.SelectRole();
+            second.SelectRole();
+            bool a = Accepted(first), b = Accepted(second);
+            Require(a != b, "expected exactly one winner for the last slot");
+            if (b) players[^1] = second;
+            Console.WriteLine($"CHECK two claims for slot {last}, one winner");
+        }
+        finally { (players[^1] == first ? second : first).Dispose(); }
+
+        static bool Accepted(Pair p)
+        {
+            try { p.EnterFarm(); return true; }
+            catch (IOException ex) when (ex.Message == "Disconnected Invalid or unavailable farmhand") { return false; }
+        }
     }
 
     private static void MeetIndoors(Pair a, Pair b)

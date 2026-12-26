@@ -8,9 +8,26 @@ internal sealed record ResumePoint(int Day, string Location, Position Tile);
 internal sealed record FarmhandPreview(long Id, string Name, string Home, int Facing, long ProfileVersion = 0, ResumePoint? Resume = null, int Health = 100, int MaxHealth = 100);
 internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandPreview> Players)
 {
+    public const int DefaultPlayers = 4;
+    public const int MaxPlayers = InitialWorld.MaxInitialPlayers;
+
+    // Keep existing 1–4 player layouts. In the larger cabin roster the east
+    // beds move one tile to the right, leaving aisles at columns 3 and 8.
+    private static readonly ImmutableArray<Position> Beds =
+        [new(5, 5), new(9, 5), new(5, 9), new(9, 9), new(2, 5), new(7, 5), new(2, 9), new(7, 9)];
+    internal static Position Bed(int index, int count)
+    {
+        if (count <= 2) return new(5 + 4 * index, 7);
+        var spot = Beds[index];
+        return count > 4 && spot.X == 9 ? spot with { X = 10 } : spot;
+    }
+
     // Vanilla clients have no UI for repairing a broken hoe or watering can.
     public static Task<ServerEngine> OpenAsync(ISnapshotStore store, WorldSnapshot initialWorld) =>
-        ServerEngine.CreateAsync(store, new ServerOptions { ReusableFarmTools = true }, initialWorld);
+        ServerEngine.CreateAsync(store, new ServerOptions
+        {
+            ReusableFarmTools = true, UseRosterCapacity = true, MaxPlayers = LobbySnapshot.MaxPlayers
+        }, initialWorld);
 
     // Caller holds the LAN directory lock. Preserve existing definitions and all
     // player and world state. The store validates and retains the previous snapshot.
@@ -36,7 +53,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
     }
 
     // Existing saves keep their resume positions. These outdoor spawns are for new LAN worlds only.
-    public static WorldSnapshot NewFarm(WalletMode mode = WalletMode.Shared, int playerCount = 2)
+    public static WorldSnapshot NewFarm(WalletMode mode = WalletMode.Shared, int playerCount = DefaultPlayers)
     {
         var world = StandardBundles.WithDefinitions(InitialWorld.Create(playerCount: playerCount));
         if (mode == WalletMode.Separate)
@@ -79,7 +96,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
             Players = world.Players.Select((p, index) => p with
             {
                 KnownRecipes = CraftBook.Defaults,
-                BedPosition = new Position(5 + 4 * (index % 2), playerCount <= 2 ? 7 : 5 + 4 * (index / 2)),
+                BedPosition = Bed(index, playerCount),
                 ResumeLocationId = "Farm", ResumePosition = new Position(60 + index, 17)
             }).ToImmutableArray()
         };

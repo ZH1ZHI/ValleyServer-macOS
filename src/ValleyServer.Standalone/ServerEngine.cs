@@ -5,6 +5,8 @@ namespace ValleyServer.Standalone;
 
 public sealed partial class ServerEngine : IAsyncDisposable
 {
+    public int PlayerLimit => _options.MaxPlayers;
+
     private sealed class Session(Guid id)
     {
         public Guid Id { get; } = id;
@@ -51,6 +53,12 @@ public sealed partial class ServerEngine : IAsyncDisposable
     {
         InitialWorld.Validate(snapshot);
         options.Validate();
+        if (options.UseRosterCapacity)
+        {
+            if (snapshot.Players.IsEmpty || snapshot.Players.Length > options.MaxPlayers)
+                throw new InvalidDataException($"Expected between 1 and {options.MaxPlayers} playable characters.");
+            options = options with { MaxPlayers = snapshot.Players.Length };
+        }
         _store = store; _options = options;
         _worldEvents = snapshot.Events;
         _festivals = snapshot.Festivals;

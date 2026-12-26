@@ -8,20 +8,23 @@ int port = 24642;
 bool extendMaps = false;
 bool newScenes = false;
 bool report = false;
+int? expansion = null;
+Guid? expectedWorld = null;
 bool managerInput = false;
 bool serving = false;
 int autosaveSeconds = 60;
 var newWallet = WalletMode.Shared;
-int newPlayers = 2;
+int newPlayers = LobbySnapshot.DefaultPlayers;
 string bindAddress = "127.0.0.1";
-const string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
-    "[--new-wallet shared|separate] [--new-players 1..4] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes] [--status-json [--manager-input]]\n" +
-    "       ValleyServer.Lan --farm-report [--data DIRECTORY]";
+string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
+    $"[--new-wallet shared|separate] [--new-players 1..{LobbySnapshot.MaxPlayers}] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes] [--status-json [--manager-input]]\n" +
+    "       ValleyServer.Lan --farm-report [--data DIRECTORY]\n" +
+    "       ValleyServer.Lan --expand-players 4|8 [--data DIRECTORY] [--expect-world UUID]";
 for (int i = 0; i < args.Length; i++)
 {
     if (args[i] is "--help" or "-h") { Console.WriteLine(usage); return 0; }
     if (args[i] == "--farm-report") { report = true; continue; }
-    if (args[i] != "--data") serving = true;
+    if (args[i] is not ("--data" or "--expand-players" or "--expect-world")) serving = true;
     if (args[i] == "--status-json") continue;
     if (args[i] == "--manager-input") { managerInput = true; continue; }
     if (args[i] == "--new-scenes") { newScenes = true; continue; }
@@ -33,10 +36,16 @@ for (int i = 0; i < args.Length; i++)
         case "--data" when !string.IsNullOrWhiteSpace(value) && !value.StartsWith("--", StringComparison.Ordinal):
             data = value;
             break;
+        case "--expand-players" when expansion == null && value is "4" or "8":
+            expansion = int.Parse(value);
+            break;
+        case "--expect-world" when expectedWorld == null && Guid.TryParseExact(value, "D", out var worldId):
+            expectedWorld = worldId;
+            break;
         case "--bind" when !string.IsNullOrWhiteSpace(value):
             bindAddress = value;
             break;
-        case "--new-players" when int.TryParse(value, out int count) && count is >= 1 and <= 4:
+        case "--new-players" when int.TryParse(value, out int count) && count is >= 1 and <= LobbySnapshot.MaxPlayers:
             newPlayers = count;
             break;
         case "--new-wallet" when value is "shared" or "separate":
@@ -52,6 +61,22 @@ for (int i = 0; i < args.Length; i++)
             if (statusJson) LanStatus.Error(usage);
             Console.Error.WriteLine(usage);
             return 2;
+    }
+}
+
+if (expansion != null || expectedWorld != null)
+{
+    if (expansion == null || serving || report) { Console.Error.WriteLine(usage); return 2; }
+    try
+    {
+        var receipt = await FarmExpansion.RunAsync(data, expansion.Value, expectedWorld);
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(receipt));
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Expansion failed: {ex.Message}");
+        return 1;
     }
 }
 

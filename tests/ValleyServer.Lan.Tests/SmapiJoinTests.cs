@@ -12,7 +12,7 @@ internal static class SmapiJoinTests
 
     public static async Task Run()
     {
-        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm());
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm(playerCount: 2));
         await using (var lan = new LanFixture(engine))
         {
             await lan.Join(1);
@@ -32,11 +32,35 @@ internal static class SmapiJoinTests
             Console.WriteLine("PASS vanilla and SMAPI handshake, private mod messages, compressed reconnect in both orders");
         }
         await RejectInvalidJoins();
+        await EightMixedJoins();
+    }
+
+    private static async Task EightMixedJoins()
+    {
+        var farm = LobbySnapshot.NewFarm(WalletMode.Separate, 8);
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), farm);
+        await using var lan = new LanFixture(engine);
+        for (long slot = 1; slot <= 8; slot++)
+            await lan.Join(slot, context: slot % 2 == 0 ? Context(slot) : null);
+        var before = (await engine.InspectAsync()).OnlinePlayers.ToDictionary(p => p.PlayerId, p => p.SessionId);
+        Check(before.Count == 8, "mixed roster did not fill");
+        await lan.Drop(8);
+        for (int slot = 1; slot < 8; slot++) await lan.Expect(slot, 19, 8);
+        await lan.Join(8, context: SelectionTests.Compress(Context(8)));
+        var after = (await engine.InspectAsync()).OnlinePlayers;
+        Check(after.Length == 8 && after.All(p => (before[p.PlayerId] == p.SessionId) == (p.PlayerId != 8)),
+            "reclaim of the last mixed slot displaced another player");
+        lan.Send(8, LobbyProtocol.Frame(254, w => w.Write("{}"), 8));
+        var chat = LobbyProtocol.Frame(10, w => { w.Write(0L); w.Write((short)0); w.Write("Ready"); }, 8);
+        lan.Send(8, chat);
+        for (int slot = 1; slot < 8; slot++)
+            Check((await lan.Expect(slot, 10, 8)).SequenceEqual(chat), $"unexpected message on slot {slot}");
+        Console.WriteLine("PASS eight mixed slots, four SMAPI contexts, compressed last-slot rejoin and isolated mod traffic");
     }
 
     private static async Task RejectInvalidJoins()
     {
-        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm());
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm(playerCount: 2));
         var before = await engine.InspectAsync();
         var player = before.World.Players.Single(p => p.Id == 1);
         var selection = SelectionTests.Request(new(1, player.Name, player.HomeLocationId, player.Facing,

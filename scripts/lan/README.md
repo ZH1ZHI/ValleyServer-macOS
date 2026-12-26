@@ -35,7 +35,7 @@
 独立服按实际生长日计算品质。每个生长日都有初级或高级肥料可得银星，全程高级肥料可得金星。第 15 天起出售初级肥料和初级保湿土，各 100g。第二年起出售高级肥料，150g。再生作物每次采收后重新计算。旧世界可在备份副本上运行 `--extend-maps` 补种子和肥料定义。这个操作不改变已有采集点。
 
 1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./start.sh`。本地构建未经 Apple 公证。
-2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，提供两个角色。
+2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，新档默认提供四个角色。
 3. 新角色出生在农场东北区域。东侧池塘 (71, 28) 北岸可补水，容量 6。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
 4. 窗口中按 Ctrl+C 停服，看到 `Shutdown saved revision` 后再移动或备份文件。默认存档位于解压目录的 `lan-data`。升级前应停服并单独备份整个目录。
 
@@ -59,7 +59,9 @@
 
 ### 自定义启动
 
-用终端可在不同目录创建 1–4 人世界。下面的示例提供四个角色，分开记录各自的出货和收益。省略 `--new-wallet separate` 时共用钱包。已有存档保留原人数和钱包类型。
+用终端可在不同目录创建 1–8 人世界。下面的示例提供四个角色，分开记录各自的出货和收益。省略 `--new-wallet separate` 时共用钱包。已有存档保留原人数和钱包类型。
+
+扩容前请安全停服。两人档运行 `./start.sh --data ./farm --expand-players 4`，四人档运行 `./start.sh --data ./farm --expand-players 8`。将 `./farm` 换成实际存档目录。每步在原目录旁保存并验证一个 `ValleyBackup-…` 当前快照。若要回退，把该备份复制到新目录，再用 `--data` 打开副本。
 
 ```sh
 ./启动独立服.command --data "$HOME/ValleyServer-Worlds/demo" --new-players 4 --new-wallet separate
@@ -83,6 +85,10 @@
 此选项仅追加缺少的场景，保留原位置、钱包、物品和已有地图定义。后续使用相同的 `--data` 路径即可。请使用独立服的快照目录，原版游戏和游戏依赖版存档格式不兼容。
 
 ## New farms
+
+New farms default to four playable slots. Use `./start.sh --new-players 8 --data ./farm-eight` to create an eight-player farm. Valid counts are 1–8. The host takes no slot. Existing saves retain their original capacity.
+
+Stop safely. For a two-player farm run `./start.sh --data ./farm --expand-players 4`. For a four-player farm use `--expand-players 8`. Substitute the real farm path. Each step verifies a separate `ValleyBackup-…` snapshot beside the farm before updating it. To roll back, copy the desired backup into a fresh directory and open the copy with `--data`.
 
 **Client mods (experimental)** — Vanilla clients can join directly. SMAPI clients can try the same LAN address with local interface mods. The host requires no SMAPI installation and does not sync custom items, maps, or mod messages. If joining fails, retry with a vanilla client.
 

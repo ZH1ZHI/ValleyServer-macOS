@@ -80,7 +80,7 @@ struct FarmDashboard {
     ]
 
     var slots: [Slot] {
-        (0..<min(max(status.maxPlayers, 0), 4)).map { index in
+        (0..<min(max(status.maxPlayers, 0), Farm.playerRange.upperBound)).map { index in
             let number = index + 1
             guard let player = status.players?.first(where: { $0.slot == number }) else {
                 return Slot(number: number, name: "角色位 \(number)", online: nil, place: "暂无状态", balance: nil)

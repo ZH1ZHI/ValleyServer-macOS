@@ -256,8 +256,8 @@ private struct FarmView: View {
             } else {
                 row("角色位") {
                     Picker("角色位", selection: $session.farm.players) {
-                        ForEach(1...4, id: \.self) { n in Text("\(n) 人").tag(n) }
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 230)
+                        ForEach(Farm.playerRange, id: \.self) { n in Text("\(n) 人").tag(n) }
+                    }.labelsHidden().pickerStyle(.menu).frame(width: 230)
                 }
                 Divider()
                 row("钱包") {

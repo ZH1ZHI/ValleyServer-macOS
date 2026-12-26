@@ -305,7 +305,7 @@ internal static class ForageTests
         var resumed = view.OnlinePlayers.Single(p => p.PlayerId == 2);
         var newMap = (await engine.GetActiveMapsAsync(resumed.SessionId, 2))!;
         Check(newMap.Forage.Length == 2 && newMap.Forage.All(p => p.Reward.DefinitionId.EndsWith("-seed")) &&
-            view.World.Entities!.Inventories.Where(i => i.Id.StartsWith("player:")).Sum(i => i.Slots[1]!.Quantity) == 13 &&
+            view.World.Entities!.Inventories.Where(i => i.Id.StartsWith("player:")).Sum(i => i.Slots[1]!.Quantity) == 5 * world.Players.Length + 3 &&
             view.World.ItemFlows!.Count == 2, "racing pickup changed inventory twice or reappeared");
         Console.WriteLine("PASS concurrent forage claims, one grant and no respawn on rejoin");
 

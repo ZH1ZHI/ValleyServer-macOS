@@ -137,7 +137,7 @@ internal static class FarmObjectTests
                 Check(FarmObjectDelta.Read(bytes.AsSpan(0, n), 1) == null, "short world object");
         Console.WriteLine("PASS typed world objects, owner, truncation and coalesced same-tile removal checks");
 
-        var seed = LobbySnapshot.NewFarm();
+        var seed = LobbySnapshot.NewFarm(playerCount: 2);
         var stock = seed.Entities!;
         seed = seed with { Entities = stock with
         {

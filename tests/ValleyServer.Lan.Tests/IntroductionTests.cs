@@ -83,7 +83,7 @@ internal static class IntroductionTests
 
     public static async Task World()
     {
-        var world = LobbySnapshot.NewFarm();
+        var world = LobbySnapshot.NewFarm(playerCount: 2);
         Check(world.Players.All(p => p.ResumeLocationId == "Farm" && p.HomeLocationId == "Cabin"), "new farm landing");
         await using var e = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
         var id = Guid.NewGuid();

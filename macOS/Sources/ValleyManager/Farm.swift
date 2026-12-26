@@ -8,7 +8,8 @@ struct Farm: Codable, Hashable {
     var bind = "127.0.0.1"
     var port = "24642"
     var autosave = "60"
-    var players = 2
+    static let playerRange = 1...8
+    var players = 4
     var separate = false
     var practice = false
     var lastSeason: Int?
@@ -63,7 +64,7 @@ struct Farm: Codable, Hashable {
                     throw Problem("新农场需要空目录。已有存档请用「打开农场」。")
                 }
             }
-            guard (1...4).contains(players) else { throw Problem("请选择 1 至 4 个角色位。") }
+            guard Self.playerRange.contains(players) else { throw Problem("请选择 1 至 8 个角色位。") }
             args += ["--new-players", String(players), "--new-wallet", separate ? "separate" : "shared"]
             if practice { args.append("--new-scenes") }
         }

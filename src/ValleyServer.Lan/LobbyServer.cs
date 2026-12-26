@@ -6,6 +6,7 @@ namespace ValleyServer.Lan;
 
 internal sealed partial class LobbyServer
 {
+    private const string UnavailableRole = "Invalid or unavailable farmhand";
     private readonly ServerEngine engine;
     private readonly NetServer peer;
     private readonly LanBinding binding;
@@ -23,7 +24,9 @@ internal sealed partial class LobbyServer
             LocalAddress = this.binding.Address,
             Port = port,
             UseMessageRecycling = false,
-            MaximumConnections = 8
+            // Allow players at the selection screen to compete for a free
+            // slot without counting those connections as joined players.
+            MaximumConnections = LobbySnapshot.MaxPlayers * 2
         };
         config.EnableMessageType(NetIncomingMessageType.DiscoveryRequest | NetIncomingMessageType.ConnectionApproval);
         peer = new NetServer(config);
@@ -82,6 +85,7 @@ internal sealed partial class LobbyServer
         {
             case NetIncomingMessageType.ConnectionApproval:
                 if (settlement != null || overnight != null) { connection.Deny("Farm is waking up"); break; }
+                if (IsFull) { connection.Deny("Farm is full"); break; }
                 var hail = peer.CreateMessage();
                 hail.Write(LobbyProtocol.Version);
                 connection.Approve(hail);
@@ -94,16 +98,20 @@ internal sealed partial class LobbyServer
             case NetIncomingMessageType.Data:
                 if (!await HandleDataAsync(connection, message))
                 {
-                    connection.Disconnect("Invalid or unavailable farmhand");
+                    connection.Disconnect(UnavailableRole);
                     await CloseAsync(connection);
                 }
                 break;
         }
     }
 
+    private bool IsFull => sessions.Values.Count(s => s.Actor != null) >= engine.PlayerLimit;
+
     private async Task OpenAsync(NetConnection connection)
     {
         if (sessions.ContainsKey(connection)) return;
+        // Other approved connections can finish selection before the handshake.
+        if (IsFull) { connection.Disconnect("Farm is full"); return; }
         var id = Guid.NewGuid();
         var result = await engine.ExecuteAsync(new OpenSession(id));
         if (result.Kind != ResultKind.Applied)
@@ -134,6 +142,16 @@ internal sealed partial class LobbyServer
     {
         if (!sessions.TryGetValue(connection, out var session) || message.LengthBits % 8 != 0 ||
             message.LengthBytes == 0) return false;
+        // The game notifies the host before closing its UDP connection. Respect
+        // this even during a save. CloseAsync also handles the later transport
+        // event and will only release this session once.
+        if (session.Actor is { } departing && message.DeliveryMethod == NetDeliveryMethod.ReliableOrdered &&
+            LobbyProtocol.IsDeparture(message.Data.AsSpan(0, message.LengthBytes), departing.PlayerId))
+        {
+            connection.Disconnect("Returned to title");
+            await CloseAsync(connection);
+            return true;
+        }
         if (settlement != null) return session.Actor != null;
         if (session.Actor is { } actor)
         {
@@ -350,7 +368,14 @@ internal sealed partial class LobbyServer
         var player = PlayerIntroduction.ReadUnpacked(packet, session.Offer);
         if (player == null || session.ContextPlayerId is long expected && player.Id != expected) return false;
         var result = await engine.ExecuteAsync(new ReservePlayer(session.Id, player.Id, player.ProfileVersion));
-        if (result.Kind != ResultKind.Applied) return false;
+        if (result.Kind != ResultKind.Applied)
+        {
+            // Lidgren sends the disconnect reason once over UDP. For a valid
+            // offer lost to another player, queue one extra notice via Deny.
+            // HandleAsync still disconnects and releases the session exactly once.
+            if (result.Error == ErrorCode.RoleUnavailable) connection.Deny(UnavailableRole);
+            return false;
+        }
 
         Console.WriteLine($"Lobby {session.Id} reserved farmhand {player.Id}");
         var snapshot = await engine.GetEntryMapsAsync(session.Id, player.Id);
