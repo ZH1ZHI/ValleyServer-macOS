@@ -84,7 +84,11 @@ internal static partial class LobbyProtocol
         Zeros(w, 4 + 4); // character flags, mod data
 
         // 1.6.15 villager fields. No running schedule, route or relationship events.
-        if (location == "SeedShop") { Text(w, "spring"); w.Write(26); }
+        if (!monster && ResidentProfile.Find(name) is { } resident)
+        {
+            Text(w, resident.SeasonName);
+            w.Write(resident.Day);
+        }
         else { w.Write(false); w.Write(0); }
         Zeros(w, 4 + 4); // animation flags and movement threshold
         w.Write(profile.Teen ? 1 : 0);

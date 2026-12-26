@@ -37,6 +37,12 @@ if (args is ["--history-restarts"])
     await RotationTests.RestartProcesses();
     return;
 }
+if (args is ["--residents"])
+{
+    await NpcProtocolTests.Run();
+    await ResidentInteractionTests.Run();
+    return;
+}
 if (args is ["--objectives"])
 {
     await TaskBoardTests.Run();

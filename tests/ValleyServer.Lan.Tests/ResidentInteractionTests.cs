@@ -32,6 +32,23 @@ internal static class ResidentInteractionTests
 
     public static async Task Run()
     {
+        Check(LobbyProtocol.NearbyBirthdays(112).StartsWith("Haley", StringComparison.Ordinal) &&
+            LobbyProtocol.NearbyBirthdays(112).Contains("+14d") &&
+            LobbyProtocol.NearbyBirthdays(138).StartsWith("Pierre Today", StringComparison.Ordinal),
+            "upcoming birthdays wrap to the next spring");
+        var pierre = ResidentProfile.Find("Pierre")!;
+        Check(ResidentProfile.All.Length == 11 && ResidentProfile.Find("Unknown") == null &&
+            ResidentProfile.All.DistinctBy(v => v.Name).Count() == 11, "indoor birthdays");
+        Check(pierre.ClientPoints(12) == 300 && pierre.ClientPoints(100) == 2500 &&
+            ResidentProfile.Find("Haley")!.ClientPoints(100) == 2000, "heart display and dating limit");
+        Check(pierre.IsBirthday(new(2, 0, 26, 1800)) && !pierre.IsBirthday(new(2, 3, 26, 1800)) &&
+            !pierre.IsBirthday(new(1, 0, 25, 1000)), "birthday repeats annually");
+        Check(pierre.GiftPoints(new("turnip", 1), false) == 15 &&
+            pierre.GiftPoints(new("turnip", 3, ItemQuality.Gold), true) == 34 &&
+            pierre.GiftPoints(new("wood", 2), true) == 20 &&
+            ResidentProfile.Find("Robin")!.GiftPoints(new("cc-636", 1, ItemQuality.Iridium), false) == 23,
+            "held gift type and quality");
+        Console.WriteLine("PASS resident calendar, gift quality, preferred items and client heart scale");
         var valid = Edit();
         Check(FarmerDelta.Read(valid, 1)?.Resident is { Name: "Pierre", Insert: true, GiftDay: null },
             "greeting proposal");
@@ -73,6 +90,9 @@ internal static class ResidentInteractionTests
         async Task Tomorrow()
         {
             long day = (await e.InspectAsync()).World.Calendar.DayId;
+            // Consume each day's messages as the LAN adapter does.
+            foreach (var player in (await e.InspectAsync()).OnlinePlayers)
+                await e.DrainOutboundAsync(player.SessionId);
             var result = await e.BeginDayTransitionAsync(new(day));
             Check(result.Kind == ResultKind.Applied, $"resident day transition: {result}");
         }
@@ -120,5 +140,17 @@ internal static class ResidentInteractionTests
             (await e.ExecuteAsync(await Gift(await Visit(a), 1))).Kind == ResultKind.Applied &&
             (await State(a, 1)).Backpack.Slots[0]?.Quantity == 7, "weekly reset");
         Console.WriteLine("PASS daily dialogue and gift rollover, stale-day rejection, weekly cap and next week");
+        while ((await State(a, 1)).DayId < 24) await Tomorrow();
+        foreach (int day in new[] { 24, 25, 26 })
+        {
+            var next = await Gift(await Visit(a), 1);
+            Check((await e.ExecuteAsync(next)).Kind == ResultKind.Applied &&
+                (await e.ExecuteAsync(next)).Error == ErrorCode.PurchaseLimit, $"single gift on day {day}");
+            await Tomorrow();
+        }
+        Check((await e.ExecuteAsync(await Gift(await Visit(a), 1))).Error == ErrorCode.PurchaseLimit &&
+            (await State(a, 1)) is { Friendships: [{ Points: 74, GiftsThisWeek: 2, LastGiftDay: 26 }] } week &&
+            week.Backpack.Slots[0]?.Quantity == 4, "one birthday exception without reopening the week");
+        Console.WriteLine("PASS birthday after two gifts, same-day replay and next-day weekly limit");
     }
 }

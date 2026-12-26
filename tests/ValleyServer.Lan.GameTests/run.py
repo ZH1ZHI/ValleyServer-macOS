@@ -38,7 +38,7 @@ LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 # Separate from generated P1 fixtures. Each step continues the same ordinary farm.
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
-NETWORK_CASES = ("pair", "separate", "gift", "resident", "tasks", "parcels", "four", "cabin", "craft", "barriers",
+NETWORK_CASES = ("pair", "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -169,11 +169,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
+        if case not in ("pair", "craft", "resident", "birthday", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
-        before = read_snapshot(saved) if case in ("four", "spring", "woods", "tasks", "parcels", *RANCH_RESTARTS) else None
+        before = read_snapshot(saved) if case in ("four", "spring", "woods", "tasks", "parcels", "birthday", *RANCH_RESTARTS) else None
         (output / resume).mkdir()
         restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
@@ -643,6 +643,15 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and players[1]["Quests"][0]["Reward"]["PlayerId"] == 1 and world["Orders"][0]["Reward"]["PlayerId"] == 2
               and sum(f["RuleReference"].startswith("quest:") for f in world["ItemFlows"]) == 4,
               "task history, ownership, quest costs or prize count")
+    elif case in ("birthday", "birthday-resume"):
+        bond, = world["Bonds"]
+        flow, = world["ItemFlows"]
+        key = "dialogue." + bond["Other"]["NpcId"].replace("-", "")
+        check(bond["PlayerId"] == 1 and bond["Points"] == 56 and bond["WeeklyGifts"] == 2 and
+              bond["LastGiftDay"] == 26 and count("turnip") == [9, 0] and flow["Item"]["Quality"] == 2 and
+              flow["Item"]["Quantity"] == 1 and flow["RuleReference"] == "gift:" + key.split(".")[1] and
+              players[1]["PersonalFlags"][key]["Value"] == "26/Greeting" and key not in players[2]["PersonalFlags"],
+              "Birthday bonus, held quality, payment or gift limit")
     elif case in ("resident", "resident-resume", "resident-gift", "resident-gift-resume"):
         bond, = world["Bonds"]
         key = "dialogue." + bond["Other"]["NpcId"].replace("-", "")

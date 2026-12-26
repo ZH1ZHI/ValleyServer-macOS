@@ -694,6 +694,21 @@ if (args[0] == "pair")
             bag with { ActiveSlot = 3, Slots = bag.Slots.SetItem(3, dry) }) }
     };
 }
+if (args[0] == "birthday")
+{
+    var birthday = new Calendar(1, 0, 26, 1000);
+    var conditions = DailyConditions.Create(id, birthday.DayId);
+    var npc = ResidentSchedule.ResidentAt("SeedShop", birthday, conditions)!;
+    var entities = world.Entities!;
+    world = world with
+    {
+        Revision = 5, Calendar = birthday, Conditions = conditions, Shop = ShopState.Fresh(birthday.DayId),
+        Bonds = [new(1, Partner.Npc(npc.Key), Version: 2, Points: 20, LastGiftDay: 25, WeeklyGifts: 2)],
+        Entities = entities with { Inventories = entities.Inventories.Select(b =>
+            b.Id == InventoryModel.BackpackId(1)
+                ? b with { Slots = b.Slots.SetItem(0, new("turnip", 10, ItemQuality.Gold)) } : b).ToImmutableArray() }
+    };
+}
 if (args[0] == "resident")
     world = world with { Calendar = world.Calendar with { TimeOfDay = 1000 } };
 if (args[0] == "craft")

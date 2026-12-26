@@ -21,7 +21,7 @@
 
 独立服使用自己的世界规则和存档。新农场支持 50 种播种配置、8 种果树、温室、三级鸡舍和畜棚、9 类动物、白天放牧与傍晚回舍、11 种机器和 120 层共享矿井。参见 [P1 玩法与指令](docs/p1-gameplay.md#zh)，包括各类材料来源、建造费用和旧档升级步骤。可用原版菜单购买木石、草籽、干草、奶桶和剪刀，在农场铺草，在舍内直接喂食、抚摸、拾蛋、挤奶和剪毛。可在木匠柜台新建或升级鸡舍、畜棚，在牧场柜台选购动物、选舍并命名。原有聊天指令仍可用。齐豆任务、动物繁殖、敌人追击和完整剧情仍未开放。
 
-普通农场有 31 个常驻点、21 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。玩家可以在 27 个非矿层场景间移动，遇见 11 名[室内居民](docs/resident-schedule.md)，与居民[对话、赠礼并分别保存好感](docs/resident-interactions.md)，在[店铺和旅行货车](docs/retail.md)购买部分商品，用竹鱼竿钓 19 种鱼，以及共同耕作、出货和过夜。旧档保留已有采集点和箱子容量，暂不支持原版存档导入。
+普通农场有 31 个常驻点、21 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。玩家可以在 27 个非矿层场景间移动，遇见 11 名[室内居民](docs/resident-schedule.md)，与居民[对话、过生日、赠礼并用 `!friends` 查看好感](docs/resident-interactions.md)，在[店铺和旅行货车](docs/retail.md)购买部分商品，用竹鱼竿钓 19 种鱼，以及共同耕作、出货和过夜。旧档保留已有采集点和箱子容量，暂不支持原版存档导入。
 
 **任务与订单（测试中）**　聊天框输入 `!quest` 查看个人任务，`!order` 查看团队订单。支持木材交付、作物收获、钓鱼和矿井战斗。可用 `!mail` 收取队友寄来的物资，次日送达。限时、领奖和寄件规则见[任务指南](docs/task-board.md#zh)。
 
@@ -112,7 +112,7 @@ Host a farm on Apple Silicon without keeping a game window open, signing in to S
 
 The standalone host uses its own world rules and save format. New farms include 50 planting profiles, eight fruit trees, the greenhouse, three tiers of coops and barns, nine animal types, plantable grass, daytime grazing and evening returns, 11 machines and 120 shared mine floors. See the [P1 guide](docs/p1-gameplay.md#en) for supplies, building costs, commands and upgrades. Use the vanilla menus for building materials, hay, the Milk Pail and Shears. Feed, pet, pick up eggs, milk and shear directly. Build and upgrade coops and barns at the carpenter’s counter. Buy, place and name animals at the ranch. Chat commands remain available. Qi's bean quest, animal breeding, enemy pursuit and the full story are still pending.
 
-New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md), 36-slot chests and 27 locations outside the mine floors. Players can [meet eleven indoor residents](docs/resident-schedule.md#english), [talk, give gifts and keep individual friendships](docs/resident-interactions.md#english), [shop for selected goods](docs/retail.md), catch 19 fish species with a Bamboo Pole, tend crops, ship goods and sleep together. Existing saves keep their sites and chest sizes. Vanilla save imports are unsupported.
+New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md), 36-slot chests and 27 locations outside the mine floors. Players can [meet eleven indoor residents](docs/resident-schedule.md#english), [talk, give birthday gifts and check friendships with `!friends`](docs/resident-interactions.md#english), [shop for selected goods](docs/retail.md), catch 19 fish species with a Bamboo Pole, tend crops, ship goods and sleep together. Existing saves keep their sites and chest sizes. Vanilla save imports are unsupported.
 
 **Quests and orders (experimental)** — Use `!quest` for personal work or `!order` for team deliveries, harvesting, fishing and mine combat. Use `!mail` for next-day supplies from farmhands. See the [task guide](docs/task-board.md#en) for deadlines, rewards and mailing instructions.
 

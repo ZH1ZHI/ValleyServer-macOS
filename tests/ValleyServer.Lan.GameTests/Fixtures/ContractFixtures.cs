@@ -8,6 +8,11 @@ internal static class ContractFixtures
         Directory.CreateDirectory(path);
         // Only the independent host's own numeric contract goes into this
         // temporary file. The game compares it against its installed menu.
+        File.WriteAllLines(Path.Combine(path, "suggested-gifts"), ResidentProfile.All.Select(profile =>
+        {
+            var gift = LobbyProtocol.SuggestedGift(profile);
+            return $"{profile.Name}/{gift.Id}/{profile.PreferredPoints}";
+        }));
         File.WriteAllLines(Path.Combine(path, "standard-bundles"), StandardBundles.All.Select(b =>
         {
             string slots = b.Price > 0 ? $"-1 {b.Price} {b.Price}" :

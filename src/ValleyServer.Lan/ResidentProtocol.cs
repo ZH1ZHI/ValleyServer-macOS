@@ -96,7 +96,7 @@ internal sealed class ResidentBook
     {
         if (add) { w.Write((byte)0); w.Write("StardewValley.Friendship"); }
         else w.Fields(11, 0, 1, 2, 3, 4);
-        w.Write(state.Points);
+        w.Write(ResidentProfile.Find(state.Name)?.ClientPoints(state.Points) ?? state.Points);
         w.Write(state.GiftsThisWeek);
         w.Write(state.Gifted ? 1 : 0);
         if (add) WriteDate(w, state.LastGiftDay, clock);

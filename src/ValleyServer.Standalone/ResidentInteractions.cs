@@ -49,14 +49,24 @@ public sealed partial class ServerEngine
         var bond = _bonds.FirstOrDefault(b => b.PlayerId == id && b.Other == other) ?? new(id, other);
         if (request.GiftSlot is int slot)
         {
-            if (!bond.CanGift(_calendar.DayId)) return Reject(ErrorCode.PurchaseLimit);
+            var profile = ResidentProfile.Find(resident.Name);
+            bool birthday = profile?.IsBirthday(_calendar) == true;
+            if (!bond.CanGift(_calendar.DayId) && (!birthday || bond.LastGiftDay == _calendar.DayId))
+                return Reject(ErrorCode.PurchaseLimit);
             var bag = _inventories[InventoryModel.BackpackId(id)];
             if (slot < 0 || slot >= bag.Slots.Length || slot != bag.ActiveSlot ||
                 bag.Slots[slot] is not { Instance: null } item) return Reject(ErrorCode.InvalidSlot);
             var paid = ConsumeResource(id, slot, request.BackpackVersion, item.DefinitionId, 1,
                 $"gift:{resident.Key:N}", out var flow);
             if (paid.Kind != ResultKind.Applied) return paid;
-            SetBond(bond, bond.Gift(_calendar.DayId), "gift");
+            var updated = bond.Gift(_calendar.DayId);
+            // Persist the ordinary two-slot quota even after the birthday
+            // exception. LastGiftDay still prevents a repeat on that day.
+            SetBond(bond, updated with
+            {
+                WeeklyGifts = Math.Min(2, updated.WeeklyGifts),
+                Points = Math.Min(100, bond.Points + (profile?.GiftPoints(item, birthday) ?? 10))
+            }, "gift");
             Personal(id, new GiftGiven(id, resident.Key, item with { Quantity = 1 }, flow, _calendar.DayId));
             return paid;
         }
