@@ -3,6 +3,54 @@ using static FarmFixture;
 
 internal static class MarketCropTests
 {
+    public static async Task ScytheRace()
+    {
+        var initial = StandardBundles.WithDefinitions(InitialWorld.Create());
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: initial);
+        var a = await CropTests.Setup(e, "seed-477", "fertilizer");
+        await Apply(e, new PlantCrop(a, CropTests.Tile, 5, 7, 1, 1));
+
+        async Task<CultivateFarm> Request(Guid session)
+        {
+            var epoch = (await Actor(e, session)).MovementEpoch;
+            return new(session, epoch, FarmOperation.Scythe, [new(CropTests.Tile, (await CropTests.Soil(e)).Version)], 12);
+        }
+        async Task Equip(Guid session, int player)
+        {
+            await Host(e.IssueScytheAsync(session, (await Actor(e, session)).MovementEpoch, 12));
+            var bag = Backpack(await Snapshot(e), player);
+            int slot = Array.FindIndex(bag.Slots.ToArray(), i => i?.DefinitionId == "scythe");
+            await Apply(e, new SelectActiveItem(session, slot, bag.Version));
+        }
+        await RejectWith(e, await Request(a), ErrorCode.InvalidTool);
+        await Equip(a, 1);
+        await RejectWith(e, await Request(a), ErrorCode.CropNotMature);
+        for (int i = 0; i < 6; i++)
+        {
+            await e.DrainOutboundAsync(a);
+            await CropTests.Next(e);
+        }
+        await Travel(e, a, "Farm");
+        var b = await JoinFarm(e, 2);
+        await Travel(e, b, "Farm");
+        await Equip(b, 2);
+        var first = await Request(a);
+        var rival = await Request(b);
+        await RejectWith(e, first with { ExpectedMovementEpoch = first.ExpectedMovementEpoch + 1 }, ErrorCode.StaleUpdate);
+        await RejectWith(e, first with { Targets = [first.Targets[0], first.Targets[0]] }, ErrorCode.InvalidPayload);
+        var attempts = await Task.WhenAll(e.ExecuteAsync(first), e.ExecuteAsync(rival));
+        Require(attempts.Count(r => r.Kind == ResultKind.Applied) == 1, "scythe race");
+        var after = await Snapshot(e);
+        Require(after.Entities!.Soil.Single().Crop == null &&
+            after.ItemFlows!.Count(f => f.RuleReference.StartsWith("harvest:", StringComparison.Ordinal)) == 1 &&
+            after.Players.SelectMany(p => Backpack(after, p.Id).Slots)
+                .Single(s => s?.DefinitionId == "cc-250") is { Quantity: 1, Quality: ItemQuality.Silver },
+            "race changed quality or paid twice");
+        await RejectWith(e, first, ErrorCode.InvalidCrop);
+        await using var reopened = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: after);
+        Require((await CropTests.Soil(reopened)).Crop == null, "restored a harvested plant");
+    }
+
     public static async Task Seasons()
     {
         var expected = new (int Seed, int Product, int Days, int Repeat, int Quantity, int Price)[]

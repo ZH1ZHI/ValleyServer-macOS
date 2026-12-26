@@ -18,7 +18,7 @@
 
 ### 1. 种植和树木
 
-- 春季开垦、播种、浇水。新档防风草需要四个生长日，青豆需要十个，之后每三天再收。收割类作物可站到旁边用 `!harvest X Y`。再生作物每轮重新计算施肥天数。
+- 春季开垦、播种、浇水。新档防风草需要四个生长日，青豆需要十个，之后每三天再收。小麦、甘蓝、未碾米和种植的纤维可直接挥镰收割，也可站在作物旁输入 `!harvest X Y`。再生作物每轮重新计算施肥天数。
 - 50 种播种配置包含季节作物、四季野种、特殊种子和 1.6 新增种子。杂货店按季节与年份供货。另有沙漠绿洲、春 13 日镇上摊位、春夏旅行货车、姜岛兑换和 [采集点](#reference)。远古种子可由种子生产器低概率产出，咖啡豆可由灰尘精灵掉落。齐豆有种植数据，尚未开放获取它的任务。每次播种野种时，服务端从对应季节的采集物中选定产物，重登后保持不变。
 - 在杂货店买树苗，例如 `!buy 633 1` 买苹果树。用手中树苗在农场种下，周围八格保持空旷，两棵果树中心至少沿一个方向相隔三格。正常生长 28 晚后按季结果，最多挂三枚，摇树收取。支持樱桃、杏、橙、桃、石榴、苹果、香蕉和芒果。
 - 茶水间修复后从农场 (30, 16) 附近进入温室。温室作物能跨季生长，室外降雨不会浇到室内。仙人掌种在温室，果树种在农场。
@@ -46,7 +46,9 @@
 
 **铺草**　在皮埃尔的杂货店买 100g 的草籽（物品 297），走到农场动物门附近，选中后在相邻空地上使用一次。1,000g 的同名配方暂未接入。非冬季每个原有草丛每夜最多向相邻空格扩散一格。联机农场最多保留 256 格牧草，铺设失败会同步服务端背包。旧档缺少物品定义时，先按下文说明在副本上执行 `--extend-farm`。
 
-**割草**　在农场输入 `!scythe` 领取一把普通镰刀，每位玩家限领一次，需要一个空槽。装备后在草旁使用，同一次挥动可削减多格草的密度。完整草丛需割四次，重启后保留剩余密度。此操作清理草地，不产干草或纤维。作物收割继续使用 `!harvest X Y`。
+**镰刀**　在农场输入 `!scythe` 领取一把普通镰刀，每位玩家限领一次，需要一个空槽。装备后在草旁使用，同一次挥动可削减多格草的密度。完整草丛需割四次，重启后保留剩余密度。清理牧草不产干草或纤维。
+
+**收割**　在农场或温室里选中镰刀，走到成熟的小麦、甘蓝、未碾米或纤维旁挥动。每次可收多格。服务端按实际作物和施肥记录结算，产物直接进背包。小麦、甘蓝、未碾米每格一份，纤维每格四份。客户端可能临时画出干草或混合种子，独立服不会发放这些随机副产物。背包空间容纳不下整次收成时，作物会保留，腾出空间后再试。
 
 **放牧**　在非冬季的晴天或有风天气打开动物门。08:00 至 17:00 前，未施工的鸡舍和畜棚会依次放出动物。每过十个游戏分钟，动物在门前六格范围内走一步，绕开建筑、玩家、作物和障碍物，寻找可达的牧草。吃掉一格即算当天已进食，已吃过干草的动物不再消耗牧草。站在舍内输入 `!animals` 可查室外位置。室外可以抚摸，产蛋和食槽仍留在舍内。
 
@@ -142,7 +144,7 @@ Stand near the target or the open shop counter. Finish inventory or shop transac
 
 ### 1. Crops, fruit and tappers
 
-- Till, plant and water in spring. A new farm needs four growing days for parsnips and ten for beans, then three per bean regrowth. Stand beside scythe crops and use `!harvest X Y`. Fertilizer coverage starts over for each regrowth cycle.
+- Till, plant and water in spring. A new farm needs four growing days for parsnips and ten for beans, then three per bean regrowth. Use the scythe on wheat, kale, unmilled rice and planted fiber. You can also stand next to a crop and enter `!harvest X Y`. Fertilizer coverage starts over for each regrowth cycle.
 - The 50 planting profiles include wild seeds, specialist crops and the four seasonal additions from 1.6. Shop availability depends on the season and year. Other sources include the Oasis, the spring 13 stall, the traveling cart, island trades and ground pickups. The seed maker can occasionally produce an ancient seed. Dust sprites can drop coffee beans. Qi beans have planting data but no quest source yet. The host chooses a seasonal forage item when you sow each wild seed. Reconnecting preserves that choice.
 - Buy a sapling at the general store, for example `!buy 633 1` for apple. Plant on the farm and leave the eight surrounding tiles clear. Space fruit trees at least three tiles apart on one axis. After 28 unobstructed nights, trees bear fruit in season and hold up to three fruit each. Shake to collect. Cherry, apricot, orange, peach, pomegranate, apple, banana and mango are supported.
 - After the Pantry is restored, enter the greenhouse near (30, 16) on the farm. Crops survive season changes. Rain does not water them. Grow cactus inside and fruit trees outside on the farm.
@@ -170,7 +172,9 @@ Each portion feeds one unfed animal in that room. The trough slot stays occupied
 
 **Planting grass**　Buy Grass Starter (item 297, 100g) from Pierre. Use it on an adjacent empty farm tile near an animal door. The 1,000g recipe is unsupported. Outside winter each existing patch can spread to one adjacent tile overnight. LAN farms allow up to 256 patches. A rejected placement restores the authoritative inventory. If an older save lacks the item definition, use `--extend-farm` on a copy as described below.
 
-**Clearing grass**　Type `!scythe` on the farm with a free slot. Each player can claim one regular scythe. Equip it and swing beside the grass to thin one or more patches. A full patch takes four cuts. Partial cuts survive a restart. Clearing grass awards no hay or fiber. Continue to use `!harvest X Y` for crops.
+**Scythe**　Type `!scythe` on the farm with a free slot. Each player can claim one regular scythe. Equip it and swing beside the grass to thin one or more patches. A full patch takes four cuts. Partial cuts survive a restart. Clearing grass awards no hay or fiber.
+
+**Harvesting**　Swing beside mature wheat, kale, unmilled rice or planted fiber on the farm or in the greenhouse. One swing can cover several tiles. The host calculates yield and quality from the planted crops and fertilizer history and puts the harvest directly in your backpack. Each tile yields one crop or four fiber. The client can briefly show hay or mixed seeds. This build omits those random byproducts. If the whole harvest cannot fit, the plants stay in place. Free space and try again.
 
 **Grazing**　Open the animal door on a sunny or windy day outside winter. From 08:00 until 17:00, animals can leave a completed coop or barn one at a time. Each ten-minute game tick moves them one tile within six tiles of the door. They avoid players, crops, buildings and obstacles and seek reachable grass. One patch feeds one animal for the day. A hay meal prevents a second meal. Use `!animals` inside to see outdoor positions. Pet animals outside and collect eggs or refill troughs inside.
 

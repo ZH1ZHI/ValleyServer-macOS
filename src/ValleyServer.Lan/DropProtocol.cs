@@ -2,6 +2,8 @@ using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
 
+internal readonly record struct CropEffect(Guid Key, NetVersion Creation);
+
 internal sealed record DropDelta(NetVersion Clock, Guid Key, NetVersion Creation, ItemHint? Item)
 {
     public static DropDelta? Read(ReadOnlySpan<byte> data, long playerId, FarmScene scene = default)
@@ -31,15 +33,49 @@ internal sealed record DropDelta(NetVersion Clock, Guid Key, NetVersion Creation
         if (r.Count(1) != 0)
         {
             if (operation != NetEdit.Add || !r.Take(16).SequenceEqual(bytes) || r.Version() != created) return null;
-            var motion = r.Block();
-            if (motion.Boolean()) return null;
-            var values = motion.Block();
-            var mask = values.Fields(19);
-            if (!motion.End || !mask.Only(0, 4, 16, 17) || !mask.Has(0)) return null;
-            // Motion is client presentation. Never forward its bytes or take a position from it.
-            values.Take(values.Left);
+            if (!ReadMotion(ref r)) return null;
         }
         return r.Valid ? new(clock, key, created, hint) : null;
+    }
+
+    private static bool ReadMotion(ref NetReader r)
+    {
+        var motion = r.Block();
+        if (motion.Boolean()) return false;
+        var values = motion.Block();
+        var mask = values.Fields(19);
+        if (!motion.End || !mask.Only(0, 4, 16, 17) || !mask.Has(0)) return false;
+        // Motion is client presentation. Never forward its bytes or take a position from it.
+        values.Take(values.Left);
+        return r.Valid;
+    }
+
+    // A local scythe can predict several falling objects per plant. Only
+    // their temporary keys are needed to retire the animations. They do not
+    // create drops or determine yield, inventory, quality or experience.
+    internal static CropEffect[]? ReadHarvest(ref NetReader r, long player, NetVersion clock, int plants)
+    {
+        int count = r.Count(plants * 8);
+        if (!r.Valid || count == 0) return null;
+        var effects = new CropEffect[count];
+        var keys = new Dictionary<Guid, NetVersion>();
+        for (int i = 0; i < count; i++)
+        {
+            if (r.Boolean() || r.Take(16) is not { Length: 16 } bytes) return null;
+            var key = new Guid(bytes);
+            var version = r.Version();
+            if (!r.Valid || key == Guid.Empty || version.Client == 0 ||
+                version.Client > clock.Client || version.Host > clock.Host || !keys.TryAdd(key, version) ||
+                !LobbyProtocol.ReadDrop(ref r, player, out var item) ||
+                item?.Id is not ("cc-250" or "cc-262" or "cc-271" or "fiber" or "cc-178" or "cc-770"))
+                return null;
+            effects[i] = new(key, version);
+        }
+        int updates = r.Count(count);
+        for (int i = 0; i < updates; i++)
+            if (r.Take(16) is not { Length: 16 } bytes || !keys.Remove(new Guid(bytes), out var version) ||
+                version != r.Version() || !ReadMotion(ref r)) return null;
+        return r.Valid ? effects : null;
     }
 }
 
@@ -138,6 +174,25 @@ internal static partial class LobbyProtocol
         var item = new NetReader(r.Take(length));
         return ReadHint(ref item, default, out hint) && hint != null && r.Valid;
     }
+
+    internal static byte[] ClearHarvestEffects(string location, CropEffect[] effects, NetVersion clock) =>
+        Frame(6, w =>
+        {
+            w.Write(false);
+            w.Write(location);
+            w.Root(clock, root =>
+            {
+                root.Fields(ClientMap.Supported[location].FieldCount, 21);
+                root.Write7BitEncodedInt(effects.Length);
+                foreach (var effect in effects)
+                {
+                    root.Write(true);
+                    root.Write(effect.Key.ToByteArray());
+                    effect.Creation.Write(root);
+                }
+                root.Write7BitEncodedInt(0);
+            });
+        }, HostId);
 
     internal static byte[] DropUpdate(Guid key, WorldDropState? drop, NetVersion created, NetVersion clock,
         FarmScene scene = default) => Frame(6, w =>

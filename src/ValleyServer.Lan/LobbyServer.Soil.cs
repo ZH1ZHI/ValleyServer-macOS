@@ -47,6 +47,13 @@ internal sealed partial class LobbyServer
         if (session.Field(actor.LocationId) is not { } farm) return true;
         var change = changes[0];
         if (!farm.Clock.Accept(change.Tick, change.Host)) return true;
+        if (change.HarvestEffects.Length != 0)
+        {
+            if (actor.LocationId == "Farm" && change.HarvestEffects.Any(effect => session.Farm.Drops.TryGet(effect.Key, out _)))
+                return await RefreshFarmAsync(source, session, actor);
+            if (!farm.Clock.Send(tick => Send(source, LobbyProtocol.ClearHarvestEffects(actor.LocationId,
+                    change.HarvestEffects, new(tick, farm.Clock.Received ?? 0))))) return false;
+        }
         // Match both the lifetime of the dictionary reference and the latest
         // content sent on that key. A stale clear must not erase newer fertilizer.
         if (!change.Add)
@@ -55,7 +62,7 @@ internal sealed partial class LobbyServer
             {
                 bool matches = farm.Tiles.TryGet(entry.Tile, out var known) && known.Creation == entry.Version;
                 if (matches && entry.Host >= known.LastSent) continue;
-                if (!matches && changes.Length == 1) return true;
+                if (!matches && changes.Length == 1 && change.HarvestEffects.Length == 0) return true;
                 session.CorrectPlayer = true;
                 return await RefreshFarmAsync(source, session, actor);
             }
@@ -86,6 +93,7 @@ internal sealed partial class LobbyServer
         {
             var operation = first.Action switch
             {
+                FarmAction.Harvest when first.HarvestEffects.Length != 0 => FarmOperation.Scythe,
                 FarmAction.Harvest => FarmOperation.Harvest,
                 FarmAction.ClearFertilizer => FarmOperation.RemoveFertilizer,
                 _ => FarmOperation.ApplyItem

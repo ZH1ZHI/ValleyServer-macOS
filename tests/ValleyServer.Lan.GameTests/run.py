@@ -21,7 +21,7 @@ from farm_snapshot import check, read_snapshot
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
-P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", "workshop",
+P1_CASES = ("field", "cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
 LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu-goat", "menu-sheep",
                    "menu-pig", "animal-separate", "animal-race")
@@ -519,6 +519,16 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [30, 0]
               and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 3,
               "barn harvest, ownership, experience, quality, tools or ledger")
+    elif case in ("cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor"):
+        product = {"cut-rice": "cc-271", "cut-wheat": "cc-262", "cut-fiber": "fiber",
+                   "cut-indoor": "fiber"}.get(case, "cc-250")
+        full = case == "cut-full"
+        total = 0 if full else (8 if product == "fiber" else 2)
+        check(count("scythe") == [1, int(case == "cut-race")] and count(product) == [total, 0]
+              and not entities["Drops"] and count("cc-178") == [0, 0] and count("cc-770") == [0, 0]
+              and len(entities["Soil"]) == 2 and all(bool(t.get("Crop")) == full for t in entities["Soil"])
+              and sum(f["RuleReference"].startswith("harvest:") for f in world["ItemFlows"]) == (0 if full else 2),
+              "non-atomic crop removal, incorrect harvest or extra drops")
     elif case == "scythe":
         check(count("scythe") == [1, 0] and count("fiber") == [0, 0]
               and not any(n["Kind"] == 0 for n in entities["Resources"])

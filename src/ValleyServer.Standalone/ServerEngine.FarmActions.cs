@@ -27,6 +27,9 @@ public sealed partial class ServerEngine
         var player = _players[actor.PlayerId];
         var bag = _inventories[InventoryModel.BackpackId(player.Id)];
         int count = Math.Min(visible, bag.Slots.Length);
+        if (operation == FarmOperation.Scythe && (bag.ActiveSlot is not int held || held >= count ||
+            bag.Slots[held] is not { DefinitionId: "scythe", Instance.Durability: > 0 }))
+            return Reject(ErrorCode.InvalidTool);
         var plans = new List<SoilPlan>(targets.Length);
         var visited = new HashSet<Position>();
         foreach (var (target, version) in targets)
@@ -44,9 +47,11 @@ public sealed partial class ServerEngine
                     ? new PlantCrop(session, target, slot, bag.Version, epoch, version)
                     : new ApplyFertilizer(session, target, slot, bag.Version, epoch, version);
             }
-            else if (operation == FarmOperation.Harvest)
+            else if (operation is FarmOperation.Harvest or FarmOperation.Scythe)
             {
-                if (tile.Crop is not { } crop) return Reject(ErrorCode.InvalidCrop);
+                if (tile.Crop is not { } crop || operation == FarmOperation.Scythe &&
+                    crop.SeedId is not ("seed-477" or "seed-483" or "seed-273" or "seed-885"))
+                    return Reject(ErrorCode.InvalidCrop);
                 var definition = _itemDefinitions[crop.SeedId].Crop!;
                 int slot = FindReceiveSlot(bag, new(crop.CropId, definition.Yield, crop.HarvestQuality), count);
                 if (slot < 0) return Reject(ErrorCode.InventoryFull);

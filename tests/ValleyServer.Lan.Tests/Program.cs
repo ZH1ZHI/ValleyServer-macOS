@@ -37,6 +37,13 @@ if (args is ["--history-restarts"])
     await RotationTests.RestartProcesses();
     return;
 }
+if (args is ["--cut"])
+{
+    CropSweepTests.Decode();
+    await CropProtocolTests.Run();
+    await DropProtocolTests.Run();
+    return;
+}
 if (args is ["--guide"])
 {
     await SocialTests.Run();
@@ -83,6 +90,7 @@ if (args is ["--menus"])
 }
 if (args is ["--p1"])
 {
+    CropSweepTests.Decode();
     await CropProtocolTests.Run();
     await OrchardTests.Run();
     await GrassStarterTests.Run();
@@ -163,6 +171,7 @@ BindingTests.Run();
 PlayerProtocolTests.Run();
 BackpackProtocolTests.Run();
 await CraftingProtocolTests.Run();
+CropSweepTests.Decode();
 await CropProtocolTests.Run();
 await OrchardTests.Run();
 await GrassStarterTests.Run();

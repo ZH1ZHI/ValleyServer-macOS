@@ -6,6 +6,90 @@ using StardewValley.TerrainFeatures;
 
 internal sealed partial class Pair
 {
+    private static string CutCrops(int port, Pair a, Pair b, string scenario)
+    {
+        string product = scenario switch
+        {
+            "cut-rice" => "271", "cut-wheat" => "262", "cut-fiber" or "cut-indoor" => "771", _ => "250"
+        };
+        bool indoor = scenario == "cut-indoor", race = scenario == "cut-race";
+        string area = indoor ? "Greenhouse" : null;
+        Contracts.PrepareMining();
+        a.Join(port, 1, area);
+        b.Join(port, 2, area);
+        b.Peer(1);
+        a.Peer(2);
+        var row = indoor ? new[] { new Vector2(10, 17), new Vector2(11, 17) } :
+            new[] { new Vector2(60, 18), new Vector2(61, 18) };
+        GameLocation MapOf(Pair who) => (indoor ? who.outside : who.scene).Value;
+        HoeDirt Dirt(Pair who, Vector2 tile) => (HoeDirt)MapOf(who).terrainFeatures[tile];
+        void Receive(Pair who) => who.ReceiveLocation(indoor ? who.outside : who.scene);
+        void Equip(Pair who, Pair observer)
+        {
+            if (!indoor)
+            {
+                who.Board("!scythe", "Issued");
+                who.ReceiveBag();
+            }
+            who.Actor.CurrentToolIndex = 9;
+            who.SendBag();
+            who.ReceiveBag();
+            observer.PeerEdit(who.id);
+        }
+
+        void Swing(Pair who)
+        {
+            who.Activate();
+            var map = Game1.currentLocation = who.Actor.currentLocation = MapOf(who);
+            var scythe = (StardewValley.Tools.MeleeWeapon)who.Actor.CurrentTool;
+            scythe.lastUser = who.Actor;
+            who.Actor.Position = new Vector2((indoor ? 9 : 59) + who.id, indoor ? 18 : 17) * 64;
+            who.Actor.FacingDirection = indoor ? 0 : 2;
+            foreach (var tile in row)
+            {
+                var soil = Dirt(who, tile);
+                Require(soil.crop?.indexOfHarvest.Value == product &&
+                    soil.crop.GetHarvestMethod().ToString() == "Scythe", "ripe scythe crop in field");
+                Require(!soil.performToolAction(scythe, 0, tile) && soil.crop == null, "scythe harvest");
+            }
+            Require(map.debris.Count > 0, "client predicted a harvest");
+            if (indoor) who.Send(6, w => { w.Write(false); w.Write(area); who.outside.Write(w); });
+            else who.SendFarm();
+        }
+
+        Equip(a, b);
+        if (race) Equip(b, a);
+        Swing(a);
+        Receive(a);
+        Require(MapOf(a).debris.Count == 0, "removed client-only harvest predictions");
+        if (scenario == "cut-full")
+        {
+            a.scene = a.ReceiveMap(false);
+            a.ReceiveBag();
+            Require(row.All(t => Dirt(a, t).crop != null && Dirt(b, t).crop != null) &&
+                a.Map.debris.Count == 0, "full bag lost a crop");
+            return "full backpack restores both crops without duplicate drops";
+        }
+        foreach (var _ in row) Receive(a);
+        a.ReceiveBag();
+        // Deliberately leave A's edits queued for B to force a stale second
+        // swing with genuine client-generated keys and creation versions.
+        if (race) Swing(b);
+        foreach (var _ in row) Receive(b);
+        if (race)
+        {
+            Receive(b);
+            b.scene = b.ReceiveMap(false);
+            b.ReceiveBag();
+        }
+        foreach (var viewer in new[] { a, b })
+            Require(row.All(t => Dirt(viewer, t).crop == null) && MapOf(viewer).debris.Count == 0, "shared harvest");
+        Require(a.Actor.Items[10]?.QualifiedItemId == "(O)" + product &&
+            a.Actor.Items[10].Stack == (product == "771" ? 8 : 2) &&
+            !b.Actor.Items.Any(i => i?.QualifiedItemId == "(O)" + product), "exact server harvest");
+        return "native scythe on two mature crops " + scenario;
+    }
+
     private static string Scythe(int port, Pair a, Pair b)
     {
         Contracts.PrepareMining();

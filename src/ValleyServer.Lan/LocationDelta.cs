@@ -9,6 +9,7 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
     FarmAction Action, bool Wet = false, string? Input = null)
 {
     public DropDelta? DigPrediction { get; init; }
+    public CropEffect[] HarvestEffects { get; init; } = [];
     public bool Add => Action == FarmAction.Till;
 
     public static LocationDelta? Read(ReadOnlySpan<byte> data, long player) =>
@@ -21,13 +22,17 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
         var fields = r.Root(ClientMap.Supported[location].FieldCount, out var clock);
         if (!fields.Has(19) || !fields.Only(19, 21, 22)) return null;
         var changes = ReadEntries(ref r, clock);
-        if (changes == null || location == "Greenhouse" &&
-            (fields.Has(21) || changes.Any(c => !WarpRequest.InBounds(location, c.Tile)))) return null;
+        if (changes == null || location == "Greenhouse" && changes.Any(c => !WarpRequest.InBounds(location, c.Tile)))
+            return null;
         if (fields.Has(21))
         {
-            if (changes is not [{ Action: FarmAction.Till } change] ||
-                DropDelta.ReadDebris(ref r, player, clock, change.Tile) is not { } prediction) return null;
-            changes[0] = change with { DigPrediction = prediction };
+            if (location == "Farm" && changes is [{ Action: FarmAction.Till } change] &&
+                DropDelta.ReadDebris(ref r, player, clock, change.Tile) is { } prediction)
+                changes[0] = change with { DigPrediction = prediction };
+            else if (changes[0].Action == FarmAction.Harvest &&
+                DropDelta.ReadHarvest(ref r, player, clock, changes.Length) is { } effects)
+                changes[0] = changes[0] with { HarvestEffects = effects };
+            else return null;
         }
         if (fields.Has(22) && !SkipAudio(ref r)) return null;
         return r.End ? changes : null;
