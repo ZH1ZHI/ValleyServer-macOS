@@ -298,10 +298,10 @@ internal sealed partial class Pair : IDisposable
         a.Peer(2);
         var can = (WateringCan)b.Actor.Items[3];
         Require(can.WaterLeft == 0, "empty can");
-        can.WaterLeft = 40;
+        can.WaterLeft = can.waterCanMax;
         b.SendBag();
         b.ReceiveBag();
-        Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 6, "server can capacity");
+        Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 40, "server can capacity");
 
         void Deposit()
         {
@@ -344,7 +344,7 @@ internal sealed partial class Pair : IDisposable
         b.ReceiveBag();
         a.ReceiveFarm();
         Require(((HoeDirt)a.Map.terrainFeatures[tile]).state.Value == 1 &&
-            b.Actor.Stamina == 268 && ((WateringCan)b.Actor.Items[3]).WaterLeft == 5, "watering");
+            b.Actor.Stamina == 268 && ((WateringCan)b.Actor.Items[3]).WaterLeft == 39, "watering");
         Console.WriteLine("CHECK join, peer, refill, shipping, till and watering");
         a.Actor.CurrentToolIndex = 9;
         a.SendBag();
@@ -379,7 +379,7 @@ internal sealed partial class Pair : IDisposable
                 "restart roster");
         }
         Require(a.Actor.Items[0].Stack == 7 && a.Actor.Items[9].Stack == 1 && a.Actor.CurrentToolIndex == 9 &&
-            b.Actor.Items[0].Stack == 10 && b.Actor.Items[9] == null && ((WateringCan)b.Actor.Items[3]).WaterLeft == 5,
+            b.Actor.Items[0].Stack == 10 && b.Actor.Items[9] == null && ((WateringCan)b.Actor.Items[3]).WaterLeft == 39,
             "restart inventory or tool charge");
         Console.WriteLine("PASS loopback pair after server restart and reverse login order");
     }

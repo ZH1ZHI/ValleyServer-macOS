@@ -35,8 +35,9 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
             ReusableFarmTools = true, UseRosterCapacity = true, MaxPlayers = LobbySnapshot.MaxPlayers
         }, initialWorld);
 
-    // Caller holds the LAN directory lock. Preserve existing definitions and all
-    // player and world state. The store validates and retains the previous snapshot.
+    // Caller holds the LAN directory lock. Only --extend-farm updates the old
+    // six-use starter definition. Keep the charge and identity of every can.
+    // The store validates and retains the previous snapshot.
     public static async Task ExtendMapsAsync(ISnapshotStore store, bool supplies = false)
     {
         var load = await store.LoadWithMetadataAsync();
@@ -51,6 +52,15 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
         bool changed = false;
         if (supplies)
         {
+            var catalog = upgraded.Entities!.ItemDefinitions;
+            if (catalog.FirstOrDefault(item => item.Id == "watering-can") is
+                { Name: "Sample watering can", WaterCapacity: 6 } oldCan)
+            {
+                upgraded = upgraded with { Entities = upgraded.Entities with
+                {
+                    ItemDefinitions = catalog.Replace(oldCan, oldCan with { WaterCapacity = StarterWaterCapacity })
+                } };
+            }
             for (int i = 0; i < locations.Length; i++)
             {
                 var l = locations[i];
@@ -76,6 +86,10 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
     }
 
     // Existing saves keep their resume positions. These outdoor spawns are for new LAN worlds only.
+    // The unmodified client fills an ordinary can to 40. Installed farms
+    // continue to use their own item definitions until explicitly extended.
+    internal const int StarterWaterCapacity = 40;
+
     public static WorldSnapshot NewFarm(WalletMode mode = WalletMode.Shared, int playerCount = DefaultPlayers)
     {
         var world = StandardBundles.WithDefinitions(InitialWorld.Create(playerCount: playerCount));
@@ -99,6 +113,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
                     "turnip-seed" => item with { Crop = new("turnip", [0], [1, 1, 1, 1]) },
                     "bean-seed" => item with { Crop = new("bean", [0], [1, 1, 1, 3, 4], RegrowDays: 3) },
                     "chest" => item with { ChestCapacity = ChestTransfer.Limit },
+                    "watering-can" => item with { WaterCapacity = StarterWaterCapacity },
                     _ => item
                 }).ToImmutableArray(),
                 Inventories = world.Entities.Inventories.Select(bag => bag.Id switch
@@ -109,7 +124,7 @@ internal sealed record LobbySnapshot(Calendar Calendar, ImmutableArray<FarmhandP
                     },
                     var id when backpacks.Contains(id) => bag with { Slots = bag.Slots
                         .SetItem(2, new("tool", 1, Instance: new(Guid.NewGuid())))
-                        .SetItem(3, new("watering-can", 1, Instance: new(Guid.NewGuid(), Charge: 6)))
+                        .SetItem(3, new("watering-can", 1, Instance: new(Guid.NewGuid(), Charge: StarterWaterCapacity)))
                         .SetItem(5, new("turnip-seed", 10))
                         .SetItem(6, new("bean-seed", 3))
                         .SetItem(7, new("fertilizer", 5))

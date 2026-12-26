@@ -71,7 +71,7 @@ internal static class CompoundTests
         lan.Send(1, mixed);
         lan.Send(1, mixed);
         var movement = await lan.Expect(2, 0, 1);
-        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 40);
         var view = await engine.InspectAsync();
         var player = view.OnlinePlayers.Single(p => p.PlayerId == 1);
         var state = (await engine.GetPrivatePlayerStateAsync(player.SessionId, 1))!;

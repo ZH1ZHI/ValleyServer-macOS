@@ -143,10 +143,10 @@ internal sealed partial class Pair
                 if (can.WaterLeft == 0)
                 {
                     Approach(b, 71, 27, 0);
-                    can.WaterLeft = 40;
+                    can.WaterLeft = can.waterCanMax;
                     b.SendBag();
                     b.ReceiveBag();
-                    Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 6, "refill");
+                    Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 40, "refill");
                 }
                 NearPlant(b, crop);
                 int before = ((WateringCan)b.Actor.Items[3]).WaterLeft;

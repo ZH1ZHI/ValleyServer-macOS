@@ -339,7 +339,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
             t = soil[59 + n, 18]
             check(t["IsWet"] and t["Crop"]["SeedId"] == seed and t["Crop"]["PlayerId"] == n
                   and t["Fertilizer"]["ItemId"] == fertilizer, "Saved crop")
-            check(bags[f"player:{n}"][3]["Instance"]["Charge"] == 5
+            check(bags[f"player:{n}"][3]["Instance"]["Charge"] == 39
                   and players[n]["Vitals"]["Stamina"] == 266, "Tool costs")
         check(count("turnip-seed") == [9, 10] and count("bean-seed") == [3, 2]
               and count("fertilizer") == [4, 5] and count("retaining-soil") == [3, 2], "Planting costs")
@@ -601,7 +601,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         check(count("wood") == [10, 10] and len(entities["Soil"]) == 1 and entities["Soil"][0]["IsWet"] and
               (entities["Soil"][0]["Position"]["X"], entities["Soil"][0]["Position"]["Y"]) == (60, 16) and
               [players[n]["Vitals"]["Stamina"] for n in (1, 2)] == [260, 264] and
-              bags["player:2"][3]["Instance"]["Charge"] == 3 and
+              bags["player:2"][3]["Instance"]["Charge"] == 37 and
               bags["player:1"][2]["Instance"]["Durability"] == 100 and
               bags["player:2"][3]["Instance"]["Durability"] == 100, "Grouped tool accounting")
     elif case == "barriers":
@@ -702,7 +702,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
     elif case in ("pair", "resume"):
         check(count("turnip") == [1, 0] and sum(f["RuleReference"] == "food:turnip" for f in world["ItemFlows"]) == 1,
               "Meal not committed exactly once")
-        check(count("wood") == [7, 10] and bags["player:2"][3]["Instance"]["Charge"] == 5, "Paired items")
+        check(count("wood") == [7, 10] and bags["player:2"][3]["Instance"]["Charge"] == 39, "Paired items")
         check(len(entities["Soil"]) == 1 and not entities["Soil"][0]["IsWet"] and world["Calendar"]["DayId"] == 2
               and all(p["Vitals"]["Stamina"] == 270 for p in players.values()), "Paired morning")
         check(not entities["Drops"] and not world["Shipping"]["Pending"] and world["Wallet"]["Gold"] == {"0": 6}, "Paired payout")

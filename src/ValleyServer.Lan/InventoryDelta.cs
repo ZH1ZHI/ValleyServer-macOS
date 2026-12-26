@@ -70,7 +70,7 @@ internal sealed class InventoryDelta
             else if (backpack && type == 23 && attributes is [0 or 16, 0, 64])
             {
                 if (attributes[0] != 0) body.Boolean();
-                if (body.Int32() != 40 || RefillSlot.HasValue) return false;
+                if (body.Int32() != LobbySnapshot.StarterWaterCapacity || RefillSlot.HasValue) return false;
                 RefillSlot = slot;
             }
             else return false;

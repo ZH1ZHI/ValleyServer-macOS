@@ -360,10 +360,12 @@ internal static class Contracts
         for (int i = 0; i < 20; i++) player.TickTree();
         Check(player.Value.deepestMineLevel == 1, "owner mine depth on join");
         var can = (WateringCan)player.Value.Items[3];
-        Check(can.WaterLeft == 6 && player.Value.Items[0].Stack == 10, "item states");
+        Check(can.WaterLeft == 40 && can.WaterLeft == can.waterCanMax && player.Value.Items[0].Stack == 10,
+            "new can should match the installed client's capacity");
+        can.WaterLeft = 0;
         player.MarkClean();
         player.TickTree();
-        can.WaterLeft = 40;
+        can.WaterLeft = can.waterCanMax;
         using (var output = new BinaryWriter(File.Create("data/refill"))) player.Write(output);
         player.MarkClean();
         player.TickTree();

@@ -119,7 +119,7 @@ internal static class FieldTests
         await lan.Expect(2, 10, 1, true);
         var after = (await engine.InspectAsync()).World;
         Check(after.Entities!.Soil.Where(t => t.IsWet).ToArray() is [{ Position.X: 60 }] &&
-            RetailTests.Bag(after).Slots[3]!.Instance!.Charge == 5 &&
+            RetailTests.Bag(after).Slots[3]!.Instance!.Charge == 39 &&
             after.Players.Single(p => p.Id == 1).Vitals!.Stamina == 268, "cache or replay billed an extra tile");
         Console.WriteLine("PASS adjacent watering ignores cache-only entries, validates mixed keys and bills once");
     }

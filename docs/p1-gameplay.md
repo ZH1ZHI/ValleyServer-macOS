@@ -27,6 +27,7 @@
 
 ### 1. 种植和树木
 
+- 新档每人有一把装满 40 份水的基础水壶。在农场东侧池塘 (71, 28) 的北岸补水，温室内也可在 (10, 7) 附近补水。普通浇水每格消耗一份。
 - 春季开垦、播种、浇水。新档防风草需要四个生长日，青豆需要十个，之后每三天再收。小麦、甘蓝、未碾米和种植的纤维可直接挥镰收割，也可站在作物旁输入 `!harvest X Y`。再生作物每轮重新计算施肥天数。
 - 50 种播种配置包含季节作物、四季野种、特殊种子和 1.6 新增种子。杂货店按季节与年份供货。另有沙漠绿洲、春 13 日镇上摊位、春夏旅行货车、姜岛兑换和 [采集点](#reference)。远古种子可由种子生产器低概率产出，咖啡豆可由灰尘精灵掉落。齐豆有种植数据，尚未开放获取它的任务。每次播种野种时，服务端从对应季节的采集物中选定产物，重登后保持不变。
 - 在杂货店买树苗，例如 `!buy 633 1` 买苹果树。用手中树苗在农场种下，周围八格保持空旷，两棵果树中心至少沿一个方向相隔三格。正常生长 28 晚后按季结果，最多挂三枚，摇树收取。支持樱桃、杏、橙、桃、石榴、苹果、香蕉和芒果。
@@ -73,7 +74,7 @@
 
 ### 旧独立服存档
 
-停服并完整备份整个数据目录。将副本放在解压目录下，首次升级副本时运行 `./start.sh --data ./farm-copy --extend-farm`，之后用 `./start.sh --data ./farm-copy`。该操作追加缺少的定义、地图和可用采集点，不修改原有生长周期，不解锁社区中心、温室、沙漠或姜岛。只想补定义和地图可改用 `--extend-maps`。原版游戏存档与独立服不通用。
+停服并完整备份整个数据目录。将副本放在解压目录下，首次升级副本时运行 `./start.sh --data ./farm-copy --extend-farm`，之后用 `./start.sh --data ./farm-copy`。该操作把旧版默认水壶容量从 6 提到 40，保留原有剩余水量，下次在水源补满即可。它还会追加缺少的定义、地图和可用采集点，不修改原有生长周期，不解锁社区中心、温室、沙漠或姜岛。只想补定义和地图可改用 `--extend-maps`。原版游戏存档与独立服不通用。
 
 <a id="reference"></a>
 ## 指令与配方 / Reference
@@ -162,6 +163,7 @@ Stand near the target or the open shop counter. Finish inventory or shop transac
 
 ### 1. Crops, fruit and tappers
 
+- Each player on a new farm starts with a full 40-use watering can. Refill on the north bank of the eastern pond at (71, 28), or by the water at (10, 7) inside the greenhouse. Regular watering uses one unit per tile.
 - Till, plant and water in spring. A new farm needs four growing days for parsnips and ten for beans, then three per bean regrowth. Use the scythe on wheat, kale, unmilled rice and planted fiber. You can also stand next to a crop and enter `!harvest X Y`. Fertilizer coverage starts over for each regrowth cycle.
 - The 50 planting profiles include wild seeds, specialist crops and the four seasonal additions from 1.6. Shop availability depends on the season and year. Other sources include the Oasis, the spring 13 stall, the traveling cart, island trades and ground pickups. The seed maker can occasionally produce an ancient seed. Dust sprites can drop coffee beans. Qi beans have planting data but no quest source yet. The host chooses a seasonal forage item when you sow each wild seed. Reconnecting preserves that choice.
 - Buy a sapling at the general store, for example `!buy 633 1` for apple. Plant on the farm and leave the eight surrounding tiles clear. Space fruit trees at least three tiles apart on one axis. After 28 unobstructed nights, trees bear fruit in season and hold up to three fruit each. Shake to collect. Cherry, apricot, orange, peach, pomegranate, apple, banana and mango are supported.
@@ -208,4 +210,4 @@ Animals head home at 17:00. Keep the door open until all residents return. A blo
 
 ### Older standalone farms
 
-Stop the server and back up the entire data directory. Put a copy named `farm-copy` beside the launcher and run `./start.sh --data ./farm-copy --extend-farm` once. On later starts use `./start.sh --data ./farm-copy`. This adds missing definitions, maps and eligible supply sites while preserving previous growth schedules and unlock requirements. Use `--extend-maps` for definitions and maps only. Vanilla game saves are incompatible.
+Stop the server and back up the entire data directory. Put a copy named `farm-copy` beside the launcher and run `./start.sh --data ./farm-copy --extend-farm` once. On later starts use `./start.sh --data ./farm-copy`. This raises the legacy starter can capacity from 6 to 40. Existing cans keep their remaining water until you refill. It also adds missing definitions, maps and eligible supply sites while preserving previous growth schedules and unlock requirements. Use `--extend-maps` for definitions and maps only. Vanilla game saves are incompatible.

@@ -402,7 +402,7 @@ events
 
 ## S2 工具储量与水源
 
-示例水壶 `watering-can` 的容量由 `ItemDefinition.WaterCapacity` 配置，初始满水 6 单位。剩余水量保存在 `ItemInstance.Charge`，随该实例转移、丢弃、拾取和存档。普通工具的这两个字段均为空。
+示例水壶 `watering-can` 的容量由 `ItemDefinition.WaterCapacity` 配置，独立引擎样例初始满水 6 单位，LAN 新档为 40 单位。剩余水量保存在 `ItemInstance.Charge`，随该实例转移、丢弃、拾取和存档。普通工具的这两个字段均为空。
 
 - `UseTool` 直接使用消耗 1 单位水，蓄力后消耗 1 加当前蓄力等级。水量、耐久、体力和蓄力结束在同一次提交中结算。水量不足返回 `InsufficientToolCharge`，保留已有蓄力，可先取消再补水。空壶无法开始蓄力。
 - `RefillTool` 指定会话、水源格、背包版本、蓄力版本和移动代次。玩家须手持可用的水壶且未在蓄力，目标须为当前场景内可触及的 `LocationDefinition.WaterSource`。服务端一次补满，体力和耐久不变。满壶返回 `NoChange`，不产生事件。

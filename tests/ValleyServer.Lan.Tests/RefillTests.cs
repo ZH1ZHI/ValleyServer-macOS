@@ -32,6 +32,10 @@ internal static class RefillTests
 
     public static async Task Run()
     {
+        var fresh = LobbySnapshot.NewFarm();
+        Check(fresh.Entities!.ItemDefinitions.Single(d => d.Id == "watering-can").WaterCapacity == 40 &&
+            fresh.Entities.Inventories.Where(b => b.Id.StartsWith("player:", StringComparison.Ordinal))
+                .All(b => b.Slots[3]?.Instance?.Charge == 40), "new characters need a full 40-use can");
         await FarmToolTests.Run();
         var raw = Refill(129, 2);
         Check(FarmerDelta.ReadFrame(raw, 1, 2) is { RefillSlot: 3, CheckState: true, Items: null } &&
@@ -43,7 +47,12 @@ internal static class RefillTests
                 "client charge was accepted");
         Console.WriteLine("PASS refill detection, frame bounds and rejection of arbitrary water edits");
 
-        var world = LobbySnapshot.NewFarm();
+        await CheckCapacity(fresh, 40);
+        await CheckCapacity(FarmToolTests.LegacyCan(fresh), 6);
+    }
+
+    private static async Task CheckCapacity(WorldSnapshot world, int capacity)
+    {
         var entries = world.Entities!;
         var bag = entries.Inventories.Single(b => b.Id == "player:1");
         var can = bag.Slots[3]!;
@@ -64,15 +73,15 @@ internal static class RefillTests
         lan.Send(1, Refill(102, 1));
         PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 0);
         lan.Send(1, Refill(103, 4));
-        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, capacity);
         lan.Send(1, Refill(103, 4));
         lan.Send(1, Refill(104, 5));
-        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, capacity);
         var final = (await engine.InspectAsync()).World;
         var state = final.Entities!.Inventories.Single(b => b.Id == bag.Id);
         Check(state.Slots[3] == can && state.Version == bag.Version + 1 &&
             final.Players[0].Vitals == world.Players[0].Vitals && (await engine.EventsAsync()).Count(e =>
-                e.Payload is ToolChargeChanged { Reason: ToolChargeReason.Refilled, Before: 0, After: 6 }) == 1,
+                e.Payload is ToolChargeChanged { Reason: ToolChargeReason.Refilled, Before: 0, After: var filled } && filled == capacity) == 1,
             "wrong tool charge, consumption or replay");
         Console.WriteLine("PASS only the held can near the pond refills once, preserving identity, stamina and server capacity");
     }

@@ -93,7 +93,15 @@ internal static class FarmExpansion
             if (occupied.Contains((member.ResumeLocationId, spawn)))
                 throw new InvalidDataException($"Clear {member.ResumeLocationId} at ({spawn.X}, {spawn.Y}) before expanding.");
             players.Add(member);
-            bags.Add(template.Entities!.Inventories.Single(b => b.Id == id));
+            // Expanding the roster alone must not change an older farm's
+            // capacity. A current starter with 40 charges would fail validation.
+            var starter = template.Entities!.Inventories.Single(b => b.Id == id);
+            var can = starter.Slots[3]!;
+            var capacity = entities.ItemDefinitions.Single(item => item.Id == "watering-can").WaterCapacity;
+            bags.Add(starter with { Slots = starter.Slots.SetItem(3, can with
+            {
+                Instance = can.Instance! with { Charge = capacity }
+            }) });
         }
         var result = source with
         {

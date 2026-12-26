@@ -13,6 +13,18 @@ internal static class FarmToolTests
     private static WorldSnapshot ReplaceBag(WorldSnapshot world, InventoryState bag) =>
         world with { Entities = world.Entities! with { Inventories = world.Entities.Inventories.Replace(Bag(world), bag) } };
 
+    internal static WorldSnapshot LegacyCan(WorldSnapshot farm, int capacity = 6) =>
+        farm with { Entities = farm.Entities! with
+        {
+            ItemDefinitions = farm.Entities.ItemDefinitions.Select(item => item.Id == "watering-can"
+                ? item with { WaterCapacity = capacity } : item).ToImmutableArray(),
+            Inventories = farm.Entities.Inventories.Select(bag => bag with
+            {
+                Slots = bag.Slots.Select(item => item?.DefinitionId == "watering-can"
+                    ? item with { Instance = item.Instance! with { Charge = capacity } } : item).ToImmutableArray()
+            }).ToImmutableArray()
+        } };
+
     private static async Task<Guid> Join(ServerEngine engine)
     {
         var session = Guid.NewGuid();
@@ -33,7 +45,8 @@ internal static class FarmToolTests
         await CheckSelection(ReplaceBag(world, pair));
         await CheckGroupedUse(world, pair);
         await CheckRepeatedUse(world);
-        await CheckLegacySave(world, bag);
+        var legacy = LegacyCan(world);
+        await CheckLegacySave(legacy, Bag(legacy));
     }
 
     private static void CheckDeposits(InventoryState bag, ItemStack full)
@@ -78,8 +91,8 @@ internal static class FarmToolTests
             var action = await engine.ApplyFarmToolAsync(session, 0, Tile, tile!.Version);
             var after = Bag((await engine.InspectAsync()).World);
             Check(after.ActiveSlot == slot && after.Slots[3]!.Instance!.Charge == 0 &&
-                (slot == 3 ? action == null && after.Slots[9]!.Instance!.Charge == 6 :
-                    action != null && after.Slots[9]!.Instance!.Charge == 5), "ignored selected watering can");
+                (slot == 3 ? action == null && after.Slots[9]!.Instance!.Charge == 40 :
+                    action != null && after.Slots[9]!.Instance!.Charge == 39), "ignored selected watering can");
         }
         Console.WriteLine("PASS watering respects both dry and full selected cans without switching slots");
     }
@@ -109,7 +122,7 @@ internal static class FarmToolTests
             "full spare can could not water the same row");
         var saved = (await engine.InspectAsync()).World;
         var uses = (await engine.EventsAsync()).Select(e => e.Payload).OfType<ToolUseResolved>().ToArray();
-        Check(Bag(saved).Slots[3] == low && Bag(saved).Slots[9]!.Instance is { Charge: 4, Durability: 100 } &&
+        Check(Bag(saved).Slots[3] == low && Bag(saved).Slots[9]!.Instance is { Charge: 38, Durability: 100 } &&
             saved.Players[0].Vitals!.Stamina == 262 && uses.Length == 4 && uses.All(e => e.RemainingDurability == 100),
             "grouped water cost or reusable durability event");
         Console.WriteLine("PASS grouped LAN watering respects the selected can, rolls back costs and reports actual wear");
