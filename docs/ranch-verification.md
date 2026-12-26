@@ -2,6 +2,8 @@
 
 2026-12-26 · macOS arm64 · [服务端 8ad455a](https://github.com/ZH1ZHI/ValleyServer-macOS/commit/8ad455a8caa9a1721cee228431f7a582b1c8799d) · [English](#english) · [玩家指南](p1-gameplay.md#zh) · [脱敏记录](evidence/ranch-local.json)
 
+同一安装包后续完成了[双机验收](ranch-lan-verification.md)。下文保留本机阶段的范围和计数。
+
 ## 本机结果
 
 **本机自动化回归通过。** 解压后的独立服和脚本客户端在同一台 Mac 上通过 UDP 回环通信。客户端调用本机安装的 1.6.15.24356 网络库、菜单和交互代码。服务端自带运行时，启动环境里没有游戏路径或 .NET SDK。所有世界均为独立测试档或副本。
@@ -46,6 +48,8 @@
 
 ## English
 
+See the [subsequent two-Mac test](ranch-lan-verification.md#english) for the same archive. These counts describe the original local run.
+
 **Local automated checks passed.** The extracted macOS arm64 host and scripted, headless clients used UDP loopback on one Mac. Clients loaded the installed 1.6.15.24356 libraries for networking, menus and interactions. The self-contained server ran with no game directory or SDK on its path.
 
 - The engine passed 329 checks, LAN 252, Python 49 and packaging 12. The engine and LAN suites produced the same passing cases with the two assemblies from the ZIP. All three launchers ran from a path with spaces and Chinese characters. The scene preset left the ordinary farm unchanged.
@@ -54,7 +58,7 @@
 - The original shopping run stalled on the second buyer. The fix matches each limited tool to the buyer, item and debit. Five menu orders spent 7,150g, leaving 4,850g after rejoin. The next day cleared the limits and kept the tools. The traveling cart still shared stock across buyers in both network modes.
 - Two independent farms each completed 12 stages from day 1 to day 57. Both finished with 390g and 208 item records after three days of care and one 50g egg shipment. A copy of an earlier day-50 standalone save matched the old post-build inventory, players, calendar and wallet, then reached the same outcome under simulated faults. The source files stayed unchanged.
 
-Construction, upgrades and animal purchases still use chat. The run used `!build` and `!animal`. Testing on a second Mac, human play, windowed clients, Finder prompts, WAN forwarding and SMAPI combinations remain open for this build. See the [player guide](p1-gameplay.md#en) and [sanitized results](evidence/ranch-local.json).
+Construction, upgrades and animal purchases still use chat. The run used `!build` and `!animal`. This local run excluded the second Mac, human play, windowed clients, Finder prompts, WAN forwarding and SMAPI combinations. See the [player guide](p1-gameplay.md#en) and [sanitized results](evidence/ranch-local.json).
 
 ## 复测 / Reproduction
 
