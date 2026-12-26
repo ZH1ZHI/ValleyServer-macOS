@@ -4,7 +4,7 @@
 
 **[P1 玩法与指令 / Gameplay and commands](../../docs/p1-gameplay.md)** · [中文](../../docs/p1-gameplay.md#zh) · [English](../../docs/p1-gameplay.md#en)
 
-**[任务与订单 / Quests and orders](../../docs/task-board.md)** · `!quest` 个人任务 / Personal · `!order` 团队订单 / Team
+**[任务与订单 / Quests and orders](../../docs/task-board.md)** · `!quest` 个人任务 / Personal · `!order` 团队订单 / Team · `!mail` 邮件 / Mail
 
 普通开服双击 `启动独立服.command` 或运行 `./start.sh`。新档可种植、建造鸡舍和畜棚、饲养动物、加工物品并下到矿井第 120 层。下方场景测试档另存。
 

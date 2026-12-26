@@ -56,6 +56,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("task boards, private progress, shared turn-ins, replay and space", ObjectiveTests.Boards),
     ("offline objectives, mail delivery rollback and restart", ObjectiveTests.Offline),
     ("mail idempotency, privacy, read and attachment retries", ObjectiveTests.Mail),
+    ("paid parcels for offline farmers, index stability and durable one-time claim", ObjectiveTests.Parcels),
     ("NPC schedules, interrupted dialogue, persistence, home and removal", ResidentTests.Schedule),
     ("dialogue ownership, one outcome per day and timeout", ResidentTests.Dialogue),
     ("bus driver, counter range, route, hours and funds", PassengerTests.BusRules),

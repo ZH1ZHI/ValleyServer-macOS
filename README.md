@@ -23,7 +23,7 @@
 
 普通农场有 31 个常驻点、21 个[季节采集点](docs/fresh-farm.md)和 36 格普通箱。玩家可以在 27 个非矿层场景间移动，遇见 11 名[室内居民](docs/resident-schedule.md)，与居民[对话、赠礼并分别保存好感](docs/resident-interactions.md)，在[店铺和旅行货车](docs/retail.md)购买部分商品，用竹鱼竿钓 19 种鱼，以及共同耕作、出货和过夜。旧档保留已有采集点和箱子容量，暂不支持原版存档导入。
 
-**任务与订单（测试中）**　聊天框输入 `!quest` 查看个人任务，`!order` 查看团队订单。支持木材交付、作物收获、钓鱼和矿井战斗。限时和领奖规则见[任务指南](docs/task-board.md#zh)。
+**任务与订单（测试中）**　聊天框输入 `!quest` 查看个人任务，`!order` 查看团队订单。支持木材交付、作物收获、钓鱼和矿井战斗。可用 `!mail` 收取队友寄来的物资，次日送达。限时、领奖和寄件规则见[任务指南](docs/task-board.md#zh)。
 
 **客户端模组（实验性）**　已实测四个原版窗口与四个 SMAPI 4.5.2 窗口同时加入独立服。仅限不改变联机数据的本地功能。服务端不加载模组，也不转发模组消息。见[混合联机测试和限制](docs/smapi-client.md)。
 
@@ -114,7 +114,7 @@ The standalone host uses its own world rules and save format. New farms include 
 
 New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md), 36-slot chests and 27 locations outside the mine floors. Players can [meet eleven indoor residents](docs/resident-schedule.md#english), [talk, give gifts and keep individual friendships](docs/resident-interactions.md#english), [shop for selected goods](docs/retail.md), catch 19 fish species with a Bamboo Pole, tend crops, ship goods and sleep together. Existing saves keep their sites and chest sizes. Vanilla save imports are unsupported.
 
-**Quests and orders (experimental)** — Use `!quest` for personal work or `!order` for team deliveries, harvesting, fishing and mine combat. See the [task guide](docs/task-board.md#en) for deadlines and rewards.
+**Quests and orders (experimental)** — Use `!quest` for personal work or `!order` for team deliveries, harvesting, fishing and mine combat. Use `!mail` for next-day supplies from farmhands. See the [task guide](docs/task-board.md#en) for deadlines, rewards and mailing instructions.
 
 **Client mods (experimental)** — Four vanilla and four SMAPI 4.5.2 windows joined the same standalone farm in testing. Support is limited to client-only changes that preserve the vanilla protocol. The host does not load mods or relay their messages. See [tested combinations and limits](docs/smapi-client.md#english).
 

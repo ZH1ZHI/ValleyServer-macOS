@@ -1,4 +1,4 @@
-# 个人任务和团队订单 / Personal quests and farm orders
+# 任务、订单和邮件 / Quests, orders and mail
 
 [中文](#zh) · [English](#en)
 
@@ -29,6 +29,17 @@
 - 同一类别每天只能新接一次。有未完成或未领奖的同类任务时，先处理旧任务。可用 `!quest cancel fish` 取消进行中的个人钓鱼任务。团队订单不能取消。
 - 任务以独立服自己的规则结算。游戏客户端所显示的本地日程、原版任务板、限时特别订单和剧情任务不在本功能范围内。
 
+### 给离线队友寄物资
+
+这是独立服的可选功能。用聊天框操作，附件有单独的寄出和领取记录。信件属于收件角色，使用同一角色登录的人可以查看和领取。
+
+1. 输入 `!mail players` 确认队友的角色编号。角色名称只显示前八个字符，编号才是投递依据。
+2. 例如 `!mail send 2 wood 3` 会**立即从你的一叠木材中扣除 3 个**，寄给 2 号角色。寄出后不能撤回。每个游戏日可向同一位队友寄一次。对方无需在线。
+3. 等世界进入下一个游戏日。收件人输入 `!mail` 查看自己的收件箱，`!mail 2` 查看第二页。按列表上的编号输入 `!mail read 1` 阅读第 1 封，再输入 `!mail claim 1` 领取附件。新信到达时，旧信的编号不会改变。
+4. 如果背包满了，先合并物品或腾出一个空槽再领。领取失败时附件保留，领取成功后无法重复领取。
+
+仅限 1 至 99 个同一叠中的普通品质物资。可用 `wood` 木材、`stone` 石头、`ore` 铜矿石、`bait` 鱼饵、`hay` 干草和 `grass` 草籽。寄件角色需要聊天和容器权限。不能寄工具、金钱或任意文本。
+
 <a id="en"></a>
 ## English
 
@@ -54,3 +65,14 @@ The last three types count actions automatically after acceptance. Use `!order t
 - `open` means available. An `active` row displays the last eligible game day, counted from day one. Personal quests last two days and team orders last three, including the day of acceptance. A `ready` reward survives expiry, reconnects and restarts.
 - Each type allows one start per day. Complete and claim earlier work before starting a new task of the same type. To cancel an active personal fishing quest, use `!quest cancel fish`. Team orders cannot be cancelled.
 - The standalone host runs its own objectives. This feature does not import the client's bulletin board, special orders or story quests.
+
+### Send supplies to an offline farmhand
+
+This optional standalone feature uses chat. Mail belongs to the farmhand slot, so anyone who can play as that farmhand can read the inbox.
+
+1. Use `!mail players` to check the recipient's slot number. Names show at most eight characters. Delivery uses the number.
+2. For example, `!mail send 2 wood 3` **immediately spends three wood** from one of your stacks. It sends them to slot 2, even if that farmer is offline. Sending cannot be undone. You may send one parcel per recipient per game day.
+3. On the next game day, the recipient checks `!mail`, or `!mail 2` for the second page. Read a letter by its stable number with `!mail read 1`, then use `!mail claim 1`.
+4. If the bag is full, make room and retry. A failed claim keeps the attachment available. A successful claim cannot be repeated.
+
+Choose 1–99 normal items from a single stack of `wood`, `stone`, `ore` (copper), `bait`, `hay` or `grass` (starter). Senders need chat and container permissions. Tools, money and free text are unsupported.

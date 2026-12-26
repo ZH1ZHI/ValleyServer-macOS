@@ -7,6 +7,58 @@ internal static class TaskBoardTests
 {
     public static async Task Run()
     {
+        await Mail();
+        await Boards();
+    }
+
+    private static async Task Mail()
+    {
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), LobbySnapshot.NewFarm(playerCount: 2));
+        // Slot nine is the only visible space. Fill it with another normal
+        // resource and verify that a failed claim leaves the letter intact.
+        for (int i = 1; i <= 5; i++)
+            Check((await engine.ScheduleMailAsync(new(Guid.NewGuid(), 2, $"note-{i}", 1,
+                i switch { 4 => new("ore", 1), 5 => new("berry", 1), _ => null }))).Kind == ResultKind.Applied, "schedule");
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1);
+        async Task Reply(long id, string text, string expected)
+        {
+            var reply = await RetailTests.Order(lan, id, text);
+            Check(reply.Contains(expected, StringComparison.Ordinal), $"{text} expected {expected}, got {reply}");
+        }
+        await Reply(1, "!mail players", "#2");
+        await Reply(1, "!mail", "empty");
+        foreach (var text in new[] { "!mail 0", "!mail read -1", "!mail claim 0", "!mail send 1 wood",
+            "!mail send 2 tool 1", "!mail send 2 wood 0", "!mail send 2 wood 100", "!mail send 2 wood 2 more" })
+            await Reply(1, text, "Usage");
+        await Reply(1, "!mail send 1 wood 2", "InvalidPayload");
+        await Reply(1, "!mail send 2 wood 3", "D2");
+        await lan.Expect(1, 0, LobbyProtocol.HostId);
+        await Reply(1, "!mail send 2 wood 3", "PurchaseLimit");
+        await lan.Join(2);
+        await Reply(2, "!mail", "#5");
+        await Reply(2, "!mail 2", "#1");
+        await Reply(2, "!mail 3", "No page");
+        await Reply(2, "!mail read 6", "No letter");
+        await Reply(1, "!mail read 5", "No letter");
+        await Reply(2, "!mail claim 5", "read");
+        await Reply(2, "!mail read 5", "note-5");
+        await Reply(2, "!mail read 5", "note-5");
+        await Reply(2, "!mail claim 5", "Claimed");
+        await Reply(2, "!mail claim 5", "already");
+        await Reply(2, "!mail read 4", "note-4");
+        await Reply(2, "!mail claim 4", "InventoryFull");
+        var w = (await engine.InspectAsync()).World;
+        var box = w.Players.Single(p => p.Id == 2).Mail;
+        Check(box.Length == 6 && box[3].Status == MailStatus.Read && box[4].Status == MailStatus.Claimed &&
+            box[5] is { Status: MailStatus.Scheduled, Parcel.Sender: 1 } && w.ItemFlows!.Count == 2,
+            "mail changed after rejected operation");
+        InitialWorld.Validate(w);
+        Console.WriteLine("PASS offline parcel, inbox pages, private reads, only one debit and full bag rejection");
+    }
+
+    private static async Task Boards()
+    {
         // Give both contenders room for the ore even after the personal prize.
         var farm = LobbySnapshot.NewFarm(playerCount: 2);
         farm = farm with { Entities = farm.Entities! with

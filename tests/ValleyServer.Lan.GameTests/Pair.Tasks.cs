@@ -14,6 +14,48 @@ internal sealed partial class Pair
         });
     }
 
+    public static void Parcels(int port, bool resume)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        if (!resume)
+        {
+            a.Join(port, 1);
+            a.Board("!mail players", "#2");
+            a.Board("!mail send 2 wood 3", "D2");
+            a.ReceiveBag();
+            a.Board("!mail send 2 wood 3", "PurchaseLimit");
+            b.Join(port, 2);
+            a.Peer(2);
+            b.Peer(1);
+            b.Board("!mail", "empty");
+            b.Board("!mail read 1", "No letter");
+            Require(a.Actor.Items[0].Stack == 7 && b.Actor.Items[0].Stack == 10, "premature mail");
+            MeetIndoors(a, b);
+            a.Walk(5, 7.25f, b);
+            b.Walk(6, 8, a);
+            b.Walk(9, 7.25f, a);
+            Settle(new[] { a, b }, null, false);
+            b.Board("!mail", "#1");
+            b.Board("!mail claim 1", "read");
+            b.Board("!mail read 1", "3 wood");
+            b.Board("!mail claim 1", "Claimed");
+            b.ReceiveBag();
+        }
+        else
+        {
+            b.Join(port, 2);
+            a.Join(port, 1);
+            a.Peer(2);
+            b.Peer(1);
+        }
+        b.Board("!mail claim 1", "already");
+        a.Board("!mail read 1", "No letter");
+        Require(a.Actor.Items[0].Stack == 7 && b.Actor.Items[0].Stack == 13, "supply parcel amount");
+        Console.WriteLine("PASS loopback paid offline parcel, overnight delivery and one claim" +
+            (resume ? " across restart" : ""));
+    }
+
     public static void Tasks(int port, bool resume)
     {
         using var a = new Pair();

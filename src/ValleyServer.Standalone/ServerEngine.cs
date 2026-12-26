@@ -168,6 +168,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             PlantTree c => Plant(c), ShakeTree c => Shake(c), UseTapper c => Tap(c),
             GatherCommand c => Gather(c),
             EnterDungeonLevel c => EnterMine(c), DungeonCommand c => Explore(c),
+            SendSupplyParcel c => PostParcel(c), CollectMail c => CollectAttachment(c),
             ReadMail c => Inbox(c, c.MailId), ClaimMailAttachment c => Inbox(c, c.MailId),
             InteractWithResident c => Interact(c),
             GiveGift c => GiftNpc(c),

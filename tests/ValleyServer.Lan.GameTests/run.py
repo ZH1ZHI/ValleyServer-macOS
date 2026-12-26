@@ -38,7 +38,7 @@ LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 # Separate from generated P1 fixtures. Each step continues the same ordinary farm.
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
-NETWORK_CASES = ("pair", "separate", "gift", "resident", "tasks", "four", "cabin", "craft", "barriers",
+NETWORK_CASES = ("pair", "separate", "gift", "resident", "tasks", "parcels", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -169,11 +169,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "tasks", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
+        if case not in ("pair", "craft", "resident", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
-        before = read_snapshot(saved) if case in ("four", "spring", "woods", "tasks", *RANCH_RESTARTS) else None
+        before = read_snapshot(saved) if case in ("four", "spring", "woods", "tasks", "parcels", *RANCH_RESTARTS) else None
         (output / resume).mkdir()
         restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
@@ -631,6 +631,12 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         nodes = permanent_piles()
         check(len(nodes) == 11 and all(n["CreatedDayId"] == 1 for n in nodes),
               "Untouched forage was duplicated or replaced")
+    elif case in ("parcels", "parcels-resume"):
+        mail = players[2]["Mail"]
+        check(world["Calendar"]["DayId"] == 2 and len(mail) == 1 and not players[1]["Mail"]
+              and mail[0]["Parcel"]["Sender"] == 1 and mail[0]["Receipt"]["PlayerId"] == 2
+              and count("wood") == [7, 13] and len(world["ItemFlows"]) == 2,
+              "parcel timing, payee, source or duplicated item")
     elif case in ("tasks", "tasks-resume"):
         check(count("wood") == [7, 4] and count("berry") == [1, 0] and count("ore") == [0, 2]
               and len(players[1]["Quests"]) == 2 and not players[2]["Quests"] and len(world["Orders"]) == 1

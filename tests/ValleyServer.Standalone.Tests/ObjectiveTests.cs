@@ -146,6 +146,75 @@ static class ObjectiveTests
         await Apply(r, new ReadMail(owner, mail.MailId));
     });
 
+    public static Task Parcels() => WithDisk(async store =>
+    {
+        Guid packageId;
+        await using (var e = await ServerEngine.CreateAsync(store))
+        {
+            var a = await JoinFarm(e);
+            var sender = await Actor(e, a);
+            var before = await Snapshot(e);
+            var send = new SendSupplyParcel(a, sender.MovementEpoch, 1, 2, "wood", 3, Backpack(before).Version, 12);
+            await RejectWith(e, send with { Recipient = 1 }, ErrorCode.InvalidPayload);
+            await RejectWith(e, send with { Recipient = 90 }, ErrorCode.RoleUnavailable);
+            await RejectWith(e, send with { Quantity = 0 }, ErrorCode.InvalidPayload);
+            await RejectWith(e, send with { Quantity = 11 }, ErrorCode.InsufficientItems);
+            await RejectWith(e, send with { ItemId = "tool" }, ErrorCode.InvalidPayload);
+            await RejectWith(e, send with { ExpectedDayId = 3 }, ErrorCode.StaleEntity);
+            await RejectWith(e, send with { ExpectedBackpackVersion = 99 }, ErrorCode.StaleInventory);
+            await Host(e.SetPlayerPermissionAsync(new(1, PlayerPermissions.Containers, 0)));
+            await RejectWith(e, send, ErrorCode.AccessDenied);
+            await Host(e.SetPlayerPermissionAsync(new(1, PlayerPermissions.All, 1)));
+            await Apply(e, send);
+            var posted = await Snapshot(e);
+            var mail = posted.Players.Single(p => p.Id == 2).Mail.Single();
+            packageId = mail.Id;
+            Require(Backpack(posted).Slots[0]!.Quantity == 7 && posted.ItemFlows!.Count == 1 &&
+                mail is { Parcel.Sender: 1, DeliveryDay: 2, Status: MailStatus.Scheduled, Attachment.Quantity: 3 },
+                "sender payment or offline delivery");
+            await RejectWith(e, send with { ExpectedBackpackVersion = Backpack(posted).Version }, ErrorCode.PurchaseLimit);
+            var b = await JoinFarm(e, 2);
+            Require(await e.GetDeliveredMailAsync(b, 1) == null && await e.GetDeliveredMailAsync(a, 1) == null,
+                "early delivery or privacy leak");
+            await RejectWith(e, new ReadMail(b, packageId), ErrorCode.InvalidPhase);
+            var later = new ScheduleMail(Guid.NewGuid(), 2, "already delivered", 1, new("stone", 1));
+            await Host(e.ScheduleMailAsync(later));
+            Require((await e.GetMailPageAsync(b, 1))!.Letters.Single().Number == 2, "inbox index skipped pending mail");
+            await Apply(e, new LeavePlayer(b));
+            await e.CheckpointAsync("mail before midnight");
+            InitialWorld.Validate(posted);
+            Invalid(posted with { ItemFlows = posted.ItemFlows!.RemoveAt(0) });
+            var owner = posted.Players.Single(p => p.Id == 2);
+            foreach (var broken in new[] { mail with { Parcel = mail.Parcel! with { Sender = 2 } },
+                mail with { Attachment = new("stone", 3) }, mail with { Parcel = mail.Parcel! with { CostId = Guid.Empty } } })
+                Invalid(posted with { Players = posted.Players.Replace(owner, owner with { Mail = [broken] }) });
+        }
+
+        await using (var e = await ServerEngine.CreateAsync(store))
+        {
+            var a = await JoinFarm(e);
+            await Morning(e);
+            var b = await JoinFarm(e, 2);
+            var delivered = await e.GetDeliveredMailAsync(b, 1);
+            Require(delivered?.Id == packageId && delivered.Status == MailStatus.Delivered &&
+                (await e.GetDeliveredMailAsync(b, 2))?.Key == "already delivered" &&
+                (await e.GetMailPageAsync(a, 1))!.Letters.IsEmpty, "delivery after restart or private index");
+            var claim = new CollectMail(b, packageId, Backpack(await Snapshot(e), 2).Version, 12);
+            await RejectWith(e, claim, ErrorCode.InvalidPhase);
+            await RejectWith(e, new ReadMail(a, packageId), ErrorCode.StaleEntity);
+            await Apply(e, new ReadMail(b, packageId));
+            await RejectWith(e, claim with { ExpectedBackpackVersion = 99 }, ErrorCode.StaleInventory);
+            await Apply(e, claim);
+            await RejectWith(e, claim, ErrorCode.InvalidPhase);
+            await e.CheckpointAsync("mail claimed");
+        }
+        await using var restored = await ServerEngine.CreateAsync(store);
+        var saved = await Snapshot(restored);
+        Require(Backpack(saved, 2).Slots[0]?.Quantity == 13 && saved.ItemFlows!.Count == 2 &&
+            saved.Players.Single(p => p.Id == 2).Mail[0].Status == MailStatus.Claimed, "duplicate or lost mail");
+        InitialWorld.Validate(saved);
+    });
+
     public static async Task Mail()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore());
