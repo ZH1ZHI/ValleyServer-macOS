@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using ValleyServer.Standalone;
 using static FarmFixture;
 
-internal static class HusbandryTests
+internal static partial class HusbandryTests
 {
     private static readonly Guid Coop = Guid.Parse("00000000-0000-0000-0000-000000000171");
     private static readonly Guid Barn = Guid.Parse("00000000-0000-0000-0000-000000000172");

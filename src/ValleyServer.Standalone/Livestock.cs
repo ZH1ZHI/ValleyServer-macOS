@@ -144,6 +144,7 @@ public sealed record AnimalHomeChanged(long PlayerId, AnimalState Before, Animal
 public sealed record AnimalFed(long PlayerId, AnimalState Animal, Guid ConsumptionId) : ServerEvent;
 public sealed record AnimalPetted(long PlayerId, AnimalState Animal) : ServerEvent;
 public sealed record AnimalStateChanged(AnimalState Before, AnimalState After, string Reason) : ServerEvent;
+public sealed record AnimalGrazed(AnimalState Animal, ResourceNode Grass) : ServerEvent;
 public sealed record AnimalPositionChanged(AnimalPresence? Before, AnimalPresence After) : ServerEvent;
 public sealed record AnimalProduceCreated(Guid AnimalId, AnimalProduct Product, long Version) : ServerEvent;
 public sealed record AnimalProduceCollected(long PlayerId, AnimalState Animal, AnimalProduct Product, Guid GrantId) : ServerEvent;

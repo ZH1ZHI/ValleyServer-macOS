@@ -32,5 +32,10 @@ public static partial class Ranch
         ? (level switch { 2 => 16, 3 => 23, _ => 12 }, 10)
         : (level switch { 2 => 22, 3 => 25, _ => 18 }, 15);
 
+    // Farm tile immediately below the animal door, distinct from the farmer's landing.
+    public static Position AnimalExit(BuildingState house) => new(
+        house.Origin.X + (house.Kind == BuildingKind.Coop ? 2 : house.Level > 1 ? 4 : 3),
+        house.Origin.Y + house.Plan.Height);
+
     public static Position Landing(BuildingKind kind) => kind == BuildingKind.Coop ? new(2, 9) : new(11, 14);
 }

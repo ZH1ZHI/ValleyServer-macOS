@@ -513,6 +513,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             AdvanceFishing();
             AdvanceOrbs();
             AdvanceNpcs();
+            AdvancePasture();
             ExpireArcade();
             if (_worldEvents.Mist?.EndStep <= _calendar.Step) ClearMist("expired");
             CancelInvitations();

@@ -137,6 +137,8 @@ public sealed record ServerView(WorldSnapshot World, WorldPhase Phase, long Tick
 
 public sealed record ServerOptions
 {
+    // Fixed map fixtures supplied by the LAN projection (cabin, greenhouse).
+    public ImmutableHashSet<Position> FarmExclusions { get; init; } = [];
     public bool ReusableFarmTools { get; init; }
     public int MaxWorldDrops { get; init; } = 4096;
     public int MaxPlayers { get; init; } = 4;
