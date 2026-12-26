@@ -17,12 +17,16 @@ public sealed record RetailOrder(Guid SessionId, string ItemId, bool Selling, in
 
 public static class RetailCatalog
 {
-    public static bool IsShop(string location) => location is "SeedShop" or "Blacksmith" or "FishShop" or "Forest" or "AnimalShop";
+    public static bool IsShop(string location) => location is "ScienceHouse" or "SandyHouse" or "Town" or "SeedShop" or "Blacksmith" or "FishShop" or "Forest" or "AnimalShop";
 
+    internal static bool CarpenterDay(long day) => day % 7 != 2;
     internal static bool RanchDay(long day) => day % 7 is not (1 or 2);
 
     internal static bool WithinHours(string location, int time) => location switch
     {
+        "ScienceHouse" => time is >= 900 and < 1700,
+        "SandyHouse" => time is >= 900 and < 2350,
+        "Town" => time is >= 900 and < 1400,
         "Forest" => time is >= 600 and < 2000,
         "Blacksmith" or "AnimalShop" => time is >= 900 and < 1600,
         _ => time is >= 900 and < 1700
@@ -36,6 +40,13 @@ public static class RetailCatalog
             if (quality != ItemQuality.Normal) return 0;
             return (location, id) switch
             {
+                ("SeedShop", _) when Orchard.Seeds.TryGetValue(id, out var tree) => tree.Price,
+                ("ScienceHouse", "wood") when CarpenterDay(day) => day > 112 ? 50 : 10,
+                ("ScienceHouse", "stone") when CarpenterDay(day) => day > 112 ? 100 : 20,
+                ("SandyHouse", "seed-478") => 100, ("SandyHouse", "seed-486") => 400,
+                ("SandyHouse", "seed-494") => 20, ("SandyHouse", "seed-802") => 150,
+                ("Town", "seed-745") when day > 0 && (day - 1) % 112 == 12 => 100,
+                ("Forest", "seed-347") when TravelingCart.Visits(day) && (day - 1) % 112 < 56 => 1000,
                 ("SeedShop", "turnip-seed") => 20,
                 ("SeedShop", "bean-seed") => 60,
                 ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var crop) && crop.SoldOn(day) => crop.Cost,
@@ -44,6 +55,7 @@ public static class RetailCatalog
                 ("Blacksmith", "ore") => day > 112 ? 150 : 75,
                 ("FishShop", "bait") => 5,
                 ("FishShop", "fishing-rod") => 500,
+                ("AnimalShop", "milk-pail" or "shears") when RanchDay(day) => 1000,
                 ("AnimalShop", "cc-178") when RanchDay(day) => 50,
                 ("Forest", _) when worldId != Guid.Empty && TravelingCart.ByItem.ContainsKey(id) =>
                     TravelingCart.Offers(worldId, day).FirstOrDefault(p => p.ItemId == id)?.UnitPrice ?? 0,
@@ -53,8 +65,10 @@ public static class RetailCatalog
 
         int price = (location, id) switch
         {
+            ("SeedShop", _) when Orchard.Products.TryGetValue(id, out var fruit) => fruit.SalePrice,
+            ("SeedShop", _) when Orchard.Seeds.TryGetValue(id, out var tree) => tree.Price / 4,
             ("SeedShop", "turnip") => 35, ("SeedShop", "bean") => 40,
-            ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var seed) => seed.Cost / 2,
+            ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var seed) => seed.SeedNumber == 431 ? 20 : seed.Cost / 2,
             ("SeedShop", _) when MarketCrop.Products.TryGetValue(id, out var product) => product.SalePrice,
             ("SeedShop", "turnip-seed") => 10, ("SeedShop", "bean-seed") => 30,
             ("SeedShop", "fertilizer") => 2, ("Blacksmith", "ore") => 5,
@@ -98,7 +112,7 @@ public sealed record RetailReceipt(Guid Id, long PlayerId, string Shop, long Day
             var receipt = first.Retail!;
             var item = first.Item;
             bool selling = first.Kind == ItemFlowKind.Consume;
-            if (receipt.Shop == "Forest")
+            if (receipt.Shop == "Forest" && item.DefinitionId != "seed-347")
             {
                 var offer = TravelingCart.Offers(world.WorldId, receipt.Day).FirstOrDefault(p => p.ItemId == item.DefinitionId);
                 if (offer == null || selling) throw new InvalidDataException("Cart not offering item.");
@@ -107,10 +121,10 @@ public sealed record RetailReceipt(Guid Id, long PlayerId, string Shop, long Day
                 if (total > offer.Stock) throw new InvalidDataException("Excess traveling cart stock.");
                 bought[key] = total;
             }
-            if (item.DefinitionId == "fishing-rod" && (selling || receipt.Quantity != 1 ||
+            if (item.DefinitionId is ("fishing-rod" or "milk-pail" or "shears") && (selling || receipt.Quantity != 1 ||
                 first.Change.Before != null || first.Change.After?.Instance is not { UpgradeLevel: 0, Charge: null } rod ||
                 rod.Id == Guid.Empty || rod != new ItemInstance(rod.Id)))
-                throw new InvalidDataException("Invalid pole receipt.");
+                throw new InvalidDataException("Invalid tool receipt.");
             if (receipt.Id != first.OperationId || !world.WasPlayer(receipt.PlayerId) ||
                 (receipt.RequestId is { } request && (!ValidRequestId(request) ||
                     receipt.Id != Key(world.WorldId, receipt.PlayerId, request))) ||

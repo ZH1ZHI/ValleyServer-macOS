@@ -11,6 +11,7 @@ internal sealed partial class LobbyServer
     {
         public string Location { get; } = location;
         public ReplicaClock Clock { get; } = new();
+        public ReplicaMap<Position, SoilTile> Tiles { get; } = new();
         public ReplicaMap<Position, MapForage> Forage { get; } = new();
 
         public IEnumerable<MapForage> VisiblePiles(EntryMapSnapshot maps) =>
@@ -18,6 +19,9 @@ internal sealed partial class LobbyServer
 
         public void InstallForage(EntryMapSnapshot snapshot)
         {
+            Tiles.Reset();
+            foreach (var tile in snapshot.Soil.Where(t => t.LocationId == Location))
+                Tiles.Remember(tile.Position, default, tile.Version, tile);
             Forage.Reset();
             foreach (var pile in VisiblePiles(snapshot))
                 Forage.Remember(pile.Node.Position, default, pile.Node.Version, pile);
@@ -69,7 +73,14 @@ internal sealed partial class LobbyServer
             return true;
         session.CorrectPlayer = true;
         scene.Forage.Forget(request.Tile, seen.Creation);
-        if (request is { Dirt: null, Debris: null } && session.Private != null && session.Chest == null &&
+        if (seen.State.Vein != null && request is { Dirt: null, Debris: null } &&
+            MineSite.At(scene.Location) is { } site && CanExchange(session) && session.Sale == null &&
+            (await engine.BreakVeinAsync(session.Id, actor.MovementEpoch, site, request.Tile, seen.Revision)).Kind == ResultKind.Applied)
+        {
+            checkpoints?.Request("mine vein");
+            return true;
+        }
+        if (seen.State.Vein == null && request is { Dirt: null, Debris: null } && session.Private != null && session.Chest == null &&
             session.Drag == null && session.Discard == null &&
             await engine.CollectForageAtAsync(session.Id, actor.MovementEpoch, scene.Location, request.Tile,
                 seen.Revision, LobbyProtocol.SlotCount(session.Private.Backpack))) return true;

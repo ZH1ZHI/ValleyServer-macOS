@@ -20,6 +20,14 @@ public sealed partial class ServerEngine
     private ErrorCode CheckTravel(string from, string destination, long playerId)
     {
         if (destination == from) return ErrorCode.None;
+        if (destination == "Greenhouse")
+        {
+            if (from != "Farm") return ErrorCode.AccessDenied;
+            return _restoration.RestoredRooms.Contains(0) ? ErrorCode.None : ErrorCode.MissingPrerequisite;
+        }
+        if (destination == "SandyHouse")
+            return from == "Desert" ? ErrorCode.None : ErrorCode.AccessDenied;
+        if (from == "SandyHouse" && destination == "Desert") return ErrorCode.None;
         if (destination == "WizardHouse")
         {
             if (from != "Forest") return ErrorCode.AccessDenied;

@@ -46,7 +46,7 @@ public sealed record InventoryVersion(string InventoryId, long Before, long Afte
 public static class InventoryModel
 {
     internal static bool SupportsResource(ItemDefinition item, int count) => item.MaxStack >= count && !item.IsInstance
-        && !item.PlaceableObject && item.ChestCapacity is null && item.Crop is null && item.Tree is null
+        && !item.PlaceableObject && item.ChestCapacity is null && (item.Crop is null || item.Id == "seed-433" && item.Crop.Id == item.Id) && item.Tree is null
         && item.Fertilizer is null;
 
     public static string BackpackId(long playerId) => $"player:{playerId}";
@@ -261,6 +261,14 @@ public static class InventoryModel
         if (definitions.Values.Any(d => d.Tree == TreeKind.Apple) &&
             (!definitions.TryGetValue("apple", out var apple) || !InventoryModel.SupportsResource(apple, TreeState.MaxFruit)))
             throw new InvalidDataException("Invalid apple definition.");
+        foreach (var wild in definitions.Values.Where(d => d.Tree == TreeKind.Wild))
+            if (!Woodlot.Seeds.TryGetValue(wild.Id, out var species) ||
+                !definitions.TryGetValue(species.Product, out var product) || !InventoryModel.SupportsResource(product, 1))
+                throw new InvalidDataException("Invalid wild tree definition.");
+        foreach (var sapling in definitions.Values.Where(d => d.Tree == TreeKind.Orchard))
+            if (!Orchard.Seeds.TryGetValue(sapling.Id, out var tree) ||
+                !definitions.TryGetValue(tree.ProductId, out var fruit) || !InventoryModel.SupportsResource(fruit, TreeState.MaxFruit))
+                throw new InvalidDataException("Invalid orchard definition.");
         foreach (var seed in definitions.Values)
             if (seed.Crop is { } crop && (!definitions.TryGetValue(crop.Id, out var produce) || !crop.CanProduce(produce)))
                 throw new InvalidDataException("Invalid crop output.");

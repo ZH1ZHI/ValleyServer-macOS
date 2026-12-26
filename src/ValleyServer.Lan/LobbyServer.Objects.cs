@@ -20,7 +20,8 @@ internal sealed partial class LobbyServer
             // progress within the same batch uses relative NetIntDelta ticks.
             if (current.TryGetValue(tile, out var obj) && old.State.Id == obj.Id &&
                 old.State.Machine?.Enabled == obj.Machine?.Enabled &&
-                old.State.Machine?.Batch?.Id == obj.Machine?.Batch?.Id) continue;
+                old.State.Machine?.Batch?.Id == obj.Machine?.Batch?.Id &&
+                old.State.Machine?.Cycle == obj.Machine?.Cycle) continue;
             if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.FarmObjectUpdate(old.State, NetEdit.Remove,
                     new(tick, farm.Clock.Received ?? 0), old.Creation, scene: farm.Scene(old.State.LocationId))))) return false;
             farm.Objects.Forget(tile, old.Creation);
@@ -35,11 +36,13 @@ internal sealed partial class LobbyServer
         return true;
     }
 
-    private static int FindInputSlot(InventoryState bag, string id)
+    private static int FindInputSlot(InventoryState bag, string id, ItemQuality? quality = null)
     {
+        bool Matches(int index) => bag.Slots[index] is { } item && item.DefinitionId == id &&
+            (!quality.HasValue || item.Quality == quality);
         int count = Math.Min(bag.Slots.Length, LobbyProtocol.SlotCount(bag));
-        return bag.ActiveSlot is int index && index < count && bag.Slots[index]?.DefinitionId == id ? index :
-            Enumerable.Range(0, count).FirstOrDefault(i => bag.Slots[i]?.DefinitionId == id, -1);
+        return bag.ActiveSlot is int index && index >= 0 && index < count && Matches(index) ? index :
+            Enumerable.Range(0, count).FirstOrDefault(Matches, -1);
     }
 
     private async Task<bool> ApplyObjectAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
@@ -47,6 +50,17 @@ internal sealed partial class LobbyServer
     {
         var farm = session.Farm;
         if (!farm.Clock.Accept(input.Clock.Client, input.Clock.Host)) return true;
+        if (actor.LocationId == "Farm" && input.Action == ObjectAction.Collect &&
+            farm.Tappers.TryGet(input.Tile, out var tap))
+        {
+            if (tap.Creation == input.Creation && input.Clock.Host >= tap.LastSent && tap.State.Ready &&
+                session.Private is { Backpack: var inventory } && CanExchange(session) && session.Sale == null &&
+                (await engine.ExecuteAsync(new UseTapper(session.Id, input.Tile, TapAction.Collect, tap.Revision,
+                    inventory.Version, actor.MovementEpoch, LobbyProtocol.SlotCount(inventory)))).Kind == ResultKind.Applied)
+                checkpoints?.Request("tree product");
+            session.CorrectPlayer = true;
+            return await RefreshFarmAsync(source, session, actor);
+        }
         var key = (actor.LocationId, input.Tile);
         var scene = farm.Scene(actor.LocationId);
         bool known = farm.Objects.TryGet(key, out var seen);
@@ -111,13 +125,16 @@ internal sealed partial class LobbyServer
                     accepted = true;
                     break;
                 case ObjectAction.Insert when input.Item != null && seen.State.Machine is { Enabled: true, Batch: null }:
-                    int ingredient = FindInputSlot(bag, input.Item);
+                    if (!input.CanInsert(seen.State.ReturnItem.DefinitionId)) break;
+                    int ingredient = FindInputSlot(bag, input.Item, input.Quality);
                     accepted = ingredient >= 0 && (await engine.ExecuteAsync(new InsertMachineInput(session.Id,
-                        seen.State.Id, ingredient, bag.Version, seen.Revision))).Kind == ResultKind.Applied;
+                        seen.State.Id, ingredient, bag.Version, seen.Revision) { VisibleSlots = visible })).Kind == ResultKind.Applied;
                     break;
-                case ObjectAction.Collect when seen.State.Machine?.Batch is { Ready: true } batch:
+                case ObjectAction.Collect or ObjectAction.HarvestHive when
+                    seen.State.Machine is { ReadyOutput: not null, ProductionId: { } batchId } machine:
+                    if (input.Action == ObjectAction.HarvestHive && machine.Cycle?.Kind != MachineKind.BeeHouse) break;
                     accepted = await engine.CollectFarmOutputAsync(session.Id, actor.MovementEpoch,
-                        seen.State.Id, seen.Revision, batch.Id, visible);
+                        seen.State.Id, seen.Revision, batchId, visible);
                     break;
             }
         }

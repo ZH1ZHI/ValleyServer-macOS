@@ -1,0 +1,98 @@
+using Lidgren.Network;
+using ValleyServer.Standalone;
+
+namespace ValleyServer.Lan;
+
+internal sealed partial class LobbyServer
+{
+    private async Task<bool> ApplyRanchChatAsync(NetConnection connection, PeerSession session, OnlinePlayer actor, ChatInput chat)
+    {
+        if (chat.Recipient != 0 || !chat.Text.StartsWith('!')) return false;
+        string[] args = chat.Text.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string verb = args[0];
+        if (verb is "!animals" or "!animal" or "!pet" or "!feed" or "!collect" or "!door")
+            return await ApplyHerdChatAsync(connection, session, actor, args);
+        if (verb is not ("!build" or "!upgrade" or "!ranch")) return false;
+        if (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId) is not { } maps) return true;
+        if (verb == "!ranch")
+        {
+            if (maps.Ranches.Length == 0) return Reply("Visit the carpenter. !build coop X Y or !build barn X Y");
+            foreach (var house in maps.Ranches)
+                Reply($"{house.Kind} ({house.Origin.X},{house.Origin.Y}) level {house.Level}, capacity {house.Capacity}" +
+                    (house.Project is { } p ? $", ready in {p.DaysLeft} night(s)" : ""));
+            return true;
+        }
+        if (!CanExchange(session) || session.Sale != null ||
+            await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is not { } owner)
+            return Reply("Finish your current transaction first.");
+        if (args.Length != (verb == "!build" ? 4 : 3) || !Number(args[^2], out int x) || !Number(args[^1], out int y))
+            return Reply("Use !build coop X Y, !build barn X Y or !upgrade X Y at the carpenter.");
+        var origin = new Position(x, y);
+        int slots = LobbyProtocol.SlotCount(owner.Backpack);
+        ServerCommand order;
+        if (verb == "!build")
+        {
+            if (args[1] is not ("coop" or "barn")) return Reply("Choose coop or barn.");
+            var kind = args[1] == "coop" ? BuildingKind.Coop : BuildingKind.LivestockBarn;
+            var draft = new BuildingState(Guid.Empty, kind, origin, 0, 0, null);
+            if (draft.Site().Any(p => session.Farm.Blocked("Farm", p) ||
+                maps.Ranches.Any(other => other.Site().Contains(p)))) return Reply("That site is blocked.");
+            order = new StartBuildingConstruction(session.Id, kind, origin, actor.MovementEpoch, maps.WalletVersion)
+                { ExpectedBackpackVersion = owner.Backpack.Version, VisibleSlots = slots };
+        }
+        else
+        {
+            var house = maps.Ranches.FirstOrDefault(b => b.Origin == origin);
+            if (house == null) return Reply("No building there. Use !ranch for coordinates.");
+            order = new UpgradeBuilding(session.Id, house.Id, house.Version, actor.MovementEpoch, maps.WalletVersion)
+                { ExpectedBackpackVersion = owner.Backpack.Version, VisibleSlots = slots };
+        }
+        var result = await engine.ExecuteAsync(order);
+        if (result.Kind != ResultKind.Applied) return Reply($"Construction declined. {result.Error}");
+        checkpoints?.Request("ranch construction");
+        return Reply($"Construction started at {x} {y}. Use !ranch to check progress.");
+
+        bool Reply(string message)
+        {
+            Send(connection, LobbyProtocol.Notice(actor.PlayerId, message));
+            return true;
+        }
+    }
+
+    private static void InstallRanchRooms(PeerSession session, EntryMapSnapshot maps)
+    {
+        foreach (var old in session.Destinations.Keys.Where(Ranch.IsRoom).ToArray()) session.Destinations.Remove(old);
+        foreach (var house in maps.Ranches)
+            if (house.RoomId is { } name)
+            {
+                var (width, height) = Ranch.RoomSize(house.Kind, house.Level);
+                session.Destinations.Add(name, new(name, width, height, false, house.Id) { BuildingId = house.Id });
+            }
+    }
+
+    private bool SyncRanches(NetConnection target, PeerSession session, EntryMapSnapshot maps)
+    {
+        var farm = session.Farm;
+        InstallRanchRooms(session, maps);
+        foreach (var (id, old) in farm.Houses.Entries.ToArray())
+        {
+            if (maps.Ranches.Any(b => b.Id == id && b.Version == old.State.Version)) continue;
+            if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.HouseEdit(old.State, maps,
+                NetEdit.Remove, new(tick, farm.Clock.Received ?? 0), old.Creation)))) return false;
+            farm.Houses.Forget(id, old.Creation);
+            foreach (var resident in farm.Herd.Entries.Where(e => e.Value.State.HomeId == id).ToArray())
+                farm.Herd.Forget(resident.Key, resident.Value.Creation);
+        }
+        foreach (var house in maps.Ranches)
+        {
+            bool added = !farm.Houses.TryGet(house.Id, out _);
+            if (!farm.Houses.Publish(farm.Clock, house.Id, house.Version, house, (edit, tick, creation) =>
+                Send(target, LobbyProtocol.HouseEdit(house, maps, edit, new(tick, farm.Clock.Received ?? 0), creation))))
+                return false;
+            if (added)
+                foreach (var animal in maps.Herd.Where(a => a.HomeId == house.Id))
+                    farm.Herd.Remember(animal.Id, default, animal.Version, animal);
+        }
+        return SyncHerd(target, farm, maps);
+    }
+}

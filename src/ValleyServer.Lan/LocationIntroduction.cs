@@ -30,12 +30,16 @@ internal static partial class LobbyProtocol
     }
 
     private static void WriteScene(BinaryWriter w, LocationDefinition location, EntryMapSnapshot snapshot,
-        int mineHealth = 0, bool preload = false)
+        int mineHealth = 0, bool preload = false, BuildingState? ranch = null)
     {
         bool farm = location.Id == "Farm";
         bool cabin = location.Id == "Cabin";
-        if (location.InstanceId != null || location.BuildingId != null ||
-            !ClientMap.Supported.TryGetValue(location.Id, out var map)) throw new InvalidDataException("Unknown client map");
+        ClientMap map;
+        if (ranch != null && ranch.RoomId == location.Id && ranch.Id == location.BuildingId && ranch.IsRanch)
+            map = new(location.Id, location.Width, location.Height, "StardewValley.AnimalHouse",
+                WeatherRegion.Farm, 46, Ranch.Interior(ranch.Kind, ranch.Level), Indoors: true);
+        else if (location.InstanceId != null || location.BuildingId != null ||
+            !ClientMap.Supported.TryGetValue(location.Id, out map!)) throw new InvalidDataException("Unknown client map");
         bool Fits(Position pos) => location.Contains(pos) && map.Contains(pos)
             && pos.X == Math.Truncate(pos.X) && pos.Y == Math.Truncate(pos.Y);
         // The 1.6.15 CommunityCenter constructor consults the host's event
@@ -44,23 +48,34 @@ internal static partial class LobbyProtocol
         bool centerPreload = preload && location.Id == "CommunityCenter";
         Reference(w, centerPreload ? "StardewValley.GameLocation" : map.Type);
         Text(w, @"Maps\" + (map.Asset ?? map.Id));
-        if (cabin) Text(w, location.Id);
+        if (cabin || ranch != null) Text(w, location.Id);
         else w.Write(false);
-        Text(w, location.Id);
+        Text(w, ranch == null ? location.Id : map.Asset!);
         w.Write(0f); // light level
         w.Write(0); // shared lights
         w.Write(farm);
         w.Write(!map.Indoors); // outdoors
-        w.Write(cabin); // structure
+        w.Write(cabin || ranch != null); // structure
         Zeros(w, 4); // weather, lighting and outdoor overrides
-        WriteExits(w, Travel.From(location.Id, snapshot));
+        if (ranch != null)
+            WriteExits(w, [new((int)Ranch.Landing(ranch.Kind).X, location.Height, "Farm",
+                (int)ranch.Entrance.X, (int)ranch.Entrance.Y)]);
+        else WriteExits(w, Travel.From(location.Id, snapshot));
         w.Write(0); w.Write(0); // doors, interior doors
         w.Write(0x54545454);
         var chests = snapshot.Chests.Where(c => c.LocationId == location.Id && Fits(c.Position)).ToArray();
         var objects = snapshot.Objects.Where(o => o.LocationId == location.Id && Fits(o.Position) && VisibleObject(o)).ToArray();
         var forage = snapshot.Forage.Where(f => f.Node.LocationId == location.Id && Fits(f.Node.Position) &&
             VisibleForage(f)).ToArray();
-        w.Write(chests.Length + objects.Length + forage.Length);
+        var tappers = snapshot.Trees.Where(t => t.LocationId == location.Id && t.Tap != null && Fits(t.Position))
+            .Select(t => TapperView.At(t, snapshot.State.Calendar.DayId)).ToArray();
+        w.Write(chests.Length + objects.Length + forage.Length + tappers.Length);
+        foreach (var tap in tappers)
+        {
+            w.Write((float)tap.Tile.X); w.Write((float)tap.Tile.Y);
+            w.Write((byte)0);
+            WriteTapper(w, tap);
+        }
         foreach (var chest in chests)
         {
             w.Write((float)chest.Position.X); w.Write((float)chest.Position.Y);
@@ -81,32 +96,48 @@ internal static partial class LobbyProtocol
         }
         Zeros(w, 2 * 4); // projectiles, large terrain features
         var tiles = snapshot.Soil.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
-        w.Write(tiles.Length);
+        var trees = snapshot.Trees.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
+        w.Write(tiles.Length + trees.Length);
         foreach (var tile in tiles) WriteSoil(w, tile);
+        foreach (var tree in trees)
+        {
+            w.Write((float)tree.Position.X); w.Write((float)tree.Position.Y); w.Write((byte)0);
+            WriteTree(w, tree, snapshot.State.Calendar.DayId);
+        }
         WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions,
             location.Id == "Mine" ? mineHealth : snapshot.State.MineTargetHealth ?? 0,
             snapshot.State.Restoration.BusReady);
         WriteDrops(w, snapshot, location.Id);
         Zeros(w, 8); // audio and lights
         Zeros(w, 8 + 1 + 8); // splash point, frenzy species, ore pan point
-        w.Write(false); // greenhouse
+        w.Write(location.Id == "Greenhouse");
         w.Write(0); Text(w, ""); w.Write(false); // jukebox
         w.Write(0); // clumps
         w.Write(true); // Register preloaded scenes while the client waits for world state.
         if (cabin) WriteBeds(w, snapshot);
         else w.Write(0);
-        Zeros(w, 12 + 1); // mutex queue and parent
+        Zeros(w, 12); // mutex queue
+        if (ranch != null) Text(w, "Farm"); else w.Write(false);
         if (farm)
         {
             var home = snapshot.Locations.FirstOrDefault(l => l.Id == "Cabin" && l.InstanceId == null);
             var bin = location.ShippingBin is { } site && Fits(site) && Fits(site with { X = site.X + 1 })
                 ? location.ShippingBin : null;
-            w.Write((home == null ? 0 : 1) + (bin.HasValue ? 1 : 0));
+            bool greenhouse = FarmScene.HasGreenhouse(snapshot);
+            w.Write((home == null ? 0 : 1) + (bin.HasValue ? 1 : 0) + (greenhouse ? 1 : 0) + snapshot.Ranches.Length);
             if (home != null) WriteBuilding(w, snapshot, home, new(FarmScene.CabinX, FarmScene.CabinY));
             if (bin is { } tile) WriteBuilding(w, snapshot, null, tile);
+            if (greenhouse) WriteBuilding(w, snapshot, null, new(FarmScene.GlassX, FarmScene.GlassY), greenhouse: true);
+            foreach (var house in snapshot.Ranches)
+            {
+                w.Write(house.Id.ToByteArray()); w.Write((byte)0);
+                WriteRanch(w, snapshot, house);
+            }
         }
         else w.Write(0);
-        Zeros(w, 2 * 4); // animals, hay
+        AnimalState[] herd = ranch == null ? [] : snapshot.Herd.Where(a => a.HomeId == ranch.Id).ToArray();
+        WriteHerd(w, herd);
+        w.Write(0); // silo
         ObjectList(w, "StardewValley.MapSeat");
         w.Write(0); // mod data
         if (farm)
@@ -115,7 +146,8 @@ internal static partial class LobbyProtocol
                 WriteShipping(w, snapshot.Shipping, default);
             else Inventory(w);
             w.Write(0); // evaluation
-            Zeros(w, 3); // greenhouse and cave flags
+            w.Write(FarmScene.HasGreenhouse(snapshot) && snapshot.State.Restoration.RestoredRooms.Contains(0));
+            Zeros(w, 2); // greenhouse moved, cave ready
         }
         else if (cabin)
         {
@@ -125,10 +157,15 @@ internal static partial class LobbyProtocol
             w.Write(1); w.Write(-1); // crib, displayed upgrade
             Zeros(w, 9); w.Write(-1L); // shared home, no exclusive owner or lock
         }
+        else if (ranch != null)
+        {
+            w.Write(ranch.Capacity);
+            WriteResidents(w, herd, ranch.Capacity, false);
+        }
+        else if (MineSite.At(location.Id) is { } site)
+            WriteMineShaft(w, site, snapshot.State.MineTargetHealth is 0 && site.HasNext);
         else switch (location.Id)
         {
-            case "UndergroundMine1": WriteMineShaft(w, 1, 10, 4, snapshot.State.MineTargetHealth is 0); break;
-            case "UndergroundMine2": WriteMineShaft(w, 2, 4, 5); break;
             case "SeedShop":
             case "FishShop":
                 ObjectList(w, "StardewValley.Item"); // current resale stock

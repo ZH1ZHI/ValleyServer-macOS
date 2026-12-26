@@ -95,9 +95,9 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         {
             var reference = r.Fields(NetSchema.LocationRef);
             if (!reference.Has(0) || !r.Boolean()) return null;
-            scene = r.String(16);
-            if (!ClientMap.Supported.ContainsKey(scene) ||
-                reference.Has(1) && r.Boolean() != (scene == "Cabin")) return null;
+            scene = r.String(64);
+            if (!ClientMap.Supported.ContainsKey(scene) && !Ranch.IsRoom(scene) ||
+                reference.Has(1) && r.Boolean() != (scene == "Cabin" || Ranch.IsRoom(scene))) return null;
         }
         if (fields.Has(25)) r.Boolean();
         var items = new InventoryDelta();

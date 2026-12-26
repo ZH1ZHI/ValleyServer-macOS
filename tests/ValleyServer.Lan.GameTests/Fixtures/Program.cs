@@ -138,7 +138,7 @@ if (args[0] == "vault-menu")
         Restoration = world.Restoration with { Version = 2 + slots.Values.Sum(v => v.Length), Slots = slots }
     };
 }
-if (args[0] is "boat-repair" or "boat-ferry" or "dock-pair" or "sail-pair")
+if (args[0] is "boat-repair" or "boat-ferry" or "dock-pair" or "sail-pair" or "greenhouse")
 {
     // The repair test starts before donating. The ferry test starts after the overnight repair.
     var date = new Calendar(2, 0, 15, 1200);
@@ -282,6 +282,244 @@ if (args[0] == "legacy")
         }
     };
 }
+if (args[0] == "woodlot")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    var planted = new Position(59, 18);
+    world = world with { Entities = world.Entities with
+    {
+        Inventories = world.Entities.Inventories.Replace(bag, bag with { Slots = bag.Slots
+            .SetItem(9, new("wild-311", 1)).SetItem(10, new("tapper", 1)).SetItem(11, new("wild-309", 1)) })
+    }};
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-grove"), initialWorld: world);
+    var session = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(session));
+    await e.ExecuteAsync(new JoinPlayer(session, 1));
+    if ((await e.ExecuteAsync(new PlantTree(session, planted, 9, bag.Version, 0))).Kind != ResultKind.Applied)
+        throw new Exception("fixture pine");
+    for (int i = 0; i < 224; i++)
+    {
+        await e.DrainOutboundAsync(session);
+        var snapshot = await e.InspectAsync();
+        var player = snapshot.OnlinePlayers.Single();
+        var tree = snapshot.World.Entities!.Trees.Single();
+        long day = snapshot.World.Calendar.DayId;
+        if (tree.IsMature && tree.Tap == null)
+        {
+            if (player.LocationId != "Farm" || player.Position != new Position(60, 17))
+                await e.ExecuteAsync(new ChangePlayerLocation(session, "Farm", new(60, 17), 2, player.MovementEpoch));
+            var epoch = (await e.InspectAsync()).OnlinePlayers.Single().MovementEpoch;
+            long version = snapshot.World.Entities.Inventories.Single(b => b.Id == bag.Id).Version;
+            if ((await e.ExecuteAsync(new UseTapper(session, planted, TapAction.Attach, tree.Version, version, epoch, 12)))
+                .Kind != ResultKind.Applied) throw new Exception("fixture tapper");
+        }
+        if (tree.Tap?.Remaining(tree.SeedId, day) == 0) break;
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture forest night");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
+if (args[0] == "orchard")
+{
+    // Start from real planting and settlement operations so the baseline
+    // includes the seed ledger, a mature tree and an unconsumed sapling.
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    var date = new Calendar(1, 1, 1, 600);
+    world = world with
+    {
+        Calendar = date, Conditions = DailyConditions.Create(id, date.DayId), Shop = ShopState.Fresh(date.DayId),
+        Entities = world.Entities with
+        {
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
+            Inventories = world.Entities.Inventories.Replace(bag, bag with
+                { Slots = bag.Slots.SetItem(9, new("sapling-633", 2)).SetItem(10, null) })
+        }
+    };
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-season"), initialWorld: world);
+    var session = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(session));
+    await e.ExecuteAsync(new JoinPlayer(session, 1));
+    if ((await e.ExecuteAsync(new PlantTree(session, new(59, 18), 9, bag.Version, 0))).Kind != ResultKind.Applied)
+        throw new Exception("fixture orchard planting");
+    for (long day = date.DayId; day < date.DayId + 30; day++)
+    {
+        await e.DrainOutboundAsync(session);
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture orchard night");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
+if (args[0] == "mining")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    world = world with
+    {
+        Revision = 1,
+        Players = world.Players.Select(p => p with
+        {
+            ResumeLocationId = "UndergroundMine4", ResumePosition = new(18, 6.25),
+            Mine = p.Mine with { ShaftDepth = 4, Version = 1 }
+        }).ToImmutableArray(),
+        Entities = world.Entities with
+        {
+            Inventories = world.Entities.Inventories.Replace(bag, bag with
+            {
+                Slots = bag.Slots.SetItem(0, new("ore", 23)).SetItem(1, new("stone", 25))
+                    .SetItem(9, null).SetItem(10, null).SetItem(11, null)
+            })
+        }
+    };
+}
+if (args[0] is "combat" or "sword")
+{
+    world = world with
+    {
+        Revision = 1,
+        Players = world.Players.Select(p => p with
+        {
+            ResumeLocationId = "UndergroundMine101", ResumePosition = new(7, 7.25),
+            Mine = p.Mine with { ShaftDepth = 101, Version = 1 }
+        }).ToImmutableArray()
+    };
+}
+if (args[0] == "elevator")
+{
+    world = world with
+    {
+        Revision = 1,
+        Players = world.Players.Select(p => p with
+        {
+            ResumeLocationId = "Mine", ResumePosition = new(17, 4.25),
+            Mine = p.Id == 1 ? p.Mine with { ShaftDepth = 100, Version = 1 } : p.Mine
+        }).ToImmutableArray()
+    };
+}
+if (args[0] == "passive")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    world = world with { Entities = world.Entities with
+    {
+        Inventories = world.Entities.Inventories.Replace(bag, bag with
+            { Slots = bag.Slots.SetItem(0, null).SetItem(9, new("bee-house", 2)).SetItem(10, new("lightning-rod", 2)) })
+    }};
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-cycles"), initialWorld: world);
+    var p = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(p));
+    await e.ExecuteAsync(new JoinPlayer(p, 1));
+    for (int i = 0; i < 2; ++i)
+        if ((await e.ExecuteAsync(new PlaceObject(p, i + 9, new(60 + i, 18), bag.Version + i))).Kind != ResultKind.Applied)
+            throw new Exception("fixture outdoor machine");
+    var today = world.Conditions.Regions[WeatherRegion.Farm].Today;
+    if ((await e.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Storm, today.DayId, today.Version))).Kind == ResultKind.Rejected)
+        throw new Exception("fixture storm");
+    for (int day = 1; day <= 4; day++)
+    {
+        await e.DrainOutboundAsync(p);
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture production");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
+if (args[0] == "preserves")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    world = world with { Entities = world.Entities with
+    {
+        Inventories = world.Entities.Inventories.Replace(bag, bag with
+            { Slots = bag.Slots.SetItem(0, new("juice-Broccoli", 1)).SetItem(1, new("cc-613", 1))
+                .SetItem(9, new("cc-454", 1)).SetItem(10, new("keg", 1)) })
+    }};
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-batch"), initialWorld: world);
+    var p = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(p));
+    await e.ExecuteAsync(new JoinPlayer(p, 1));
+    foreach (var (slot, raw, x) in new[] { (10, 9, 61), (11, 1, 60) })
+    {
+        var tile = new Position(x, 18);
+        if ((await e.ExecuteAsync(new PlaceObject(p, slot, tile, bag.Version))).Kind != ResultKind.Applied)
+            throw new Exception("fixture device");
+        var entities = (await e.InspectAsync()).World.Entities!;
+        bag = entities.Inventories.Single(b => b.Id == "player:1");
+        var machine = entities.Objects.Single(o => o.Position == tile);
+        if ((await e.ExecuteAsync(new InsertMachineInput(p, machine.Id, raw, bag.Version, machine.Version))).Kind != ResultKind.Applied)
+            throw new Exception("fixture intake");
+        bag = (await e.InspectAsync()).World.Entities!.Inventories.Single(b => b.Id == "player:1");
+    }
+    for (int day = 1; day <= 7; day++)
+    {
+        await e.DrainOutboundAsync(p);
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture aging");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
+}
+if (args[0] == "smelting")
+{
+    var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
+    world = world with { Entities = world.Entities with
+    {
+        Inventories = world.Entities.Inventories.Replace(bag, bag with
+            { Slots = bag.Slots.SetItem(1, new("stone", 25)).SetItem(9, new("ore", 25)).SetItem(10, new("cc-382", 1)) })
+    }};
+}
+if (args[0] is "ranch" or "buy-animal")
+{
+    var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
+        BuildingKind.Coop, new(60, 40), 1, 1, null);
+    var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
+        BuildingKind.LivestockBarn, new(50, 40), 0, 1, new(4, 6000, 3));
+    var date = new Calendar(1, 0, 4, 900);
+    var hen = new AnimalState(Guid.Parse("01234567-0000-0000-0000-000000000173"), AnimalKind.WhiteChicken,
+        house.Id, 1, 4, 4, Produce: new(4, new("cc-176", 1))) { OwnerId = 1, Stall = 0, LastProducedDayId = 4 };
+    var bag = world.Entities!.Inventories.Single(i => i.Id == "player:1");
+    world = world with
+    {
+        Revision = 200,
+        Locations = world.Locations.Add(new LocationDefinition(house.RoomId!, 12, 10, false, house.Id) { BuildingId = house.Id }),
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Farm", ResumePosition = new(60 + p.Id, 43.25) }).ToImmutableArray(),
+        Calendar = date, Conditions = DailyConditions.Create(id, 4), Shop = ShopState.Fresh(4),
+        Entities = world.Entities with
+        {
+            Buildings = [house, barn], Animals = [hen],
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
+            Inventories = world.Entities.Inventories.Replace(bag, bag with
+            {
+                Slots = bag.Slots.SetItem(8, new("milk-pail", 1, Instance: new(Guid.NewGuid())))
+                    .SetItem(9, new("shears", 1, Instance: new(Guid.NewGuid()))).SetItem(10, new("cc-178", 1)).SetItem(11, null)
+            })
+        }
+    };
+}
+if (args[0] == "buy-animal")
+    world = world with
+    {
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 2700) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "AnimalShop", ResumePosition = new(11 + p.Id, 16.25) }).ToImmutableArray()
+    };
+if (args[0] == "greenhouse")
+{
+    var bag = world.Entities!.Inventories.Single(i => i.Id == InventoryModel.BackpackId(1));
+    world = world with
+    {
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Greenhouse", ResumePosition = new(9 + p.Id, 18) }).ToImmutableArray(),
+        Entities = world.Entities with
+        {
+            Soil = [new("Greenhouse", new(10, 17), world.Calendar.DayId, false, 0)],
+            Inventories = world.Entities.Inventories.Replace(bag, bag with { Slots = bag.Slots.SetItem(9, new("seed-802", 1)) })
+        }
+    };
+}
 if (args[0] == "field")
     world = world with { Entities = world.Entities! with
     {
@@ -326,6 +564,8 @@ if (args[0] is "machines" or "workshop")
     var entities = world.Entities!;
     world = world with { Entities = entities with
     {
+        // Exercise the original short recipe on a pre-extension farm.
+        ItemDefinitions = entities.ItemDefinitions.RemoveAll(d => Workshop.Flavors.ContainsKey(d.Id)),
         Inventories = entities.Inventories.Select(b => b.Id == InventoryModel.BackpackId(1)
             ? b with { Slots = b.Slots.SetItem(9, new("turnip", 2)) } : b).ToImmutableArray()
     }};

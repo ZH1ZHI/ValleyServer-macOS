@@ -30,7 +30,7 @@ public sealed record FertilizerState(string ItemId, FertilizerKind Kind, long Ap
             if (world.SchemaVersion < 25 || tile.Version == 0 || string.IsNullOrWhiteSpace(f.ItemId)
                 || !definitions.TryGetValue(f.ItemId, out var item) || item.Fertilizer != f.Kind
                 || f.AppliedDayId < tile.TilledDayId || f.AppliedDayId > world.Calendar.DayId
-                || (f.AppliedDayId - 1) / 28 != (world.Calendar.DayId - 1) / 28
+                || tile.LocationId != "Greenhouse" && (f.AppliedDayId - 1) / 28 != (world.Calendar.DayId - 1) / 28
                 || !world.WasPlayer(f.PlayerId) || !pending.TryAdd(f.ConsumptionId, tile))
                 throw new InvalidDataException("Invalid soil fertilizer.");
         }

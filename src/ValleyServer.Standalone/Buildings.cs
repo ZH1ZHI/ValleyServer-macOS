@@ -3,13 +3,14 @@ using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
-public enum BuildingKind { House, Barn, Stable, Pond }
+public enum BuildingKind { House, Barn, Stable, Pond, Coop, LivestockBarn }
 public sealed record BuildingPlan(BuildingKind Kind, int Width, int Height, int Price, bool Interior)
 {
     public static readonly ImmutableArray<BuildingPlan> Plans =
     [
         new(BuildingKind.House, 3, 2, 200, true), new(BuildingKind.Barn, 3, 2, 180, true),
-        new(BuildingKind.Stable, 2, 2, 120, false), new(BuildingKind.Pond, 2, 2, 100, false)
+        new(BuildingKind.Stable, 2, 2, 120, false), new(BuildingKind.Pond, 2, 2, 100, false),
+        new(BuildingKind.Coop, 6, 3, 4000, true), new(BuildingKind.LivestockBarn, 7, 4, 6000, true)
     ];
     public static BuildingPlan For(BuildingKind kind) => Plans[(int)kind];
 }
@@ -21,13 +22,19 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
     public FishPondState? Pond { get; init; }
     public bool AnimalDoorOpen { get; init; }
     [JsonIgnore] public BuildingPlan Plan => BuildingPlan.For(Kind);
-    public Position Entrance => new(Origin.X + Plan.Width / 2, Origin.Y + Plan.Height);
+    [JsonIgnore] public bool IsRanch => Ranch.IsHouse(Kind);
+    [JsonIgnore] public int Capacity => IsRanch ? Level * 4 : Kind == BuildingKind.Barn ? Level * 2 : 0;
+    public Position Entrance => new(Origin.X + (IsRanch ? 1 : Plan.Width / 2), Origin.Y + Plan.Height);
     public string? RoomId => Plan.Interior && Level > 0 ? RoomKey(Id) : null;
     internal static string RoomKey(Guid id) => $"room-{id:N}";
-    internal LocationDefinition Room() => new(RoomId!, 8, 8, false, Id) { BuildingId = Id };
+    internal LocationDefinition Room()
+    {
+        var (width, height) = IsRanch ? Ranch.RoomSize(Kind, Level) : (8, 8);
+        return new(RoomId!, width, height, false, Id) { BuildingId = Id };
+    }
 
     // The front landing is reserved for access and remains walkable.
-    internal IEnumerable<Position> Site()
+    public IEnumerable<Position> Site()
     {
         for (int y = 0; y < Plan.Height; y++)
             for (int x = 0; x < Plan.Width; x++) yield return new(Origin.X + x, Origin.Y + y);
@@ -47,7 +54,7 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
         foreach (var b in buildings)
         {
             if (b == null || b.Id == Guid.Empty || !ids.Add(b.Id) || !Enum.IsDefined(b.Kind)
-                || b.Level is < 0 or > 2 || b.Version < 0 || b.Version > world.Revision || b.ColorRgb is < 0 or > 0xFFFFFF
+                || b.Level < 0 || b.Level > (b.IsRanch ? 3 : 2) || b.Version < 0 || b.Version > world.Revision || b.ColorRgb is < 0 or > 0xFFFFFF
                 || !locations.TryGetValue("Farm", out var farm)
                 || b.Site().Any(p => !Suitable(farm, p) || !occupied.Add(("Farm", p))))
                 throw new InvalidDataException("Invalid building site.");
@@ -56,8 +63,9 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
                 throw new InvalidDataException("Player inside a building footprint.");
             if (b.Project is { } project)
             {
-                int duration = b.Level == 0 ? 2 : 1;
-                if (b.Level == 2 || project.Paid != b.Plan.Price * (b.Level + 1)
+                var cost = Ranch.Next(b.Kind, b.Level);
+                int duration = cost?.Nights ?? (b.Level == 0 ? 2 : 1);
+                if (b.Level == (b.IsRanch ? 3 : 2) || project.Paid != (cost?.Gold ?? b.Plan.Price * (b.Level + 1))
                     || project.StartedDayId < 1 || project.StartedDayId > world.Calendar.DayId
                     || project.DaysLeft < 1 || project.StartedDayId + duration != world.Calendar.DayId + project.DaysLeft)
                     throw new InvalidDataException("Invalid construction deadline.");
@@ -65,7 +73,7 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
             else if (b.Level == 0) throw new InvalidDataException("Unfinished building without construction.");
             if (b.RoomId is { } room)
             {
-                if (!locations.TryGetValue(room, out var interior) || interior != (b.Room() with { Style = interior.Style, Width = interior.Style?.Renovated == true ? 12 : 8 })
+                if (!locations.TryGetValue(room, out var interior) || interior != (b.Room() with { Style = interior.Style, Width = interior.Style?.Renovated == true ? 12 : b.Room().Width })
                     || world.Players.Any(p => p.HomeLocationId == room && b.Kind != BuildingKind.House)
                     || world.Players.Count(p => p.HomeLocationId == room) > 1)
                     throw new InvalidDataException("Invalid building interior.");
@@ -91,6 +99,11 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
             };
             var completed = b with { Level = b.Level + 1, Version = b.Version + 1, Project = null };
             if (b.Level == 0 && completed.RoomId != null) rooms.Add(completed.Room());
+            else if (completed.IsRanch)
+            {
+                var old = rooms.Single(r => r.Id == completed.RoomId);
+                rooms[rooms.IndexOf(old)] = completed.Room();
+            }
             return completed;
         }).ToImmutableArray();
         return world with { Locations = rooms.OrderBy(l => l.Id, StringComparer.Ordinal).ToImmutableArray(),
@@ -99,11 +112,19 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
 }
 
 public sealed record StartBuildingConstruction(Guid SessionId, BuildingKind Kind, Position Origin, long ExpectedMovementEpoch,
-    long ExpectedWalletVersion) : AwakePlayerCommand(SessionId);
+    long ExpectedWalletVersion) : AwakePlayerCommand(SessionId)
+{
+    public long? ExpectedBackpackVersion { get; init; }
+    public int VisibleSlots { get; init; } = int.MaxValue;
+}
 public abstract record BuildingCommand(Guid SessionId, Guid BuildingId, long ExpectedVersion, long ExpectedMovementEpoch)
     : AwakePlayerCommand(SessionId);
 public sealed record UpgradeBuilding(Guid SessionId, Guid BuildingId, long ExpectedVersion, long ExpectedMovementEpoch,
-    long ExpectedWalletVersion) : BuildingCommand(SessionId, BuildingId, ExpectedVersion, ExpectedMovementEpoch);
+    long ExpectedWalletVersion) : BuildingCommand(SessionId, BuildingId, ExpectedVersion, ExpectedMovementEpoch)
+{
+    public long? ExpectedBackpackVersion { get; init; }
+    public int VisibleSlots { get; init; } = int.MaxValue;
+}
 public sealed record MoveBuilding(Guid SessionId, Guid BuildingId, long ExpectedVersion, long ExpectedMovementEpoch,
     Position Origin) : BuildingCommand(SessionId, BuildingId, ExpectedVersion, ExpectedMovementEpoch);
 public sealed record DemolishBuilding(Guid SessionId, Guid BuildingId, long ExpectedVersion, long ExpectedMovementEpoch)

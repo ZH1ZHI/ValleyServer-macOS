@@ -1,5 +1,9 @@
 # 矿井联机测试
 
+当前独立服有 [120 层矿井与共享电梯](p1-gameplay.md#zh)。下文记录早期两层版本，原始数据保留用于回归对照。
+
+The [current guide](p1-gameplay.md#en) covers 120 mine floors and the shared elevator. The results below refer to the earlier two-floor build.
+
 2026-12-13，Apple Silicon，独立服务端。Mac mini 运行解压包，MacBook Pro 上的图形测试程序使用本机安装的 1.6.15.24356 客户端程序集，经局域网 UDP 24643 直连。安装包默认端口仍是 UDP 24642。原版地图、贴图、游戏程序集均由玩家本机提供。
 
 [Issue #2](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/2) 在本轮矿井测试结束时已验证 7 项。后续[交通专项](transport.md)补齐了第 2 项的备料档验收。[从零开荒测试](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5)另行跟踪。保留两个版本及各自存档。[前六项报告](stage-6-report.md) · [PR #3](https://github.com/ZH1ZHI/ValleyServer-macOS/pull/3)

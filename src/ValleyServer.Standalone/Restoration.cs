@@ -72,7 +72,7 @@ public sealed partial class ServerEngine
         if (sourceSlot < 0 || sourceSlot >= bag.Slots.Length) return Reject(ErrorCode.InvalidSlot);
         var ingredient = bundle.Items[index];
         if (bag.Slots[sourceSlot] is not { Instance: null } item ||
-            item.DefinitionId != StandardBundles.ItemId(ingredient.ObjectId) || item.Quality < ingredient.Minimum)
+            !Workshop.MatchesObject(item.DefinitionId, ingredient.ObjectId) || item.Quality < ingredient.Minimum)
             return Reject(ErrorCode.IncompatibleStack);
         var result = ApplyItemFlow(ItemFlowKind.Consume, Guid.NewGuid(), bag.Id, sourceSlot,
             item with { Quantity = ingredient.Count }, bagVersion, $"offering:{bundle.Id}:{index}");

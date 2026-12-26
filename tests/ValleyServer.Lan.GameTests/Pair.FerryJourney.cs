@@ -4,6 +4,29 @@ using Microsoft.Xna.Framework;
 
 internal sealed partial class Pair
 {
+    // The mail and the predicted debit are separate messages. A replication
+    // tick between them can send a private refresh for the pre-debit clock.
+    // Read that update as usual, then require the actual edit acknowledgement.
+    private void ReceiveRepairAck(uint predictedTick)
+    {
+        uint acknowledged = 0;
+        void Receive() => Expect(0, -2, r =>
+        {
+            long start = r.BaseStream.Position;
+            r.ReadInt64(); // The player ID is checked by ReadBag below.
+            var version = new Netcode.NetVersion();
+            version.Read(r);
+            acknowledged = version[0];
+            r.BaseStream.Position = start;
+            ReadBag(r);
+        });
+
+        Receive();
+        if (acknowledged < predictedTick) Receive();
+        Require(acknowledged == predictedTick,
+            $"dock debit expected tick {predictedTick}, received {acknowledged}");
+    }
+
     private sealed partial class ForageWalk
     {
         private static readonly (int Number, int X, int Y, string Key, string Prompt)[] Repairs =
@@ -65,6 +88,7 @@ internal sealed partial class Pair
                 var stack = a.Actor.Items.Single(i => i?.QualifiedItemId == id);
                 ConfirmTravel(a, x, y, prompt, repair: key);
                 Require(Held(a, id) == 0, "the original answer did not consume " + id);
+                uint prediction = a.owner.Clock.GetLocalTick();
                 a.SendBag();
                 foreach (var p in new[] { a, b })
                 {
@@ -72,7 +96,7 @@ internal sealed partial class Pair
                     for (int i = 0; i < 20; i++) p.host.TickTree();
                     p.ReceiveBag();
                 }
-                a.ReceiveBag(); // Host acknowledgement of the predicted inventory.
+                a.ReceiveRepairAck(prediction);
                 CheckDock(++progress);
                 Require(Held(a, id) == 0, "lost debit " + id);
                 Console.WriteLine($"DOCK {key} {id} x{stack.Stack} closed until tomorrow");

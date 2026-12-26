@@ -16,7 +16,7 @@ public sealed partial class ServerEngine
     {
         var (session, epoch, operation, targets, visible, itemId) = command;
         if (!TryPlayer(session, out var actor)) return Reject(ErrorCode.InvalidSession);
-        if (actor.LocationId != "Farm") return Reject(ErrorCode.InvalidLocation);
+        if (actor.LocationId is not ("Farm" or "Greenhouse")) return Reject(ErrorCode.InvalidLocation);
         if (targets.IsDefaultOrEmpty || targets.Length > FarmToolEdit.MaxTargets || visible <= 0 ||
             !Enum.IsDefined(operation) || (operation == FarmOperation.ApplyItem) != (itemId != null))
             return Reject(ErrorCode.InvalidPayload);
@@ -32,7 +32,7 @@ public sealed partial class ServerEngine
         foreach (var (target, version) in targets)
         {
             if (!visited.Add(target)) return Reject(ErrorCode.InvalidPayload);
-            if (!_soil.TryGetValue(("Farm", target), out var tile)) return Reject(ErrorCode.InvalidSoil);
+            if (!_soil.TryGetValue((actor.LocationId, target), out var tile)) return Reject(ErrorCode.InvalidSoil);
             if (tile.Giant != null) return Reject(ErrorCode.InvalidCrop);
             SoilAction request;
             if (input != null)
@@ -48,7 +48,7 @@ public sealed partial class ServerEngine
             {
                 if (tile.Crop is not { } crop) return Reject(ErrorCode.InvalidCrop);
                 var definition = _itemDefinitions[crop.SeedId].Crop!;
-                int slot = FindReceiveSlot(bag, new(definition.Id, definition.Yield, crop.HarvestQuality), count);
+                int slot = FindReceiveSlot(bag, new(crop.CropId, definition.Yield, crop.HarvestQuality), count);
                 if (slot < 0) return Reject(ErrorCode.InventoryFull);
                 request = new HarvestCrop(session, target, slot, bag.Version, epoch, version);
             }
@@ -87,10 +87,11 @@ public sealed partial class ServerEngine
         if (!TryPlayer(sessionId, out var actor) || actor.LocationId is not ("Farm" or "Cabin") ||
             actor.MovementEpoch != epoch ||
             string.IsNullOrEmpty(objectId) || !_objects.TryGetValue(objectId, out var obj) ||
-            obj.LocationId != actor.LocationId || obj.Machine?.Batch is not { Ready: true } batch || batch.Id != batchId) return false;
+            obj.LocationId != actor.LocationId || obj.Machine?.ReadyOutput is not { } output ||
+            obj.Machine.ProductionId != batchId) return false;
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
-        int slot = FindReceiveSlot(bag, batch.Output, visibleSlots);
-        return slot >= 0 && Dispatch(new CollectMachineOutput(sessionId, objectId, slot, bag.Version, version, batch.Id))
+        int slot = FindReceiveSlot(bag, output, visibleSlots);
+        return slot >= 0 && Dispatch(new CollectMachineOutput(sessionId, objectId, slot, bag.Version, version, batchId))
             .Kind == ResultKind.Applied;
     });
 
@@ -103,7 +104,8 @@ public sealed partial class ServerEngine
             actor.MovementEpoch != epoch ||
             string.IsNullOrEmpty(objectId) || !_objects.TryGetValue(objectId, out var obj) ||
             obj.LocationId != actor.LocationId || till && actor.LocationId != "Farm" ||
-            obj.ReturnItem.DefinitionId is not ("preserver" or "sign" or "gate" or "fence")) return (false, null);
+            obj.ReturnItem.DefinitionId is not ("sign" or "gate" or "fence") &&
+            !Workshop.ByItem.ContainsKey(obj.ReturnItem.DefinitionId)) return (false, null);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
         if (till && (actor.Power != null || _players[actor.PlayerId].Vitals!.Stamina < 2 ||
             !bag.Slots.Any(CanUseHoe))) return (false, null);

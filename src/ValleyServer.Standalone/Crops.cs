@@ -14,7 +14,7 @@ public sealed record CropDefinition(string Id, ImmutableArray<int> Seasons, Immu
     ];
 
     internal bool CanProduce(ItemDefinition item) => item.Id == Id && item.MaxStack >= Math.Max(Yield, GiantYield)
-        && !item.IsInstance && item.Crop is null && !item.PlaceableObject && item.ChestCapacity is null
+        && !item.IsInstance && (item.Crop is null || item.Id == "seed-433" && item.Crop.Id == Id) && !item.PlaceableObject && item.ChestCapacity is null
         && item.Tree is null && item.Fertilizer is null && item.Equipment is null && item.WaterCapacity is null;
 
     internal bool Valid() => ItemFlowModel.ValidReference(Id) && Yield > 0 && RegrowDays >= 0
@@ -68,8 +68,9 @@ public sealed record CropState(string SeedId, string CropId, long PlayerId, Guid
     internal CropState AdvanceCropGrowth(CropDefinition definition, SoilTile tile, long morning)
     {
         if (IsWithered) return this;
-        if (!definition.InSeason(morning)) return this with { WitheredDayId = morning };
-        if (IsMature || !tile.IsWet || !definition.InSeason(morning - 1)) return this;
+        bool indoor = tile.LocationId == "Greenhouse";
+        if (!indoor && !definition.InSeason(morning)) return this with { WitheredDayId = morning };
+        if (IsMature || !tile.IsWet && SeedId != "seed-885" || !indoor && !definition.InSeason(morning - 1)) return this;
         int days = GrowthDays + 1;
         int stage = definition.StageAt(days, LastHarvestDayId.HasValue);
         return this with
@@ -89,9 +90,10 @@ public sealed record CropState(string SeedId, string CropId, long PlayerId, Guid
         foreach (var tile in tiles)
         {
             if (tile.Crop is not { } c) continue;
+            bool indoor = tile.LocationId == "Greenhouse";
             if (world.SchemaVersion < 26 || tile.Version <= c.GrowthDays || string.IsNullOrWhiteSpace(c.SeedId)
-                || !definitions.TryGetValue(c.SeedId, out var seed) || seed.Crop is not { } def || def.Id != c.CropId
-                || c.PlantedDayId < tile.TilledDayId || c.PlantedDayId > world.Calendar.DayId || !def.InSeason(c.PlantedDayId)
+                || !definitions.TryGetValue(c.SeedId, out var seed) || seed.Crop is not { } def || SpecialCrop.Pick(c.SeedId, def.Id, c.ConsumptionId) != c.CropId
+                || c.PlantedDayId < tile.TilledDayId || c.PlantedDayId > world.Calendar.DayId || !indoor && (!def.InSeason(c.PlantedDayId) || c.SeedId == "seed-802")
                 || c.GrowthDays < 0 || c.GrowthDays > (c.LastHarvestDayId.HasValue ? def.RegrowDays : def.StageDays.Sum())
                 || c.Stage != def.StageAt(c.GrowthDays, c.LastHarvestDayId.HasValue)
                 || (c.LastHarvestDayId is long harvested && (def.RegrowDays == 0
@@ -99,11 +101,11 @@ public sealed record CropState(string SeedId, string CropId, long PlayerId, Guid
                 || c.FertilizedDays < 0 || c.FertilizedDays > c.GrowthDays
                 || c.QualityFertilizedDays < 0 || c.QualityFertilizedDays > c.FertilizedDays
                 || c.MaturedDayId.HasValue != (c.Stage == def.StageDays.Length)
-                || c.WitheredDayId != def.FirstWitherDay(c.PlantedDayId, world.Calendar.DayId)
+                || c.WitheredDayId != (indoor ? null : def.FirstWitherDay(c.PlantedDayId, world.Calendar.DayId))
                 || (c.WitheredDayId is long dead && (c.MaturedDayId >= dead || c.LastHarvestDayId >= dead
                     || (c.LastHarvestDayId ?? c.PlantedDayId) + c.GrowthDays >= dead))
                 || (c.LastHarvestDayId ?? c.PlantedDayId) + c.GrowthDays > (c.MaturedDayId ?? world.Calendar.DayId)
-                || (c.MaturedDayId is long day && (day > world.Calendar.DayId || !def.InSeason(day - 1)))
+                || (c.MaturedDayId is long day && (day > world.Calendar.DayId || !indoor && !def.InSeason(day - 1)))
                 || !world.WasPlayer(c.PlayerId) || !pending.TryAdd(c.ConsumptionId, tile))
                 throw new InvalidDataException("Invalid planted crop.");
         }

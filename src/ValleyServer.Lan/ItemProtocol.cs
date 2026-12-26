@@ -8,10 +8,14 @@ internal static partial class LobbyProtocol
     // The engine owns item identities, instance attributes and quantities. Only explicitly
     // mapped entries can be displayed or selected. Omitted slots keep their original index.
     private sealed record ObjectInfo(int Index, string Name, int Category, int Price,
-        string Type = "Basic", int Edibility = -300);
+        string Type = "Basic", int Edibility = -300, string? Key = null)
+    {
+        public string WireId => Key ?? Index.ToString(CultureInfo.InvariantCulture);
+    }
 
     private static readonly Dictionary<string, ObjectInfo> Objects = new(StringComparer.Ordinal)
     {
+        ["tapper"] = new(105, "Tapper", -9, 0, "Crafting"),
         ["ore"] = new(378, "Copper Ore", -15, 5),
         ["bait"] = new(685, "Bait", -21, 1),
         ["wood"] = new(388, "Wood", -16, 2),
@@ -43,6 +47,12 @@ internal static partial class LobbyProtocol
             Objects.Add(id, new(number, name, BundleForage.ByItem[id].Category, ShippingState.Quote(new(id, 1)),
                 number == 536 ? "Basic" : "Minerals"));
         }
+        foreach (var m in Workshop.Machines)
+            Objects.TryAdd(m.ItemId, new(m.Number, m.Name, -9, m.Price, "Crafting"));
+        foreach (var product in Workshop.Products.Values)
+            Objects.Add(product.ItemId, new(product.Number, product.Name, product.Category, product.Price, product.Type, product.Food));
+        foreach (var product in Ranch.Products.Values)
+            Objects.Add(product.ItemId, new(product.Number, product.Name, product.Category, product.Price, Edibility: product.Food));
         foreach (var item in TravelingCart.Products)
         {
             if (Objects.ContainsKey(item.ItemId) || MarketCrop.All.Any(c => c.ProductId == item.ItemId)) continue;
@@ -77,6 +87,16 @@ internal static partial class LobbyProtocol
                 _ => throw new InvalidOperationException($"Missing stock item {item.Number}")
             });
         }
+        Objects.Add("cc-91", new(91, "Banana", -79, 150, Edibility: 30));
+        Objects.Add("cc-834", new(834, "Mango", -79, 130, Edibility: 40));
+        foreach (var species in Woodlot.Species)
+            Objects.Add(species.SeedId, new(species.Number, species.Name, -74, species.Price, "Crafting"));
+        foreach (var sapling in Orchard.All)
+        {
+            var product = Objects[sapling.ProductId];
+            Objects.Add(sapling.SeedId, new(sapling.Sapling, product.Name + " Sapling", -74,
+                sapling.Price == 0 ? 850 : sapling.Price / 4));
+        }
         // A cursor purchase creates a new client object. Its protocol name
         // must match the same item on the server before the bag edit is paired.
         foreach (var crop in MarketCrop.All)
@@ -86,13 +106,34 @@ internal static partial class LobbyProtocol
                 190 => "Cauliflower", 192 => "Potato", 254 => "Melon", 256 => "Tomato", 258 => "Blueberry",
                 260 => "Hot Pepper", 270 => "Corn", 272 => "Eggplant", 276 => "Pumpkin", 280 => "Yam",
                 376 => "Poppy", 262 => "Wheat", 266 => "Red Cabbage",
+                248 => "Garlic", 271 => "Unmilled Rice", 250 => "Kale", 591 => "Tulip", 597 => "Blue Jazz",
+                264 => "Radish", 304 => "Hops", 593 => "Summer Spangle", 421 => "Sunflower", 398 => "Grape",
+                300 => "Amaranth", 274 => "Artichoke", 278 => "Bok Choy", 282 => "Cranberries", 595 => "Fairy Rose",
                 _ => throw new InvalidOperationException($"Missing product mapping for {crop.ProductId}")
             };
-            int category = crop.ProductNumber switch { 254 or 258 or 260 => -79, 376 => -80, _ => -75 };
-            string seed = crop.SeedNumber == 482 ? "Pepper Seeds" : name + " Seeds";
-            Objects.Add(crop.SeedId, new(crop.SeedNumber, seed, -74, crop.Cost / 2, "Seeds"));
+            int category = crop.ProductNumber switch
+            {
+                254 or 258 or 260 or 398 or 282 => -79, 376 or 591 or 597 or 593 or 421 or 595 => -80, _ => -75
+            };
+            string seed = crop.SeedNumber switch
+            {
+                482 => "Pepper Seeds", 273 => "Rice Shoot", 427 => "Tulip Bulb", 429 => "Jazz Seeds",
+                302 => "Hops Starter", 301 => "Grape Starter", 455 => "Spangle Seeds", 493 => "Cranberry Seeds",
+                425 => "Fairy Seeds", _ => name + " Seeds"
+            };
+            Objects.Add(crop.SeedId, new(crop.SeedNumber, seed, -74, crop.SeedNumber == 431 ? 20 : crop.Cost / 2, "Seeds"));
             Objects.Add(crop.ProductId, new(crop.ProductNumber, name, category, crop.SalePrice));
         }
+        Objects.Add("cc-770", new(770, "Mixed Seeds", -74, 0, "Seeds"));
+        Objects.Add("cc-92", new(92, "Sap", -81, 2));
+        Objects.Add("cc-330", new(330, "Clay", -16, 20));
+        Objects.Add("cc-881", new(881, "Bone Fragment", -28, 12));
+        Objects.Add("cc-851", new(851, "Magma Cap", -81, 400));
+        Objects.Add("cc-852", new(852, "Dragon Tooth", -28, 500));
+        AddSpecialCrops();
+        Objects.TryAdd("cc-396", new(396, "Spice Berry", -79, 80, Edibility: 10));
+        Objects.TryAdd("cc-406", new(406, "Wild Plum", -79, 80, Edibility: 10));
+        AddArtisanGoods();
         // The installed client localizes these IDs. Use the same base price as
         // the shipping ledger. Quality is transmitted separately.
         foreach (int number in StandardBundles.ObjectIds)
@@ -109,7 +150,7 @@ internal static partial class LobbyProtocol
 
     internal static bool Mapped(ItemStack? item) => item != null &&
         (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "fishing-rod"
-            or "hat" or "boots" or "ring");
+            or "pickaxe" or "rusty-sword" or "milk-pail" or "shears" or "hat" or "boots" or "ring");
 
     // 1.6.15 toolbar rows contain 12 items. Leave any excess standalone slots intact on
     // the server. A smaller bag is padded with non-selectable empty cells on the client.
@@ -126,6 +167,12 @@ internal static partial class LobbyProtocol
         int minimumCapacity = 10)
     {
         w.Write(count);
+        WriteItemArray(w, slots, count, version, minimumCapacity);
+    }
+
+    private static void WriteItemArray(BinaryWriter w, IReadOnlyList<ItemStack?> slots, int count, NetVersion version,
+        int minimumCapacity = 10)
+    {
         Reference(w, "Netcode.NetArray`2");
         w.Write("StardewValley.Item"); w.Write("Netcode.NetRef`1"); w.Write("StardewValley.Item");
         int capacity = Math.Max(minimumCapacity, (count + 9) / 10 * 10);
@@ -143,9 +190,28 @@ internal static partial class LobbyProtocol
             case "tool":
                 Tool(w, item, "Hoe", "Hoe", 21, 47);
                 break;
+            case "rusty-sword":
+                Tool(w, item, "MeleeWeapon", "Rusty Sword", 0, 0, "0");
+                w.Write(3); w.Write(2); w.Write(5); // sword type and client damage range
+                Zeros(w, 16);
+                w.Write(1f); w.Write(0.02f); w.Write(3f);
+                w.Write(false); Zeros(w, 8);
+                break;
+            case "pickaxe":
+                Tool(w, item, "Pickaxe", "Pickaxe", 105, 131);
+                w.Write(0);
+                break;
             case "watering-can":
                 Tool(w, item, "WateringCan", "Watering Can", 273, 296);
                 w.Write(false); w.Write(item.Instance?.Charge ?? 0);
+                break;
+            case "milk-pail":
+                Tool(w, item, "MilkPail", "Milk Pail", 6, 6);
+                w.Write(0); // use event
+                break;
+            case "shears":
+                Tool(w, item, "Shears", "Shears", 7, 7);
+                w.Write(0);
                 break;
             case "fishing-rod":
                 Tool(w, item, "FishingRod", "Bamboo Pole", 8, 8, "BambooPole");
@@ -170,25 +236,36 @@ internal static partial class LobbyProtocol
         }
     }
 
-    private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null)
+    private static void WriteBasicObject(BinaryWriter w, ItemStack item, Position? forage = null, ObjectInfo? rock = null)
     {
-        ObjectInfo obj = Objects[item.DefinitionId];
-        ItemHeader(w, item, "Object", obj.Category, obj.Name, obj.Index, obj.Index.ToString(CultureInfo.InvariantCulture));
+        ObjectInfo obj = rock ?? Objects[item.DefinitionId];
+        bool flavored = Workshop.Flavors.TryGetValue(item.DefinitionId, out var good);
+        ItemHeader(w, item, flavored ? "Objects.ColoredObject" : "Object", obj.Category, obj.Name, obj.Index, obj.WireId);
         w.Write((float)(forage?.X ?? 0)); w.Write((float)(forage?.Y ?? 0));
         w.Write(0L);
         Text(w, obj.Type);
-        w.Write(true); w.Write(true); w.Write(forage.HasValue); Zeros(w, 2); w.Write(true);
+        w.Write(true); w.Write(true); w.Write(forage.HasValue && rock == null); Zeros(w, 2); w.Write(true);
         w.Write(0); w.Write(obj.Price); w.Write(obj.Edibility); w.Write(0);
         bool big = obj.Category == -9;
         w.Write(big); w.Write(big); w.Write(big);
-        Zeros(w, 13);
+        Zeros(w, 9);
+        w.Write(rock == null ? 0 : 1); // remaining hits on a breakable rock
         if (forage is { } tile)
         {
             w.Write((int)tile.X * 64); w.Write((int)tile.Y * 64);
             w.Write(64); w.Write(64);
         }
         else Zeros(w, 16);
-        Zeros(w, 8);
+        if (good == null) Zeros(w, 8);
+        else
+        {
+            w.Write(true);
+            w.Write((short)good.Kind);
+            Text(w, good.Parent);
+            Zeros(w, 6);
+            w.Write(PreserveTint(good.Parent));
+            w.Write(false);
+        }
     }
 
     private static void ItemHeader(BinaryWriter w, ItemStack item, string type, int category, string name, int index, string id)
@@ -202,9 +279,9 @@ internal static partial class LobbyProtocol
     private static void Tool(BinaryWriter w, ItemStack item, string id, string name, int sprite, int menu,
         string? itemId = null)
     {
-        ItemHeader(w, item, "Tools." + id, -99, name, -1, itemId ?? id);
+        ItemHeader(w, item, "Tools." + id, id == "MeleeWeapon" ? -98 : -99, name, -1, itemId ?? id);
         w.Write(sprite); w.Write(sprite); w.Write(menu);
-        w.Write(false); w.Write(Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); w.Write(0);
+        w.Write(false); w.Write(id is "MilkPail" or "Shears" ? -1 : Math.Min(4, item.Instance?.UpgradeLevel ?? 0)); w.Write(0);
         w.Write(id == "FishingRod" ? 2 : 0);
         if (id == "FishingRod") w.Write(0); // two unoccupied attachment references
         ObjectList(w, "StardewValley.Enchantments.BaseEnchantment");

@@ -3,44 +3,66 @@ using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
-public enum AnimalKind { Hen, Cow }
+public enum AnimalKind { Hen, Cow, WhiteChicken, BrownChicken, Duck, Rabbit, WhiteCow, BrownCow, Goat, Sheep, Pig }
 public sealed record AnimalProduct(long DayId, ItemStack Item);
 public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long BornDayId, long DayId,
     [property: JsonRequired] long Version = 0, int Mood = 50, int Friendship = 0,
     bool Fed = false, bool Petted = false, bool GaveBirth = false, AnimalProduct? Produce = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Stall { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? LastProducedDayId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? OwnerId { get; init; }
     public long Age => DayId - BornDayId;
-    public bool Adult => Age >= 2;
-    public static int Price(AnimalKind kind) => kind == AnimalKind.Hen ? 60 : 90;
-    public static string Product(AnimalKind kind) => kind == AnimalKind.Hen ? "egg" : "milk";
+    public bool Adult => Age >= (Ranch.Kinds.GetValueOrDefault(Kind)?.Maturity ?? 2);
+    public static int Price(AnimalKind kind) => Ranch.Kinds.TryGetValue(kind, out var species)
+        ? species.Price : kind == AnimalKind.Hen ? 60 : 90;
+    public static string Product(AnimalKind kind) => Ranch.Kinds.TryGetValue(kind, out var species)
+        ? StandardBundles.ItemId(species.Product) : kind == AnimalKind.Hen ? "egg" : "milk";
     internal static readonly ImmutableArray<ItemDefinition> Samples =
         [new("egg", "Egg", 99, Food: new(3, 6)), new("milk", "Milk", 99, Food: new(4, 8))];
 
     internal static bool Available(AnimalKind kind, Dictionary<string, ItemDefinition> definitions) =>
         Enum.IsDefined(kind) && definitions.TryGetValue(Product(kind), out var d) && InventoryModel.SupportsResource(d, 1)
-        && definitions.TryGetValue("fiber", out var feed) && InventoryModel.SupportsResource(feed, 1);
+        && definitions.TryGetValue(Ranch.Kinds.ContainsKey(kind) ? "cc-178" : "fiber", out var feed)
+        && InventoryModel.SupportsResource(feed, 1)
+        && (Ranch.Kinds.GetValueOrDefault(kind)?.Special is not int extra ||
+            definitions.TryGetValue(StandardBundles.ItemId(extra), out var rare) && InventoryModel.SupportsResource(rare, 1));
 
     internal static void Validate(WorldSnapshot world, Dictionary<string, ItemDefinition> definitions)
     {
         var animals = world.Entities!.Animals;
-        var barns = world.Entities.Buildings.Where(b => b.Kind == BuildingKind.Barn && b.Level > 0).ToDictionary(b => b.Id);
+        var barns = world.Entities.Buildings.Where(b => (b.IsRanch || b.Kind == BuildingKind.Barn) && b.Level > 0).ToDictionary(b => b.Id);
         if (animals.IsDefault || (world.SchemaVersion < 40 && !animals.IsEmpty)
             || world.Entities.Buildings.Any(b => b.AnimalDoorOpen && (world.SchemaVersion < 40 || !barns.ContainsKey(b.Id))))
             throw new InvalidDataException("Invalid livestock or barn door.");
         var ids = new HashSet<Guid>();
         var counts = new Dictionary<Guid, int>();
+        var stalls = new HashSet<(Guid, int)>();
+        var network = new HashSet<long> { 0 };
         foreach (var a in animals)
         {
             if (a == null || a.Id == Guid.Empty || !ids.Add(a.Id) || !Available(a.Kind, definitions)
                 || !barns.TryGetValue(a.HomeId, out var barn) || a.BornDayId < 1 || a.DayId != world.Calendar.DayId
                 || a.Age < 0 || a.Version < a.Age || a.Version > world.Revision || a.Mood is < 0 or > 100
                 || a.Friendship is < 0 or > 100 || a.GaveBirth && (a.Kind != AnimalKind.Cow || !a.Adult || !a.Fed)
-                || a.Produce is { } product && (product.DayId < a.BornDayId + 2 || product.DayId > a.DayId
-                    || product.Item is not { Quantity: 1, Instance: null, Quality: ItemQuality.Normal or ItemQuality.Gold }
-                    || product.Item.DefinitionId != Product(a.Kind)))
+                || a.Produce is { } product && (product.DayId > a.DayId ||
+                    product.Item is not { Quantity: 1, Instance: null } || !Enum.IsDefined(product.Item.Quality)))
                 throw new InvalidDataException("Invalid farm animal.");
+            if (Ranch.Kinds.TryGetValue(a.Kind, out var species))
+            {
+                if (!species.Accepts(barn) || a.Stall is not int slot || slot < 0 || slot >= barn.Capacity ||
+                    !stalls.Add((barn.Id, slot)) || !network.Add(Ranch.NetworkId(a.Id)) ||
+                    a.OwnerId is not long owner || !world.WasPlayer(owner) ||
+                    a.LastProducedDayId is long last && (last < a.BornDayId + species.Maturity || last > a.DayId) ||
+                    a.Produce is { } p && (a.LastProducedDayId != p.DayId || !species.Produces(p.Item.DefinitionId)))
+                    throw new InvalidDataException("Invalid animal stall, tier, owner or production.");
+            }
+            else if (barn.IsRanch || a.Stall != null || a.OwnerId != null || a.LastProducedDayId != null ||
+                a.Produce is { } old && (old.DayId < a.BornDayId + 2 ||
+                    old.Item.Quality is not (ItemQuality.Normal or ItemQuality.Gold) || old.Item.DefinitionId != Product(a.Kind)))
+                throw new InvalidDataException("Invalid legacy animal.");
             int count = counts[a.HomeId] = counts.GetValueOrDefault(a.HomeId) + 1;
-            if (count > barn.Level * 2) throw new InvalidDataException("Overcrowded barn.");
+            if (count > barn.Capacity) throw new InvalidDataException("Overcrowded barn.");
         }
     }
 
@@ -54,13 +76,14 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
             GaveBirth = false, Produce = product };
     }
 
-    internal static WorldSnapshot Update(WorldSnapshot world, Guid _) => world with
+    internal static WorldSnapshot Update(WorldSnapshot world, Guid _)
     {
-        Entities = world.Entities! with
-        {
-            Animals = world.Entities.Animals.Select(a => a.Advance(world.Calendar.DayId)).ToImmutableArray()
-        }
-    };
+        var houses = world.Entities!.Buildings.ToDictionary(b => b.Id);
+        var animals = world.Entities.Animals.Select(a => Ranch.Kinds.TryGetValue(a.Kind, out var species)
+            ? Ranch.Advance(a, species, houses[a.HomeId], world)
+            : a.Advance(world.Calendar.DayId)).ToImmutableArray();
+        return world with { Entities = world.Entities with { Animals = animals } };
+    }
 }
 
 // Movement belongs to the current run. A new placement token invalidates delayed simulation updates.

@@ -63,7 +63,7 @@ internal sealed class InventoryDelta
     private bool ReadItemEdit(ref NetReader body, int slot, bool backpack)
     {
         int type = body.Byte();
-        if (type is 21 or 23)
+        if (type is 21 or 22 or 23)
         {
             var attributes = body.Take(3);
             if (attributes is [16, 0, 0]) body.Boolean();
@@ -80,7 +80,7 @@ internal sealed class InventoryDelta
             Rod = RodDelta.Read(ref body, slot);
             if (Rod == null) return false;
         }
-        else if (type == 42)
+        else if (type is 42 or 44)
         {
             var flags = body.Take(6);
             if (flags is not [0 or 16 or 64 or 80, 0 or 4, 0, 0, 0 or 4, 0]) return false;
@@ -132,25 +132,36 @@ internal static partial class LobbyProtocol
         string? definition = (type, id) switch
         {
             ("StardewValley.Tools.Hoe", "Hoe") when length == 287 => "tool",
+            ("StardewValley.Tools.MeleeWeapon", "0") when length == 342 && category == -98 &&
+                name == "Rusty Sword" && quantity == 1 && quality == 0 => "rusty-sword",
+            ("StardewValley.Tools.Pickaxe", "Pickaxe") when length == 299 && category == -99 &&
+                name == "Pickaxe" && quantity == 1 && quality == 0 => "pickaxe",
             ("StardewValley.Tools.WateringCan", "WateringCan") when length == 309 => "watering-can",
+            ("StardewValley.Tools.MilkPail", "MilkPail") when length == 302 && category == -99 &&
+                name == "Milk Pail" && quantity == 1 && quality == 0 => "milk-pail",
+            ("StardewValley.Tools.Shears", "Shears") when length == 297 && category == -99 &&
+                name == "Shears" && quantity == 1 && quality == 0 => "shears",
             ("StardewValley.Tools.FishingRod", "BambooPole") when length == 343 && category == -99 &&
                 name == "Bamboo Pole" && quantity == 1 && quality == 0 => "fishing-rod",
             ("StardewValley.Objects.Hat", "0") when length == 47 => "hat",
             ("StardewValley.Objects.Boots", "504") when length == 62 => "boots",
             ("StardewValley.Objects.Ring", "516") when length == 52 => "ring",
+            ("StardewValley.Object", "340") when category == -26 && name == "Wild Honey" &&
+                suffix == 90 && WildHoney(ref item) => "cc-340",
+            ("StardewValley.Objects.ColoredObject", _) => ReadPreserve(ref item, category, name, id),
             ("StardewValley.Object", _) => Objects.FirstOrDefault(x =>
-                x.Value.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) == id &&
+                x.Value.WireId == id && !Workshop.Flavors.ContainsKey(x.Key) &&
                 x.Value.Category == category && x.Value.Name == name && x.Value.Type.Length + 80 == suffix).Key,
             _ => null
         };
         if (definition == null) return false;
         int upgrade = 0;
-        if (definition is "tool" or "watering-can" or "fishing-rod")
+        if (definition is "tool" or "pickaxe" or "rusty-sword" or "watering-can" or "fishing-rod")
         {
             item.Take(13);
             upgrade = item.Int32();
             if (upgrade is < 0 or > 4) return false;
-            if (definition == "fishing-rod" && upgrade != 0) return false;
+            if (definition is ("fishing-rod" or "rusty-sword") && upgrade != 0) return false;
         }
         // The last field identifies the requested can. Only a server-owned instance
         // with that water level can be transferred, and this never sets its charge.

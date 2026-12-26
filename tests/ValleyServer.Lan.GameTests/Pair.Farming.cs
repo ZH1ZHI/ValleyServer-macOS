@@ -117,7 +117,7 @@ internal sealed partial class Pair
             b.PeerEdit(1);
             a.PeerEdit(2);
             foreach (var p in new[] { a, b })
-                Require(p.Map.objects.Count() == 4 && p.outside.Value.objects.Count() == 2 &&
+                Require(p.Map.objects.Count() == 4 && p.outside.Value.objects.Count() == 7 &&
                     p.outside.Value.objects[new Vector2(68, 3)].QualifiedItemId == "(O)16" &&
                     p.outside.Value.objects[key].QualifiedItemId == "(O)188", "replenishment on return");
             Console.WriteLine("PASS loopback preloaded forest after restart, cached and full return after sleep");
@@ -134,11 +134,23 @@ internal sealed partial class Pair
             var tile = new Vector2(tx, ty);
             var partner = who == a ? b : a;
             var area = who.outside.Value;
-            int expected = name is "Forest" or "BusStop" or "Backwoods" or "Mountain" ? 2 : 1;
+            int expected = name switch
+            {
+                "Forest" => 7, "Railroad" => 3, "BusStop" or "Backwoods" or "Mountain" => 2, _ => 1
+            };
             foreach (var p in new[] { who, partner })
                 Require(p.outside.Value.objects.Count() == expected && p.outside.Value.objects[tile].IsSpawnedObject &&
                     p.outside.Value.objects[tile].Stack == amount && p.outside.Value.objects[tile].QualifiedItemId == item,
                     "visible pile in " + name);
+            if (name == "Forest")
+            {
+                foreach (var viewer in new[] { who, partner })
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var seed = viewer.outside.Value.objects[new Vector2(68 + 2 * k, 6)];
+                        Require(seed.IsSpawnedObject && seed.QualifiedItemId == "(O)" + (309 + k), "forest tree seed");
+                    }
+            }
             if (name == "BusStop")
             {
                 Travel(partner, "Farm", 77, 17, false);
@@ -187,10 +199,123 @@ internal sealed partial class Pair
         Console.WriteLine("PASS loopback original client actions and scoped forage changes across seven outdoor scenes");
     }
 
-    public static void Field(int port)
+    private static string Greenhouse(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
+        a.Join(port, 1, "Greenhouse");
+        b.Join(port, 2, "Greenhouse");
+        b.Peer(1);
+        a.Peer(2);
+        var at = new Vector2(10, 17);
+        foreach (var p in new[] { a, b })
+        {
+            var entry = p.Map.buildings.OfType<StardewValley.Buildings.GreenhouseBuilding>().Single();
+            Require(entry.nonInstancedIndoorsName.Value == "Greenhouse" && p.Map.greenhouseUnlocked.Value &&
+                p.outside.Value.IsGreenhouse && !p.outside.Value.IsOutdoors, "missing greenhouse link");
+        }
+        a.Activate();
+        var map = a.outside.Value;
+        Game1.currentLocation = map;
+        a.Actor.currentLocation = map;
+        ((HoeDirt)map.terrainFeatures[at]).crop = new Crop("802", 10, 17, map);
+        a.Send(6, w => { w.Write(false); w.Write("Greenhouse"); a.outside.Write(w); });
+        a.ReceiveLocation(a.outside);
+        a.ReceiveBag();
+        b.ReceiveLocation(b.outside);
+        Require(a.Actor.Items[9] == null &&
+            ((HoeDirt)b.outside.Value.terrainFeatures[at]).crop?.indexOfHarvest.Value == "90",
+            "cactus planting or shared map");
+        return "two greenhouse roots and native cactus planting";
+    }
+
+    private static string Woodlot(int port, Pair a, Pair b)
+    {
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        var pine = new Vector2(59, 18);
+        var oak = new Vector2(62, 18);
+        foreach (var p in new[] { a, b })
+        {
+            var tree = (Tree)p.Map.terrainFeatures[pine];
+            Require(tree.treeType.Value == "3" && tree.growthStage.Value == 5 && tree.tapped.Value, "mature pine");
+            var obj = p.Map.objects[pine];
+            Require(obj.QualifiedItemId == "(BC)105" && obj.readyForHarvest.Value &&
+                obj.heldObject.Value.ItemId == "726", "ripe tapper");
+        }
+        a.Activate();
+        var finished = a.Map.objects[pine];
+        finished.heldObject.Value = null;
+        finished.readyForHarvest.Value = finished.showNextIndex.Value = false;
+        a.SendFarm();
+        a.scene = a.ReceiveMap(false);
+        a.ReceiveBag();
+        b.ReceiveFarm();
+        b.ReceiveFarm();
+        Require(a.Actor.Items.Single(i => i?.ItemId == "726").Stack == 1, "wrong pine tar yield");
+        foreach (var p in new[] { a, b })
+            Require(!p.Map.objects[pine].readyForHarvest.Value && p.Map.objects[pine].MinutesUntilReady > 0,
+                "tap cycle failed to restart");
+        foreach (var (cmd, answer, attached) in new[] { ("!untap 59 18", "Removed", false), ("!tap 59 18", "Attached", true) })
+        {
+            a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write(cmd); });
+            a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
+                r.ReadString().Contains(answer), "tap command " + cmd));
+            foreach (var p in new[] { a, b })
+            {
+                p.ReceiveFarm();
+                p.ReceiveFarm();
+                Require(((Tree)p.Map.terrainFeatures[pine]).tapped.Value == attached &&
+                    p.Map.objects.ContainsKey(pine) == attached, "tap attachment disagreement");
+            }
+            a.ReceiveBag();
+            Require(a.Actor.Items.Count(i => i?.QualifiedItemId == "(BC)105") == (attached ? 0 : 1), "tapper inventory");
+        }
+        a.Walk(61, 17, b);
+        a.Activate();
+        a.Map.terrainFeatures.Add(oak, new Tree("1", 0, false));
+        a.SendFarm();
+        a.ReceiveBag();
+        b.ReceiveFarm();
+        Require(a.Actor.Items[11] == null && ((Tree)b.Map.terrainFeatures[oak]).growthStage.Value == 0,
+            "acorn or replicated seed");
+        return "shared mature pine, tar collection, next cycle and oak planting";
+    }
+
+    private static string Orchard(int port, Pair a, Pair b)
+    {
+        Game1.fruitTreeData = DataLoader.FruitTrees(Game1.content);
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        var mature = new Vector2(59, 18);
+        var young = new Vector2(62, 18);
+        FruitTree Tree(Pair p, Vector2 at) => (FruitTree)p.Map.terrainFeatures[at];
+        foreach (var p in new[] { a, b })
+            Require(Tree(p, mature).treeId.Value == "633" && Tree(p, mature).fruit.Count == 3 &&
+                Tree(p, mature).fruit.All(i => i.ItemId == "613"), "orchard baseline");
+        a.Activate();
+        Tree(a, mature).shake(mature, true);
+        a.SendFarm();
+        a.scene = a.ReceiveMap(false);
+        a.ReceiveBag();
+        b.ReceiveFarm();
+        Require(a.Actor.Items.Any(i => i?.ItemId == "613" && i.Stack == 3) &&
+            a.Map.debris.Count == 0 && Tree(b, mature).fruit.Count == 0, "shared fruit and predicted debris");
+        a.Walk(61, 17, b);
+        a.Activate();
+        a.Map.terrainFeatures.Add(young, new FruitTree("633", 0));
+        a.SendFarm();
+        a.ReceiveBag();
+        b.ReceiveFarm();
+        Require(a.Actor.Items[9] == null && Tree(b, young).daysUntilMature.Value == 28,
+            "sapling debit and shared placement");
+        return "orchard baseline, real shake, single credit and shared planting";
+    }
+
+    private static string Field(int port, Pair a, Pair b)
+    {
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -218,7 +343,7 @@ internal sealed partial class Pair
         Console.WriteLine("CHECK grouped fertilizer and three seed debits");
         MeetIndoors(a, b);
         b.Walk(6, 8, a);
-        for (int day = 2; day <= 4; day++)
+        for (int day = 2; day <= 5; day++)
         {
             float y = 7 + day % 2 * 0.25f;
             a.Walk(5, y, b);
@@ -226,7 +351,7 @@ internal sealed partial class Pair
             Settle(players, null, false, extraObjects: row.Length, day: day);
             foreach (var p in players)
                 Require(row.All(t => Soil(p, t).state.Value == 1 &&
-                    Soil(p, t).crop.currentPhase.Value == (day == 4 ? 4 : day - 1)), "overnight row " + day);
+                    Soil(p, t).crop.currentPhase.Value == (day - 1)), "overnight row " + day);
         }
         a.Send(5, w => { w.Write((short)60); w.Write((short)17); w.Write("Farm"); w.Write((byte)32); });
         b.PeerEdit(1);
@@ -237,7 +362,7 @@ internal sealed partial class Pair
         Require(players.All(p => row.All(t => Soil(p, t).crop == null)) &&
             a.Actor.Items.Single(i => i?.QualifiedItemId == "(O)24").Stack == 3 &&
             a.Actor.experiencePoints[0] == 24 && b.Actor.experiencePoints[0] == 0, "shared harvest");
-        Console.WriteLine("PASS loopback grouped fertilizer, planting, three mornings, crop clearing and harvest credit");
+        return "grouped fertilizer, planting, four mornings, crop clearing and harvest credit";
     }
 
     public static void Rebase(int port)

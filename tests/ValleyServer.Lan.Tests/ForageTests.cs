@@ -62,8 +62,8 @@ internal static class ForageTests
         var sites = world.Locations.Where(l => l.Id != "Farm" && !l.ForageSites.IsDefaultOrEmpty)
             .SelectMany(l => l.ForageSites.Select(site => (l.Id, Site: site))).ToArray();
         Position Permanent(string id) => sites.Single(s => s.Id == id && s.Site.Season == null).Site.Tile;
-        Check(sites.Select(s => s.Id).Distinct().Count() == 12 && sites.Length == 34 &&
-            world.Entities!.Resources.Length == 26, "new outdoor sites");
+        Check(sites.Select(s => s.Id).Distinct().Count() == 13 && sites.Length == 48 &&
+            world.Entities!.Resources.Length == 37, "new outdoor sites");
         foreach (var (id, site) in sites)
         {
             var request = Request(1, site.Tile, new(0, 9), location: id);
@@ -79,7 +79,7 @@ internal static class ForageTests
             Check(FarmObjectDelta.ReadOutdoor(future, 1, id) == null &&
                 FarmObjectDelta.ReadOutdoor(add, -2, id) == null, "future key or unauthorised placement");
         }
-        Console.WriteLine("PASS twelve forage maps, identity binding, truncation, future reference and wrong-map rejection");
+        Console.WriteLine("PASS thirteen forage maps, identity binding, truncation, future reference and wrong-map rejection");
 
         await using var engine = await ServerEngine.CreateAsync(new Store(), initialWorld: world);
         await using var lan = new LanFixture(engine);

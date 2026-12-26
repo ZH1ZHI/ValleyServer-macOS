@@ -31,7 +31,7 @@ public sealed partial class ServerEngine
     private ImmutableArray<SoilTile> ApplyFarmTools(Guid sessionId, long epoch, ImmutableArray<FarmToolEdit> edits, int visibleSlots)
     {
         if (edits.IsDefaultOrEmpty || edits.Length > FarmToolEdit.MaxTargets || visibleSlots <= 0 ||
-            !TryPlayer(sessionId, out var actor) || actor.LocationId != "Farm" || actor.MovementEpoch != epoch ||
+            !TryPlayer(sessionId, out var actor) || actor.LocationId is not ("Farm" or "Greenhouse") || actor.MovementEpoch != epoch ||
             actor.Power != null || _phase != WorldPhase.Running) return [];
         var first = edits[0];
         if (first.Remove && first.SoilVersion == null) return [];

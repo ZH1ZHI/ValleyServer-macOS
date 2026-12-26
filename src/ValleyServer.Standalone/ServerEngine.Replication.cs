@@ -19,16 +19,23 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     public int DeepestMineFloor { get; init; }
     public int? MineTargetHealth { get; init; }
 }
-public sealed record MapForage(ResourceNode Node, ItemStack Reward);
+public sealed record MapForage(ResourceNode Node, ItemStack Reward)
+{
+    public MineVein? Vein { get; init; }
+}
 
 public sealed record EntryMapSnapshot(Guid WorldId, long Revision, string ResumeLocationId,
     ImmutableArray<LocationDefinition> Locations, ImmutableArray<SoilTile> Soil, ImmutableArray<MapChest> Chests, EntryWorldState State)
 {
+    public long WalletVersion { get; init; }
+    public ImmutableArray<AnimalState> Herd { get; init; } = [];
+    public ImmutableArray<BuildingState> Ranches { get; init; } = [];
     public ImmutableArray<FarmMember> Members { get; init; } = [];
     public ShippingState Shipping { get; init; } = ShippingState.Empty;
     public ImmutableArray<Position> CabinBeds { get; init; } = [];
     public ImmutableArray<WorldDropState> Drops { get; init; } = [];
     public ImmutableArray<WorldObjectState> Objects { get; init; } = [];
+    public ImmutableArray<TreeState> Trees { get; init; } = [];
     public ImmutableArray<MapForage> Forage { get; init; } = [];
     public ImmutableArray<LocationDefinition> StaticLocations { get; init; } = [];
 }
@@ -65,7 +72,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         ShippingState shipping, ImmutableArray<Bond> bonds, long day) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
         {
             DayId = day,
-            DeepestMineFloor = player.Mine.Deepest,
+            DeepestMineFloor = Math.Max(player.Mine.Deepest, player.Mine.ShaftDepth),
             Friendships = ResidentFriendship.For(player, bonds, day),
             PersonalShipping = wallet.Mode == WalletMode.Separate ? shipping.ForOwner(player.Id) : null,
             KnownRecipes = player.KnownRecipes,
@@ -127,11 +134,14 @@ public sealed partial class ServerEngine
                     Restoration = _restoration.For(player.Id),
                     Cart = TravelingCart.Sold(_worldId, _shop),
                     CenterIntroduced = HasTravelFlag(TravelProgress.Center),
-                    DeepestMineFloor = player.Mine.Deepest,
+                    DeepestMineFloor = Math.Max(player.Mine.Deepest, player.Mine.ShaftDepth),
                     MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site
-                        ? MineSite.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
+                        ? site.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
                 })
         {
+            WalletVersion = _wallet.Version,
+            Herd = _animals.Values.Where(a => a.Stall != null).OrderBy(a => a.HomeId).ThenBy(a => a.Stall).ToImmutableArray(),
+            Ranches = _buildings.Values.Where(b => b.IsRanch).OrderBy(b => b.Id).ToImmutableArray(),
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
                 .ToImmutableArray(),
             Shipping = _wallet.Mode == WalletMode.Shared ? _shipping : _shipping.ForOwner(playerId),
@@ -141,8 +151,10 @@ public sealed partial class ServerEngine
                 .ToImmutableArray(),
             CabinBeds = _players.Values.Where(p => p.HomeLocationId == "Cabin" && ids.Contains(p.HomeLocationId))
                 .OrderBy(p => p.Id).Select(p => p.BedPosition!.Value).ToImmutableArray(),
+            Trees = CaptureTrees().Where(t => t.LocationId == "Farm" && t.Kind is TreeKind.Orchard or TreeKind.Wild).ToImmutableArray(),
             Forage = CaptureResources().Where(n => ids.Contains(n.LocationId) && n.Kind == ResourceNodeKind.Forage)
-                .Select(n => new MapForage(n, _locations[n.LocationId].ForageAt(n.Position).Reward)).ToImmutableArray(),
+                .Select(n => new MapForage(n, _locations[n.LocationId].ForageAt(n.Position).Reward))
+                .Concat(VisibleVeins(player.ResumeLocationId)).ToImmutableArray(),
             Drops = _drops.Values.Where(drop => ids.Contains(drop.LocationId)).OrderBy(d => d.Id, StringComparer.Ordinal).ToImmutableArray()
         };
     }

@@ -14,7 +14,8 @@ dotnet publish src/ValleyServer.Lan/ValleyServer.Lan.csproj -c Release -r osx-ar
 # The engine is a referenced project. Do not ship its separate console entry point.
 rm -f "$stage/app/ValleyServer.Standalone" "$stage/app/ValleyServer.Standalone.deps.json" \
     "$stage/app/ValleyServer.Standalone.runtimeconfig.json"
-cp scripts/lan/README.md LICENSE "$stage/"
+cp docs/p1-gameplay.md LICENSE "$stage/"
+sed 's|[.][.]/[.][.]/docs/p1-gameplay[.]md|p1-gameplay.md|g' scripts/lan/README.md > "$stage/README.md"
 cp scripts/lan/start.command "$stage/启动独立服.command"
 cp scripts/lan/scenes.command "$stage/启动场景测试.command"
 cp scripts/lan/start.command "$stage/start.sh"

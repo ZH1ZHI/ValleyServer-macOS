@@ -36,7 +36,7 @@ public sealed partial class ServerEngine
         var definition = _itemDefinitions[crop.SeedId].Crop!;
         ImmutableArray<SoilTile> members = tile.Giant is { } giant
             ? GiantCrop.Area(giant.Origin).Select(p => _soil[(tile.LocationId, p)]).ToImmutableArray() : [tile];
-        var produce = new ItemStack(definition.Id, tile.Giant == null ? definition.Yield : definition.GiantYield,
+        var produce = new ItemStack(crop.CropId, tile.Giant == null ? definition.Yield : definition.GiantYield,
             members.Min(t => t.Crop!.HarvestQuality));
         string source = FormattableString.Invariant($"harvest:{tile.LocationId}:{tile.Position.X}:{tile.Position.Y}");
         var activity = PlanCollectionAt(player, CollectionKind.Harvested, produce.DefinitionId, produce.Quantity,

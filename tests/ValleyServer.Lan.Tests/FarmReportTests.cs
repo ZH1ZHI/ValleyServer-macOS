@@ -9,11 +9,7 @@ internal static class FarmReportTests
 {
     private static async Task<string> RunCommand(string path, int status, params string[] more)
     {
-        var command = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-            ArgumentList = { typeof(LobbyServer).Assembly.Location, "--farm-report", "--data", path }
-        };
+        var command = HostCommand("--farm-report", "--data", path);
         foreach (var arg in more) command.ArgumentList.Add(arg);
         using var process = Process.Start(command)!;
         try

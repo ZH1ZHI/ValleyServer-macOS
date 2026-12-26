@@ -24,18 +24,18 @@ internal sealed partial class LobbyServer
     };
 
     // Farm stays cached when the viewer is in a building or another outdoor map.
-    private void SyncSoil(NetConnection target, FarmSync farm, SoilTile tile, FarmImpact impact = FarmImpact.None)
+    private void SyncSoil(NetConnection target, OutdoorSync? farm, SoilTile tile, FarmImpact impact = FarmImpact.None)
     {
-        if (tile.LocationId != "Farm" || !WarpRequest.InBounds("Farm", tile.Position)) return;
+        if (farm == null || farm.Location != tile.LocationId || !WarpRequest.InBounds(tile.LocationId, tile.Position)) return;
         var before = farm.Tiles.TryGet(tile.Position, out var seen) ? seen.State : null;
         farm.Tiles.Publish(farm.Clock, tile.Position, tile.Version, tile,
             (edit, tick, version) => Send(target, LobbyProtocol.SoilUpdate(tile, edit == NetEdit.Add, tick, version,
                 before, farm.Clock.Received ?? 0, impact)));
     }
 
-    private void RemoveSoil(NetConnection target, FarmSync farm, SoilTile tile)
+    private void RemoveSoil(NetConnection target, OutdoorSync? farm, SoilTile tile)
     {
-        if (tile.LocationId != "Farm" || !farm.Tiles.TryGet(tile.Position, out var seen) ||
+        if (farm == null || farm.Location != tile.LocationId || !farm.Tiles.TryGet(tile.Position, out var seen) ||
             seen.Revision > tile.Version) return;
         if (farm.Clock.Send(tick => Send(target,
                 LobbyProtocol.SoilRemoval(tile, tick, seen.Creation, farm.Clock.Received ?? 0))))
@@ -44,7 +44,7 @@ internal sealed partial class LobbyServer
 
     private async Task<bool> ApplySoilAsync(NetConnection source, PeerSession session, OnlinePlayer actor, LocationDelta[] changes)
     {
-        var farm = session.Farm;
+        if (session.Field(actor.LocationId) is not { } farm) return true;
         var change = changes[0];
         if (!farm.Clock.Accept(change.Tick, change.Host)) return true;
         // Match both the lifetime of the dictionary reference and the latest
@@ -61,8 +61,8 @@ internal sealed partial class LobbyServer
             }
         }
         bool accepted = session.Drag == null && session.Private != null &&
-            (change.DigPrediction == null || !farm.Drops.TryGet(change.DigPrediction.Key, out _)) &&
-            await ApplyFieldAsync(session, actor.MovementEpoch, changes, LobbyProtocol.SlotCount(session.Private.Backpack));
+            (change.DigPrediction == null || !session.Farm.Drops.TryGet(change.DigPrediction.Key, out _)) &&
+            await ApplyFieldAsync(session, farm, actor.MovementEpoch, changes, LobbyProtocol.SlotCount(session.Private.Backpack));
         if (!accepted)
         {
             session.CorrectPlayer = true;
@@ -75,13 +75,12 @@ internal sealed partial class LobbyServer
                 LobbyProtocol.DropUpdate(dig.Key, null, dig.Creation, new(tick, farm.Clock.Received ?? 0))))) return false;
         }
         foreach (var entry in changes)
-            Console.WriteLine($"Farm {actor.PlayerId} {entry.Action} ({entry.Tile.X}, {entry.Tile.Y}) {entry.Input}");
+            Console.WriteLine($"{actor.LocationId} {actor.PlayerId} {entry.Action} ({entry.Tile.X}, {entry.Tile.Y}) {entry.Input}");
         return true;
     }
 
-    private async Task<bool> ApplyFieldAsync(PeerSession session, long epoch, LocationDelta[] changes, int visible)
+    private async Task<bool> ApplyFieldAsync(PeerSession session, OutdoorSync farm, long epoch, LocationDelta[] changes, int visible)
     {
-        var farm = session.Farm;
         var first = changes[0];
         if (first.Action is FarmAction.Plant or FarmAction.Fertilize or FarmAction.Harvest or FarmAction.ClearFertilizer)
         {
@@ -108,7 +107,7 @@ internal sealed partial class LobbyServer
         foreach (var entry in changes)
         {
             bool found = farm.Tiles.TryGet(entry.Tile, out var current);
-            if (entry.Add && (found || farm.Blocked("Farm", entry.Tile))) return false;
+            if (entry.Add && (found || farm is FarmSync outdoor && outdoor.Blocked("Farm", entry.Tile))) return false;
             if (entry.Action == FarmAction.Water && current.State.IsWet) continue;
             edits.Add(new(entry.Tile, entry.Add ? null : current.Revision, remove));
         }

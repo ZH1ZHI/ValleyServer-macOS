@@ -89,13 +89,15 @@ public sealed partial class ServerEngine
     }
 
     // The caller owns the world revision and has verified the actual destination.
-    private void RecordDepth(long playerId, int floor)
+    private void RecordDepth(long playerId, int floor, bool connected = false)
     {
         var p = _players[playerId];
         var mine = p.Mine;
-        if (floor > mine.Deepest)
+        if (floor > (connected ? mine.ConnectedDepth : mine.Deepest))
         {
-            var next = mine with { Deepest = floor, Version = mine.Version + 1 };
+            var next = connected && floor > 2
+                ? mine with { ShaftDepth = floor, Version = mine.Version + 1 }
+                : mine with { Deepest = floor, Version = mine.Version + 1 };
             _players[p.Id] = p with { Mine = next };
             Broadcast(Emit(new MineProgressChanged(p.Id, mine, next)));
             AwardSkill(p.Id, SkillKind.Mining, 5, "mine:depth");

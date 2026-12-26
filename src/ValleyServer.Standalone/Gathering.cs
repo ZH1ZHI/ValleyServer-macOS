@@ -20,7 +20,7 @@ public sealed record ForageSite(Position Tile, ItemStack Reward)
         reward.Instance == null && (reward.Quality == ItemQuality.Normal ||
             seasonal && definition.Crop == null && Enum.IsDefined(reward.Quality)) &&
         reward.Quantity > 0 && reward.Quantity <= definition.MaxStack &&
-        (InventoryModel.SupportsResource(definition, reward.Quantity) || definition.Crop != null);
+        (InventoryModel.SupportsResource(definition, reward.Quantity) || definition.Crop != null || definition.Tree == TreeKind.Wild);
 
     internal static void Validate(WorldSnapshot world, Dictionary<string, ItemDefinition> definitions)
     {
