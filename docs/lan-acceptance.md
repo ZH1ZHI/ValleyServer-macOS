@@ -274,6 +274,46 @@ python3 -B tests/ValleyServer.Lan.GameTests/run.py --lan-p1 192.168.1.20:24761 -
 
 `--lan-p1` 不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
 
+### 双机从零建鸡舍
+
+`--lan-p1` 还可以搭配 `--coop-step`，每次只连两名无窗口客户端，完成普通农场的一段操作。它与 `--network-case` 互斥。请用**新建的双人共享钱包测试档**，不要对日常存档运行。本流程实际跨过 56 晚，改变背包、资金和建筑。
+
+在开服 Mac 的解压目录里只创建一次测试目录。把示例地址换成这台 Mac 的局域网地址。
+
+```sh
+trial=$(mktemp -d "$HOME/Documents/coop-test.XXXXXXXX")
+printf '%s\n' "$trial"
+./start.sh --bind 192.168.1.20 --port 24767 --data "$trial" --new-players 2
+```
+
+在安装了游戏的开发机上，从仓库根目录运行第一段。两台 Mac 的端口必须一致。
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/run.py \
+  --lan-p1 192.168.1.20:24767 --coop-step spring
+```
+
+每段都等开发机打印 `PASS LAN` 和对应阶段名。客户端退出后，在开服 Mac 用 Ctrl+C 正常停服，等到 `Shutdown saved revision`。下一段只重跑同一个 `./start.sh` 命令，沿用原目录。再把开发机命令末尾的阶段名换成下一行。不要重新创建目录，也不要让其他玩家进入这份测试档。
+
+| 阶段 | 操作 | 结束时的游戏日 | 共享余额 |
+| --- | --- | ---: | ---: |
+| `spring` | 第一轮采集 | 1 | 0g |
+| `spring-resume` | 反序重连 | 1 | 0g |
+| `spring-market` | 第一笔出货结算 | 2 | 195g |
+| `ranch-funds` | 继续筹款 | 4 | 585g |
+| `income-0` | 采集出货 25 晚 | 29 | 5,460g |
+| `income-1` | 采集出货 21 晚 | 50 | 10,290g |
+| `coop-store` | 等罗宾开门 | 50 | 10,290g |
+| `coop-build` | 菜单买料，使用 `!build` | 50 | 1,390g |
+| `coop-ready` | 等完工，到玛妮柜台 | 53 | 1,390g |
+| `coop-stock` | 使用 `!animal` 买鸡，菜单买干草 | 53 | 340g |
+| `coop-care` | 喂食、抚摸、拾蛋和出货 | 57 | 390g |
+| `coop-confirm` | 重登核对首枚鸡蛋收入 | 57 | 390g |
+
+日期或共享余额不匹配时，测试客户端会在操作前退出。连接和断开本身会推进存档修订号。相同日期和余额可能对应多个阶段，仍需按顺序执行。中断后先核对开发机的 `pair.log` 和服务端存档，避免重复购买。仅在本机复测时，用上方的 `--forage-journey coop` 一次跑完。
+
+**Two-Mac coop test.** Start a new shared-wallet farm with two slots. Use the same private IPv4 address and UDP port on both Macs. Run the steps in table order, one per client command. Wait for the matching `PASS LAN` marker and client exit, stop the host with Ctrl+C, wait for the shutdown save, then relaunch it with the same data directory. The day and balance columns show the expected end state. A mismatch before a step stops the scripted actions. These two values alone cannot identify the right save or step. Use a disposable farm and check the logs before retrying.
+
 ### 本机模拟延迟、丢包和重复包
 
 合并前的 #4 解压包以默认一天的四人用例复跑 21 个场景，全部通过。当时双向共收到 8,108 个 UDP 数据报，丢弃 269 个，转发 7,839 个原包，另发 356 个副本，438 个原包增加了额外延迟。重传和调度会影响总包数。这些计数来自本机模拟，真实跨机弱网尚未验证。

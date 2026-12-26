@@ -598,7 +598,7 @@ internal static class Contracts
             else
             {
                 Setup();
-                if (args.Length == 4 && args[1] == "lan-p1")
+                if (args.Length == 4 && args[1] is "lan-p1" or "lan-coop")
                 {
                     var address = System.Net.IPAddress.Parse(args[3]);
                     var bytes = address.GetAddressBytes();
@@ -606,7 +606,8 @@ internal static class Contracts
                         bytes[0] == 192 && bytes[1] == 168))
                         throw new ArgumentException("Expected a private LAN test address");
                     Console.WriteLine("READY network client");
-                    Pair.RunP1(int.Parse(args[0]), args[2], address);
+                    if (args[1] == "lan-coop") Pair.RunCoopStep(int.Parse(args[0]), args[2], address);
+                    else Pair.RunP1(int.Parse(args[0]), args[2], address);
                     return 0;
                 }
                 if (args.Length == 3 && args[1] is "capacity" or "capacity-resume")

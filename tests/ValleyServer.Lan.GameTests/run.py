@@ -31,6 +31,9 @@ RANCH_RESTARTS = ("ranch", *RANCH_EXTRA)
 RANCH_DAWN = "ranch-supplies-dawn"
 LAN_FOLLOWUPS = tuple(case + "-resume" for case in RANCH_RESTARTS) + (RANCH_DAWN,)
 LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS))
+# Separate from generated P1 fixtures. Each step continues the same ordinary farm.
+COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
+              "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
@@ -111,7 +114,8 @@ def network_client(work, log, env, port, options, timeout):
     print(f"Client startup {ready - start:.2f}s, session {time.monotonic() - ready:.2f}s", flush=True)
     # A whole season can have tens of thousands of movement acknowledgements.
     # Keep all packets in pair.log but limit the successful batch summaries.
-    if client.returncode == 0 and options and options[0] in ("income-start", "income", "capacity", "capacity-resume"):
+    if client.returncode == 0 and options and options[0] in (
+            "income-start", "income", "capacity", "capacity-resume", "lan-coop"):
         summary = ("SHIPPED ", "PASS ", "ASSEMBLY ", "CHECK two claims", "CHECK slot", "CHECK 4/4", "CHECK 8/8")
         print("\n".join(line for line in transcript.splitlines() if line.startswith(summary)), flush=True)
     else:
@@ -120,10 +124,17 @@ def network_client(work, log, env, port, options, timeout):
     return transcript
 
 
-def lan_p1(work, output, env, endpoint, case):
+def lan_p1(work, output, env, endpoint, case, *, coop=False):
     address, port = endpoint
-    check(case in LAN_CASES, "Expected one P1 test fixture")
-    transcript = network_client(work, output / "pair.log", env, port, ["lan-p1", case, str(address)], 90)
+    check(case in (COOP_STEPS if coop else LAN_CASES), "Expected one LAN test step")
+    # Income batches span a season. Shop visits wait for the 09:00 opening.
+    timeout = 90
+    if case in ("income-0", "income-1"):
+        timeout += 60 * (25 if case == "income-0" else 21)
+    elif case in ("coop-store", "coop-ready"):
+        timeout += 240
+    options = ["lan-coop" if coop else "lan-p1", case, str(address)]
+    transcript = network_client(work, output / "pair.log", env, port, options, timeout)
     check(any(line.split()[:3] == ["PASS", "LAN", case] for line in transcript.splitlines()),
           f"{case} did not report its LAN result")
     return transcript
@@ -844,7 +855,9 @@ def parse_options(argv=None):
     parser.add_argument("--network", action="store_true",
                         help="Also test two and four headless loopback sessions on temporary ports")
     parser.add_argument("--lan-p1", type=lan_endpoint, metavar="PRIVATE_IP:PORT",
-                        help="Join one disposable LAN test fixture selected by --network-case. Modifies that farm.")
+                        help="Join a disposable LAN farm for one --network-case or --coop-step. Modifies that farm.")
+    parser.add_argument("--coop-step", action="append", choices=COOP_STEPS,
+                        help="One stage on the same two-player LAN test farm. Requires --lan-p1.")
     parser.add_argument("--lan-four", type=private_address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
     parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, *LAN_FOLLOWUPS, "p1", "ranch-controls"),
@@ -862,8 +875,11 @@ def parse_options(argv=None):
     if args.lan_p1:
         if (args.lan_four or args.forage_journey or args.npc_network or args.network or args.impaired or
                 args.windowed or args.server or args.case or args.days is not None or
-                len(args.network_case or []) != 1 or args.network_case[0] not in LAN_CASES):
-            parser.error("--lan-p1 requires one P1 --network-case and accepts only --game in addition")
+                len(args.network_case or []) + len(args.coop_step or []) != 1 or
+                (args.network_case and args.network_case[0] not in LAN_CASES)):
+            parser.error("--lan-p1 requires one P1 --network-case or --coop-step, plus optional --game")
+    elif args.coop_step:
+        parser.error("--coop-step requires --lan-p1 and a disposable LAN farm")
     elif args.network_case:
         selected = set(args.network_case)
         if selected.intersection(LAN_FOLLOWUPS):
@@ -937,7 +953,8 @@ def main():
         stage(args.game.expanduser().resolve(), work, server, args.windowed, lan_only=bool(
             args.lan_four or args.lan_p1 or args.forage_journey and server))
         if args.lan_p1:
-            lan_p1(work, output, client_environment(work), args.lan_p1, args.network_case[0])
+            step = (args.coop_step or args.network_case)[0]
+            lan_p1(work, output, client_environment(work), args.lan_p1, step, coop=bool(args.coop_step))
             return
         if args.forage_journey:
             env = client_environment(work)

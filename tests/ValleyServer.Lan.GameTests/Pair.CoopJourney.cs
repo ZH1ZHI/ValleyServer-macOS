@@ -1,10 +1,46 @@
 using System;
 using System.Linq;
+using System.Net;
 using Microsoft.Xna.Framework;
 using StardewValley;
 
 internal sealed partial class Pair
 {
+    // Validate the expected checkpoint on both peers before walking, buying or sleeping.
+    private sealed record CoopVisit(string Step, IPAddress Address, int Day, int Gold)
+    {
+        public void Check(Pair a, Pair b)
+        {
+            Require(a.host.Value.stats.DaysPlayed == Day && b.host.Value.stats.DaysPlayed == Day &&
+                a.team.Value.money.Value == Gold && b.team.Value.money.Value == Gold,
+                $"Step {Step} requires day {Day} and {Gold}g on the shared test farm");
+        }
+    }
+
+    public static void RunCoopStep(int port, string step, IPAddress address)
+    {
+        var (day, gold) = step switch
+        {
+            "spring" or "spring-resume" or "spring-market" => (1, 0),
+            "ranch-funds" => (2, 195),
+            "income-0" => (4, 585),
+            "income-1" => (29, 5460),
+            "coop-store" or "coop-build" => (50, 10290),
+            "coop-ready" => (50, 1390),
+            "coop-stock" => (53, 1390),
+            "coop-care" => (53, 340),
+            "coop-confirm" => (57, 390),
+            _ => throw new ArgumentException("Unknown LAN coop step " + step)
+        };
+        var visit = new CoopVisit(step, address, day, gold);
+        if (step is "spring" or "spring-resume")
+            Spring(port, step == "spring-resume", visit);
+        else if (step is "income-0" or "income-1")
+            ForageJourney(port, "income", step == "income-0" ? 25 : 21, visit);
+        else
+            ForageJourney(port, step, 1, visit);
+    }
+
     // An ordinary farm. All funds come from the players' own spring and
     // summer shipments. No fixture supplies a building, tools or animals.
     private sealed partial class ForageWalk
