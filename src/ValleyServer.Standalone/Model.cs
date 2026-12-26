@@ -241,9 +241,6 @@ public static class InitialWorld
         RestorationState.Validate(world);
         MineProgress.Validate(world);
         if (world.SchemaVersion >= 19)
-        {
-            MineSite.First.Health(world);
-            MineSite.Second.Health(world);
-        }
+            foreach (var key in world.TeamFlags.Keys) MineSite.FromKey(key)?.Health(world);
     }
 }

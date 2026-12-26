@@ -145,7 +145,7 @@ internal sealed partial class LobbyServer
                 session.CancelPendingItems();
                 if (baseline.World.ViewerId != actor.PlayerId ||
                     !await RefreshFarmAsync(connection, session, actor)) return;
-                worldMineDepth = Math.Max(worldMineDepth, baseline.World.Players.Max(p => p.Mine.Deepest));
+                worldMineDepth = Math.Max(worldMineDepth, baseline.World.Players.Max(p => p.Mine.ConnectedDepth));
                 RestoreIncomingGifts(connection, session, baseline);
                 date = session.Date = baseline.World.Calendar;
                 session.Conditions = baseline.World.Conditions;
@@ -207,7 +207,7 @@ internal sealed partial class LobbyServer
                     luck = true;
                     break;
                 case MineProgressChanged progress:
-                    worldMineDepth = Math.Max(worldMineDepth, progress.After.Deepest);
+                    worldMineDepth = Math.Max(worldMineDepth, progress.After.ConnectedDepth);
                     break;
                 case GameTimeAdvanced time:
                     timeChanged = true;

@@ -9,10 +9,10 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
 {
     internal static MineAttackDelta? Read(ReadOnlySpan<byte> data, long player, string location, Guid target)
     {
-        if (location is not ("UndergroundMine1" or "UndergroundMine2") ||
+        if (MineSite.At(location) == null ||
             target == default || data.Length > 32768) return null;
         var r = NetReader.Frame(data, 6, player, out _);
-        if (r.Boolean() || r.String(16) != location) return null;
+        if (r.Boolean() || r.String(32) != location) return null;
         var mask = r.Root(66, out var clock);
         if (clock.Client == 0 || !mask.Only(20, 21, 22, 23)) return null;
         bool attack = mask.Has(20), removed = false;

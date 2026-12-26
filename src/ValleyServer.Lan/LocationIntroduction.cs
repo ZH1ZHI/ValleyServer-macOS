@@ -154,10 +154,10 @@ internal static partial class LobbyProtocol
             w.Write(ranch.Capacity);
             WriteResidents(w, herd, ranch.Capacity, false);
         }
+        else if (MineSite.At(location.Id) is { } site)
+            WriteMineShaft(w, site, snapshot.State.MineTargetHealth is 0 && site.HasNext);
         else switch (location.Id)
         {
-            case "UndergroundMine1": WriteMineShaft(w, 1, 10, 4, snapshot.State.MineTargetHealth is 0); break;
-            case "UndergroundMine2": WriteMineShaft(w, 2, 4, 5); break;
             case "SeedShop":
             case "FishShop":
                 ObjectList(w, "StardewValley.Item"); // current resale stock

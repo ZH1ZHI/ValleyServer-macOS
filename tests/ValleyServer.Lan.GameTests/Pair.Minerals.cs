@@ -6,6 +6,29 @@ using StardewValley.Locations;
 
 internal sealed partial class Pair
 {
+    public static void Elevator(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        a.Join(port, 1, "Mine");
+        b.Join(port, 2, "Mine");
+        a.Peer(2);
+        b.Peer(1);
+        Require(a.Actor.deepestMineLevel == 100 && b.Actor.deepestMineLevel == 0 &&
+            a.world.Value.LowestMineLevel == 100 && b.world.Value.LowestMineLevel == 100, "elevator availability");
+        var walk = new ForageWalk(a, b, a.outside.Value);
+        walk.Go("UndergroundMine100");
+        foreach (var peer in new[] { a, b })
+            Require(peer.outside.Value is StardewValley.Locations.MineShaft floor &&
+                floor.mineLevel == 100 && floor.characters.Count == 0 &&
+                floor.tileBeneathElevator == new Vector2(12, 10), "lift landing");
+        walk.Go("UndergroundMine101");
+        foreach (var peer in new[] { a, b })
+            Require(peer.outside.Value.characters.Count == 1 && peer.Actor.deepestMineLevel == 101, "shaft progress");
+        walk.Go("Mine");
+        Console.WriteLine("PASS loopback team elevator, rest floor, three-digit descent and return");
+    }
+
     private sealed partial class ForageWalk
     {
         private static readonly Stop[] MineralsRoute =

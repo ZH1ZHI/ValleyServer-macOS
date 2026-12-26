@@ -101,6 +101,10 @@ internal sealed partial class Pair
                     here.doesTileHaveProperty(4, 3, "Action", "Buildings") == "WarpBoatTunnel" => (4, 3, 6, 12),
                 "AnimalShop" when here.Name == "Forest" && here.doesTileHaveProperty(90, 15, "Action", "Buildings") ==
                     "LockedDoorWarp 13 19 AnimalShop 900 1800" => (90, 15, 13, 19),
+                "UndergroundMine100" when here.Name == "Mine" &&
+                    here.doesTileHaveProperty(17, 3, "Action", "Buildings") == "MineElevator" => (17, 3, 12, 10),
+                "UndergroundMine101" when here.Name == "UndergroundMine100" &&
+                    here.Map.GetLayer("Buildings").Tiles[7, 12]?.TileIndex == 173 => (7, 12, 7, 6),
                 "UndergroundMine1" when here.Name == "Mine" => (23, 9, 10, 4),
                 "UndergroundMine2" when here.Name == "UndergroundMine1" &&
                     here.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173 => (11, 6, 4, 5),
@@ -118,14 +122,15 @@ internal sealed partial class Pair
             {
                 who.Send(5, w =>
                 {
-                    bool descending = destination is "UndergroundMine1" or "UndergroundMine2";
+                    bool descending = destination.StartsWith("UndergroundMine", StringComparison.Ordinal);
                     w.Write((short)(descending ? 6 : tx)); w.Write((short)(descending ? 6 : ty)); w.Write(destination);
                     w.Write((byte)(cabin ? 33 : load ? 36 : 32));
                 });
                 if (destination == "CommunityCenter") who.Activate();
                 if (load) who.outside = who.ReceiveMap(true, destination);
             }
-            int depth = destination switch { "UndergroundMine1" => 1, "UndergroundMine2" => 2, _ => 0 };
+            int depth = destination.StartsWith("UndergroundMine", StringComparison.Ordinal)
+                ? int.Parse(destination.Substring("UndergroundMine".Length)) : 0;
             bool aFirst = a.Actor.deepestMineLevel < depth, bFirst = b.Actor.deepestMineLevel < depth;
             Depart(a);
             if (aFirst) a.ReceiveBag();

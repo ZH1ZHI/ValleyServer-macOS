@@ -404,7 +404,7 @@ internal sealed partial class LobbyServer
         var baseline = outbound.Select(m => m.Payload).OfType<JoinBaseline>().SingleOrDefault();
         var viewer = baseline?.OnlinePlayers.SingleOrDefault(p => p.PlayerId == player.Id);
         if (baseline?.World.ViewerId != player.Id || viewer == null) return false;
-        session.WorldMineDepth = baseline.World.Players.Max(p => p.Mine.Deepest);
+        session.WorldMineDepth = baseline.World.Players.Max(p => p.Mine.ConnectedDepth);
         var introduction = LobbyProtocol.IntroduceServer(snapshot, session.WorldMineDepth);
         foreach (var frame in scenes.Append(introduction))
             if (!Send(connection, frame)) return false;
@@ -471,9 +471,10 @@ internal sealed partial class LobbyServer
     {
         // 1.6.15 aligns the 32px farmer sprite 16 world pixels below the requested tile.
         // The shared base cabin always places arrivals at its door.
-        bool ladderOpen = actor.LocationId == MineSite.First.LocationId && warp.Location == MineSite.Second.LocationId &&
-            (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId))?.State.MineTargetHealth == 0;
-        if (!MineRoute(actor, ref warp, ladderOpen))
+        bool ladderOpen = MineSite.At(actor.LocationId) is { HasNext: true } floor &&
+            MineSite.At(warp.Location)?.Floor == floor.Floor + 1 &&
+            (floor.RestFloor || (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId))?.State.MineTargetHealth == 0);
+        if (!MineRoute(actor, ref warp, ladderOpen, session.WorldMineDepth))
             return await RestoreSceneAsync(connection, session, actor, "Use the mine ladder / 请在矿梯旁操作");
         var landing = warp.Location == "Cabin" ? FarmScene.Landing : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
         if (!WarpRequest.InBounds(warp.Location, warp.Tile) ||

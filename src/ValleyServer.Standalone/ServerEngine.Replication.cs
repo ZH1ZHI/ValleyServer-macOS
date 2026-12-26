@@ -69,7 +69,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         ShippingState shipping, ImmutableArray<Bond> bonds, long day) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
         {
             DayId = day,
-            DeepestMineFloor = player.Mine.Deepest,
+            DeepestMineFloor = Math.Max(player.Mine.Deepest, player.Mine.ShaftDepth),
             Friendships = ResidentFriendship.For(player, bonds, day),
             PersonalShipping = wallet.Mode == WalletMode.Separate ? shipping.ForOwner(player.Id) : null,
             KnownRecipes = player.KnownRecipes,
@@ -131,9 +131,9 @@ public sealed partial class ServerEngine
                     Restoration = _restoration.For(player.Id),
                     Cart = TravelingCart.Sold(_worldId, _shop),
                     CenterIntroduced = HasTravelFlag(TravelProgress.Center),
-                    DeepestMineFloor = player.Mine.Deepest,
+                    DeepestMineFloor = Math.Max(player.Mine.Deepest, player.Mine.ShaftDepth),
                     MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site
-                        ? MineSite.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
+                        ? site.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
                 })
         {
             WalletVersion = _wallet.Version,

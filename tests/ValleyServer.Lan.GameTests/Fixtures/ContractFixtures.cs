@@ -37,7 +37,8 @@ internal static class ContractFixtures
             Write("scene-" + location.Id, LobbyProtocol.ActivateMap(maps with
             {
                 ResumeLocationId = location.Id,
-                Locations = [location]
+                Locations = [location],
+                State = maps.State with { MineTargetHealth = MineSite.At(location.Id)?.StartingHealth }
             }, mineHealth: MineEncounter.MaxHealth));
         foreach (var location in maps.StaticLocations)
         {
@@ -58,7 +59,9 @@ internal static class ContractFixtures
             Locations = [shaft],
             State = maps.State with { MineTargetHealth = 0 }
         }));
-        Write("open-ladder", LobbyProtocol.MineLadder(1));
+        Write("open-ladder", LobbyProtocol.MineLadder(MineSite.First, 1));
+        File.WriteAllLines(Path.Combine(path, "mine-routes"), MineSite.Floors.Select(s =>
+            FormattableString.Invariant($"{s.Floor} {s.Width} {s.Height} {s.Entrance.X} {s.Entrance.Y} {s.Target.X} {s.Target.Y} {s.Ladder.X} {s.Ladder.Y} {s.Elevator?.X ?? 0} {s.Elevator?.Y ?? 0} {s.StartingHealth}")));
         Write("mine-hit", LobbyProtocol.EncounterUpdate(1));
         Write("mine-defeat", LobbyProtocol.EncounterUpdate(0));
         Write("clock", LobbyProtocol.WorldTime(1, 610));

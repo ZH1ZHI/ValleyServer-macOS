@@ -55,6 +55,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("bus shared fare race, passenger isolation, reload and free return", PassengerTests.BusRace),
     ("ferry shop access, price and repair requirement", FerryTests.Schedule),
     ("ferry separate wallets, double send and return after restart", FerryTests.Separate),
+    ("all mine floors, durable shaft depth and generated dungeon isolation", MineSiteTests.DeepMines),
     ("mine floor reach, player and target health, cooldowns and stale sessions", MineSiteTests.Contact),
     ("nonlethal mine damage, same-day restore and new day", MineSiteTests.Resume),
     ("ore and combat experience exactly once across simultaneous final hits and disk reload", MineSiteTests.Rewards),
@@ -322,7 +323,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("host cleanup and pickup orders", DropTests.Cleanup),
     ("persisted claim deadlines and v4 migration", DropTests.ClaimPersistence)
 };
-if (args is ["--p1"]) tests = tests.Where(t => t.Run.Method.Name == nameof(RestorationTests.ArtisanOfferings) || t.Run.Method.DeclaringType == typeof(WorkshopTests) || t.Run.Method.DeclaringType == typeof(HusbandryTests) || t.Run.Method.DeclaringType == typeof(RanchTests) || t.Run.Method.DeclaringType == typeof(OrchardTests) ||
+if (args is ["--p1"]) tests = tests.Where(t => t.Run.Method.Name == nameof(RestorationTests.ArtisanOfferings) || t.Run.Method.DeclaringType == typeof(MineSiteTests) || t.Run.Method.DeclaringType == typeof(WorkshopTests) || t.Run.Method.DeclaringType == typeof(HusbandryTests) || t.Run.Method.DeclaringType == typeof(RanchTests) || t.Run.Method.DeclaringType == typeof(OrchardTests) ||
     t.Run.Method.DeclaringType == typeof(SpecialCropTests) || t.Run.Method.DeclaringType == typeof(MarketCropTests)).ToArray();
 if (args is ["--restoration"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(RestorationTests)).ToArray();
 if (tests.Length == 0) throw new InvalidOperationException("No tests selected.");

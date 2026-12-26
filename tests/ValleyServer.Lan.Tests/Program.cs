@@ -32,6 +32,14 @@ if (args is ["--perf-local", ..])
     await PerformanceClient.Run(args);
     return;
 }
+if (args is ["--mines"])
+{
+    await ShaftTests.Run();
+    await EncounterTests.Run();
+    MineAttackTests.Run();
+    await MineDropTests.Run();
+    return;
+}
 if (args is ["--p1"])
 {
     await CropProtocolTests.Run();
@@ -42,6 +50,7 @@ if (args is ["--p1"])
     await RanchBuildTests.Run();
     await HerdTests.Run();
     await WorkshopProtocolTests.Run();
+    await ShaftTests.Run();
     return;
 }
 if (args is ["--supply"])
@@ -115,6 +124,7 @@ await GreenhouseTests.Run();
 await RanchBuildTests.Run();
 await HerdTests.Run();
 await WorkshopProtocolTests.Run();
+await ShaftTests.Run();
 ChestBatchTests.Run();
 await ChestProtocolTests.Run();
 await CabinTests.Run();

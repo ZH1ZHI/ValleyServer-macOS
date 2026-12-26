@@ -27,7 +27,7 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
     {
         if (location is "Farm" or "Cabin" || !ClientMap.Supported.TryGetValue(location, out var map)) return null;
         var r = NetReader.Frame(data, 6, player, out _);
-        if (r.Boolean() || r.String(16) != location) return null;
+        if (r.Boolean() || r.String(32) != location) return null;
         var fields = r.Root(map.FieldCount, out var clock);
         return fields.Only(16, 22) ? ReadBody(r, fields, clock, player, location) : null;
     }

@@ -19,6 +19,51 @@ static class MineSiteTests
         return (await Actor(e, session)).MovementEpoch;
     }
 
+    private static WorldSnapshot DeepFarm()
+    {
+        var farm = StandardBundles.WithDefinitions(InitialWorld.Create(playerCount: 2));
+        return farm with { Locations = farm.Locations.AddRange(MineSite.Floors.Select(s =>
+            new LocationDefinition(s.LocationId, s.Width, s.Height, false, Region: WeatherRegion.Town))) };
+    }
+
+    public static async Task DeepMines()
+    {
+        var store = new MemoryStore();
+        Require(MineSite.Floors.Length == 120 && MineSite.At("UndergroundMine0") == null &&
+            MineSite.At("UndergroundMine121") == null && MineSite.At("UndergroundMine05") == null, "bad shaft ID");
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: DeepFarm()))
+        {
+            var p = await JoinFarm(e);
+            foreach (var site in MineSite.Floors)
+            {
+                await e.DrainOutboundAsync(p);
+                long epoch = await Enter(e, p, site);
+                await Host(e.VisitMineFloorAsync(p, epoch, site));
+                var active = await e.GetActiveMapsAsync(p, 1);
+                Require(active!.State.DeepestMineFloor == site.Floor &&
+                    active.State.MineTargetHealth == site.StartingHealth &&
+                    (await e.VisitMineFloorAsync(p, epoch, site)).Kind == ResultKind.NoChange, "depth " + site.Floor);
+                if (site.RestFloor)
+                    await Host(e.StrikeMineTargetAsync(p, epoch, site), ErrorCode.StaleEntity);
+            }
+            var saved = await Snapshot(e);
+            Require(saved.Players[0].Mine.ShaftDepth == 120 && saved.Players[0].Mine.Deepest <= 2 &&
+                saved.Players[1].Mine.ShaftDepth == 0 && !saved.Dungeon.Bridge, "mixed generated and LAN mine progress");
+            InitialWorld.Validate(saved);
+            var owner = saved.Players[0];
+            Invalid(saved with { Players = saved.Players.SetItem(0, owner with { Mine = owner.Mine with { ShaftDepth = 121 } }) });
+            await Host(e.SetWorldFlagAsync(new(FlagTarget.Team, "mine.target.UndergroundMine101", "1/0", 0, "fixture")),
+                ErrorCode.AccessDenied);
+            await e.ShutdownAsync();
+        }
+        await using var loaded = await ServerEngine.CreateAsync(store);
+        var session = await JoinFarm(loaded);
+        Require((await loaded.GetActiveMapsAsync(session, 1))!.State.DeepestMineFloor == 120, "depth on resume");
+        await Travel(loaded, session, "Town", 4, 4);
+        await RejectWith(loaded, new EnterDungeonLevel(session, 4, 1, (await Actor(loaded, session)).MovementEpoch),
+            ErrorCode.MissingPrerequisite);
+    }
+
     public static async Task Contact()
     {
         await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: Farm());

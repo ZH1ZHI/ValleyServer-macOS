@@ -35,13 +35,13 @@ internal sealed record ClientMap(string Id, int Width, int Height, string Type, 
         new("WizardHouse", 14, 25, "StardewValley.Locations.WizardHouse", WeatherRegion.Farm, 44, Indoors: true),
         new("Woods", 60, 32, "StardewValley.Locations.Woods", WeatherRegion.Farm, 47),
         new("Mine", 77, 20, "StardewValley.Locations.Mine", WeatherRegion.Town, 44, Indoors: true),
-        new("UndergroundMine1", 20, 20, "StardewValley.Locations.MineShaft", WeatherRegion.Town, 66, @"Mines\1", true),
-        new("UndergroundMine2", 35, 35, "StardewValley.Locations.MineShaft", WeatherRegion.Town, 66, @"Mines\2", true),
         new("Greenhouse", 20, 24, "StardewValley.GameLocation", WeatherRegion.Farm, 44, Indoors: true),
         new("SandyHouse", 20, 10, "StardewValley.GameLocation", WeatherRegion.Farm, 44, Indoors: true),
         new("Desert", 50, 60, "StardewValley.Locations.Desert", WeatherRegion.Farm, 44),
         new("IslandSouth", 43, 60, "StardewValley.Locations.IslandSouth", WeatherRegion.Town, 52, "Island_S")
-    }.ToFrozenDictionary(map => map.Id, StringComparer.Ordinal);
+    }.Concat(MineSite.Floors.Select(s => new ClientMap(s.LocationId, s.Width, s.Height, "StardewValley.Locations.MineShaft",
+        WeatherRegion.Town, 66, FormattableString.Invariant($@"Mines\{s.Layout}"), true)))
+        .ToFrozenDictionary(map => map.Id, StringComparer.Ordinal);
 
     public bool Contains(Position p) => p.IsFinite && p.X >= 0 && p.X < Width && p.Y >= 0 && p.Y < Height;
 

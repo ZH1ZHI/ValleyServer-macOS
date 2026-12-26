@@ -8,6 +8,14 @@ public enum DungeonDifficulty { Standard, Challenge }
 public sealed record DungeonRules(long Version = 0, DungeonDifficulty Difficulty = DungeonDifficulty.Standard, bool Bridge = false);
 public sealed record MineProgress(int Deepest, long Version, ImmutableSortedDictionary<int, Guid> Rewards)
 {
+    // The original two shared floors used Deepest. Preserve their on-disk
+    // representation and keep further LAN progress out of the six-room
+    // generated dungeon's bridge, reward and entry checks.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int ShaftDepth { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int ConnectedDepth => ShaftDepth == 0 ? Math.Min(2, Deepest) : ShaftDepth;
+
     public static MineProgress Empty { get; } = new(0, 0, ImmutableSortedDictionary<int, Guid>.Empty);
 
     internal static void Validate(WorldSnapshot w)
@@ -21,7 +29,10 @@ public sealed record MineProgress(int Deepest, long Version, ImmutableSortedDict
         {
             var m = p.Mine;
             if (m == null || m.Rewards == null || m.Deepest is < 0 or > DungeonLevel.LastFloor
-                || (m.Deepest > 3 && !w.Dungeon.Bridge) || m.Version > w.Revision || (m.Deepest == 0 ? m.Version != 0 : m.Version < 1)
+                || (m.Deepest > 3 && !w.Dungeon.Bridge) || m.Version > w.Revision
+                || (m.Deepest == 0 && m.ShaftDepth == 0 ? m.Version != 0 : m.Version < 1)
+                || m.ShaftDepth != 0 && (m.ShaftDepth is < 3 or > MineSite.LastFloor || w.SchemaVersion < 44 ||
+                    !w.Locations.Any(l => l.Id == MineSite.Floors[m.ShaftDepth - 1].LocationId))
                 || m.Version < m.Rewards.Count || (w.SchemaVersion < 44 && m.Deepest != 0))
                 throw new InvalidDataException("Invalid mine progress.");
             foreach (var (floor, id) in m.Rewards)

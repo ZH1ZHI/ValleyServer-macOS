@@ -3,29 +3,26 @@ using System.Globalization;
 namespace ValleyServer.Standalone;
 
 // Stable, shared rooms. The separate generated dungeons have transient IDs.
-public sealed record MineSite(string LocationId, int Floor, Position Target)
+public sealed partial record MineSite(string LocationId, int Floor, Position Target, Position Ladder,
+    int Layout, int Width, int Height, Position Entrance, Position? Elevator)
 {
     public const int MaxHealth = 2, ContactDamage = 1;
-    public static MineSite First { get; } = new("UndergroundMine1", 1, new(10, 6));
-    public static MineSite Second { get; } = new("UndergroundMine2", 2, new(4, 7));
-    public static MineSite? At(string id) => id == First.LocationId ? First : id == Second.LocationId ? Second : null;
-
     // One bounded entry per floor. A previous day's entry is deliberately inert.
     internal string Key => "mine.target." + LocationId;
     internal const string Source = "mine:encounter";
     internal static string Encode(long day, int hp) => FormattableString.Invariant($"{day}/{hp}");
     public int Health(WorldSnapshot world) => Health(world.Calendar.DayId, world.TeamFlags.GetValueOrDefault(Key));
 
-    internal static int Health(long day, WorldFlagState? flag)
+    internal int Health(long day, WorldFlagState? flag)
     {
-        if (flag == null) return MaxHealth;
+        if (flag == null) return StartingHealth;
         var value = flag.Value.AsSpan();
         int split = value.IndexOf('/');
-        if (flag.Source != Source || split <= 0 || split != value.Length - 2 ||
+        if (RestFloor || flag.Source != Source || split <= 0 || split != value.Length - 2 ||
             !long.TryParse(value[..split], NumberStyles.None, CultureInfo.InvariantCulture, out long saved) ||
             saved <= 0 || saved > day || value[^1] is not ('0' or '1'))
             throw new InvalidDataException("Invalid mine encounter.");
-        return saved == day ? value[^1] - '0' : MaxHealth;
+        return saved == day ? value[^1] - '0' : StartingHealth;
     }
 }
 
@@ -49,9 +46,9 @@ public sealed partial class ServerEngine
     {
         var error = CheckMineSite(sessionId, epoch, site, out var actor);
         if (error != ErrorCode.None) return Reject(error);
-        if (site.Floor <= _players[actor.PlayerId].Mine.Deepest) return NoChange();
+        if (site.Floor <= _players[actor.PlayerId].Mine.ConnectedDepth) return NoChange();
         _revision++;
-        RecordDepth(actor.PlayerId, site.Floor);
+        RecordDepth(actor.PlayerId, site.Floor, connected: true);
         return Applied();
     });
 
@@ -70,7 +67,7 @@ public sealed partial class ServerEngine
         double reach = contact ? 1.15 : 2.5;
         if (!actor.Position.IsFinite || dx * dx + dy * dy > reach * reach) return Reject(ErrorCode.OutOfReach);
         var flag = _teamFlags.GetValueOrDefault(site.Key);
-        int hp = MineSite.Health(_calendar.DayId, flag);
+        int hp = site.Health(_calendar.DayId, flag);
         if (hp == 0) return Reject(ErrorCode.StaleEntity);
         long now = Environment.TickCount64;
         long id = actor.PlayerId;

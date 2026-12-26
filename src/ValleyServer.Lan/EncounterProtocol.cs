@@ -7,9 +7,12 @@ internal static partial class LobbyProtocol
     private static readonly StationaryCharacter MineTarget = new("Green Slime", MineEncounter.X, MineEncounter.Y,
         new("c72caf31-85cc-4fda-87d1-84d53084395a"));
 
-    internal static Guid MineKey(MineSite site) => site.Floor == 1
-        ? new("1da547ee-6221-43d5-a867-92a867230b09")
-        : new("e8e25e74-92e7-471b-a867-98f73d2ac630");
+    internal static Guid MineKey(MineSite site) => site.Floor switch
+    {
+        1 => new("1da547ee-6221-43d5-a867-92a867230b09"),
+        2 => new("e8e25e74-92e7-471b-a867-98f73d2ac630"),
+        _ => new(site.Floor, 0x13c5, 0x482d, 0x95, 0x1c, 0xa2, 0x62, 0xf3, 0x50, 0x1b, 0x53)
+    };
 
     private static void WriteEncounterTarget(BinaryWriter w, int health, MineSite? site)
     {

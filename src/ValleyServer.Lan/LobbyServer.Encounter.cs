@@ -25,24 +25,29 @@ internal sealed partial class LobbyServer
 {
     private readonly MineEncounter encounter = new();
 
-    private static bool MineRoute(OnlinePlayer actor, ref WarpRequest warp, bool ladderOpen)
+    internal static bool MineRoute(OnlinePlayer actor, ref WarpRequest warp, bool ladderOpen, int depth)
     {
-        bool Near(int x, int y) => Math.Abs(actor.Position.X - x) <= 1.25 && Math.Abs(actor.Position.Y - y) <= 1.5;
-        // The client requests (6,6) for an uninitialized mine. Use the actual
-        // landing below its ladder and never trust the requested underground tile.
-        if (MineSite.At(warp.Location) is { } destination)
+        bool Near(Position p) => Math.Abs(actor.Position.X - p.X) <= 1.25 && Math.Abs(actor.Position.Y - p.Y) <= 1.5;
+        var origin = MineSite.At(actor.LocationId);
+        bool atLift = actor.LocationId == "Mine" ? Near(new(17, 3)) : origin?.Elevator is { } lift && Near(lift);
+        // A fresh client requests the placeholder (6,6). Only the active
+        // ladder or an earned elevator stop may select a destination.
+        if (MineSite.At(warp.Location) is { } next)
         {
-            if (destination == MineSite.First && actor.LocationId == "Mine" && Near(23, 9))
-                warp = warp with { Tile = new(10, 4), NeedsMap = true };
-            else if (destination == MineSite.Second && actor.LocationId == MineSite.First.LocationId &&
-                     ladderOpen && Near(11, 6))
-                warp = warp with { Tile = new(4, 5), NeedsMap = true };
+            bool climbing = next == MineSite.First && actor.LocationId == "Mine" && Near(new(23, 9)) ||
+                origin != null && next.Floor == origin.Floor + 1 && ladderOpen && Near(origin.Ladder);
+            if (climbing)
+                warp = warp with { Tile = next.Entrance, NeedsMap = true };
+            else if (atLift && next.LiftStop && next.Floor <= depth && origin != next)
+                warp = warp with { Tile = next.Elevator is { } door ? new(door.X, door.Y + 1) : next.Entrance, NeedsMap = true };
             else return false;
         }
-        else if (MineSite.At(actor.LocationId) is { } origin)
+        else if (origin != null)
         {
-            if (warp.Location != "Mine" || !(origin == MineSite.First ? Near(10, 3) : Near(4, 4))) return false;
-            warp = warp with { Tile = new(23, 8) };
+            if (warp.Location != "Mine") return false;
+            if (atLift) warp = warp with { Tile = new(17, 4) };
+            else if (Near(new(origin.Entrance.X, origin.Entrance.Y - 1))) warp = warp with { Tile = new(23, 8) };
+            else return false;
         }
         return true;
     }

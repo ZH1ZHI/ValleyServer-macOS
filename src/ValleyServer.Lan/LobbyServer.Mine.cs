@@ -56,8 +56,8 @@ internal sealed partial class LobbyServer
             if (!local || !(delta.Removed && hp == 0 || !delta.Removed && hit && hp > 0))
                 clock.Send(tick => Send(connection, LobbyProtocol.MineImpact(site,
                     new(tick, clock.Received ?? 0), hp, local && delta.Removed, local && !hit)));
-            if (hit && hp == 0 && site == MineSite.First)
-                clock.Send(tick => Send(connection, LobbyProtocol.MineLadder(tick, clock.Received ?? 0)));
+            if (hit && hp == 0 && site.HasNext)
+                clock.Send(tick => Send(connection, LobbyProtocol.MineLadder(site, tick, clock.Received ?? 0)));
         }
     }
 }

@@ -367,8 +367,12 @@ internal static class Contracts
                 if (id == "AnimalShop") CheckRanch(root, map, player);
             }
         }
-        foreach (var (level, x, y) in new[] { (1, 10, 4), (2, 4, 5) })
+        var routes = File.ReadAllLines("data/mine-routes");
+        Check(routes.Length == 120, "expected mine route coverage");
+        foreach (var row in routes)
         {
+            var fields = row.Split(' ').Select(int.Parse).ToArray();
+            int level = fields[0], x = fields[3], y = fields[4];
             string id = "UndergroundMine" + level;
             var root = new NetRoot<GameLocation>();
             Read("scene-" + id, 3, r =>
@@ -381,6 +385,22 @@ internal static class Contracts
                 mine.tileBeneathLadder == new Vector2(x, y), "mine arrival " + id);
             Check(mine.Map.GetLayer("Buildings").Tiles[x, y - 1]?.TileIndex == 115 &&
                 mine.Map.GetLayer("Buildings").Tiles[x, y] == null, "mine exit ladder " + id);
+            var walls = mine.Map.GetLayer("Buildings");
+            Check(walls.LayerWidth == fields[1] && walls.LayerHeight == fields[2], "shaft bounds " + id);
+            if (fields[9] != 0)
+                Check(walls.Tiles[fields[9], fields[10]]?.TileIndex == 112 &&
+                    mine.tileBeneathElevator == new Vector2(fields[9], fields[10] + 1), "mine lift " + id);
+            bool walkable(int px, int py) => walls.Tiles[px, py] == null && mine.Map.GetLayer("Back").Tiles[px, py] != null;
+            Check(walkable(fields[5], fields[6]), "blocked target " + id);
+            if (level % 10 == 0)
+                Check(mine.characters.Count == 0 && (walls.Tiles[fields[7], fields[8]]?.TileIndex == 173) ==
+                    (level != 120), "rest or terminal floor " + id);
+            else
+            {
+                var monster = (StardewValley.Monsters.Monster)mine.characters.Single();
+                Check(walkable(fields[7], fields[8]) && monster.Health == fields[11] &&
+                    monster.Tile == new Vector2(fields[5], fields[6]), "target or ladder " + id);
+            }
             if (level != 1) continue;
             Check(mine.Map.GetLayer("Buildings").Tiles[11, 6] == null, "premature ladder");
             Read("open-ladder", 6, r =>
@@ -399,7 +419,7 @@ internal static class Contracts
             Check(resumed.Value.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173, "ladder after reload");
             Console.WriteLine("PASS original mine descent ladder in active and fresh scenes");
         }
-        Console.WriteLine("PASS original mine shaft types, floor numbers, arrivals and exit ladders");
+        Console.WriteLine("PASS 120 original mine shaft roots, arrivals, encounters, lifts, ladders and terminal floor");
         Console.WriteLine("PASS 14 destination frames with client types, scene flags and exits");
     }
 
@@ -639,6 +659,7 @@ internal static class Contracts
                     case "outdoors-resume": Pair.Outdoors(port, true); break;
                     case "rows": Pair.Rows(port); break;
                     case "rebase": Pair.Rebase(port); break;
+                    case "elevator": Pair.Elevator(port); break;
                     case "preserves": Pair.Preserves(port); break;
                     case "smelting": Pair.Smelting(port); break;
                     case "buy-animal": Pair.RanchShop(port); break;

@@ -314,6 +314,18 @@ if (args[0] == "orchard")
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
 }
+if (args[0] == "elevator")
+{
+    world = world with
+    {
+        Revision = 1,
+        Players = world.Players.Select(p => p with
+        {
+            ResumeLocationId = "Mine", ResumePosition = new(17, 4.25),
+            Mine = p.Id == 1 ? p.Mine with { ShaftDepth = 100, Version = 1 } : p.Mine
+        }).ToImmutableArray()
+    };
+}
 if (args[0] == "preserves")
 {
     var bag = world.Entities!.Inventories.Single(b => b.Id == "player:1");
