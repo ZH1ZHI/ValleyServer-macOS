@@ -43,6 +43,31 @@ internal static class ShaftTests
         }
         Console.WriteLine("PASS 120 mine routes, ladder geometry, elevator checkpoints and unearned floor rejection");
         await Traverse(farm);
+        await Combat(farm);
+    }
+
+    private static async Task Combat(WorldSnapshot farm)
+    {
+        var site = MineSite.At("UndergroundMine102")!;
+        var initial = farm with { Revision = 1, Players = farm.Players.Select(p => p with
+            { ResumeLocationId = site.LocationId, ResumePosition = site.Target,
+                Mine = p.Mine with { ShaftDepth = 102, Version = 1 } }).ToImmutableArray() };
+        await using var e = await LobbySnapshot.OpenAsync(new Store(), initial);
+        await using var lan = new LanFixture(e);
+        await lan.Join(1, scenes: 2);
+        await lan.Join(2, scenes: 2);
+        string status = await RetailTests.Order(lan, 1, "!mine");
+        Check(status.Contains("Shadow Brute") && status.Contains("6/6"), "wrong enemy " + status);
+        Check((await RetailTests.Order(lan, 1, "!attack")).Contains("5/6"), "first blow");
+        var frame = await lan.Expect(2, 6, LobbyProtocol.HostId, true);
+        Check(frame.AsSpan().IndexOf(LobbyProtocol.MineKey(site).ToByteArray()) > 0,
+            "shared combat hit");
+        Check((await RetailTests.Order(lan, 2, "!attack")).Contains("4/6"), "peer strike");
+        var before = (await e.InspectAsync()).World;
+        Check(site.Health(before) == 4 && before.Entities!.Drops.IsEmpty, "unexpected kill");
+        await using var reopened = await LobbySnapshot.OpenAsync(new Store(), before);
+        Check(site.Health((await reopened.InspectAsync()).World) == 4, "lost partial damage");
+        Console.WriteLine("PASS shared damage, status, command attacks and reload on a three-digit shaft");
     }
 
     private static async Task Traverse(WorldSnapshot farm)

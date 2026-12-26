@@ -20,7 +20,7 @@ public sealed partial record MineSite(string LocationId, int Floor, Position Tar
         int split = value.IndexOf('/');
         if (RestFloor || flag.Source != Source || split <= 0 || split != value.Length - 2 ||
             !long.TryParse(value[..split], NumberStyles.None, CultureInfo.InvariantCulture, out long saved) ||
-            saved <= 0 || saved > day || value[^1] is not ('0' or '1'))
+            saved <= 0 || saved > day || value[^1] is < '0' or > '9' || value[^1] - '0' >= StartingHealth)
             throw new InvalidDataException("Invalid mine encounter.");
         return saved == day ? value[^1] - '0' : StartingHealth;
     }
@@ -68,7 +68,7 @@ public sealed partial class ServerEngine
         if (!actor.Position.IsFinite || dx * dx + dy * dy > reach * reach) return Reject(ErrorCode.OutOfReach);
         var flag = _teamFlags.GetValueOrDefault(site.Key);
         int hp = site.Health(_calendar.DayId, flag);
-        if (hp == 0) return Reject(ErrorCode.StaleEntity);
+        if (hp == 0 || site.Enemy is not { } enemy) return Reject(ErrorCode.StaleEntity);
         long now = Environment.TickCount64;
         long id = actor.PlayerId;
         var cooldown = contact ? _nextContact : _nextStrike;
@@ -78,7 +78,7 @@ public sealed partial class ServerEngine
         {
             // The LAN client has no portable death/rescue flow. Always leave a way out.
             var vitals = _players[id].Vitals!;
-            int amount = Math.Min(MineSite.ContactDamage, vitals.Health - 1);
+            int amount = Math.Min(enemy.Damage, vitals.Health - 1);
             if (amount <= 0) return NoChange();
             var hit = ChangeHealth(id, amount, vitals.Version, "mine:contact", false);
             if (hit.Kind == ResultKind.Applied) cooldown[id] = now + 900;
@@ -91,11 +91,12 @@ public sealed partial class ServerEngine
         ActivityChange? defeat = null;
         if (hp == 1)
         {
-            if (!_itemDefinitions.TryGetValue("ore", out var ore) || !InventoryModel.SupportsResource(ore, 1))
+            var loot = site.Reward(_calendar.DayId);
+            if (!_itemDefinitions.TryGetValue(loot.DefinitionId, out var definition) || !ForageSite.ValidReward(definition, loot))
                 return Reject(ErrorCode.InvalidPayload);
             defeat = PlanStat(_players[id], PlayerStat.MonstersDefeated, 1, MineSite.Source);
             if (_drops.Count >= _options.MaxWorldDrops || defeat == null) return Reject(ErrorCode.CapacityExceeded);
-            prize = new(Guid.NewGuid().ToString("N"), site.LocationId, site.Target, new("ore", 1), id,
+            prize = new(Guid.NewGuid().ToString("N"), site.LocationId, site.Target, loot, id,
                 ExpiresAtStep: _calendar.Step + DropTime.LifetimeSteps);
         }
 
@@ -110,7 +111,7 @@ public sealed partial class ServerEngine
             _drops.Add(prize.Id, prize);
             _players[id] = _players[id] with { Activity = defeat.State };
             PublishActivity(defeat);
-            AwardSkill(id, SkillKind.Combat, 5, MineSite.Source);
+            AwardSkill(id, SkillKind.Combat, enemy.Experience, MineSite.Source);
             Broadcast(Emit(new WorldDropSpawned(prize)));
         }
         return result;

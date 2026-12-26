@@ -55,7 +55,22 @@ internal sealed partial class LobbyServer
     private async Task<bool> ApplyEncounterChatAsync(NetConnection connection, PeerSession session,
         OnlinePlayer actor, ChatInput chat)
     {
-        if (chat.Recipient != 0 || !chat.Text.Equals("!attack", StringComparison.OrdinalIgnoreCase)) return false;
+        if (chat.Recipient != 0) return false;
+        bool attack = chat.Text.Equals("!attack", StringComparison.OrdinalIgnoreCase);
+        if (MineSite.At(actor.LocationId) is { } site &&
+            (attack || chat.Text.Equals("!mine", StringComparison.OrdinalIgnoreCase)))
+        {
+            bool miss = attack && !await StrikeAsync(session, actor, site, null);
+            var info = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
+            if (info?.State.MineTargetHealth is not int hp) return true;
+            string status = hp == 0
+                ? site.HasNext ? $"Ladder / 下行梯 ({site.Ladder.X},{site.Ladder.Y})" : "Bottom / 已到底层"
+                : $"{site.Enemy!.Name} ({site.Target.X},{site.Target.Y}) HP {hp}/{site.StartingHealth}";
+            if (hp > 0 && miss) status += " · Equip hoe, approach and wait / 选中锄头，靠近后等冷却";
+            Send(connection, LobbyProtocol.Notice(actor.PlayerId, $"Floor {site.Floor} · {status}"));
+            return true;
+        }
+        if (!attack) return false;
         var view = await engine.InspectAsync();
         var current = view.OnlinePlayers.SingleOrDefault(p => p.SessionId == session.Id);
         if (view.Phase != WorldPhase.Running || current is not { LocationId: "Mine" } ||

@@ -51,7 +51,7 @@ public static partial class Workshop
         new(346, "Beer", -26, 200, 20), new(303, "Pale Ale", -26, 300, 20), new(459, "Mead", -26, 300, 30),
         new(395, "Coffee", 0, 150, 1, "Crafting"), new(724, "Maple Syrup", -27, 200, 20),
         new(725, "Oak Resin", -27, 150), new(726, "Pine Tar", -27, 100), new(787, "Battery Pack", -16, 500),
-        new(766, "Slime", -28, 5), new(767, "Bat Wing", -28, 15), new(768, "Solar Essence", -28, 40),
+        new(684, "Bug Meat", -28, 8), new(766, "Slime", -28, 5), new(767, "Bat Wing", -28, 15), new(768, "Solar Essence", -28, 40),
         new(769, "Void Essence", -28, 50)
     }.ToImmutableDictionary(x => x.ItemId);
 

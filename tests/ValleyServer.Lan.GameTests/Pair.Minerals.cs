@@ -6,6 +6,57 @@ using StardewValley.Locations;
 
 internal sealed partial class Pair
 {
+    public static void Combat(int port)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        const string map = "UndergroundMine101";
+        a.Join(port, 1, map);
+        b.Join(port, 2, map);
+        a.Peer(2);
+        b.Peer(1);
+        static void Submit(Pair p)
+        {
+            var root = p.outside;
+            p.Send(6, w => { w.Write(false); w.Write(root.Value.Name); root.Write(w); });
+            root.MarkClean();
+            root.TickTree();
+        }
+        static StardewValley.Monsters.Monster Target(Pair p) =>
+            (StardewValley.Monsters.Monster)p.outside.Value.characters.Single();
+        Require(Target(a).Name == "Lava Bat" && Target(b).Health == 4, "lava encounter");
+        for (int remaining = 3; remaining >= 0; remaining--)
+        {
+            var player = remaining % 2 == 1 ? a : b;
+            var viewer = player == a ? b : a;
+            if (remaining == 1) System.Threading.Thread.Sleep(550);
+            player.Activate();
+            if (remaining > 0) Target(player).Health--;
+            else player.outside.Value.characters.Remove(Target(player));
+            Submit(player);
+            viewer.ReceiveLocation(viewer.outside);
+            if (remaining > 0) Require(Target(viewer).Health == remaining, "peer hit");
+        }
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveLocation(p.outside);
+            p.ReceiveLocation(p.outside);
+            var mine = p.outside.Value;
+            var loot = mine.debris.Single(d => d.item != null).item;
+            Require(mine.characters.Count == 0 && mine.Map.GetLayer("Buildings").Tiles[8, 8]?.TileIndex == 173 &&
+                loot.QualifiedItemId == "(O)767" && loot.Stack == 3, "lava kill, descent and loot");
+        }
+        b.ReceiveBag();
+        a.Activate();
+        a.outside.Value.debris.Remove(a.outside.Value.debris.Single(d => d.item != null));
+        Submit(a);
+        b.ReceiveLocation(b.outside);
+        a.ReceiveBag();
+        Require(!b.outside.Value.debris.Any(d => d.item != null) &&
+            a.Actor.Items.Single(item => item?.QualifiedItemId == "(O)767").Stack == 3, "peer collection");
+        Console.WriteLine("PASS loopback deep combat, progression, bat wings and collection by the other player");
+    }
+
     public static void Elevator(int port)
     {
         using var a = new Pair();

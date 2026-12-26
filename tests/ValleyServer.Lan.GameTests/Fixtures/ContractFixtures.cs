@@ -60,6 +60,7 @@ internal static class ContractFixtures
             State = maps.State with { MineTargetHealth = 0 }
         }));
         Write("open-ladder", LobbyProtocol.MineLadder(MineSite.First, 1));
+        File.WriteAllLines(Path.Combine(path, "mine-enemies"), MineSite.Floors.Select(s => s.Enemy?.Name ?? ""));
         File.WriteAllLines(Path.Combine(path, "mine-routes"), MineSite.Floors.Select(s =>
             FormattableString.Invariant($"{s.Floor} {s.Width} {s.Height} {s.Entrance.X} {s.Entrance.Y} {s.Target.X} {s.Target.Y} {s.Ladder.X} {s.Ladder.Y} {s.Elevator?.X ?? 0} {s.Elevator?.Y ?? 0} {s.StartingHealth}")));
         Write("mine-hit", LobbyProtocol.EncounterUpdate(1));

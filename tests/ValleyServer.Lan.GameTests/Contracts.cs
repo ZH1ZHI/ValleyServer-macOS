@@ -367,6 +367,7 @@ internal static class Contracts
                 if (id == "AnimalShop") CheckRanch(root, map, player);
             }
         }
+        var names = File.ReadAllLines("data/mine-enemies");
         var routes = File.ReadAllLines("data/mine-routes");
         Check(routes.Length == 120, "expected mine route coverage");
         foreach (var row in routes)
@@ -399,6 +400,7 @@ internal static class Contracts
             {
                 var monster = (StardewValley.Monsters.Monster)mine.characters.Single();
                 Check(walkable(fields[7], fields[8]) && monster.Health == fields[11] &&
+                    monster.MaxHealth == fields[11] && monster.Name == names[level - 1] &&
                     monster.Tile == new Vector2(fields[5], fields[6]), "target or ladder " + id);
             }
             if (level != 1) continue;
@@ -659,6 +661,7 @@ internal static class Contracts
                     case "outdoors-resume": Pair.Outdoors(port, true); break;
                     case "rows": Pair.Rows(port); break;
                     case "rebase": Pair.Rebase(port); break;
+                    case "combat": Pair.Combat(port); break;
                     case "elevator": Pair.Elevator(port); break;
                     case "preserves": Pair.Preserves(port); break;
                     case "smelting": Pair.Smelting(port); break;

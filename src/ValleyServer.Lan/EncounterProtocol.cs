@@ -14,10 +14,14 @@ internal static partial class LobbyProtocol
         _ => new(site.Floor, 0x13c5, 0x482d, 0x95, 0x1c, 0xa2, 0x62, 0xf3, 0x50, 0x1b, 0x53)
     };
 
+    private static StationaryCharacter TargetFor(MineSite site) => MineTarget with
+    {
+        Name = site.Enemy!.Name, X = (int)site.Target.X, Y = (int)site.Target.Y, Key = MineKey(site)
+    };
+
     private static void WriteEncounterTarget(BinaryWriter w, int health, MineSite? site)
     {
-        var target = site == null ? MineTarget : MineTarget with
-            { X = (int)site.Target.X, Y = (int)site.Target.Y, Key = MineKey(site) };
+        var target = site == null ? MineTarget : TargetFor(site);
         w.Write(1);
         w.Write(target.Key.ToByteArray());
         w.Write((byte)0);
@@ -29,8 +33,8 @@ internal static partial class LobbyProtocol
         Reference(w, "StardewValley.Monsters.Monster");
         WriteStationaryNpc(w, site?.LocationId ?? "Mine", target, monster: true);
         // The lobby dummy remains harmless. Resistance limits a predicted hoe hit to one.
-        w.Write(site == null ? 0 : MineSite.ContactDamage);
-        w.Write(health); w.Write(site == null ? MineEncounter.MaxHealth : MineSite.MaxHealth);
+        w.Write(site?.Enemy?.Damage ?? 0);
+        w.Write(health); w.Write(site?.StartingHealth ?? MineEncounter.MaxHealth);
         w.Write(site == null ? 0 : 20);
         Zeros(w, 2 * 4 + 2 * 8); // resilience, slipperiness, experience, jitter and misses
         w.Write(false); w.Write(true); w.Write(false);
@@ -53,8 +57,7 @@ internal static partial class LobbyProtocol
             {
                 if (restore)
                 {
-                    WriteTarget(entry, site, MineTarget with
-                        { X = (int)site.Target.X, Y = (int)site.Target.Y, Key = key }, hp);
+                    WriteTarget(entry, site, TargetFor(site), hp);
                     return;
                 }
                 entry.Write(false);

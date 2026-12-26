@@ -15,7 +15,7 @@ public sealed partial record MineSite
     public static MineSite? At(string? id) => id == null ? null : ById.GetValueOrDefault(id);
     internal static MineSite? FromKey(string? key) => key == null ? null : ByKey.GetValueOrDefault(key);
     public bool RestFloor => Floor % 10 == 0;
-    public int StartingHealth => RestFloor ? 0 : MaxHealth;
+    public int StartingHealth => Enemy?.Health ?? 0;
     public bool HasNext => Floor < LastFloor;
     public bool LiftStop => Floor % 5 == 0;
 

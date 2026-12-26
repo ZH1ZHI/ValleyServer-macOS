@@ -19,11 +19,108 @@ static class MineSiteTests
         return (await Actor(e, session)).MovementEpoch;
     }
 
-    private static WorldSnapshot DeepFarm()
+    private static WorldSnapshot DeepFarm(int players = 2, int day = 1)
     {
-        var farm = StandardBundles.WithDefinitions(InitialWorld.Create(playerCount: 2));
+        var farm = StandardBundles.WithDefinitions(InitialWorld.Create(new(1, 0, day, 600), players));
         return farm with { Locations = farm.Locations.AddRange(MineSite.Floors.Select(s =>
             new LocationDefinition(s.LocationId, s.Width, s.Height, false, Region: WeatherRegion.Town))) };
+    }
+
+    // A longer optional run uses real cooldowns and the file-backed store.
+    // The UDP traversal checks routing separately, without pre-killing here.
+    public static Task Expedition() => WithDisk(async store =>
+    {
+        const int count = 4;
+        var initial = DeepFarm(count, day: 22);
+        var actors = new Guid[count];
+        var epochs = new long[count];
+        var nextHit = new long[count];
+        int swings = 0, defeated = 0, experience = 0;
+        await using (var e = await ServerEngine.CreateAsync(store, initialWorld: initial))
+        {
+            for (int i = 0; i < count; i++) actors[i] = await JoinFarm(e, i + 1);
+            foreach (var site in MineSite.Floors)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    await e.DrainOutboundAsync(actors[i]);
+                    epochs[i] = await Enter(e, actors[i], site);
+                    await Host(e.VisitMineFloorAsync(actors[i], epochs[i], site));
+                }
+                if (site.Enemy == null) continue;
+                for (int hp = site.StartingHealth; hp > 0; hp--)
+                {
+                    int i = swings++ % count;
+                    long wait = nextHit[i] - Environment.TickCount64;
+                    if (wait > 0) await Task.Delay((int)wait + 10);
+                    await Host(e.StrikeMineTargetAsync(actors[i], epochs[i], site));
+                    nextHit[i] = Environment.TickCount64 + 455;
+                }
+                var world = await Snapshot(e);
+                experience += site.Enemy.Experience;
+                Require(site.Health(world) == 0 && world.Entities!.Drops.Length == ++defeated &&
+                    world.Entities.Drops.Single(d => d.LocationId == site.LocationId).Item == site.Reward(22),
+                    $"floor {site.Floor} reward");
+            }
+            await e.ShutdownAsync();
+        }
+        await using var reload = await ServerEngine.CreateAsync(store);
+        var done = await Snapshot(reload);
+        Require(defeated == 108 && done.Entities!.Drops.Length == 108 && done.Players.All(p => p.Mine.ShaftDepth == 120) &&
+            done.Players.Sum(p => p.Skills[SkillKind.Combat].Experience) == experience &&
+            done.Entities.Drops.Any(d => d.Item.DefinitionId == "seed-433") &&
+            MineSite.Floors.All(s => s.Health(done) == 0), "expedition restore");
+        InitialWorld.Validate(done);
+        Console.WriteLine($"PASS four engine players, 120 floors, {swings} hits, {defeated} encounters and drops, {experience} combat XP and disk restore");
+    });
+
+    public static async Task Enemies()
+    {
+        var initial = DeepFarm();
+        var combat = MineSite.Floors.Where(f => !f.RestFloor).ToArray();
+        Require(combat.Length == 108 && combat.Select(s => s.Enemy!.Name).Distinct().Count() >= 10 &&
+            combat.All(s => s.StartingHealth > 0) && MineSite.Floors.Where(s => s.RestFloor).All(s => s.Enemy == null),
+            "enemy distribution");
+        Require(combat.Where(s => s.Floor is >= 41 and < 80).Any(s =>
+            Enumerable.Range(1, 40).Any(day => s.Reward(day).DefinitionId == "seed-433")), "no coffee drop");
+        var drops = new HashSet<string>();
+        foreach (var group in combat.GroupBy(s => s.Enemy!.Name))
+        {
+            var site = group.Last();
+            var enemy = site.Enemy!;
+            string key = "mine.target." + site.LocationId;
+            var template = initial with { Revision = 1, TeamFlags = initial.TeamFlags.Add(key,
+                new("1/1", 1, "mine:encounter")) };
+            if (site.StartingHealth == 1) template = initial;
+            Invalid(template with { Revision = 1, TeamFlags = initial.TeamFlags.SetItem(key,
+                new($"1/{site.StartingHealth}", 1, "mine:encounter")) });
+            await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: template);
+            var a = await JoinFarm(e);
+            var b = await JoinFarm(e, 2);
+            long epoch = await Enter(e, a, site);
+            long other = await Enter(e, b, site);
+            await Host(e.TouchMineTargetAsync(a, epoch, site));
+            Require((await Snapshot(e)).Players[0].Vitals!.Health == initial.Players[0].Vitals!.Health - enemy.Damage,
+                $"contact {enemy.Name}");
+            var hit = await Task.WhenAll(e.StrikeMineTargetAsync(a, epoch, site), e.StrikeMineTargetAsync(b, other, site));
+            var done = await Snapshot(e);
+            var item = done.Entities!.Drops.Single();
+            Require(hit.Count(h => h.Kind == ResultKind.Applied) == 1 && done.Players.Sum(p =>
+                p.Skills[SkillKind.Combat].Experience) == enemy.Experience && site.Health(done) == 0 &&
+                item.Item == site.Reward(1), "extra loot or experience " + enemy.Name);
+            drops.Add(item.Item.DefinitionId);
+            InitialWorld.Validate(done);
+            await using var restored = await ServerEngine.CreateAsync(new MemoryStore { Snapshot = done });
+            var q = await JoinFarm(restored, 2);
+            var restoredActor = await Actor(restored, q);
+            await Host(restored.StrikeMineTargetAsync(q, restoredActor.MovementEpoch, site), ErrorCode.StaleEntity);
+            Require(await restored.PickUpStackAsync(q, item.Id, item.Version, 12) &&
+                !await restored.PickUpStackAsync(q, item.Id, item.Version, 12), "duplicated mine loot after reload");
+            await Morning(restored);
+            Require(site.Health(await Snapshot(restored)) == site.StartingHealth, $"respawn {enemy.Name}");
+        }
+        Require(new[] { "cc-766", "cc-767", "cc-768", "cc-769", "cc-881", "cc-382" }.All(drops.Contains),
+            "missing monster materials");
     }
 
     public static async Task DeepMines()

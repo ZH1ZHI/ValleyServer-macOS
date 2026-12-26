@@ -4,6 +4,12 @@ using System.Security.Cryptography;
 using System.Threading.Channels;
 using ValleyServer.Standalone;
 
+if (args is ["--mine-run"])
+{
+    await MineSiteTests.Expedition();
+    return 0;
+}
+
 var tests = new (string Name, Func<Task> Run)[]
 {
     ("seasonal forage definitions and inactive generation", SeasonalForageTests.Validate),
@@ -55,6 +61,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("bus shared fare race, passenger isolation, reload and free return", PassengerTests.BusRace),
     ("ferry shop access, price and repair requirement", FerryTests.Schedule),
     ("ferry separate wallets, double send and return after restart", FerryTests.Separate),
+    ("mine enemies, contact strength, respawn, shared loot and rare crops", MineSiteTests.Enemies),
     ("all mine floors, durable shaft depth and generated dungeon isolation", MineSiteTests.DeepMines),
     ("mine floor reach, player and target health, cooldowns and stale sessions", MineSiteTests.Contact),
     ("nonlethal mine damage, same-day restore and new day", MineSiteTests.Resume),

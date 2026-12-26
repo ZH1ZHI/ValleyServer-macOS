@@ -314,6 +314,18 @@ if (args[0] == "orchard")
     world = world with { Players = world.Players.Select(p => p with
         { ResumeLocationId = "Farm", ResumePosition = new(59 + p.Id, 17) }).ToImmutableArray() };
 }
+if (args[0] == "combat")
+{
+    world = world with
+    {
+        Revision = 1,
+        Players = world.Players.Select(p => p with
+        {
+            ResumeLocationId = "UndergroundMine101", ResumePosition = new(7, 7.25),
+            Mine = p.Mine with { ShaftDepth = 101, Version = 1 }
+        }).ToImmutableArray()
+    };
+}
 if (args[0] == "elevator")
 {
     world = world with
