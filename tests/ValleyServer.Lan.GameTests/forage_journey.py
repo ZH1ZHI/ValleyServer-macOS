@@ -9,6 +9,20 @@ CRAFT_SITES = {
     ("Woods", 54, 14): (709, 2, None), ("Woods", 52, 16): (257, 1, 0), ("Woods", 53, 13): (420, 1, 1),
     ("Mine", 17, 10): (78, 1, None), ("Desert", 16, 31): (88, 1, None), ("Desert", 20, 31): (90, 1, None),
 }
+FARM_SITES = {
+    ("Railroad", 27, 58): ("seed-CarrotSeeds", 2, 0),
+    ("Railroad", 28, 58): ("seed-SummerSquashSeeds", 2, 1),
+    ("Railroad", 30, 58): ("seed-BroccoliSeeds", 2, 2),
+    ("Railroad", 31, 58): ("seed-PowdermelonSeeds", 2, 3),
+    ("Railroad", 29, 56): (330, 2, None), ("Forest", 72, 4): (770, 1, None),
+    ("Forest", 70, 5): (92, 5, None), ("IslandSouth", 19, 29): (881, 2, None),
+    ("IslandSouth", 22, 29): (851, 1, None), ("IslandSouth", 24, 27): (852, 1, None),
+    ("IslandSouth", 18, 27): (719, 5, None),
+}
+WOODLOT_SITES = {
+    ("Forest", 68, 6): ("wild-309", 1, None), ("Forest", 70, 6): ("wild-310", 1, None),
+    ("Forest", 72, 6): ("wild-311", 1, None),
+}
 MINE_SITES = {
     ("UndergroundMine1", 9, 5): (80, 1, None), ("UndergroundMine1", 8, 7): (86, 1, None),
     ("UndergroundMine2", 7, 6): (84, 1, None), ("UndergroundMine2", 8, 7): (82, 1, None),
@@ -31,13 +45,14 @@ EXTENSIONS = {"capital", "center", "island"}
 ROD = {"rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "stack-confirm"}
 RANCH = {"ranch-shop", "ranch-confirm"}
 RACE = {"race-start", "race-confirm", "race-refresh", "race-return"}
-CASES = ({"spring", "spring-resume", "capital-confirm"} | MINERALS | CART | LAKE | ROD | RANCH | RACE |
+COOP = {"coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm"}
+CASES = ({"spring", "spring-resume", "capital-confirm"} | COOP | MINERALS | CART | LAKE | ROD | RANCH | RACE |
          STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS)
 
 
 def check_unpicked_materials(world):
     """Unvisited outdoor and mine sites keep their own seasons and creation dates."""
-    supplies = {**CRAFT_SITES, **MINE_SITES}
+    supplies = {**CRAFT_SITES, **MINE_SITES, **FARM_SITES, **WOODLOT_SITES}
     calendar = world["Calendar"]
     start = calendar["DayId"] - calendar["Day"] + 1
     expected = {key: 1 if season is None else start for key, (_, _, season) in supplies.items()
@@ -46,8 +61,9 @@ def check_unpicked_materials(world):
              for site in land.get("ForageSites", [])}
     for key, (number, amount, season) in supplies.items():
         site = sites[key]
-        check(site.get("Season") == season and site["ForagingExperience"] == 7 and
-              site["Reward"] == dict(DefinitionId=f"cc-{number}", Quality=0, Quantity=amount, Instance=None),
+        material = number if isinstance(number, str) else f"cc-{number}"
+        check(site.get("Season") == season and site.get("ForagingExperience", 0) == (0 if key in FARM_SITES else 7) and
+              site["Reward"] == dict(DefinitionId=material, Quality=0, Quantity=amount, Instance=None),
               f"Wrong material site {key}")
     other = []
     for node in world["Entities"]["Resources"]:
@@ -202,6 +218,34 @@ def exercise(output, scope, run_pair, resume=None, build=None):
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
+    if scope == "coop":
+        stage_pair("spring-market")
+        stage_pair("ranch-funds")
+        stage_pair("income", 0, days=25)
+        earned = stage_pair("income", 1, days=21)
+        check(earned["Calendar"]["DayId"] == 50 and earned["Wallet"]["Gold"] == {"0": 10290},
+              "Expected 49 days of shared spring and summer sales")
+        prior = earned
+        for phase in ("coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care"):
+            current = stage_pair(phase)
+            count = len(prior["ItemFlows"])
+            check(current["Restoration"] == prior["Restoration"] and current["ItemFlows"][:count] == prior["ItemFlows"],
+                  "Ranch changed earlier progress")
+            added = current["ItemFlows"][count:]
+            if phase == "coop-build":
+                check_coop_cost(added, current["Entities"]["Buildings"][0]["Id"])
+            elif phase == "coop-stock":
+                check(len(added) == 1 and added[0]["Item"]["DefinitionId"] == "cc-178" and
+                      added[0]["Change"]["InventoryId"] == "player:2" and added[0]["Item"]["Quantity"] == 5
+                      and added[0]["Retail"]["UnitPrice"] == 50, "Expected one hay purchase by player 2")
+            elif phase == "coop-care":
+                check_egg_sale(added, current["LastSettlement"]["Economy"]["Revenue"])
+            else:
+                check(not added, "Unexpected charge or item during storage or construction")
+            prior = current
+        rejoin("coop-confirm", prior)
+        print(f"PASS ordinary coop, three feeds by player 2, one egg shipped by player 1 and 390g after restart. Evidence {report}", flush=True)
+        return
     if scope == "race":
         market = stage_pair("spring-market")
         picked = stage_pair("race-start")
@@ -392,7 +436,7 @@ def validate_garden(case, world):
     planted, harvested, balance, version, products, gold, slot = {
         "summer": (260, 273, 365, 20, [256, 260, 258, 254], "cc-254", 1),
         "fall": (281, 295, 95, 29, [270, 272, 276, 280], "cc-276", 2),
-        "gold": (337, 340, 179, 31, [], "turnip", 0),
+        "gold": (337, 341, 179, 31, [], "turnip", 0),
     }[season]
     state = world["Restoration"]
     day = harvested if step == "harvest" else planted
@@ -457,8 +501,66 @@ def validate_garden(case, world):
               "Unexpected additional bundle credit")
 
 
+def check_coop_cost(flows, building):
+    # Five stones were in the first player's starting inventory. Both
+    # purchases and construction span six backpack slots.
+    check(len(flows) == 12 and all(f["Change"]["InventoryId"] == "player:1" for f in flows),
+          "Expected two material orders and a six-slot payment")
+    for item, price, purchased, spent in (("wood", 10, [3, 99, 99, 99], [3, 99, 99, 99]),
+                                         ("stone", 20, [1, 94], [1, 99])):
+        buys = [f for f in flows[:6] if f["Item"]["DefinitionId"] == item]
+        paid = [f for f in flows[6:] if f["Item"]["DefinitionId"] == item]
+        check(sorted(f["Item"]["Quantity"] for f in buys) == purchased and
+              sorted(f["Item"]["Quantity"] for f in paid) == spent and
+              all(f["Kind"] == 0 and f["Retail"]["UnitPrice"] == price for f in buys) and
+              all(f["Kind"] == 1 and f["RuleReference"] == f"build:{building.replace('-', '')}:1" and
+                  f["Change"]["After"] is None for f in paid), f"Carpenter order or building debit for {item}")
+
+
+def check_egg_sale(flows, revenue):
+    entries = [(f["Change"]["InventoryId"], f["RuleReference"], f["Item"]["DefinitionId"],
+                f["Kind"], f["Item"]["Quantity"], f["Item"]["Quality"]) for f in flows]
+    check(entries == [("player:2", "feed", "cc-178", 1, 1, 0)] * 3 +
+          [("player:1", "animal:produce", "cc-176", 0, 1, 0), ("player:1", "shipping:56", "cc-176", 1, 1, 0)]
+          and revenue == 50, "Hay, egg or shipping ledger changed")
+
+
+def validate_coop(case, world):
+    day, gold, version, location = {
+        "coop-store": (50, 10290, 4, "ScienceHouse"), "coop-build": (50, 1390, 7, "Cabin"),
+        "coop-ready": (53, 1390, 7, "AnimalShop"), "coop-stock": (53, 340, 9, "Cabin"),
+        "coop-care": (57, 390, 10, "Cabin"), "coop-confirm": (57, 390, 10, "Cabin"),
+    }[case]
+    check(world["Calendar"]["DayId"] == day and world["Wallet"]["Gold"] == {"0": gold} and
+          world["Wallet"]["Version"] == version and len(world["Players"]) == 2 and
+          all(p["ResumeLocationId"] == location for p in world["Players"]), f"Ranch day, price or position at {case}")
+    buildings, animals = world["Entities"]["Buildings"], world["Entities"]["Animals"]
+    if case == "coop-store":
+        check(not buildings and not animals, "Expected an empty site")
+        return
+    building, = buildings
+    check(building["Kind"] == 4 and (building["Origin"]["X"], building["Origin"]["Y"]) == (60, 40), "Coop site")
+    if case == "coop-build":
+        check(building["Project"] == dict(StartedDayId=50, Paid=4000, DaysLeft=3) and
+              not building["RoomId"] and not animals, "Unexpected construction project")
+        return
+    check(building["Level"] == 1 and building["Project"] is None and building["RoomId"] and
+          any(m["Id"] == building["RoomId"] for m in world["Locations"]), "Missing completed coop")
+    if case == "coop-ready":
+        check(not animals, "No chicken before purchase")
+        return
+    bird, = animals
+    check(bird["Kind"] == 2 and bird["OwnerId"] == 1 and bird["HomeId"] == building["Id"] and
+          bird["BornDayId"] == 53 and bird["DayId"] == day and bird["Age"] == day - 53 and
+          bird["Adult"] == (day == 57) and not bird["Fed"] and not bird["Petted"] and
+          bird["Produce"] is None and bird.get("LastProducedDayId") == (56 if day == 57 else None),
+          "Chicken home, age, care or unit production")
+
+
 def validate(case, world, days):
     entities = world["Entities"]
+    if case in COOP:
+        return validate_coop(case, world)
     if case in CRAFTS:
         return validate_crafts(case, world)
     if case in MINERALS:

@@ -4,6 +4,10 @@
 
 ## 验收结果
 
+### 2026-12-26 · P1 玩法验收
+
+[完整报告](p1-verification.md)记录了 14 个专项在三种环境中的结果、八人连续 112 晚、双人普通新档、旧档升级和首轮失败原因。[分组回归](#p1-分组回归)可以单测一个场景，也可以批量运行全部 P1 玩法。以下早期记录保留当时的版本和数字。
+
 ### 2026-12-13 · #5 普通新档
 
 [普通新档实测进度](fresh-farm.md)记录了从空目录开始的两人采集、剧情请求、献祭、出货、公交、六室修复、修船、首航返程和重启核对。实验使用本机两个无窗口会话。独立引擎 300 项、LAN 205 项、Python 验收工具 39 项、普通回环 30 项、模拟弱网 30 项和居民日程 2 项通过。下方 #4 的两台 Mac 图形验收使用了另一批世界，不能代替 #5 的实机验收。
@@ -47,7 +51,7 @@
 
 [引擎测试](../tests/ValleyServer.Standalone.Tests)检查世界状态、事件、存档迁移和恢复。[LAN 测试](../tests/ValleyServer.Lan.Tests)覆盖帧读写、错误输入、多会话、过夜与重启。[原版类型读写](../tests/ValleyServer.Lan.GameTests/Contracts.cs)校验场景、宿主、团队、背包及场景物件。[无窗口联测](../tests/ValleyServer.Lan.GameTests)经独立 UDP 会话检查双方收到的对象和落盘状态。
 
-独立引擎的 [S0–S11 计划](implementation-roadmap.md)按事件类型统计。某个事件进入目录，不能据此判断原版客户端已经能触发它。下表按客户端交互列出已接入的功能和仍待验证的内容。
+独立引擎的 [S0–S11 计划](implementation-roadmap.md)按事件类型统计。某个事件进入目录，不能据此判断原版客户端已经能触发它。下表按客户端交互列出已接入的功能和仍待验证的内容。 表内 P0–P5 沿用早期联机协议的优先级。「P1 玩家」指角色同步。[本轮 P1 玩法](p1-verification.md)覆盖农场、牧场、加工和矿井，单独记录验收结果。
 
 | 优先级 | 已接入 | 后续验证重点 |
 | --- | --- | --- |
@@ -55,7 +59,7 @@
 | P1 玩家 | 同场景互见、移动和朝向、穿越关闭的门及栅栏时回退、背包、手持、装备、体力、技能经验、钱包、进食、制作、聊天、表情、赠礼和邀请恢复 | 生命值实时更新、更多角色属性与未映射物品 |
 | P2 农场互动 | 成组锄地、浇水、施肥、播种、采收、补水、再生、室内外箱子批量存取与整理、每日采集、掉落、木牌图标、罐头瓶、栅栏和门、共享与个人出货、附近音效 | 更多工具与物品、多人争用和完整菜单行为 |
 | P3 时间 | 预报、分区天气、运气、睡眠投票、强制日界限、四人同步、存档失败重试、唤醒、按服务端价格结算 | 夜间额外事件、出货结算界面及取消睡眠时的菜单状态 |
-| P4 地图 | 新世界 25 个地面和室内场景、矿井前两层、门和步行通路、进入视野、分区天气切换、八张室外地图采集、缓存地图补发和重启预载 | 屋内布局、地形碰撞、更多地图、跨建筑通勤、任务和活动 |
+| P4 地图 | 新世界 27 个非矿层场景、120 层矿井、门和步行通路、进入视野、分区天气切换、八张室外地图采集、缓存地图补发和重启预载 | 屋内布局、地形碰撞、更多地图、跨建筑通勤、任务和活动 |
 | P5 运维 | 自动存档、离线保存、目录独占、坏档回退、进程恢复、独立压缩包、可选私网绑定与同子网筛选 | 长时间运行和多版本互通 |
 
 ## 下一阶段的多人兼容与稳定性目标
@@ -104,7 +108,7 @@
 | `chest` | 着色、上锁、存取和释放。10 份木材从第一人转给第二人，箱子最终为空 |
 | `drop` | 双端看到同一落点。拾取后木材分配为 7 和 13，地面记录清空 |
 | `overnight` | 连续两晚投票、同步、起床。两人继续在雨天开垦，检查湿度和体力 |
-| `harvest` | 四次跨天后采得 1 个银星根菜、2 个豆子，耕种经验分别为 8 和 9，再生作物保留 |
+| `harvest` | 当前新档按防风草四晚、青豆十晚验收，采得 1 个银星根菜、2 个豆子，耕种经验分别为 8 和 9，再生作物保留 |
 | `forced` | 两人到日界限后均回家获救，第二天体力恢复 |
 | `mixed` | 一人准备睡眠，另一人到达日界限，两人完成同一次结算 |
 | `travel` | 双人通过小屋门和 20 次室外切图回到农场，检查落点、互见和天气 |
@@ -114,6 +118,8 @@
 脚本还检查两个客户端返回标题、关键网络异常、服务端正常退出以及当前代快照的 SHA-256。可复现的测试入口在 [run.py](../tests/ValleyServer.Lan.GameTests/run.py)。日志保留在本机 `dist/lan-game-tests/`，不会打包发送游戏文件或个人存档。
 
 ## 无窗口联测
+
+[P1 功能说明](p1-gameplay.md)涵盖农场、牧场、加工和矿井。测试项目 `ValleyServer.Lan.Tests` 支持 `--p1` 和 `--persistence`。将环境变量 `VALLEY_SERVER_EXECUTABLE` 设为解压包内 `app/ValleyServer.Lan` 的绝对路径，可在没有 SDK 的机器上用自包含测试程序复测进程恢复和只读报告。
 
 每个场景的测试进程中有两套或四套独立的 Netcode 根对象和 UDP 客户端。[公共会话和过夜测试](../tests/ValleyServer.Lan.GameTests/Pair.cs)、[耕种和采集](../tests/ValleyServer.Lan.GameTests/Pair.Farming.cs)、[物件和箱子](../tests/ValleyServer.Lan.GameTests/Pair.Objects.cs)共享相同的登录和收发流程。脚本使用临时用户目录、低进程优先级和回环临时端口，按步骤发出请求和夜间确认。测试会读回服务端的快照并核验摘要。此方式覆盖实际网络收发与序列化，未运行游戏主循环，不判断动画、声音、菜单或操作手感。室外采集测试直接请求各地图的落点，步行路线由切图用例单独验证。
 
@@ -196,6 +202,51 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-La
 python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-Lan-osx-arm64/启动独立服.command" --npc-network
 ```
 
+### P1 分组回归
+
+在装有游戏的开发机上，可以先点名运行修改过的用例。下列命令从仓库根目录执行，`server` 指向解压目录内的启动脚本。第二、三条分别运行全部 14 个 P1 专项，每项使用独立测试档。
+
+```sh
+runner=tests/ValleyServer.Lan.GameTests/run.py
+server="/path/to/ValleyServer-Lan-osx-arm64/start.sh"
+python3 -B "$runner" --server "$server" --network-case orchard
+python3 -B "$runner" --server "$server" --network-case p1
+python3 -B "$runner" --server "$server" --network-case p1 --impaired
+```
+
+| 分组 | 用例 |
+| --- | --- |
+| 农场 | `field`、`orchard`、`woodlot`、`greenhouse` |
+| 牧场 | `ranch`、`buy-animal` |
+| 加工 | `workshop`、`smelting`、`preserves`、`passive` |
+| 矿井 | `elevator`、`combat`、`sword`、`mining` |
+
+`--network-case p1` 会去除重复选择。完整的 `--network` 也包含这些用例。另见[普通双人开荒](fresh-farm.md)，其中 `--forage-journey coop` 从第 1 天开始，不预置鸡舍或资金。
+
+### 在另一台 Mac 上复测 P1 用例
+
+先在开发机生成要测的专用存档。以下以 `field` 为例。这套测试会实际改动世界和角色，请使用一次性目录。不要指向日常游玩的服务器。
+
+```sh
+trial=$(mktemp -d)
+dotnet run --project tests/ValleyServer.Lan.GameTests/Fixtures -c Release -- field "$trial/field"
+printf '%s\n' "$trial/field"
+```
+
+将生成的 `field` 目录复制到开服 Mac 上的新测试目录。下面假设开服 Mac 的局域网地址为 `192.168.1.20`，存档副本为 `~/Documents/ValleyTests/field`。在开服 Mac 的解压包目录执行
+
+```sh
+./start.sh --bind 192.168.1.20 --port 24761 --data "$HOME/Documents/ValleyTests/field"
+```
+
+看到服务端开始监听后，在开发机的仓库根目录运行
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/run.py --lan-p1 192.168.1.20:24761 --network-case field
+```
+
+两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。它不会传输文件、创建服务端、注入网络故障或自动重启。开发机保留 `pair.log`，通过时会打印 `PASS LAN field`。在开服 Mac 按 Ctrl+C 等待保存完成，重开同一目录，核对世界 ID 与修订号。短场景可能在两次在线人数采样之间完成，需同时核对服务端两位玩家的入场和离开顺序、两端收到的队友信息。批量准备时可以一次传输所有用例的目录，按场景轮换存档，复用同一个解压包。
+
 ### 本机模拟延迟、丢包和重复包
 
 合并前的 #4 解压包以默认一天的四人用例复跑 21 个场景，全部通过。当时双向共收到 8,108 个 UDP 数据报，丢弃 269 个，转发 7,839 个原包，另发 356 个副本，438 个原包增加了额外延迟。重传和调度会影响总包数。这些计数来自本机模拟，真实跨机弱网尚未验证。
@@ -209,7 +260,7 @@ python3 tests/ValleyServer.Lan.GameTests/test_impair.py
 python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-Lan-osx-arm64/启动独立服.command" --impaired
 ```
 
-`--impaired` 仅限本机无窗口测试，不能与 `--lan-four` 或 `--windowed` 合用。每个玩家独立使用一个本地 UDP 端口，上下行分别从 1 开始计数。第 13 个数据报起每 31 个丢弃一个。其余数据报单程至少延迟 12 毫秒，第 7 个起每 17 个额外延迟 26 毫秒，第 11 个起每 23 个在 3 毫秒后再发一个副本。接收顺序可能变化。脚本不修改系统网络设置或放宽协议超时。
+`--impaired` 仅限本机无窗口测试，不能与 `--lan-p1`、`--lan-four` 或 `--windowed` 合用。每个玩家独立使用一个本地 UDP 端口，上下行分别从 1 开始计数。第 13 个数据报起每 31 个丢弃一个。其余数据报单程至少延迟 12 毫秒，第 7 个起每 17 个额外延迟 26 毫秒，第 11 个起每 23 个在 3 毫秒后再发一个副本。接收顺序可能变化。脚本不修改系统网络设置或放宽协议超时。
 
 每个弱网场景的 `network.json` 按连接顺序保存 `up` 和 `down` 统计。检查原始包数等于转发数加丢弃数，副本另计。每名玩家都须有双向流量，整场必须实际触发丢包、复制和额外延迟三种情况，否则测试会报错。原有存档、物品守恒、隐私与重启断言保持启用。
 

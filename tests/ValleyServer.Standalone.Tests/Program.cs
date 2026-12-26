@@ -4,6 +4,12 @@ using System.Security.Cryptography;
 using System.Threading.Channels;
 using ValleyServer.Standalone;
 
+if (args is ["--mine-run"])
+{
+    await MineSiteTests.Expedition();
+    return 0;
+}
+
 var tests = new (string Name, Func<Task> Run)[]
 {
     ("seasonal forage definitions and inactive generation", SeasonalForageTests.Validate),
@@ -55,6 +61,11 @@ var tests = new (string Name, Func<Task> Run)[]
     ("bus shared fare race, passenger isolation, reload and free return", PassengerTests.BusRace),
     ("ferry shop access, price and repair requirement", FerryTests.Schedule),
     ("ferry separate wallets, double send and return after restart", FerryTests.Separate),
+    ("starter sword ownership, selected weapon, final hit rollback and restart", MineSiteTests.Sword),
+    ("mine copper and coal, craft a furnace and smelt a bar", MineSiteTests.OreToBar),
+    ("veins, tool ownership, item credit, shared pickup and next-day renewal", MineSiteTests.Mining),
+    ("mine enemies, contact strength, respawn, shared loot and rare crops", MineSiteTests.Enemies),
+    ("all mine floors, durable shaft depth and generated dungeon isolation", MineSiteTests.DeepMines),
     ("mine floor reach, player and target health, cooldowns and stale sessions", MineSiteTests.Contact),
     ("nonlethal mine damage, same-day restore and new day", MineSiteTests.Resume),
     ("ore and combat experience exactly once across simultaneous final hits and disk reload", MineSiteTests.Rewards),
@@ -127,8 +138,29 @@ var tests = new (string Name, Func<Task> Run)[]
     ("planting guards and seed consumption", CropTests.Plant),
     ("field batches, split stacks, rollback, harvest race and quest credit", CropTests.Field),
     ("planting race and seasonal gates", CropTests.Race),
+    ("upgrading a farm preserves unfinished legacy batches", WorkshopTests.Legacy),
+    ("flavored preserves, prices, overnight timers and restart", WorkshopTests.Flavors),
+    ("artisan goods can fill exactly the matching community center slots", RestorationTests.ArtisanOfferings),
+    ("furnace fuel, metal tiers, quartz, replay and timing", WorkshopTests.Furnace),
+    ("livestock processing, seed maker, kiln and keg", WorkshopTests.Processing),
+    ("workshop crafting requirements and receipt", WorkshopTests.Craft),
+    ("animal products, winter, missing tools, collector races and invalid saves", HusbandryTests.Conflicts),
+    ("ranch species, tiers, prices and capacity", HusbandryTests.Purchases),
+    ("livestock feeding, maturity, tools, harvest, cooldown and replay", HusbandryTests.Products),
+    ("ranch construction, multi-stack costs, upgrades and restart", RanchTests.Construction),
+    ("seasonal, forage, island and perennial seeds through harvest and restart", SpecialCropTests.Grow),
+    ("foraging level, quality, recipe costs and replay", SpecialCropTests.WildSeeds),
+    ("desert stock, festival date and spring or summer traveling sales", SpecialCropTests.Sources),
+    ("shared tappers, season pause, syrup timing and restart", OrchardTests.Tapping),
+    ("bee house winter pause, restart, stale claims and full backpack", WorkshopTests.Bees),
+    ("rods share storm charge, exclude rain and retry atomically", WorkshopTests.Rods),
+    ("outdoor recipes, minimum skills, materials, input and location", WorkshopTests.OutdoorRecipes),
+    ("workshop recovery, busy machine rejection and original return item", WorkshopTests.MoveMachines),
+    ("wild tree seeds, tapper crafting and material supply", OrchardTests.TreeMaterials),
+    ("orchard calendar, shared harvest, three-fruit cap and restart", OrchardTests.Fruit),
+    ("orchard growth stops when a crop occupies the ring", OrchardTests.Clearance),
     ("market seed seasons, second-year stock and vendor restrictions", MarketCropTests.Offers),
-    ("13 market crops, stage timing, regrowth, yield, resale and harvest replay", MarketCropTests.Seasons),
+    ("market crops, stage timing, regrowth, yield, resale and harvest replay", MarketCropTests.Seasons),
     ("fertilizer grades, midway changes, invalid counts, restart and regrowth reset", MarketCropTests.Quality),
     ("closing moisture, fertilizer and crop stages", CropTests.Growth),
     ("retention and failed maturity save", CropTests.Retry),
@@ -307,6 +339,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("host cleanup and pickup orders", DropTests.Cleanup),
     ("persisted claim deadlines and v4 migration", DropTests.ClaimPersistence)
 };
+if (args is ["--p1"]) tests = tests.Where(t => t.Run.Method.Name == nameof(RestorationTests.ArtisanOfferings) || t.Run.Method.DeclaringType == typeof(MineSiteTests) || t.Run.Method.DeclaringType == typeof(WorkshopTests) || t.Run.Method.DeclaringType == typeof(HusbandryTests) || t.Run.Method.DeclaringType == typeof(RanchTests) || t.Run.Method.DeclaringType == typeof(OrchardTests) ||
+    t.Run.Method.DeclaringType == typeof(SpecialCropTests) || t.Run.Method.DeclaringType == typeof(MarketCropTests)).ToArray();
 if (args is ["--restoration"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(RestorationTests)).ToArray();
 if (tests.Length == 0) throw new InvalidOperationException("No tests selected.");
 int failed = 0;

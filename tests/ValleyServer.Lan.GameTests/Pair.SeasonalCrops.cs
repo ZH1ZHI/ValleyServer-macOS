@@ -214,7 +214,6 @@ internal sealed partial class Pair
             var lengths = Game1.cropData[plant.Seed].DaysInPhase.ToArray();
             while (phase < lengths.Length && current >= lengths[phase])
                 current -= lengths[phase++];
-            // The starter parsnip has a shorter server growth cycle.
             if (day >= plant.Days)
             {
                 phase = lengths.Length;
@@ -348,7 +347,7 @@ internal sealed partial class Pair
         }
 
         private static Plant[] Parsnips() => Enumerable.Range(58, 5)
-            .Select(x => new Plant(x, 24, "472", 24, 3, 0, 1, Grade: 2)).ToArray();
+            .Select(x => new Plant(x, 24, "472", 24, 4, 0, 1, Grade: 2)).ToArray();
 
         internal void SowGold() => SowGarden(Parsnips());
         internal void HarvestGold()
@@ -362,7 +361,7 @@ internal sealed partial class Pair
             VerifyBusProgress(179);
             foreach (var p in new[] { a, b })
             {
-                Require(p.host.Value.stats.DaysPlayed == 340 && p.Actor.Items[5]?.Stack == (p == a ? 5 : 10),
+                Require(p.host.Value.stats.DaysPlayed == 341 && p.Actor.Items[5]?.Stack == (p == a ? 5 : 10),
                     "unexpected day or parsnip seeds");
                 foreach (int id in new[] { 0, 1, 2, 3, 13, 14, 15, 16 })
                     Require(p.world.Value.Bundles[id].All(bit => bit), $"player {p.id} missing bundle {id}");

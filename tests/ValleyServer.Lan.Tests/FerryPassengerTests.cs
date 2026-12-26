@@ -5,7 +5,7 @@ using static TestClients;
 
 internal static class FerryPassengerTests
 {
-    private static WorldSnapshot Morning()
+    internal static WorldSnapshot Morning()
     {
         var world = LobbySnapshot.NewFarm();
         var slots = StandardBundles.All.ToImmutableDictionary(b => b.Id,

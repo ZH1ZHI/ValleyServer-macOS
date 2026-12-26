@@ -15,7 +15,7 @@ public sealed partial class ServerEngine
         UpdateFlag(command.Target, command.Key, null, command.ExpectedVersion, command.Source, clear: true));
 
     private static bool ReservedMineFlag(FlagTarget target, string key) =>
-        target == FlagTarget.Team && (key == MineSite.First.Key || key == MineSite.Second.Key);
+        target == FlagTarget.Team && (MineSite.FromKey(key) != null || MineSite.ForVeinKey(key) != null);
 
     private CommandResult UpdateFlag(FlagTarget target, string key, string? value, long expectedVersion, string source, bool clear)
     {

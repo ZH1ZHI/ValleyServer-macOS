@@ -36,28 +36,35 @@ internal sealed partial class LobbyServer
             session.Contact = new(actor.MovementEpoch, Environment.TickCount64 + 300);
             await ApplyMineContactAsync(session, actor, site);
         }
-        if (!delta.Attack) return;
+        if (delta.Attack) await StrikeAsync(session, actor, site, delta);
+    }
+
+    private async Task<bool> StrikeAsync(PeerSession session, OnlinePlayer actor, MineSite site, MineAttackDelta? prediction)
+    {
         var bag = session.Private?.Backpack;
-        bool armed = bag?.ActiveSlot is int slot && slot >= 0 && slot < bag.Slots.Length &&
-            bag.Slots[slot] is { DefinitionId: "tool", Instance: not null };
-        bool hit = armed && session.Drag == null && session.Chest == null &&
-            (await engine.StrikeMineTargetAsync(session.Id, actor.MovementEpoch, site)).Kind == ResultKind.Applied;
+        string? equipped = bag?.ActiveSlot is int slot && slot >= 0 && slot < bag.Slots.Length
+            ? bag.Slots[slot]?.DefinitionId : null;
+        bool hit = equipped is ("tool" or "rusty-sword") && CanExchange(session) && session.Sale == null &&
+            (await engine.StrikeMineTargetAsync(session.Id, actor.MovementEpoch, site, equipped)).Kind == ResultKind.Applied;
         var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
-        if (maps?.State.MineTargetHealth is not int hp) return;
+        if (maps?.State.MineTargetHealth is not int hp) return false;
         if (hit && hp == 0) checkpoints?.Request("mine defeat");
         foreach (var (connection, peerSession) in sessions)
         {
             if (peerSession.Actor?.LocationId != site.LocationId) continue;
-            bool local = peerSession == session;
+            bool local = peerSession == session && prediction != null;
             if (!hit && !local) continue;
-            // The attacker already applied one point. Send only the difference,
+            // Only a native tool swing predicts damage. Send the difference,
             // or restore a prematurely removed monster at its authoritative HP.
             var clock = peerSession.MineClock;
-            if (!local || !(delta.Removed && hp == 0 || !delta.Removed && hit && hp > 0))
+            bool removed = local && prediction!.Removed;
+            int delta = (local && !removed ? 1 : 0) - (hit ? MineSite.StrikePower(equipped) : 0);
+            if (hp == 0 ? !removed : removed || delta != 0)
                 clock.Send(tick => Send(connection, LobbyProtocol.MineImpact(site,
-                    new(tick, clock.Received ?? 0), hp, local && delta.Removed, local && !hit)));
-            if (hit && hp == 0 && site == MineSite.First)
-                clock.Send(tick => Send(connection, LobbyProtocol.MineLadder(tick, clock.Received ?? 0)));
+                    new(tick, clock.Received ?? 0), hp, removed, delta)));
+            if (hit && hp == 0 && site.HasNext)
+                clock.Send(tick => Send(connection, LobbyProtocol.MineLadder(site, tick, clock.Received ?? 0)));
         }
+        return hit;
     }
 }

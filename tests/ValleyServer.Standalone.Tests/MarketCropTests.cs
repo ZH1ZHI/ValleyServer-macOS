@@ -10,13 +10,21 @@ internal static class MarketCropTests
             (474,190,12,0,1,175), (475,192,6,0,1,80), (479,254,12,0,1,250), (480,256,11,4,1,60),
             (481,258,13,4,3,50), (482,260,5,3,1,40), (487,270,14,4,1,50), (488,272,5,5,1,60),
             (490,276,13,0,1,320), (492,280,10,0,1,160), (453,376,7,0,1,140), (483,262,4,0,1,25),
-            (485,266,9,0,1,260)
+            (485,266,9,0,1,260), (476,248,4,0,1,60), (273,271,8,0,1,30), (477,250,6,0,1,110),
+            (427,591,6,0,1,30), (429,597,7,0,1,50), (484,264,6,0,1,90), (302,304,11,1,1,25),
+            (455,593,8,0,1,90), (431,421,8,0,1,80), (301,398,10,3,1,80), (299,300,7,0,1,150),
+            (489,274,8,0,1,160), (491,278,4,0,1,80), (493,282,7,5,2,75), (425,595,12,0,1,290)
         };
         foreach (var (seed, product, days, repeat, quantity, price) in expected)
         {
             string source = $"seed-{seed}", result = StandardBundles.ItemId(product);
-            int season = seed is 474 or 475 ? 0 : seed is 488 or 490 or 492 ? 2 : 1;
-            var date = new Calendar(seed == 485 ? 2 : 1, season, 1, 600);
+            int season = seed switch
+            {
+                474 or 475 or 476 or 273 or 477 or 427 or 429 => 0,
+                488 or 490 or 492 or 301 or 299 or 489 or 491 or 493 or 425 => 2,
+                _ => 1
+            };
+            var date = new Calendar(seed is 485 or 476 or 273 or 489 ? 2 : 1, season, 1, 600);
             var initial = StandardBundles.WithDefinitions(InitialWorld.Create(date));
             Require(ReferenceEquals(initial, StandardBundles.WithDefinitions(initial)), "duplicate definition on extend");
             await using var engine = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: initial);
@@ -59,9 +67,12 @@ internal static class MarketCropTests
             "retail fertilizer dates or prices");
         foreach (var (day, ids) in new (long, int[])[]
         {
-            (1, [474, 475]), (28, [474, 475]), (29, [453, 479, 480, 481, 482, 483, 487]),
-            (57, [483, 487, 488, 490, 492]), (85, []), (112, []), (113, [474, 475]),
-            (141, [453, 479, 480, 481, 482, 483, 485, 487])
+            (1, [427, 429, 474, 475, 477]), (28, [427, 429, 474, 475, 477]),
+            (29, [302, 431, 453, 455, 479, 480, 481, 482, 483, 484, 487]),
+            (57, [299, 301, 425, 431, 483, 487, 488, 490, 491, 492, 493]),
+            (85, []), (112, []), (113, [273, 427, 429, 474, 475, 476, 477]),
+            (141, [302, 431, 453, 455, 479, 480, 481, 482, 483, 484, 485, 487]),
+            (169, [299, 301, 425, 431, 483, 487, 488, 489, 490, 491, 492, 493])
         })
         {
             int Price(string id, ItemQuality quality) => RetailCatalog.UnitPrice("SeedShop", id, false, quality, day);

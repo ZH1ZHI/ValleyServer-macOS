@@ -27,7 +27,11 @@ public sealed partial class ServerEngine
         if (command.Count <= 0 || command.VisibleSlots <= 0) return Reject(ErrorCode.InvalidPayload);
         var recipe = CraftingRecipes.Find(command.RecipeId, _itemDefinitions);
         if (recipe is null || recipe.Kitchen) return Reject(ErrorCode.InvalidRecipe);
-        if (!_players[player.PlayerId].KnownRecipes.Contains(recipe.Id)) return Reject(ErrorCode.RecipeNotLearned);
+        var owner = _players[player.PlayerId];
+        if (recipe.Station != null && player.LocationId != recipe.Station) return Reject(ErrorCode.InvalidLocation);
+        if (recipe.Skill is { } skill && owner.Skills[skill].Level < recipe.Level) return Reject(ErrorCode.SkillLevelTooLow);
+        bool learn = !owner.KnownRecipes.Contains(recipe.Id);
+        if (learn && recipe.Station == null && recipe.Skill == null) return Reject(ErrorCode.RecipeNotLearned);
         var bag = _inventories[InventoryModel.BackpackId(player.PlayerId)];
         if (bag.Version != command.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
         if (bag.Version == long.MaxValue || _revision == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
@@ -51,9 +55,9 @@ public sealed partial class ServerEngine
             for (int i = 0; i < limit && needed > 0; i++)
             {
                 var stack = slots[i];
-                if (stack is null || stack.DefinitionId != ingredient.DefinitionId || stack.Quality != ingredient.Quality) continue;
+                if (stack is null || !recipe.Matches(ingredient, stack)) continue;
                 int taken = (int)Math.Min(needed, stack.Quantity);
-                Plan(ItemFlowKind.Consume, i, ingredient with { Quantity = taken },
+                Plan(ItemFlowKind.Consume, i, stack with { Quantity = taken },
                     taken == stack.Quantity ? null : stack with { Quantity = stack.Quantity - taken });
                 needed -= taken;
             }
@@ -81,16 +85,17 @@ public sealed partial class ServerEngine
         }
         if (remaining > 0) return Reject(ErrorCode.InventoryFull);
 
-        var owner = _players[player.PlayerId];
         var change = PlanCollection(owner, CollectionKind.Crafted, output.DefinitionId,
             (long)output.Quantity * command.Count, output.Quality, $"craft:{recipe.Id}");
         if (change is null) return Reject(ErrorCode.CapacityExceeded);
         var updated = bag with { Slots = slots.ToImmutable(), ActiveSlot = active, Version = version.After };
-        _players[owner.Id] = owner with { Activity = change.State };
+        _players[owner.Id] = owner with { Activity = change.State,
+            KnownRecipes = learn ? owner.KnownRecipes.Add(recipe.Id) : owner.KnownRecipes };
         _inventories[bag.Id] = updated;
         _itemFlows = _itemFlows.AddRange(flows);
         foreach (var flow in flows) _flowsById.Add(flow.OperationId, flow);
         _revision++;
+        if (learn) Broadcast(Emit(new RecipeLearned(player.PlayerId, recipe.Id, recipe.Station ?? "skill")));
         foreach (var flow in flows)
             Broadcast(Emit(flow.Kind == ItemFlowKind.Consume ? new ItemsConsumed(flow) : new ItemsGranted(flow)));
         Broadcast(Emit(new ItemCrafted(player.PlayerId, recipe.Id, command.Count, version,

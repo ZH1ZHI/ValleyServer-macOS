@@ -8,7 +8,15 @@ public sealed partial class ServerEngine
     private readonly Dictionary<Guid, AnimalPresence> _animalPositions = [];
 
     private ImmutableArray<AnimalPresence> AnimalPositions() => _animalPositions.Values.OrderBy(p => p.AnimalId).ToImmutableArray();
-    private AnimalPresence InBarn(AnimalState a) => new(a.Id, _buildings[a.HomeId].RoomId!, new(2, 2), Guid.NewGuid());
+    private AnimalPresence InBarn(AnimalState a)
+    {
+        var home = _buildings[a.HomeId];
+        var tile = a.Stall is int n ? Ranch.StallPosition(home.Kind, n) : new Position(2, 2);
+        return new(a.Id, home.RoomId!, tile, Guid.NewGuid());
+    }
+
+    private int? FreeStall(BuildingState b) => b.IsRanch ? Enumerable.Range(0, b.Capacity)
+        .First(i => !_animals.Values.Any(a => a.HomeId == b.Id && a.Stall == i)) : null;
 
     private void PositionAnimal(AnimalPresence after)
     {
@@ -39,7 +47,7 @@ public sealed partial class ServerEngine
         return Applied();
     });
 
-    private bool BarnFull(BuildingState b) => _animals.Values.Count(a => a.HomeId == b.Id) >= b.Level * 2;
+    private bool BarnFull(BuildingState b) => _animals.Values.Count(a => a.HomeId == b.Id) >= b.Capacity;
 
     private void AddAnimal(AnimalState animal, ServerEvent fact)
     {
@@ -61,11 +69,23 @@ public sealed partial class ServerEngine
 
     private CommandResult PopulateBarn(long player, BuildingState barn, BuildingCommand command)
     {
-        if (barn.Kind != BuildingKind.Barn) return Reject(ErrorCode.InvalidObject);
+        if (!barn.IsRanch && barn.Kind != BuildingKind.Barn) return Reject(ErrorCode.InvalidObject);
         if (BarnFull(barn)) return Reject(ErrorCode.CapacityExceeded);
         var kind = command is BuyAnimal buy ? buy.Kind : AnimalKind.Hen;
+        if (Ranch.Kinds.TryGetValue(kind, out var species))
+        {
+            if (!species.Accepts(barn)) return Reject(ErrorCode.InvalidObject);
+            var actor = _online[player];
+            if (actor.LocationId != "AnimalShop" ||
+                !(CanReachPosition(actor, new(12, 15)) || CanReachPosition(actor, new(13, 15))))
+                return Reject(ErrorCode.OutOfReach);
+            if (!RetailCatalog.RanchDay(_calendar.DayId) || !RetailCatalog.WithinHours(actor.LocationId, _calendar.TimeOfDay))
+                return Reject(ErrorCode.InvalidPhase);
+        }
+        else if (barn.IsRanch) return Reject(ErrorCode.InvalidObject);
         if (!AnimalState.Available(kind, _itemDefinitions)) return Reject(ErrorCode.InvalidPayload);
-        var animal = new AnimalState(Guid.NewGuid(), kind, barn.Id, _calendar.DayId, _calendar.DayId);
+        var animal = new AnimalState(Guid.NewGuid(), kind, barn.Id, _calendar.DayId, _calendar.DayId)
+            { Stall = FreeStall(barn), OwnerId = barn.IsRanch ? player : null };
         if (command is HatchAnimal hatch)
         {
             var result = ConsumeResource(player, hatch.EggSlot, hatch.ExpectedBackpackVersion, "egg", 1, "hatch", out var id);
@@ -116,6 +136,18 @@ public sealed partial class ServerEngine
         return Applied();
     });
 
+    public Task<CommandResult> GatherProduceAsync(Guid session, long epoch, Guid animalId, long version,
+        long bagVersion, int visible) => InvokeAsync(() =>
+    {
+        if (!TryPlayer(session, out var actor)) return Reject(ErrorCode.InvalidSession);
+        if (!_animals.TryGetValue(animalId, out var current) || current.Version != version) return Reject(ErrorCode.StaleEntity);
+        if (current.Produce is not { } product) return Reject(ErrorCode.InvalidPhase);
+        var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
+        int slot = FindReceiveSlot(bag, product.Item, visible);
+        if (slot < 0) return Reject(ErrorCode.InventoryFull);
+        return Dispatch(new CollectAnimalProduce(session, animalId, version, epoch, slot, bagVersion));
+    });
+
     private CommandResult TendAnimal(AnimalCommand c)
     {
         var error = CheckActor(c.SessionId, c.ExpectedMovementEpoch, out var actor);
@@ -127,12 +159,14 @@ public sealed partial class ServerEngine
             return Reject(ErrorCode.ResourceBusy);
         long id = actor.PlayerId;
         var next = current with { Version = current.Version + 1 };
+        var species = Ranch.Kinds.GetValueOrDefault(current.Kind);
         ServerEvent fact;
         switch (c)
         {
             case FeedAnimal feed:
                 if (current.Fed) return Reject(ErrorCode.InvalidPhase);
-                var consumed = ConsumeResource(id, feed.SourceSlot, feed.ExpectedBackpackVersion, "fiber", 1, "feed", out var costId);
+                var consumed = ConsumeResource(id, feed.SourceSlot, feed.ExpectedBackpackVersion,
+                    species == null ? "fiber" : "cc-178", 1, "feed", out var costId);
                 if (consumed.Kind != ResultKind.Applied) return consumed;
                 next = next with { Fed = true };
                 fact = new AnimalFed(id, next, costId);
@@ -145,6 +179,9 @@ public sealed partial class ServerEngine
                 break;
             case CollectAnimalProduce collect:
                 if (current.Produce is not { } product) return Reject(ErrorCode.InvalidPhase);
+                if (species?.Tool is string tool && !_inventories[InventoryModel.BackpackId(id)].Slots
+                    .Any(stack => stack?.DefinitionId == tool && stack.Instance != null))
+                    return Reject(ErrorCode.InvalidTool);
                 var grantId = Guid.NewGuid();
                 var result = ApplyItemFlow(ItemFlowKind.Grant, grantId, InventoryModel.BackpackId(id),
                     collect.TargetSlot, product.Item, collect.ExpectedBackpackVersion, "animal:produce");
@@ -156,10 +193,11 @@ public sealed partial class ServerEngine
                 if (!_buildings.TryGetValue(move.NewHomeId, out var home) || move.ExpectedHomeVersion != home.Version)
                     return Reject(ErrorCode.StaleEntity);
                 if (home.Id == current.HomeId) return NoChange();
-                if (home.Kind != BuildingKind.Barn || home.Level == 0) return Reject(ErrorCode.InvalidObject);
+                if (home.Level == 0 || !(species?.Accepts(home) ?? home.Kind == BuildingKind.Barn))
+                    return Reject(ErrorCode.InvalidObject);
                 if (home.Project != null || _locks.ContainsKey(BuildingLock(home.Id))) return Reject(ErrorCode.ResourceBusy);
                 if (BarnFull(home)) return Reject(ErrorCode.CapacityExceeded);
-                next = next with { HomeId = home.Id };
+                next = next with { HomeId = home.Id, Stall = FreeStall(home) };
                 _revision++;
                 fact = new AnimalHomeChanged(id, current, next);
                 break;
@@ -180,6 +218,9 @@ public sealed partial class ServerEngine
         }
         _animals[current.Id] = next;
         Broadcast(Emit(fact));
+        if (species != null && c is PetAnimal or CollectAnimalProduce)
+            AwardSkill(id, current.Kind == AnimalKind.Pig && c is CollectAnimalProduce ? SkillKind.Foraging : SkillKind.Farming,
+                c is PetAnimal ? 5 : 10, c is PetAnimal ? "animal:pet" : "animal:produce");
         if (current.HomeId != next.HomeId) PositionAnimal(InBarn(next));
         return Applied();
     }
@@ -194,7 +235,8 @@ public sealed partial class ServerEngine
             if (before.Produce == null && next.Produce is { } product)
                 Broadcast(Emit(new AnimalProduceCreated(next.Id, product, next.Version)));
             var p = _animalPositions[next.Id];
-            if (p.LocationId != _buildings[next.HomeId].RoomId || p.Position != new Position(2, 2)) PositionAnimal(InBarn(next));
+            var placement = InBarn(next);
+            if (p.LocationId != placement.LocationId || p.Position != placement.Position) PositionAnimal(placement);
         }
     }
 }

@@ -6,6 +6,7 @@ bool statusJson = args.Contains("--status-json");
 string data = "lan-data";
 int port = 24642;
 bool extendMaps = false;
+bool extendFarm = false;
 bool newScenes = false;
 bool report = false;
 int? expansion = null;
@@ -17,7 +18,7 @@ var newWallet = WalletMode.Shared;
 int newPlayers = LobbySnapshot.DefaultPlayers;
 string bindAddress = "127.0.0.1";
 string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
-    $"[--new-wallet shared|separate] [--new-players 1..{LobbySnapshot.MaxPlayers}] [--bind LOCAL_IPV4] [--extend-maps] [--new-scenes] [--status-json [--manager-input]]\n" +
+    $"[--new-wallet shared|separate] [--new-players 1..{LobbySnapshot.MaxPlayers}] [--bind LOCAL_IPV4] [--extend-maps | --extend-farm] [--new-scenes] [--status-json [--manager-input]]\n" +
     "       ValleyServer.Lan --farm-report [--data DIRECTORY]\n" +
     "       ValleyServer.Lan --expand-players 4|8 [--data DIRECTORY] [--expect-world UUID]";
 for (int i = 0; i < args.Length; i++)
@@ -28,6 +29,7 @@ for (int i = 0; i < args.Length; i++)
     if (args[i] == "--status-json") continue;
     if (args[i] == "--manager-input") { managerInput = true; continue; }
     if (args[i] == "--new-scenes") { newScenes = true; continue; }
+    if (args[i] == "--extend-farm") { extendMaps = extendFarm = true; continue; }
     if (args[i] == "--extend-maps") { extendMaps = true; continue; }
     string option = args[i];
     string? value = ++i < args.Length ? args[i] : null;
@@ -112,7 +114,7 @@ try
         Console.Error.WriteLine("LAN clients on this subnet may claim any available character. No account authentication.");
     using var lease = LanDataDirectory.Acquire(data);
     var storage = new FileSnapshotStore(data, retainNewGenerations: 16);
-    if (extendMaps) await LobbySnapshot.ExtendMapsAsync(storage);
+    if (extendMaps) await LobbySnapshot.ExtendMapsAsync(storage, extendFarm);
     var initial = newScenes ? LobbySnapshot.PracticeWorld(newWallet, newPlayers) : LobbySnapshot.NewFarm(newWallet, newPlayers);
     await using var engine = await LobbySnapshot.OpenAsync(storage, initial);
     var recovery = await engine.AdvanceClockAsync(TimeSpan.Zero);

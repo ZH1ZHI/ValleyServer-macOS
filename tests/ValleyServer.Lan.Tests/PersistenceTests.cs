@@ -118,14 +118,9 @@ internal static class PersistenceTests
         using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         int port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
         socket.Close();
-        var info = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-        {
-            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-            RedirectStandardInput = arguments.Contains("--manager-input"),
-            WorkingDirectory = data,
-            ArgumentList = { typeof(LobbyServer).Assembly.Location, "--data", data, "--port", port.ToString(),
-                "--autosave-seconds", seconds.ToString() }
-        };
+        var info = HostCommand("--data", data, "--port", port.ToString(), "--autosave-seconds", seconds.ToString());
+        info.WorkingDirectory = data;
+        info.RedirectStandardInput = arguments.Contains("--manager-input");
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         return Process.Start(info)!;
     }

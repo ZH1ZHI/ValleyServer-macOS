@@ -42,6 +42,20 @@ internal sealed class CraftBook
     private static RecipeDefinition Recipe(string id) => CraftingRecipes.All.Single(r => r.Id == id);
     public static ImmutableArray<string> Defaults { get; } = Mapped.Values.Select(r => r.Id).ToImmutableArray();
 
+    static CraftBook()
+    {
+        Mapped.Add("Tapper", Recipe("tapper"));
+        foreach (var machine in Workshop.Machines) Mapped.Add(machine.Name, Recipe(machine.Key));
+    }
+
+    internal static bool Available(PrivatePlayerState state, RecipeDefinition recipe)
+    {
+        if (state.KnownRecipes.Contains(recipe.Id)) return true;
+        if (recipe.Skill is not { } skill || recipe.Id != "tapper" && !Workshop.ByItem.ContainsKey(recipe.Output.DefinitionId)) return false;
+        if (recipe.Id == "furnace") return state.Backpack.Slots.Any(s => s?.DefinitionId == "ore");
+        return state.Skills[skill].Level >= recipe.Level;
+    }
+
     private sealed record Entry(NetVersion Creation, int Total);
     private readonly Dictionary<string, Entry> sent = new(StringComparer.Ordinal);
 
@@ -52,7 +66,7 @@ internal sealed class CraftBook
         List<(string Name, Entry Value)>? add = null, update = null;
         foreach (var (name, recipe) in Mapped)
         {
-            if (!state.KnownRecipes.Contains(recipe.Id)) continue;
+            if (!Available(state, recipe) && !sent.ContainsKey(name)) continue;
             int total = (int)Math.Min(int.MaxValue, state.Crafted.GetValueOrDefault(recipe.Output.DefinitionId)?.Count ?? 0);
             if (!sent.TryGetValue(name, out var before)) (add ??= []).Add((name, new(clock, total)));
             else if (refresh || before.Total != total) (update ??= []).Add((name, new(before.Creation, total)));
@@ -97,16 +111,17 @@ internal sealed class CraftBook
 
     // The displayed result can be on the crafting cursor or already packed.
     // Validate any predicted changes, then let the engine allocate real slots.
-    public static bool Matches(InventoryState bag, InventoryDelta? input, ItemHint cost, ItemHint output, bool paidHint)
+    public static bool Matches(InventoryState bag, InventoryDelta? input, ItemHint[] costs, ItemHint output, bool paidHint)
     {
         if (input == null) return true;
         if (input.Worn.Count != 0 || input.Size is { } size && size != LobbyProtocol.SlotCount(bag)) return false;
-        long spent = 0, produced = 0;
+        var spent = costs.ToDictionary(c => c with { Quantity = 1 }, _ => 0L);
+        long produced = 0;
         bool Tally(ItemHint? item, int sign)
         {
             if (item == null) return true;
             var unit = item with { Quantity = 1 };
-            if (unit == cost with { Quantity = 1 }) spent -= (long)sign * item.Quantity;
+            if (spent.ContainsKey(unit)) spent[unit] -= (long)sign * item.Quantity;
             else if (unit == output with { Quantity = 1 }) produced += (long)sign * item.Quantity;
             else return false;
             return true;
@@ -125,7 +140,7 @@ internal sealed class CraftBook
             if (after == before) continue;
             if (!Tally(before, -1) || !Tally(after, 1)) return false;
         }
-        return Tally(input.Cursor, 1) && spent == (paidHint ? 0 : cost.Quantity) &&
+        return Tally(input.Cursor, 1) && costs.All(cost => spent[cost with { Quantity = 1 }] == (paidHint ? 0 : cost.Quantity)) &&
             (produced == 0 || produced == output.Quantity);
     }
 }

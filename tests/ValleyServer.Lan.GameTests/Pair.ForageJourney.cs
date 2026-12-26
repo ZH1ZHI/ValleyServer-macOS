@@ -93,6 +93,8 @@ internal sealed partial class Pair
                 "Cabin" when here == a.Map => (42, 22, 3, 11),
                 "WizardHouse" when here.Name == "Forest" && here.doesTileHaveProperty(5, 26, "Action", "Buildings") ==
                     "LockedDoorWarp 8 24 WizardHouse 600 2300" => (5, 26, 8, 24),
+                "ScienceHouse" when here.Name == "Mountain" && here.doesTileHaveProperty(12, 25, "Action", "Buildings") ==
+                    "LockedDoorWarp 6 24 ScienceHouse 900 2000" => (12, 25, 6, 24),
                 "SeedShop" when here.Name == "Town" && here.doesTileHaveProperty(43, 56, "Action", "Buildings") ==
                     "LockedDoorWarp 6 29 SeedShop 900 2100" => (43, 56, 6, 29),
                 "FishShop" when here.Name == "Beach" && here.doesTileHaveProperty(30, 33, "Action", "Buildings") ==
@@ -101,6 +103,10 @@ internal sealed partial class Pair
                     here.doesTileHaveProperty(4, 3, "Action", "Buildings") == "WarpBoatTunnel" => (4, 3, 6, 12),
                 "AnimalShop" when here.Name == "Forest" && here.doesTileHaveProperty(90, 15, "Action", "Buildings") ==
                     "LockedDoorWarp 13 19 AnimalShop 900 1800" => (90, 15, 13, 19),
+                "UndergroundMine100" when here.Name == "Mine" &&
+                    here.doesTileHaveProperty(17, 3, "Action", "Buildings") == "MineElevator" => (17, 3, 12, 10),
+                "UndergroundMine101" when here.Name == "UndergroundMine100" &&
+                    here.Map.GetLayer("Buildings").Tiles[7, 12]?.TileIndex == 173 => (7, 12, 7, 6),
                 "UndergroundMine1" when here.Name == "Mine" => (23, 9, 10, 4),
                 "UndergroundMine2" when here.Name == "UndergroundMine1" &&
                     here.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173 => (11, 6, 4, 5),
@@ -118,14 +124,15 @@ internal sealed partial class Pair
             {
                 who.Send(5, w =>
                 {
-                    bool descending = destination is "UndergroundMine1" or "UndergroundMine2";
+                    bool descending = destination.StartsWith("UndergroundMine", StringComparison.Ordinal);
                     w.Write((short)(descending ? 6 : tx)); w.Write((short)(descending ? 6 : ty)); w.Write(destination);
                     w.Write((byte)(cabin ? 33 : load ? 36 : 32));
                 });
                 if (destination == "CommunityCenter") who.Activate();
                 if (load) who.outside = who.ReceiveMap(true, destination);
             }
-            int depth = destination switch { "UndergroundMine1" => 1, "UndergroundMine2" => 2, _ => 0 };
+            int depth = destination.StartsWith("UndergroundMine", StringComparison.Ordinal)
+                ? int.Parse(destination.Substring("UndergroundMine".Length)) : 0;
             bool aFirst = a.Actor.deepestMineLevel < depth, bFirst = b.Actor.deepestMineLevel < depth;
             Depart(a);
             if (aFirst) a.ReceiveBag();
@@ -512,7 +519,7 @@ internal sealed partial class Pair
             }
         }
 
-        internal void Stow(int slot)
+        internal void Stow(int slot, int quantity = 1)
         {
             Go("Cabin");
             foreach (var p in new[] { a, b })
@@ -534,8 +541,10 @@ internal sealed partial class Pair
                 }
                 else
                 {
-                    Require(item.Stack == 1, "sign stack");
-                    chest.GetItemsForPlayer().Add(item.getOne());
+                    Require(item.Stack == quantity, "starter stack");
+                    var deposit = item.getOne();
+                    deposit.Stack = quantity;
+                    chest.GetItemsForPlayer().Add(deposit);
                 }
                 p.SendFarm();
                 p.ReceiveFarm();
@@ -630,6 +639,7 @@ internal sealed partial class Pair
 
     public static void ForageJourney(int port, string phase, int days)
     {
+        if (phase.StartsWith("coop-")) Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
         if (phase == "cart-funds") ForageWalk.CheckCartCatalog();
         using var a = new Pair();
         using var b = new Pair();
@@ -639,6 +649,9 @@ internal sealed partial class Pair
             "race-start" => null,
             "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
             "bus-confirm" or "spring-sow" => "BusStop",
+            "coop-store" or "coop-ready" or "coop-care" or "coop-confirm" => null,
+            "coop-build" => "ScienceHouse",
+            "coop-stock" => "AnimalShop",
             "ranch-funds" or "ranch-shop" => null,
             "ranch-confirm" => "AnimalShop",
             "rod-funds" or "rod-shop" or "lake-shop" or "cart-funds" or "cart-buy" => null,
@@ -653,7 +666,7 @@ internal sealed partial class Pair
                 or "gold-shop" or "gold-harvest" or "desert-harvest" or "crafts-confirm" => null,
             _ => "Town"
         };
-        if (phase is "race-confirm" or "race-return")
+        if (phase is "race-confirm" or "race-return" or "coop-confirm")
         {
             a.Join(port, 1, start);
             b.Join(port, 2, start);
@@ -735,6 +748,7 @@ internal sealed partial class Pair
         else if (phase == "finish-crafts") walk.FinishCrafts();
         else if (phase == "crafts-confirm") walk.CheckCrafts();
         else if (phase is "rod-funds" or "ranch-funds") walk.CounterFunds();
+        else if (phase.StartsWith("coop-")) walk.CoopJourney(phase);
         else if (phase == "ranch-shop") { walk.BuyHay(); walk.VerifyRanch(); }
         else if (phase == "ranch-confirm") walk.VerifyRanch();
         else if (phase == "rod-shop") walk.RodShop();

@@ -6,6 +6,165 @@ using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
+    private static string OutdoorMachines(int port, Pair a, Pair b)
+    {
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        foreach (var (player, x, device, id, price) in new[]
+        {
+            (a, 60, "(BC)10", "(O)340", 100), (b, 61, "(BC)9", "(O)787", 500)
+        })
+        {
+            var tile = new Vector2(x, 18);
+            foreach (var peer in new[] { a, b })
+            {
+                var obj = peer.Map.objects[tile];
+                Require(obj.QualifiedItemId == device && obj.readyForHarvest.Value && obj.heldObject.Value?.QualifiedItemId == id
+                    && obj.heldObject.Value.Price == price, "outdoor production missing " + id);
+            }
+            player.Activate();
+            var machine = player.Map.objects[tile];
+            player.Actor.currentLocation = player.Map;
+            Game1.currentLocation = player.Map;
+            Require(machine.checkForAction(player.Actor, false), "outdoor harvest " + id);
+            player.SendFarm();
+            foreach (var peer in new[] { a, b })
+            {
+                peer.ReceiveFarm();
+                peer.ReceiveFarm();
+                var current = peer.Map.objects[tile];
+                Require(!current.readyForHarvest.Value && current.heldObject.Value == null, "ready after collection");
+            }
+            player.ReceiveBag();
+            Require(player.Actor.Items.Count(i => i?.QualifiedItemId == id && i.Stack == 1) == 1, "lost product " + id);
+        }
+        a.Activate();
+        Game1.currentLocation = a.Actor.currentLocation = a.Map;
+        foreach (var (slot, y) in new[] { (9, 18), (10, 17) })
+        {
+            var tile = new Vector2(59, y);
+            var item = (StardewValley.Object)a.Actor.Items[slot];
+            Require(item.placementAction(a.Map, 59 * 64 + 32, y * 64 + 32, a.Actor), "outdoor placement " + item.QualifiedItemId);
+            a.SendFarm();
+            b.ReceiveFarm();
+            a.ReceiveBag();
+            Require(a.Actor.Items[slot] == null && b.Map.objects[tile].QualifiedItemId == item.QualifiedItemId &&
+                !b.Map.objects[tile].readyForHarvest.Value, "paid placement in both views");
+        }
+        return "hive and lightning rod, direct placement, shared collection and private inventory";
+    }
+
+    private static string Preserves(int port, Pair a, Pair b)
+    {
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        bool Matches(Item item, string id, string parent, int kind, int price) =>
+            item is StardewValley.Objects.ColoredObject obj && obj.QualifiedItemId == "(O)" + id &&
+            obj.preservedParentSheetIndex.Value == parent && (int)obj.preserve.Value == kind && obj.Price == price;
+
+        a.Activate();
+        Require(Matches(a.Actor.Items[0], "350", "Broccoli", 3, 157), "named ingredient");
+        a.Actor.Items[1] = a.Actor.Items[0];
+        a.Actor.Items[0] = null;
+        a.SendBag();
+        a.ReceiveBag();
+        Require(Matches(a.Actor.Items[1], "350", "Broccoli", 3, 157), "move flavored object");
+        foreach (var (player, x, id, parent, kind, price) in new[]
+        {
+            (b, 61, "348", "454", 0, 1650), (a, 60, "344", "613", 1, 250)
+        })
+        {
+            var tile = new Vector2(x, 18);
+            foreach (var peer in new[] { a, b })
+            {
+                var machine = peer.Map.objects[tile];
+                Require(machine.readyForHarvest.Value && Matches(machine.heldObject.Value, id, parent, kind, price),
+                    "wrong preserved output " + id);
+            }
+            player.Activate();
+            var finished = player.Map.objects[tile];
+            finished.heldObject.Value = null;
+            finished.readyForHarvest.Value = finished.showNextIndex.Value = false;
+            player.SendFarm();
+            foreach (var peer in new[] { a, b })
+            {
+                peer.ReceiveFarm();
+                peer.ReceiveFarm();
+                Require(peer.Map.objects[tile].heldObject.Value == null, "preserved output still present");
+            }
+            player.ReceiveBag();
+            Require(player.Actor.Items.Count(i => Matches(i, id, parent, kind, price)) == 1, "lost product " + id);
+        }
+        return "flavored products, shared harvest and private inventories";
+    }
+
+    private static string Smelting(int port, Pair a, Pair b)
+    {
+        a.Join(port, 1);
+        b.Join(port, 2);
+        b.Peer(1);
+        a.Peer(2);
+        a.Activate();
+        var who = a.Actor;
+        Require(who.craftingRecipes.ContainsKey("Furnace") && !who.craftingRecipes.ContainsKey("Keg") &&
+            !b.Actor.craftingRecipes.ContainsKey("Furnace"), "ore discovery or unearned recipes");
+        who.Items[1] = ItemRegistry.Create("(BC)13");
+        who.Items[9].Stack -= 20;
+        who.craftingRecipes["Furnace"]++;
+        a.SendBag();
+        a.ReceiveBag();
+        Require(who.Items[1]?.QualifiedItemId == "(BC)13" && who.Items[9].Stack == 5 &&
+            who.craftingRecipes["Furnace"] == 1, "native two-material furnace recipe");
+        var tile = new Vector2(61, 18);
+        var furnace = new StardewValley.Object(tile, "13");
+        furnace.owner.Value = a.id;
+        a.Map.objects.Add(tile, furnace);
+        a.SendFarm();
+        b.ReceiveFarm();
+        a.ReceiveBag();
+        Require(a.Actor.Items[1] == null && b.Map.objects[tile].QualifiedItemId == "(BC)13", "furnace placement");
+        furnace.heldObject.Value = ItemRegistry.Create<StardewValley.Object>("(O)337");
+        furnace.lastOutputRuleId.Value = "Default_CopperOre";
+        furnace.lastInputItem.Value = ItemRegistry.Create("(O)378");
+        furnace.MinutesUntilReady = 1;
+        a.SendFarm();
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveFarm();
+            p.ReceiveFarm();
+            var started = p.Map.objects[tile];
+            Require(started.heldObject.Value?.QualifiedItemId == "(O)334" && started.MinutesUntilReady == 30,
+                "recipe decision must not trust predicted bar, quantity or duration");
+        }
+        a.ReceiveBag();
+        Require(who.Items[9] == null && who.Items[10] == null, "five ore and one coal");
+        for (int i = 2; i >= 0; i--)
+            foreach (var p in new[] { a, b })
+            {
+                p.ReceiveFarm(12500);
+                var active = p.Map.objects[tile];
+                Require(active.MinutesUntilReady == i * 10 && active.readyForHarvest.Value == (i == 0), "furnace time");
+            }
+        b.Activate();
+        var finished = b.Map.objects[tile];
+        finished.heldObject.Value = null;
+        finished.readyForHarvest.Value = finished.showNextIndex.Value = false;
+        b.SendFarm();
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveFarm();
+            p.ReceiveFarm();
+            Require(p.Map.objects[tile].heldObject.Value == null, "empty furnace");
+        }
+        b.ReceiveBag();
+        Require(b.Actor.Items.Single(t => t?.QualifiedItemId == "(O)334").Stack == 1, "missing copper bar");
+        return "multi-material crafting, native furnace, fuel, clock and peer collection";
+    }
+
     public static void Signs(int port, bool resume)
     {
         using var a = new Pair();
@@ -363,10 +522,8 @@ internal sealed partial class Pair
         Console.WriteLine("PASS loopback crafted fence and gate, occupancy, blocked movement and overnight wear");
     }
 
-    public static void Workshop(int port)
+    private static string Workshop(int port, Pair a, Pair b)
     {
-        using var a = new Pair();
-        using var b = new Pair();
         a.Join(port, 1);
         b.Join(port, 2);
         b.Peer(1);
@@ -444,6 +601,6 @@ internal sealed partial class Pair
         }
         b.ReceiveBag();
         Require(b.Actor.Items.Single(i => i?.QualifiedItemId == "(O)342").Stack == 1, "collected output");
-        Console.WriteLine("PASS loopback cabin sign, timed jar, shared progress and collection by second player");
+        return "cabin sign, timed jar, shared progress and collection by second player";
     }
 }

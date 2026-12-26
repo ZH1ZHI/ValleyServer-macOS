@@ -52,12 +52,18 @@ public sealed partial class ServerEngine
         if (error != ErrorCode.None) return Reject(error);
         if (!Enum.IsDefined(c.Kind) || !c.Origin.IsFinite || TileOf(c.Origin) != c.Origin) return Reject(ErrorCode.InvalidPayload);
         if (_wallet.Version != c.ExpectedWalletVersion) return Reject(ErrorCode.StaleEntity);
-        int price = BuildingPlan.For(c.Kind).Price;
-        var b = new BuildingState(Guid.NewGuid(), c.Kind, c.Origin, 0, 0, new(_calendar.DayId, price, 2));
-        if (!NearBuilding(actor, b)) return Reject(ErrorCode.OutOfReach);
+        var cost = Ranch.Next(c.Kind, 0);
+        int price = cost?.Gold ?? BuildingPlan.For(c.Kind).Price;
+        var b = new BuildingState(Guid.NewGuid(), c.Kind, c.Origin, 0, 0, new(_calendar.DayId, price, cost?.Nights ?? 2));
+        if (cost == null && !NearBuilding(actor, b)) return Reject(ErrorCode.OutOfReach);
         if (!SiteFree(b)) return Reject(ErrorCode.PositionBlocked);
         error = _wallet.Plan(actor.PlayerId, CurrencyKind.Gold, -price, out var wallet);
         if (error != ErrorCode.None) return Reject(error);
+        if (cost != null)
+        {
+            error = PrepareRanch(actor, b, cost, c.ExpectedBackpackVersion, c.VisibleSlots);
+            if (error != ErrorCode.None) return Reject(error);
+        }
         _buildings.Add(b.Id, b);
         ReserveSite(b, true);
         _revision++;
@@ -66,10 +72,10 @@ public sealed partial class ServerEngine
         return Applied();
     }
 
-    private ErrorCode CheckBuilding(OnlinePlayer actor, Guid id, long version, out BuildingState building)
+    private ErrorCode CheckBuilding(OnlinePlayer actor, Guid id, long version, out BuildingState building, bool atCounter = false)
     {
         if (!_buildings.TryGetValue(id, out building!) || building.Version != version) return ErrorCode.StaleEntity;
-        if (!NearBuilding(actor, building)) return ErrorCode.OutOfReach;
+        if (!(atCounter && building.IsRanch) && !NearBuilding(actor, building)) return ErrorCode.OutOfReach;
         if (building.Project != null || (_locks.TryGetValue(BuildingLock(id), out var lease) && lease.SessionId != actor.SessionId))
             return ErrorCode.ResourceBusy;
         return ErrorCode.None;
@@ -79,7 +85,7 @@ public sealed partial class ServerEngine
     {
         var error = CheckActor(c.SessionId, c.ExpectedMovementEpoch, out var actor);
         if (error != ErrorCode.None) return Reject(error);
-        error = CheckBuilding(actor, c.BuildingId, c.ExpectedVersion, out var b);
+        error = CheckBuilding(actor, c.BuildingId, c.ExpectedVersion, out var b, c is UpgradeBuilding or BuyAnimal);
         if (error != ErrorCode.None) return Reject(error);
         long id = actor.PlayerId;
         var next = b with { Version = b.Version + 1 };
@@ -92,7 +98,7 @@ public sealed partial class ServerEngine
             case BuyAnimal or HatchAnimal:
                 return PopulateBarn(id, b, c);
             case SetAnimalDoor door:
-                if (b.Kind != BuildingKind.Barn) return Reject(ErrorCode.InvalidObject);
+                if (!b.IsRanch && b.Kind != BuildingKind.Barn) return Reject(ErrorCode.InvalidObject);
                 if (b.AnimalDoorOpen == door.Open) return NoChange();
                 if (!door.Open && OutsideBarn(b.Id)) return Reject(ErrorCode.ResourceBusy);
                 next = next with { AnimalDoorOpen = door.Open };
@@ -100,11 +106,17 @@ public sealed partial class ServerEngine
                 break;
             case UpgradeBuilding upgrade:
                 if (upgrade.ExpectedWalletVersion != _wallet.Version) return Reject(ErrorCode.StaleEntity);
-                if (b.Level >= 2) return Reject(ErrorCode.CapacityExceeded);
-                int price = b.Plan.Price * (b.Level + 1);
+                if (b.Level >= (b.IsRanch ? 3 : 2)) return Reject(ErrorCode.CapacityExceeded);
+                var cost = Ranch.Next(b.Kind, b.Level);
+                int price = cost?.Gold ?? b.Plan.Price * (b.Level + 1);
                 error = _wallet.Plan(id, CurrencyKind.Gold, -price, out wallet);
                 if (error != ErrorCode.None) return Reject(error);
-                next = next with { Project = new(_calendar.DayId, price, 1) };
+                if (cost != null)
+                {
+                    error = PrepareRanch(actor, b, cost, upgrade.ExpectedBackpackVersion, upgrade.VisibleSlots);
+                    if (error != ErrorCode.None) return Reject(error);
+                }
+                next = next with { Project = new(_calendar.DayId, price, cost?.Nights ?? 1) };
                 fact = new BuildingUpgradeStarted(id, new(b, next), wallet.Version);
                 break;
             case ChangeBuildingAppearance appearance:
@@ -158,6 +170,8 @@ public sealed partial class ServerEngine
             var before = _buildings[next.Id];
             if (next == before) continue;
             _buildings[next.Id] = next;
+            if (next.IsRanch && next.RoomId is { } room && next.Level != before.Level)
+                _locations[room] = next.Room();
             var change = new BuildingChange(before, next);
             if (before.Pond != next.Pond)
             {

@@ -55,6 +55,16 @@ internal static class Contracts
         }
     }
 
+    // Rock-breaking sprites normally use the graphics client's own socket.
+    // Leave the location tree (including debris) on the test peer's connection.
+    private sealed class MiningMultiplayer : Multiplayer
+    {
+        public override void broadcastSprites(GameLocation location, params TemporaryAnimatedSprite[] sprites) { }
+        public override void broadcastSprites(GameLocation location, TemporaryAnimatedSpriteList sprites) { }
+    }
+
+    internal static void PrepareMining() => Set("multiplayer", new MiningMultiplayer());
+
     internal static void PrepareNoteMenu()
     {
         if (Game1.temporaryContent is Data) return;
@@ -195,6 +205,20 @@ internal static class Contracts
         var map = (Farm)farm.Value;
         Check(map.Name == "Farm" && map.buildings.Any(b => b.indoors.Value?.NameOrUniqueName == "Cabin"), "cabin");
         Game1.locations.Add(map);
+        using (var output = new BinaryWriter(File.Create("data/plantings")))
+        {
+            foreach (var (seed, data) in Game1.cropData)
+            {
+                if (!Game1.objectData.ContainsKey(seed) || !Game1.objectData.ContainsKey(data.HarvestItemId)) continue;
+                var crop = new Crop(seed, 60, 18, map);
+                using var bytes = new MemoryStream();
+                using var fields = new BinaryWriter(bytes);
+                crop.NetFields.WriteFull(fields);
+                output.Write(seed);
+                output.Write((int)bytes.Length);
+                output.Write(bytes.ToArray());
+            }
+        }
         // Reproduce the order on a community center reconnect. The concrete
         // CommunityCenter constructor needs Game1.serverHost to already exist.
         var preloaded = new NetRoot<GameLocation>();
@@ -353,8 +377,13 @@ internal static class Contracts
                 if (id == "AnimalShop") CheckRanch(root, map, player);
             }
         }
-        foreach (var (level, x, y) in new[] { (1, 10, 4), (2, 4, 5) })
+        var names = File.ReadAllLines("data/mine-enemies");
+        var routes = File.ReadAllLines("data/mine-routes");
+        Check(routes.Length == 120, "expected mine route coverage");
+        foreach (var row in routes)
         {
+            var fields = row.Split(' ').Select(int.Parse).ToArray();
+            int level = fields[0], x = fields[3], y = fields[4];
             string id = "UndergroundMine" + level;
             var root = new NetRoot<GameLocation>();
             Read("scene-" + id, 3, r =>
@@ -367,6 +396,23 @@ internal static class Contracts
                 mine.tileBeneathLadder == new Vector2(x, y), "mine arrival " + id);
             Check(mine.Map.GetLayer("Buildings").Tiles[x, y - 1]?.TileIndex == 115 &&
                 mine.Map.GetLayer("Buildings").Tiles[x, y] == null, "mine exit ladder " + id);
+            var walls = mine.Map.GetLayer("Buildings");
+            Check(walls.LayerWidth == fields[1] && walls.LayerHeight == fields[2], "shaft bounds " + id);
+            if (fields[9] != 0)
+                Check(walls.Tiles[fields[9], fields[10]]?.TileIndex == 112 &&
+                    mine.tileBeneathElevator == new Vector2(fields[9], fields[10] + 1), "mine lift " + id);
+            bool walkable(int px, int py) => walls.Tiles[px, py] == null && mine.Map.GetLayer("Back").Tiles[px, py] != null;
+            Check(walkable(fields[5], fields[6]), "blocked target " + id);
+            if (level % 10 == 0)
+                Check(mine.characters.Count == 0 && (walls.Tiles[fields[7], fields[8]]?.TileIndex == 173) ==
+                    (level != 120), "rest or terminal floor " + id);
+            else
+            {
+                var monster = (StardewValley.Monsters.Monster)mine.characters.Single();
+                Check(walkable(fields[7], fields[8]) && monster.Health == fields[11] &&
+                    monster.MaxHealth == fields[11] && monster.Name == names[level - 1] &&
+                    monster.Tile == new Vector2(fields[5], fields[6]), "target or ladder " + id);
+            }
             if (level != 1) continue;
             Check(mine.Map.GetLayer("Buildings").Tiles[11, 6] == null, "premature ladder");
             Read("open-ladder", 6, r =>
@@ -385,7 +431,7 @@ internal static class Contracts
             Check(resumed.Value.Map.GetLayer("Buildings").Tiles[11, 6]?.TileIndex == 173, "ladder after reload");
             Console.WriteLine("PASS original mine descent ladder in active and fresh scenes");
         }
-        Console.WriteLine("PASS original mine shaft types, floor numbers, arrivals and exit ladders");
+        Console.WriteLine("PASS 120 original mine shaft roots, arrivals, encounters, lifts, ladders and terminal floor");
         Console.WriteLine("PASS 14 destination frames with client types, scene flags and exits");
     }
 
@@ -508,6 +554,17 @@ internal static class Contracts
             else
             {
                 Setup();
+                if (args.Length == 4 && args[1] == "lan-p1")
+                {
+                    var address = System.Net.IPAddress.Parse(args[3]);
+                    var bytes = address.GetAddressBytes();
+                    if (bytes.Length != 4 || !(bytes[0] == 10 || bytes[0] == 172 && bytes[1] is >= 16 and <= 31 ||
+                        bytes[0] == 192 && bytes[1] == 168))
+                        throw new ArgumentException("Expected a private LAN test address");
+                    Console.WriteLine("READY network client");
+                    Pair.RunP1(int.Parse(args[0]), args[2], address);
+                    return 0;
+                }
                 if (args.Length == 3 && args[1] is "capacity" or "capacity-resume")
                 {
                     var address = System.Net.IPAddress.Parse(Environment.GetEnvironmentVariable("TEST_SERVER"));
@@ -571,6 +628,12 @@ internal static class Contracts
                     case "construction-confirm":
                     case "finish-crafts":
                     case "crafts-confirm":
+                    case "coop-store":
+                    case "coop-build":
+                    case "coop-ready":
+                    case "coop-stock":
+                    case "coop-care":
+                    case "coop-confirm":
                     case "ranch-funds":
                     case "ranch-shop":
                     case "ranch-confirm":
@@ -625,7 +688,6 @@ internal static class Contracts
                     case "outdoors-resume": Pair.Outdoors(port, true); break;
                     case "rows": Pair.Rows(port); break;
                     case "rebase": Pair.Rebase(port); break;
-                    case "field": Pair.Field(port); break;
                     case "npc-day": Pair.Residents(port, false); break;
                     case "npc-resume": Pair.Residents(port, true); break;
                     case "pair": Pair.Test(port); break;
@@ -642,11 +704,10 @@ internal static class Contracts
                     case "sign": Pair.Signs(port, false); break;
                     case "sign-resume": Pair.Signs(port, true); break;
                     case "cabin": Pair.Cabin(port); break;
-                    case "workshop": Pair.Workshop(port); break;
                     case "craft": Pair.Craft(port); break;
                     case "barriers": Pair.Barriers(port); break;
                     case "craft-resume": Pair.CraftResume(port); break;
-                    default: throw new ArgumentException("Unrecognized case");
+                    default: Pair.RunP1(port, args[1], System.Net.IPAddress.Loopback); break;
                 }
             }
             return 0;

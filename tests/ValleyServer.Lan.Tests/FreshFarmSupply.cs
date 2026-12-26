@@ -95,7 +95,8 @@ internal static class FreshFarmSupply
         for (int season = 0; season < 4; season++)
         {
             var bundle = StandardBundles.Find(13 + season)!;
-            var products = sites.Where(x => x.Site.Season == season && x.Id != "Woods").Select(x => x.Site.Reward).ToArray();
+            var products = sites.Where(x => x.Site.Season == season && x.Id != "Woods" &&
+                BundleForage.ByItem.ContainsKey(x.Site.Reward.DefinitionId)).Select(x => x.Site.Reward).ToArray();
             Check(products.Length == bundle.Needed && bundle.Items.All(need => Available(need) &&
                 products.Count(p => p.DefinitionId == StandardBundles.ItemId(need.ObjectId) &&
                     p.Quality >= need.Minimum && p.Quantity == need.Count) == 1) &&

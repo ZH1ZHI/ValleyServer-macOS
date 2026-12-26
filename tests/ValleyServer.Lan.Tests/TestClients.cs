@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Lidgren.Network;
 using ValleyServer.Lan;
@@ -5,6 +6,23 @@ using ValleyServer.Standalone;
 
 internal static class TestClients
 {
+    // A self-contained test bundle can exercise the exact executable in the
+    // release archive on a machine with neither the game nor a .NET SDK.
+    internal static ProcessStartInfo HostCommand(params string[] arguments)
+    {
+        string? app = Environment.GetEnvironmentVariable("VALLEY_SERVER_EXECUTABLE");
+        bool published = !string.IsNullOrEmpty(app);
+        if (published && (!Path.IsPathFullyQualified(app!) || !File.Exists(app)))
+            throw new ArgumentException("VALLEY_SERVER_EXECUTABLE must name an existing absolute path.");
+        var info = new ProcessStartInfo(published ? app! : Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        if (!published) info.ArgumentList.Add(typeof(LobbyServer).Assembly.Location);
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        return info;
+    }
+
     public static void Check(bool condition, string detail)
     {
         if (!condition) throw new Exception(detail);

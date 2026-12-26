@@ -62,7 +62,7 @@ internal static partial class LobbyProtocol
         }
     }
 
-    private static string Qualified(ObjectInfo obj) => FormattableString.Invariant($"({(obj.Category == -9 ? "BC" : "O")}){obj.Index}");
+    private static string Qualified(ObjectInfo obj) => FormattableString.Invariant($"({(obj.Category == -9 ? "BC" : "O")}){obj.WireId}");
 
     internal static void WriteDrop(BinaryWriter w, WorldDropState drop)
     {
@@ -107,7 +107,7 @@ internal static partial class LobbyProtocol
             long receiver = r.Int64(), source = r.Int64();
             r.Boolean();
             if (!r.Boolean()) return false;
-            string qualified = r.String(16);
+            string qualified = r.String(32);
             return r.Valid && (!claimed || receiver == playerId) && (source == 0 || source == playerId)
                 && qualified.StartsWith("(O)", StringComparison.Ordinal) && qualified.Length > 3
                 && qualified.AsSpan(3).IndexOfAnyExceptInRange('0', '9') < 0;
@@ -118,7 +118,7 @@ internal static partial class LobbyProtocol
         long owner = r.Int64();
         r.Boolean();
         return (!assigned || collector == playerId) && (owner == 0 || owner == playerId) &&
-            r.Boolean() && r.String(16) == Qualified(Objects[hint.Id]) && r.Valid;
+            r.Boolean() && r.String(32) == Qualified(Objects[hint.Id]) && r.Valid;
     }
 
     // Object refs embedded in events have no enclosing length. Only the known
@@ -133,7 +133,7 @@ internal static partial class LobbyProtocol
         string name = head.String(64);
         var obj = Objects.Values.FirstOrDefault(o => o.Category == category && o.Name == name);
         if (obj == null) return false;
-        string id = obj.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string id = obj.WireId;
         int length = 22 + 30 + name.Length + id.Length + 80 + obj.Type.Length;
         var item = new NetReader(r.Take(length));
         return ReadHint(ref item, default, out hint) && hint != null && r.Valid;

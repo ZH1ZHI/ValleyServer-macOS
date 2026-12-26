@@ -214,6 +214,8 @@ internal sealed partial class LobbyServer
                 if (ChatInput.Read(packetData, actor.PlayerId) is { } chat)
                 {
                     if (await ApplyEncounterChatAsync(connection, session, actor, chat)) return true;
+                    if (await ApplyRanchChatAsync(connection, session, actor, chat)) return true;
+                    if (await ApplyProductionChatAsync(connection, session, actor, chat)) return true;
                     if (await ApplyShopChatAsync(connection, session, actor, chat)) return true;
                     long? target = chat.Recipient == 0 ? null : chat.Recipient;
                     await engine.ExecuteAsync(new SendChat(session.Id, ++session.ChatSequence,
@@ -254,6 +256,8 @@ internal sealed partial class LobbyServer
                     return await ApplyForageAsync(connection, session, actor, outside, pickup, found);
                 if (MineSite.At(actor.LocationId) is { } site)
                 {
+                    if (MineVeinDelta.Read(packetData, actor.PlayerId, site) is { } swing)
+                        return await ApplySwingAsync(connection, session, actor, site, swing);
                     if (LobbyProtocol.ReadMineDrop(packetData, actor.PlayerId, site.LocationId) is { } mineDrop)
                         return await ApplyMineDropAsync(connection, session, actor, mineDrop);
                     if (MineAttackDelta.Read(packetData, actor.PlayerId, site.LocationId, LobbyProtocol.MineKey(site)) is { } impact)
@@ -266,6 +270,9 @@ internal sealed partial class LobbyServer
                     if (prediction is { } version)
                         return await ApplyShippingAsync(connection, session, actor, version, shipment);
                 }
+                if (actor.LocationId == "Greenhouse" &&
+                    LocationDelta.ReadBatch(packetData, actor.PlayerId, actor.LocationId) is { } indoor)
+                    return await ApplySoilAsync(connection, session, actor, indoor);
                 if (actor.LocationId is not ("Farm" or "Cabin")) return true;
                 var scene = session.Farm.Scene(actor.LocationId);
                 if (DropDelta.Read(packetData, actor.PlayerId, scene) is { } drop)
@@ -280,6 +287,8 @@ internal sealed partial class LobbyServer
                 }
                 if (ChestDelta.Read(packetData, actor.PlayerId, scene) is { } chest)
                     return await ApplyChestAsync(connection, session, actor, chest);
+                if (actor.LocationId == "Farm" && OrchardDelta.Read(packetData, actor.PlayerId) is { } orchard)
+                    return await ApplyOrchardAsync(connection, session, actor, orchard);
                 var soil = LocationDelta.ReadBatch(packetData, actor.PlayerId);
                 if (soil != null && actor.LocationId == "Farm")
                     return await ApplySoilAsync(connection, session, actor, soil);
@@ -385,6 +394,7 @@ internal sealed partial class LobbyServer
             return false;
         foreach (var location in snapshot.StaticLocations.Where(l => ClientMap.Supported.ContainsKey(l.Id)))
             session.Destinations.Add(location.Id, location);
+        InstallRanchRooms(session, snapshot);
         if (!session.Destinations.ContainsKey(snapshot.ResumeLocationId)) return false;
         var scenes = LobbyProtocol.IntroduceLocations(snapshot, encounter.Health).ToArray();
         if (scenes.Length == 0) return false;
@@ -396,7 +406,7 @@ internal sealed partial class LobbyServer
         var baseline = outbound.Select(m => m.Payload).OfType<JoinBaseline>().SingleOrDefault();
         var viewer = baseline?.OnlinePlayers.SingleOrDefault(p => p.PlayerId == player.Id);
         if (baseline?.World.ViewerId != player.Id || viewer == null) return false;
-        session.WorldMineDepth = baseline.World.Players.Max(p => p.Mine.Deepest);
+        session.WorldMineDepth = baseline.World.Players.Max(p => p.Mine.ConnectedDepth);
         var introduction = LobbyProtocol.IntroduceServer(snapshot, session.WorldMineDepth);
         foreach (var frame in scenes.Append(introduction))
             if (!Send(connection, frame)) return false;
@@ -407,7 +417,7 @@ internal sealed partial class LobbyServer
         session.WorldId = snapshot.WorldId;
         session.Cart.Install(snapshot.State.Cart);
         session.Farm.Reset(snapshot);
-        if (viewer.LocationId is not ("Farm" or "Cabin"))
+        if (!Ranch.FarmRoot(viewer.LocationId))
         {
             var outside = new OutdoorSync(viewer.LocationId);
             outside.InstallForage(snapshot);
@@ -463,9 +473,10 @@ internal sealed partial class LobbyServer
     {
         // 1.6.15 aligns the 32px farmer sprite 16 world pixels below the requested tile.
         // The shared base cabin always places arrivals at its door.
-        bool ladderOpen = actor.LocationId == MineSite.First.LocationId && warp.Location == MineSite.Second.LocationId &&
-            (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId))?.State.MineTargetHealth == 0;
-        if (!MineRoute(actor, ref warp, ladderOpen))
+        bool ladderOpen = MineSite.At(actor.LocationId) is { HasNext: true } floor &&
+            MineSite.At(warp.Location)?.Floor == floor.Floor + 1 &&
+            (floor.RestFloor || (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId))?.State.MineTargetHealth == 0);
+        if (!MineRoute(actor, ref warp, ladderOpen, session.WorldMineDepth))
             return await RestoreSceneAsync(connection, session, actor, "Use the mine ladder / 请在矿梯旁操作");
         var landing = warp.Location == "Cabin" ? FarmScene.Landing : new Position(warp.Tile.X, warp.Tile.Y + 0.25);
         if (!WarpRequest.InBounds(warp.Location, warp.Tile) ||
@@ -499,6 +510,7 @@ internal sealed partial class LobbyServer
         {
             string? message = (result.Error, warp.Location) switch
             {
+                (ErrorCode.MissingPrerequisite, "Greenhouse") => "Restore the pantry / 需要先修复茶水间",
                 (ErrorCode.MissingPrerequisite, "CommunityCenter") => "Community Center is locked / 社区中心尚未开放",
                 (ErrorCode.MissingPrerequisite, "Desert") => "Desert bus needs repairs / 前往沙漠的巴士尚未修复",
                 (ErrorCode.MissingPrerequisite, "IslandSouth") => "Island ferry unavailable / 姜岛航线尚未开通或已停航",
@@ -527,17 +539,17 @@ internal sealed partial class LobbyServer
         if (mine != null && (await engine.VisitMineFloorAsync(session.Id, moved.MovementEpoch, mine)).Kind == ResultKind.Applied)
             checkpoints?.Request("mine depth");
         session.Contact = null;
-        if (warp.NeedsMap || warp.Location is not ("Farm" or "Cabin"))
+        if (warp.NeedsMap || !Ranch.FarmRoot(warp.Location))
         {
             var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (maps == null || maps.ResumeLocationId != warp.Location) return false;
-            if (warp.Location is "Farm" or "Cabin")
+            if (Ranch.FarmRoot(warp.Location))
             {
                 if (!await ReplaceFarmAsync(connection, session, moved, maps, activate: true)) return false;
             }
             // A cached center may have missed room completions and releases
             // while away. Refresh its root even when the client knows the map.
-            else if (!warp.NeedsMap && warp.Location != "CommunityCenter" &&
+            else if (!warp.NeedsMap && warp.Location is not ("CommunityCenter" or "Greenhouse") &&
                      session.Outdoors.TryGetValue(warp.Location, out var cached))
             {
                 if (!SyncForage(connection, cached, maps) || !SyncResident(connection, session, moved.LocationId) ||
@@ -566,7 +578,7 @@ internal sealed partial class LobbyServer
         session.Fare = null;
         session.Contact = null;
         session.CancelPendingItems();
-        if (actor.LocationId is "Farm" or "Cabin")
+        if (Ranch.FarmRoot(actor.LocationId))
         {
             if (!await ReplaceFarmAsync(connection, session, actor, maps, activate: true)) return false;
         }

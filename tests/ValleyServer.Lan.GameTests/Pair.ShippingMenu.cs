@@ -65,7 +65,7 @@ internal sealed partial class Pair
             ShipStacks(Routes[season].Select(WithSlot).ToArray(), units);
         }
 
-        private void ShipStacks(Stop[] shipments, int units)
+        private void ShipStacks(Stop[] shipments, int units, int changes = 0)
         {
             Approach(a, 64, 18, 1);
             Approach(b, 64, 18, 1);
@@ -101,7 +101,7 @@ internal sealed partial class Pair
                 Require(who.Actor.Items[stop.Slot] == null, "shipment left a second stack in the bag");
             }
             Go("Cabin");
-            Rest(shipped: true);
+            Rest(shipped: true, changes: changes);
             foreach (var p in new[] { a, b })
                 Require(p.team.Value.money.Value == gold + revenue && p.Map.getShippingBin(p.Actor).Count == 0,
                     $"shared balance {gold} + {revenue}, got {p.team.Value.money.Value}");

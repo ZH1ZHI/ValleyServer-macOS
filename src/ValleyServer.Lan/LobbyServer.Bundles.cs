@@ -136,7 +136,7 @@ internal sealed partial class LobbyServer
         {
             var need = bundle.Items[i];
             if ((offer.Bits & (1UL << i)) == 0 || given.Contains(i) ||
-                StandardBundles.ItemId(need.ObjectId) != loss.Item.Id || loss.Item.Quantity < need.Count) continue;
+                !Workshop.MatchesObject(loss.Item.Id, need.ObjectId) || loss.Item.Quantity < need.Count) continue;
             index = i;
             break;
         }

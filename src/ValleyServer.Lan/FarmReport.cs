@@ -10,7 +10,9 @@ namespace ValleyServer.Lan;
 internal static class FarmReport
 {
     private static readonly Dictionary<string, int> Objects =
-        StandardBundles.ObjectIds.ToDictionary(StandardBundles.ItemId, id => id, StringComparer.Ordinal);
+        StandardBundles.ObjectIds.Select(id => (Key: StandardBundles.ItemId(id), Value: id))
+            .Concat(Workshop.Flavors.Values.Where(p => p.Number is 344 or 348).Select(p => (Key: p.ItemId, Value: p.Number)))
+            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
 
     internal static async Task<string> ReadAsync(string directory)
     {

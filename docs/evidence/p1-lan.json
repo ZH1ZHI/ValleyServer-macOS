@@ -1,0 +1,558 @@
+{
+  "format": 1,
+  "date": "2026-12-26",
+  "mode": "headless",
+  "host": "macOS arm64",
+  "client": "1.6.15.24356",
+  "package": {
+    "file": "ValleyServer-Lan-P1-osx-arm64.zip",
+    "sha256": "c176cf99653b92fc6fa20d11b9677bc6809d6f1f9f429786c380254885cd6f18",
+    "entries": 203,
+    "bytes": 30382784,
+    "assemblies": {
+      "ValleyServer.Lan.dll": "21748aa6199667d02a638db32ebdf3dec64fe7a60be1962ad759612b1774430b",
+      "ValleyServer.Standalone.dll": "381ce19b1cb9bebb8f89a2de657a91eff61c476e8973b286e411662cc7969c2c"
+    }
+  },
+  "suites": {
+    "both_macs_each": {
+      "engine": 326,
+      "lan": 245
+    },
+    "p1_subsets": {
+      "engine": 33,
+      "lan": 30
+    },
+    "manager": 47,
+    "python": 48,
+    "unpacked_persistence": 11
+  },
+  "loopback": {
+    "regular": 42,
+    "impaired": 42,
+    "npc": 2,
+    "four_player_nights": 112,
+    "network": {
+      "received": 19166,
+      "dropped": 633,
+      "forwarded": 18533,
+      "duplicates": 838,
+      "delayed": 1063
+    },
+    "p1_only": {
+      "regular": 14,
+      "impaired": 14,
+      "network": {
+        "received": 4202,
+        "dropped": 141,
+        "forwarded": 4061,
+        "duplicates": 189,
+        "delayed": 237
+      }
+    }
+  },
+  "lan": {
+    "cases": 44,
+    "first_pass": 43,
+    "retested": [
+      "dock-pair",
+      "sail-pair"
+    ],
+    "p1_verified_after_restart": 14,
+    "results": [
+      {
+        "case": "barriers",
+        "clients": 2,
+        "day": 2,
+        "revision": 22
+      },
+      {
+        "case": "buy-animal",
+        "clients": 2,
+        "day": 4,
+        "revision": 205,
+        "reopened": true,
+        "world_sha256": "c7a3ad14d968314ad742b70a85983cbc9e4476a1db7f98c4094c087b19b0ca36"
+      },
+      {
+        "case": "cabin",
+        "clients": 2,
+        "day": 1,
+        "revision": 17
+      },
+      {
+        "case": "combat",
+        "clients": 2,
+        "day": 1,
+        "revision": 10,
+        "reopened": true,
+        "world_sha256": "0bbefaf2667d75b7b18577233e5785ef4a472fdf4ed924f4c500a132ec3f5d88"
+      },
+      {
+        "case": "craft",
+        "clients": 2,
+        "day": 1,
+        "revision": 10
+      },
+      {
+        "case": "craft-resume",
+        "clients": 1,
+        "day": 1,
+        "revision": 12
+      },
+      {
+        "case": "dock-pair",
+        "clients": 2,
+        "day": 128,
+        "revision": 394
+      },
+      {
+        "case": "elevator",
+        "clients": 2,
+        "day": 1,
+        "revision": 18,
+        "reopened": true,
+        "world_sha256": "bc617aa640a226d900abf7465aa295c325095f32fe865db3ab093df990882d13"
+      },
+      {
+        "case": "field",
+        "clients": 2,
+        "day": 5,
+        "revision": 43,
+        "reopened": true,
+        "world_sha256": "7246de2f1b7e0e5694f831a11109245b612254ac185c0ccfb217bfcddc282fd9"
+      },
+      {
+        "case": "forage",
+        "clients": 2,
+        "day": 2,
+        "revision": 18
+      },
+      {
+        "case": "four",
+        "clients": 4,
+        "day": 4,
+        "revision": 47
+      },
+      {
+        "case": "four-resume",
+        "clients": 4,
+        "day": 4,
+        "revision": 55
+      },
+      {
+        "case": "gift",
+        "clients": 2,
+        "day": 1,
+        "revision": 7
+      },
+      {
+        "case": "greenhouse",
+        "clients": 2,
+        "day": 127,
+        "revision": 205,
+        "reopened": true,
+        "world_sha256": "f799a826ec44079fbce94353f8fff487f69a4c289a9d12245a6c844d97dd374d"
+      },
+      {
+        "case": "legacy",
+        "clients": 2,
+        "day": 1,
+        "revision": 15
+      },
+      {
+        "case": "mining",
+        "clients": 2,
+        "day": 1,
+        "revision": 12,
+        "reopened": true,
+        "world_sha256": "0d35d5923fb8b61b33a2d1ab7b6a693137262d8ce9f07819aa7ef6dcb851b76e"
+      },
+      {
+        "case": "npc-day",
+        "clients": 2,
+        "day": 2,
+        "revision": 19
+      },
+      {
+        "case": "npc-resume",
+        "clients": 2,
+        "day": 2,
+        "revision": 23
+      },
+      {
+        "case": "orchard",
+        "clients": 2,
+        "day": 59,
+        "revision": 70,
+        "reopened": true,
+        "world_sha256": "3739a8ee522bf20ce1829fb2849d44e0d383463f4bfe2786a049f6d91b518da0"
+      },
+      {
+        "case": "outdoors",
+        "clients": 2,
+        "day": 1,
+        "revision": 28
+      },
+      {
+        "case": "outdoors-resume",
+        "clients": 2,
+        "day": 2,
+        "revision": 43
+      },
+      {
+        "case": "pair",
+        "clients": 2,
+        "day": 2,
+        "revision": 23
+      },
+      {
+        "case": "passive",
+        "clients": 2,
+        "day": 5,
+        "revision": 21,
+        "reopened": true,
+        "world_sha256": "bb6d594f9d01a867526abe286fd67014a7c8a658a777e8f931b030fc51b650b0"
+      },
+      {
+        "case": "preserves",
+        "clients": 2,
+        "day": 8,
+        "revision": 27,
+        "reopened": true,
+        "world_sha256": "f2d218d83d81b432b9faf6883bd457bf8d5f3e252a8515d49064f8b2bc578d75"
+      },
+      {
+        "case": "ranch",
+        "clients": 2,
+        "day": 4,
+        "revision": 209,
+        "reopened": true,
+        "world_sha256": "4052debf7c2418d0776964419adb3b95314816f538dfd68628feb2435ac5e76a"
+      },
+      {
+        "case": "rebase",
+        "clients": 2,
+        "day": 1,
+        "revision": 9
+      },
+      {
+        "case": "resident",
+        "clients": 2,
+        "day": 1,
+        "revision": 10
+      },
+      {
+        "case": "resident-resume",
+        "clients": 1,
+        "day": 1,
+        "revision": 12
+      },
+      {
+        "case": "resume",
+        "clients": 2,
+        "day": 2,
+        "revision": 27
+      },
+      {
+        "case": "rows",
+        "clients": 2,
+        "day": 1,
+        "revision": 18
+      },
+      {
+        "case": "sail-pair",
+        "clients": 2,
+        "day": 127,
+        "revision": 220
+      },
+      {
+        "case": "separate",
+        "clients": 2,
+        "day": 2,
+        "revision": 18
+      },
+      {
+        "case": "sign",
+        "clients": 2,
+        "day": 1,
+        "revision": 12
+      },
+      {
+        "case": "sign-resume",
+        "clients": 2,
+        "day": 1,
+        "revision": 16
+      },
+      {
+        "case": "smelting",
+        "clients": 2,
+        "day": 1,
+        "revision": 13,
+        "reopened": true,
+        "world_sha256": "37174121d5d716343198065b4ca1b5657db385510a3fac5c5e39255767811c7e"
+      },
+      {
+        "case": "spring",
+        "clients": 2,
+        "day": 1,
+        "revision": 221
+      },
+      {
+        "case": "spring-market",
+        "clients": 2,
+        "day": 2,
+        "revision": 343
+      },
+      {
+        "case": "spring-resume",
+        "clients": 2,
+        "day": 1,
+        "revision": 225
+      },
+      {
+        "case": "storage",
+        "clients": 2,
+        "day": 1,
+        "revision": 16
+      },
+      {
+        "case": "sword",
+        "clients": 2,
+        "day": 1,
+        "revision": 10,
+        "reopened": true,
+        "world_sha256": "318a0594c598ad7ac1e10d2d7426472fdd520f26b87e93b8daa56c1fd88c3e8a"
+      },
+      {
+        "case": "woodlot",
+        "clients": 2,
+        "day": 26,
+        "revision": 64,
+        "reopened": true,
+        "world_sha256": "be402085f5f5eb783c56d356a14d981eda010de92f0bf0e7fa0a2ff8ae3b23fd"
+      },
+      {
+        "case": "woods",
+        "clients": 2,
+        "day": 2,
+        "revision": 642
+      },
+      {
+        "case": "woods-resume",
+        "clients": 2,
+        "day": 2,
+        "revision": 646
+      },
+      {
+        "case": "workshop",
+        "clients": 2,
+        "day": 1,
+        "revision": 16,
+        "reopened": true,
+        "world_sha256": "061978c6357f215226c497a3aeb522db62eb383f9e5f046b181266cb2ca60dc2"
+      }
+    ],
+    "eight_players": {
+      "clients": 8,
+      "simultaneous_claims": 2,
+      "winners": 1,
+      "over_capacity_rejected": true,
+      "slot_reused": true,
+      "peer_links": 56,
+      "nights": 112,
+      "day": 113,
+      "generations": 16,
+      "revision": 2051,
+      "reverse_rejoin_revision": 2067,
+      "other_fields_changed": []
+    }
+  },
+  "upgrade": {
+    "source": "MP-1",
+    "day": 4,
+    "revision": 1063,
+    "copies": [
+      {
+        "mode": "plain",
+        "locations": 27,
+        "forage_sites": 38,
+        "items": 167,
+        "crop_profiles": 15,
+        "rejoin_revision": 1067,
+        "gold": 85,
+        "hay": 10
+      },
+      {
+        "mode": "maps",
+        "locations": 147,
+        "forage_sites": 38,
+        "items": 371,
+        "crop_profiles": 50,
+        "rejoin_revision": 1068,
+        "gold": 85,
+        "hay": 10
+      },
+      {
+        "mode": "farm",
+        "locations": 147,
+        "forage_sites": 52,
+        "items": 371,
+        "crop_profiles": 50,
+        "rejoin_revision": 1068,
+        "gold": 85,
+        "hay": 10
+      }
+    ]
+  },
+  "coop": {
+    "phases": 12,
+    "nights": 56,
+    "bin_clicks": 16,
+    "flows": 208,
+    "wallet": [
+      {
+        "phase": "spring",
+        "day": 1,
+        "gold": 0
+      },
+      {
+        "phase": "spring-resume",
+        "day": 1,
+        "gold": 0
+      },
+      {
+        "phase": "spring-market",
+        "day": 2,
+        "gold": 195
+      },
+      {
+        "phase": "ranch-funds",
+        "day": 4,
+        "gold": 585
+      },
+      {
+        "phase": "income-0",
+        "day": 29,
+        "gold": 5460
+      },
+      {
+        "phase": "income-1",
+        "day": 50,
+        "gold": 10290
+      },
+      {
+        "phase": "coop-store",
+        "day": 50,
+        "gold": 10290
+      },
+      {
+        "phase": "coop-build",
+        "day": 50,
+        "gold": 1390
+      },
+      {
+        "phase": "coop-ready",
+        "day": 53,
+        "gold": 1390
+      },
+      {
+        "phase": "coop-stock",
+        "day": 53,
+        "gold": 340
+      },
+      {
+        "phase": "coop-care",
+        "day": 57,
+        "gold": 390
+      },
+      {
+        "phase": "coop-confirm",
+        "day": 57,
+        "gold": 390
+      }
+    ],
+    "before_rejoin": 13091,
+    "after_rejoin": 13095,
+    "world_sha256": "b21f90be85a6585b20115093793248c5b3a681d2bbfbfca6e1a4667800844539"
+  },
+  "coop_impaired": {
+    "phases": 12,
+    "nights": 56,
+    "bin_clicks": 16,
+    "flows": 208,
+    "wallet": [
+      {
+        "phase": "spring",
+        "day": 1,
+        "gold": 0
+      },
+      {
+        "phase": "spring-resume",
+        "day": 1,
+        "gold": 0
+      },
+      {
+        "phase": "spring-market",
+        "day": 2,
+        "gold": 195
+      },
+      {
+        "phase": "ranch-funds",
+        "day": 4,
+        "gold": 585
+      },
+      {
+        "phase": "income-0",
+        "day": 29,
+        "gold": 5460
+      },
+      {
+        "phase": "income-1",
+        "day": 50,
+        "gold": 10290
+      },
+      {
+        "phase": "coop-store",
+        "day": 50,
+        "gold": 10290
+      },
+      {
+        "phase": "coop-build",
+        "day": 50,
+        "gold": 1390
+      },
+      {
+        "phase": "coop-ready",
+        "day": 53,
+        "gold": 1390
+      },
+      {
+        "phase": "coop-stock",
+        "day": 53,
+        "gold": 340
+      },
+      {
+        "phase": "coop-care",
+        "day": 57,
+        "gold": 390
+      },
+      {
+        "phase": "coop-confirm",
+        "day": 57,
+        "gold": 390
+      }
+    ],
+    "before_rejoin": 13162,
+    "after_rejoin": 13166,
+    "world_sha256": "8cf3fdc07e6502ed73559a6a2b43c8940f19c982a93561d54abe4d478877f5f8",
+    "reverse_login": true,
+    "network": {
+      "received": 78778,
+      "dropped": 2548,
+      "forwarded": 76230,
+      "duplicates": 3332,
+      "delayed": 4470
+    }
+  }
+}

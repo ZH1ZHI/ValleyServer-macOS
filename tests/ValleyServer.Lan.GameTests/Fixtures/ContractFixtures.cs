@@ -37,7 +37,8 @@ internal static class ContractFixtures
             Write("scene-" + location.Id, LobbyProtocol.ActivateMap(maps with
             {
                 ResumeLocationId = location.Id,
-                Locations = [location]
+                Locations = [location],
+                State = maps.State with { MineTargetHealth = MineSite.At(location.Id)?.StartingHealth }
             }, mineHealth: MineEncounter.MaxHealth));
         foreach (var location in maps.StaticLocations)
         {
@@ -58,7 +59,10 @@ internal static class ContractFixtures
             Locations = [shaft],
             State = maps.State with { MineTargetHealth = 0 }
         }));
-        Write("open-ladder", LobbyProtocol.MineLadder(1));
+        Write("open-ladder", LobbyProtocol.MineLadder(MineSite.First, 1));
+        File.WriteAllLines(Path.Combine(path, "mine-enemies"), MineSite.Floors.Select(s => s.Enemy?.Name ?? ""));
+        File.WriteAllLines(Path.Combine(path, "mine-routes"), MineSite.Floors.Select(s =>
+            FormattableString.Invariant($"{s.Floor} {s.Width} {s.Height} {s.Entrance.X} {s.Entrance.Y} {s.Target.X} {s.Target.Y} {s.Ladder.X} {s.Ladder.Y} {s.Elevator?.X ?? 0} {s.Elevator?.Y ?? 0} {s.StartingHealth}")));
         Write("mine-hit", LobbyProtocol.EncounterUpdate(1));
         Write("mine-defeat", LobbyProtocol.EncounterUpdate(0));
         Write("clock", LobbyProtocol.WorldTime(1, 610));
@@ -87,6 +91,30 @@ internal static class ContractFixtures
     public static void Validate(string path)
     {
         byte[] Read(string name) => File.ReadAllBytes(Path.Combine(path, name));
+        using (var crops = new BinaryReader(File.OpenRead(Path.Combine(path, "plantings"))))
+        {
+            int count = 0;
+            var unsupported = new List<string>();
+            while (crops.BaseStream.Position < crops.BaseStream.Length)
+            {
+                string seed = crops.ReadString();
+                var payload = crops.ReadBytes(crops.ReadInt32());
+                using var wire = new MemoryStream();
+                using var w = new BinaryWriter(wire);
+                var version = new NetVersion(0, 19);
+                version.Write(w);
+                w.Write("StardewValley.Crop");
+                w.Write(payload);
+                var reader = new NetReader(wire.ToArray());
+                var expected = seed switch { "472" => "turnip-seed", "473" => "bean-seed", _ => "seed-" + seed };
+                if (!LobbyProtocol.ReadPlanting(ref reader, version, out string? actual) || actual != expected)
+                    unsupported.Add(seed);
+                count++;
+            }
+            if (unsupported.Count != 0 || count < 50)
+                throw new InvalidDataException($"Client crop profiles {count}, mismatches {string.Join(", ", unsupported)}");
+            Console.WriteLine($"PASS {count} installed client planting profiles, including wild and named seeds");
+        }
         FarmerDelta? Input(string key) => FarmerDelta.ReadFrame(LobbyProtocol.Frame(0, w =>
             { w.Write(1L); w.Write(Read(key)); }, 1), 1, 1);
         if (Input("npc-talk") is not { Resident: { Name: "Pierre", GiftDay: null, Insert: true } } ||

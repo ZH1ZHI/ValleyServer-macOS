@@ -9,10 +9,10 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
 {
     internal static MineAttackDelta? Read(ReadOnlySpan<byte> data, long player, string location, Guid target)
     {
-        if (location is not ("UndergroundMine1" or "UndergroundMine2") ||
+        if (MineSite.At(location) == null ||
             target == default || data.Length > 32768) return null;
         var r = NetReader.Frame(data, 6, player, out _);
-        if (r.Boolean() || r.String(16) != location) return null;
+        if (r.Boolean() || r.String(32) != location) return null;
         var mask = r.Root(66, out var clock);
         if (clock.Client == 0 || !mask.Only(20, 21, 22, 23)) return null;
         bool attack = mask.Has(20), removed = false;
@@ -75,7 +75,7 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
 
     // Damage digits and impact particles share the debris collection with
     // drops. Never treat a visual effect as a grant or accept a client item.
-    private static bool Effects(ref NetReader r, NetVersion clock, out bool redNumber)
+    internal static bool Effects(ref NetReader r, NetVersion clock, out bool redNumber, bool mining = false)
     {
         redNumber = false;
         int edits = r.Count(64);
@@ -88,7 +88,7 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
             if (remove) continue;
             if (r.Version() != default || !r.Match("StardewValley.Debris"u8)) return false;
             int chunks = r.Int32();
-            if (chunks is < 1 or > 32) return false;
+            if (chunks < (mining ? 0 : 1) || chunks > 32) return false;
             for (int j = 0; j < chunks; ++j)
             {
                 if (r.Version() != default || !r.Match("StardewValley.Chunk"u8)) return false;
@@ -98,7 +98,7 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
             int number = r.Int32();
             r.Take(16); r.Single(); r.Boolean();
             int kind = r.Int16();
-            if (kind is not (5 or 7)) return false;
+            if (kind is not (5 or 7) && !(mining && kind is 0 or 4)) return false;
             r.Boolean();
             if (r.Boolean()) r.String(128);
             uint color = r.UInt32();
@@ -107,7 +107,10 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
             if (r.Boolean()) r.String(128);
             if (r.Version() != default || !r.Match(""u8)) return false;
             r.Boolean(); r.Int64(); r.Int64(); r.Boolean();
-            if (r.Boolean()) return false;
+            // A rock swing may locally predict a resource by qualified ID.
+            // Discard it. Only the server's vein definition chooses a reward.
+            if (r.Boolean() && (!mining || kind != 4 || !r.String(96).StartsWith("(O)", StringComparison.Ordinal)))
+                return false;
         }
         int updates = r.Count(64);
         for (int i = 0; i < updates; ++i)

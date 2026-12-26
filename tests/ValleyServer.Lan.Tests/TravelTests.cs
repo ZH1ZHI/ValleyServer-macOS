@@ -94,13 +94,13 @@ internal static class TravelTests
             ["FishShop"] = ("Beach", 5, 9), ["ScienceHouse"] = ("Mountain", 6, 24),
             ["WizardHouse"] = ("Forest", 8, 24),
             ["BoatTunnel"] = ("FishShop", 6, 12),
-            ["AnimalShop"] = ("Forest", 13, 19)
+            ["Greenhouse"] = ("Farm", 10, 22), ["AnimalShop"] = ("Forest", 13, 19)
         };
         foreach (var (name, map) in scenes)
         {
             var routes = Travel.From(name, entry);
             // Mine shafts leave through an interactive ladder, not a walk trigger.
-            if (name is "UndergroundMine1" or "UndergroundMine2")
+            if (MineSite.At(name) != null)
                 Check(routes.Length == 0 && map.Indoors && map.Type == "StardewValley.Locations.MineShaft",
                     "unexpected mine shortcut");
             else Check(routes.Length != 0 && routes.DistinctBy(p => (p.X, p.Y)).Count() == routes.Length, "ambiguous exit");

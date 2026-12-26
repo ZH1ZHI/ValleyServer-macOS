@@ -14,14 +14,15 @@ internal sealed record LocationDelta(uint Host, uint Tick, Position Tile, NetVer
     public static LocationDelta? Read(ReadOnlySpan<byte> data, long player) =>
         ReadBatch(data, player) is [var only] ? only : null;
 
-    public static LocationDelta[]? ReadBatch(ReadOnlySpan<byte> data, long player)
+    public static LocationDelta[]? ReadBatch(ReadOnlySpan<byte> data, long player, string location = "Farm")
     {
         var r = NetReader.Frame(data, 6, player, out _);
-        if (r.Boolean() || !r.Match("Farm"u8)) return null;
-        var fields = r.Root(NetSchema.Farm, out var clock);
+        if (location is not ("Farm" or "Greenhouse") || r.Boolean() || r.String(12) != location) return null;
+        var fields = r.Root(ClientMap.Supported[location].FieldCount, out var clock);
         if (!fields.Has(19) || !fields.Only(19, 21, 22)) return null;
         var changes = ReadEntries(ref r, clock);
-        if (changes == null) return null;
+        if (changes == null || location == "Greenhouse" &&
+            (fields.Has(21) || changes.Any(c => !WarpRequest.InBounds(location, c.Tile)))) return null;
         if (fields.Has(21))
         {
             if (changes is not [{ Action: FarmAction.Till } change] ||
@@ -202,18 +203,18 @@ internal static partial class LobbyProtocol
                 changes.Add(5, w => w.Write(0));
                 value.Write(false);
                 value.Block(changes.Write);
-            }, impact);
+            }, impact, tile.LocationId);
 
     public static byte[] SoilRemoval(SoilTile tile, uint tick, NetVersion version, uint acknowledged) =>
-        FarmTerrain(tick, acknowledged, tile.Position, NetEdit.Remove, version, null);
+        FarmTerrain(tick, acknowledged, tile.Position, NetEdit.Remove, version, null, location: tile.LocationId);
 
     private static byte[] FarmTerrain(uint tick, uint acknowledged, Position tile, NetEdit edit, NetVersion version,
-        Action<BinaryWriter>? write, FarmImpact impact = FarmImpact.None) => Frame(6, w =>
+        Action<BinaryWriter>? write, FarmImpact impact = FarmImpact.None, string location = "Farm") => Frame(6, w =>
     {
-        w.Write(false); w.Write("Farm");
+        w.Write(false); w.Write(location);
         w.Root(new(tick, acknowledged), root =>
         {
-            root.Fields(NetSchema.Farm, impact == FarmImpact.None ? [19] : [19, 22]);
+            root.Fields(ClientMap.Supported[location].FieldCount, impact == FarmImpact.None ? [19] : [19, 22]);
             root.Edit(edit, version, key => { key.Write((float)tile.X); key.Write((float)tile.Y); }, write);
             if (impact == FarmImpact.None) return;
             root.Fields(2, 0);

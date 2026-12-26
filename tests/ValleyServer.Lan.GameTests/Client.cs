@@ -394,7 +394,7 @@ sealed partial class Client : GameComponent
     private static IEnumerable<int> Harvest()
     {
         foreach (var delay in Cultivate(true)) yield return delay;
-        for (int day = 2; day <= 5; day++)
+        for (int day = 2; day <= 11; day++)
         {
             foreach (var delay in GoHome()) yield return delay;
             foreach (var delay in Meet("home-" + day)) yield return delay;
@@ -405,10 +405,10 @@ sealed partial class Client : GameComponent
             var a = Soil(Tile);
             var b = Soil(Tile + Vector2.UnitX);
             Console.WriteLine($"GROW {day} phase={a.crop?.currentPhase.Value},{b.crop?.currentPhase.Value} wet={a.state.Value},{b.state.Value}");
-            Check(a.crop?.currentPhase.Value == (day >= 4 ? 4 : day - 1) &&
-                  b.crop?.currentPhase.Value == (day >= 5 ? 5 : day - 1), "growth " + day);
+            Check(a.crop?.currentPhase.Value == Math.Min(4, day - 1) &&
+                  b.crop?.currentPhase.Value == (day switch { <= 4 => day - 1, <= 6 => 3, <= 10 => 4, _ => 5 }), "growth " + day);
             Check(b.state.Value == 1 && (day != 3 || a.state.Value == 1), "moisture " + day);
-            if (day < 4 && First && a.state.Value == 0)
+            if (day < 5 && First && a.state.Value == 0)
             {
                 Me.CurrentToolIndex = 3;
                 yield return 26;
@@ -416,7 +416,7 @@ sealed partial class Client : GameComponent
             }
             foreach (var delay in Meet("field-" + day)) yield return delay;
             yield return 42;
-            if (day < 4) Check(Soil(Tile).state.Value == 1, "water " + day);
+            if (day < 5) Check(Soil(Tile).state.Value == 1, "water " + day);
         }
 
         var target = First ? Tile : Tile + Vector2.UnitX;
@@ -424,9 +424,9 @@ sealed partial class Client : GameComponent
         foreach (var delay in Meet("picked")) yield return delay;
         yield return 124;
         Console.WriteLine($"HARVEST xp={Me.experiencePoints[0]} turnip={Quantity("(O)24")} beans={Quantity("(O)188")}");
-        Check(Soil(Tile).crop == null && Soil(Tile + Vector2.UnitX).crop?.dayOfCurrentPhase.Value == 2,
+        Check(Soil(Tile).crop == null && Soil(Tile + Vector2.UnitX).crop?.dayOfCurrentPhase.Value == 3,
             "once-only harvest and regrowth");
-        Check(Quantity("(O)24") == (First ? 1 : 0) && Quantity("(O)188") == (First ? 0 : 2) &&
+        Check(Quantity("(O)24") == (First ? 1 : 0) && Quantity("(O)188") == (First ? 0 : 1) &&
               Me.experiencePoints[0] == (First ? 8 : 9), "harvested items and experience");
     }
 

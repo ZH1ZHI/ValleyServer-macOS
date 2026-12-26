@@ -51,7 +51,7 @@ internal sealed partial class LobbyServer
             session.Private?.Backpack is { } pack && pack.ActiveSlot == can &&
             (delta.Slot == null || delta.Slot == can) && can < pack.Slots.Length &&
             pack.Slots[can] is { DefinitionId: "watering-can", Instance.UpgradeLevel: 0 } &&
-            actor.LocationId == "Farm" && session.Destinations["Farm"].WaterSource is { } water)
+            actor.LocationId is "Farm" or "Greenhouse" && session.Destinations[actor.LocationId].WaterSource is { } water)
         {
             // RefillTool validates the server position, selected tool and bag version.
             // The original client predicts 40. Our catalog supplies the actual capacity.

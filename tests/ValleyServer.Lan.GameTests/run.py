@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Optional local Netcode contract tests. Only --windowed starts interactive clients."""
 import argparse
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 import hashlib
 import ipaddress
 import json
@@ -21,9 +21,11 @@ from farm_snapshot import check, read_snapshot
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
-NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers", "workshop",
-                 "rows", "forage", "storage", "legacy", "sign", "field", "rebase", "outdoors", "spring", "woods",
-                 "dock-pair", "sail-pair")
+P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "workshop",
+            "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
+NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
+                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, "rebase", "outdoors",
+                 "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
 DENIED = {**LOCKED, **UNTICKETED}
@@ -55,7 +57,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
-        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Objects.cs",
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
@@ -107,6 +109,15 @@ def network_client(work, log, env, port, options, timeout):
     else:
         print(transcript, end="", flush=True)
     check(client.returncode == 0, f"Network client exited with code {client.returncode}. See {log}")
+    return transcript
+
+
+def lan_p1(work, output, env, endpoint, case):
+    address, port = endpoint
+    check(case in P1_CASES, "Expected one P1 test fixture")
+    transcript = network_client(work, output / "pair.log", env, port, ["lan-p1", case, str(address)], 90)
+    check(any(line.split()[:3] == ["PASS", "LAN", case] for line in transcript.splitlines()),
+          f"{case} did not report its LAN result")
     return transcript
 
 
@@ -197,7 +208,7 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
             timeout += 120
         if case == "construction":
             timeout += 900 if impaired else 300
-        if case in ("dock-repair", "embark"):
+        if case in ("dock-repair", "embark", "coop-store", "coop-ready"):
             timeout += 180  # The shop opens at 09:00.
         if case in ("bus-trip", "desert-harvest"):
             timeout += 210  # Wait until 10:00 on an ordinary service day.
@@ -261,7 +272,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         first = world["Calendar"]["DayId"] - world["Calendar"]["Day"] + 1
         required = forage_journey.FORAGE_IDS[season]
         sites = {(land["Id"], s["Tile"]["X"], s["Tile"]["Y"]): s for land in world["Locations"]
-                 for s in land.get("ForageSites", []) if s.get("Season") is not None and land["Id"] != "Woods"}
+                 for s in land.get("ForageSites", []) if s.get("Season") is not None and land["Id"] not in ("Woods", "Railroad")}
         expected = {key for key, site in sites.items() if site["Season"] == season}
         check(len(sites) == 15 and len(expected) == len(required) and
               {sites[key]["Reward"]["DefinitionId"] for key in expected} == {f"cc-{n}" for n in required},
@@ -320,18 +331,18 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and all(p["ResumeLocationId"] == "Cabin" and p["Passout"] is None
                       and p["Vitals"]["Stamina"] == 270 for p in players.values()), "Forced overnight recovery")
     elif case == "harvest":
-        check(world["Calendar"]["DayId"] == 5 and world["LastSettlement"]["DayId"] == 4, "Four nights")
+        check(world["Calendar"]["DayId"] == 11 and world["LastSettlement"]["DayId"] == 10, "Ten nights")
         conditions_by_day = {}
         for file in save.glob("snapshot-*.json"):
             snapshot = json.loads(file.read_bytes())
             conditions_by_day[snapshot["Calendar"]["DayId"]] = snapshot["Conditions"]
-        for day in range(2, 6):
+        for day in range(2, 12):
             morning(conditions_by_day[day])
         soil = {t["Position"]["X"]: t["Crop"] for t in entities["Soil"] if t["LocationId"] == "Farm"}
-        check(soil[60] is None and soil[61]["LastHarvestDayId"] == 5 and not soil[61]["IsMature"]
+        check(soil[60] is None and soil[61]["LastHarvestDayId"] == 11 and not soil[61]["IsMature"]
               and soil[61]["GrowthDays"] == 0, "Saved regrowth")
         harvests = [f for f in world["ItemFlows"] if f["RuleReference"].startswith("harvest:")]
-        check(len(harvests) == 2 and count("turnip") == [1, 0] and count("bean") == [0, 2]
+        check(len(harvests) == 2 and count("turnip") == [1, 0] and count("bean") == [0, 1]
               and any(s and s["DefinitionId"] == "turnip" and s["Quality"] == 1 for s in bags["player:1"])
               and [players[n]["Skills"]["Farming"]["Experience"] for n in (1, 2)] == [8, 9],
               "Exactly two authorized harvests, silver quality, inventory and farming XP")
@@ -392,9 +403,68 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               for node in nodes)
               and len(world["ItemFlows"]) == 4 and all(f["RuleReference"].startswith("forage:Farm:")
               for f in world["ItemFlows"]), "Forage ledger and daily resources")
+    elif case == "mining":
+        check(world["TeamFlags"]["mine.rock.UndergroundMine4"]["Value"] == "1/3" and not entities["Drops"] and
+              count("ore") == [25, 0] and count("cc-382") == [1, 0] and count("pickaxe") == [1, 0] and
+              players[1]["Skills"]["Mining"]["Experience"] == 8, "pickaxe, copper or coal")
+    elif case == "sword":
+        check(world["TeamFlags"]["mine.target.UndergroundMine101"]["Value"] == "1/0"
+              and count("rusty-sword") == [1, 0] and len(entities["Drops"]) == 1
+              and entities["Drops"][0]["Item"]["DefinitionId"] == "cc-767" and entities["Drops"][0]["Item"]["Quantity"] == 3
+              and players[1]["Skills"]["Combat"]["Experience"] == 10
+              and players[2]["Skills"]["Combat"]["Experience"] == 0, "wrong sword drop or credit")
+    elif case == "combat":
+        check(world["TeamFlags"]["mine.target.UndergroundMine101"]["Value"] == "1/0"
+              and not entities["Drops"] and count("cc-767") == [3, 0]
+              and players[2]["Skills"]["Combat"]["Experience"] == 10
+              and players[1]["Skills"]["Combat"]["Experience"] == 0, "loot or combat XP assigned twice")
+    elif case == "elevator":
+        check(all(p["ResumeLocationId"] == "Mine" and p["Mine"]["ShaftDepth"] == 101
+                  and p["Mine"]["Deepest"] <= 2 for p in players.values()) and not world["Dungeon"]["Bridge"],
+              "elevator visit or generated dungeon leak")
+    elif case == "passive":
+        devices = entities["Objects"]
+        check(len(devices) == 4 and all(x["Machine"]["Cycle"]["Progress"] == 0 for x in devices)
+              and count("bee-house") == [0, 0] and count("lightning-rod") == [0, 0]
+              and count("cc-340") == [1, 0] and count("cc-787") == [0, 1]
+              and sum(1 for f in world["ItemFlows"] if f["RuleReference"].startswith("outdoor:")) == 2,
+              "honey, charge, machine cycle or duplicate claim")
+    elif case == "preserves":
+        check(len(entities["Objects"]) == 2 and all(x["Machine"]["Batch"] is None for x in entities["Objects"])
+              and count("wine-454") == [0, 1] and count("jelly-613") == [1, 0] and count("juice-Broccoli") == [1, 0]
+              and sum(1 for f in world["ItemFlows"] if f["ClosedOperationId"]) == 2, "ingredient or ledger mismatch")
+    elif case == "smelting":
+        machine = entities["Objects"][0]
+        check(machine["ReturnItem"]["DefinitionId"] == "furnace" and machine["Machine"]["Batch"] is None
+              and count("cc-334") == [0, 1] and count("ore") == [0, 0] and count("cc-382") == [0, 0]
+              and sum(1 for f in world["ItemFlows"] if f["RuleReference"].startswith("fuel:")) == 1,
+              "furnace, bar or fuel ledger")
+    elif case == "buy-animal":
+        check(len(entities["Animals"]) == 2 and {a["Stall"] for a in entities["Animals"]} == {0, 1}
+              and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
+    elif case == "ranch":
+        check(len(entities["Buildings"]) == 2 and players[1]["ResumeLocationId"] == "Farm"
+              and players[1]["ResumePosition"]["Y"] == 43.25 and count("cc-176") == [1, 0]
+              and count("cc-178") == [0, 0] and entities["Animals"][0]["Fed"] and entities["Animals"][0]["Petted"]
+              and entities["Animals"][0]["Produce"] is None, "ranch construction, care, egg or warp")
+    elif case == "greenhouse":
+        check(len(entities["Soil"]) == 1 and entities["Soil"][0]["LocationId"] == "Greenhouse"
+              and entities["Soil"][0]["Crop"]["SeedId"] == "seed-802" and count("seed-802") == [0, 0],
+              "greenhouse root or cactus debit")
+    elif case == "woodlot":
+        pine, oak = sorted(entities["Trees"], key=lambda t: t["Position"]["X"])
+        check(pine["SeedId"] == "wild-311" and pine["Tap"]["LastHarvest"] is None
+              and pine["Tap"]["Started"] == world["Calendar"]["DayId"]
+              and oak["SeedId"] == "wild-309" and oak["Stage"] == 0 and count("cc-726") == [1, 0]
+              and count("tapper") == count("wild-309") == [0, 0], "pine tar credit or oak seed debit")
+    elif case == "orchard":
+        trees = sorted(entities["Trees"], key=lambda t: t["Position"]["X"])
+        check(len(trees) == 2 and trees[0]["Fruit"] == 0 and trees[0]["LastShakenDayId"] == 59
+              and trees[1]["Stage"] == 0 and count("cc-613") == [3, 0] and count("sapling-633") == [0, 0]
+              and not entities["Drops"], "orchard ledger, duplicate debris or seed cost")
     elif case == "field":
         soil = entities["Soil"]
-        check(world["Calendar"]["DayId"] == 4 and len(soil) == 3 and
+        check(world["Calendar"]["DayId"] == 5 and len(soil) == 3 and
               all(t["Crop"] is None and t["IsWet"] and t["Fertilizer"]["ItemId"] == "retaining-soil" for t in soil)
               and count("retaining-soil") == [0, 3] and count("turnip-seed") == [10, 7] and count("turnip") == [3, 0]
               and players[1]["Skills"]["Farming"]["Experience"] == 24, "Grouped field and backpack accounting")
@@ -675,7 +745,7 @@ def run(case, work, output, executable):
                 clients[name] = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll"],
                     env=env, cwd=work, stdout=stream, stderr=subprocess.STDOUT)
             wait_for(clients[name], name, f"JOINED {role} ", 90)
-        deadline = time.monotonic() + (200 if case in ("boat-ferry", "boat-repair", "wizard-visit", "intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
+        deadline = time.monotonic() + (460 if case == "harvest" else 200 if case in ("boat-ferry", "boat-repair", "wizard-visit", "intro-complete", "harvest", "travel", "town-tour", "coast", "inland") else 80)
         while any(proc.poll() is None for proc in clients.values()):
             check(server.poll() is None, f"Server stopped. See {log}")
             for name, proc in clients.items():
@@ -702,21 +772,38 @@ def run(case, work, output, executable):
     return validate_world(case, save, logs, initial)
 
 
-def main():
+def private_address(value):
+    address = ipaddress.IPv4Address(value)
+    if not any(address in ipaddress.ip_network(cidr)
+               for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
+        raise argparse.ArgumentTypeError("Use the private IPv4 address of your test server")
+    return address
+
+
+def lan_endpoint(value):
+    host, _, port = value.partition(":")
+    if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        raise argparse.ArgumentTypeError("Use PRIVATE_IP:PORT with a UDP port from 1 to 65535")
+    return private_address(host), int(port)
+
+
+def parse_options(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--continue-journey", type=Path, metavar="EVIDENCE",
                         help="Advance a completed ordinary farm from this runner's local journey directory")
     parser.add_argument("--forage-journey", choices=("spring", "race", "timber", "year", "bus", "pantry", "crops", "crafts",
-                        "fishing", "lake", "ranch", "cart", "minerals", "capital", "center", "island"),
+                        "fishing", "lake", "ranch", "coop", "cart", "minerals", "capital", "center", "island"),
                         help="Start two ordinary farmhands on day 1. The island route covers all six rooms and both trips.")
     parser.add_argument("--npc-network", action="store_true",
                         help="Run a two-peer resident schedule test and restart on temporary loopback ports")
     parser.add_argument("--network", action="store_true",
                         help="Also test two and four headless loopback sessions on temporary ports")
-    parser.add_argument("--lan-four", type=ipaddress.IPv4Address, metavar="PRIVATE_IP",
+    parser.add_argument("--lan-p1", type=lan_endpoint, metavar="PRIVATE_IP:PORT",
+                        help="Join one disposable LAN test fixture selected by --network-case. Modifies that farm.")
+    parser.add_argument("--lan-four", type=private_address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
-    parser.add_argument("--network-case", action="append", choices=NETWORK_CASES,
-                        help="Only run these headless cases and their restart checks. Implies --network")
+    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, "p1"),
+                        help="Select headless cases and their restart checks. Use p1 for all 14 local gameplay cases.")
     parser.add_argument("--impaired", action="store_true",
                         help="Inject per-player delay, loss and duplicates on loopback only. Implies --network")
     parser.add_argument("--days", type=int, help="Run 1 to 1120 nights in the four-player case. Implies --network")
@@ -726,7 +813,14 @@ def main():
     parser.add_argument("--server", type=Path, help="Run the network suite against a published server, or use it with --windowed")
     parser.add_argument("--case", action="append", choices=(*CASES, "locked-travel"),
                         help="Repeat to select cases. locked-travel checks all three exits. intro-probe observes day 5 town entry only")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.lan_p1:
+        if (args.lan_four or args.forage_journey or args.npc_network or args.network or args.impaired or
+                args.windowed or args.server or args.case or args.days is not None or
+                len(args.network_case or []) != 1 or args.network_case[0] not in P1_CASES):
+            parser.error("--lan-p1 requires one P1 --network-case and accepts only --game in addition")
+    elif "p1" in (args.network_case or []):
+        args.network_case = [case for case in NETWORK_CASES if case in P1_CASES or case in args.network_case]
     if args.continue_journey and args.forage_journey not in forage_journey.EXTENSIONS:
         parser.error("--continue-journey requires a longer --forage-journey route")
     if args.forage_journey and (args.npc_network or args.lan_four or args.windowed or args.case or args.network or
@@ -735,22 +829,25 @@ def main():
     if args.npc_network and (args.lan_four or args.windowed or args.case or args.network or
                              args.network_case or args.impaired or args.days is not None):
         parser.error("--npc-network accepts only --game and --server")
-    if args.lan_four:
-        if (args.windowed or args.network or args.network_case or args.impaired or
-                args.days is not None or args.server or args.case):
-            parser.error("--lan-four connects to an existing test host. Only --game can be combined with it.")
-        if not any(args.lan_four in ipaddress.ip_network(cidr)
-                   for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
-            parser.error("--lan-four requires the private IPv4 address of your test server")
+    if args.lan_four and (args.windowed or args.network or args.network_case or args.impaired or
+                          args.days is not None or args.server or args.case):
+        parser.error("--lan-four connects to an existing test host. Only --game can be combined with it.")
     if not args.windowed and args.case:
         parser.error("--case selects the interactive suite. Use --windowed to open game windows.")
     if args.days is not None and (not 1 <= args.days <= 1120 or args.network_case and "four" not in args.network_case):
         parser.error("--days requires 1 to 1120 nights and the four-player case")
-    network = args.network or args.network_case or args.days or args.impaired
-    if network and args.windowed:
+    if (args.network or args.network_case or args.days or args.impaired) and args.windowed:
         parser.error("Headless network options and --windowed are mutually exclusive")
+    return args
+
+
+def main():
+    args = parse_options()
+    network = args.network or args.network_case or args.days or args.impaired
     if not args.windowed:
-        os.nice(10)
+        # Some CI hosts disallow even lowering our own scheduling priority.
+        with suppress(PermissionError):
+            os.nice(10)
     cases = set(args.case or CASES)
     # An observation of host-only story behavior is not a passing story test.
     if not args.case:
@@ -786,7 +883,10 @@ def main():
         work = Path(tmp)
         server = args.server.expanduser().resolve(strict=True) if args.server else None
         stage(args.game.expanduser().resolve(), work, server, args.windowed, lan_only=bool(
-            args.lan_four or args.forage_journey and server))
+            args.lan_four or args.lan_p1 or args.forage_journey and server))
+        if args.lan_p1:
+            lan_p1(work, output, client_environment(work), args.lan_p1, args.network_case[0])
+            return
         if args.forage_journey:
             env = client_environment(work)
 

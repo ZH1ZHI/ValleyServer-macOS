@@ -6,6 +6,9 @@ namespace ValleyServer.Lan;
 // owns a clock. The nested references must point to the advertised building.
 internal readonly record struct FarmScene(Guid? CabinId = null)
 {
+    public const int GlassX = 27, GlassY = 10, GlassWidth = 7, GlassHeight = 6;
+    public static bool HasGreenhouse(EntryMapSnapshot snapshot) =>
+        snapshot.StaticLocations.Any(l => l.Id == "Greenhouse");
     public const int CabinX = 40, CabinY = 20, CabinWidth = 5, CabinHeight = 3;
     public const int DoorX = 2, DoorY = CabinHeight - 1;
     public const int LandingX = 3, LandingY = 11;
@@ -23,6 +26,10 @@ internal readonly record struct FarmScene(Guid? CabinId = null)
             yield return ("Farm", bin);
             yield return ("Farm", bin with { X = bin.X + 1 });
         }
+        if (HasGreenhouse(snapshot))
+            for (int x = GlassX; x < GlassX + GlassWidth; x++)
+                for (int y = GlassY; y < GlassY + GlassHeight; y++)
+                    yield return ("Farm", new(x, y));
         if (!snapshot.Locations.Any(l => l.Id == "Cabin" && l.InstanceId == null)) yield break;
         for (int x = CabinX; x < CabinX + CabinWidth; x++)
             for (int y = CabinY; y < CabinY + CabinHeight; y++)
@@ -64,9 +71,10 @@ internal readonly record struct FarmScene(Guid? CabinId = null)
 
     public string Location => CabinId.HasValue ? "Cabin" : "Farm";
 
-    public static Guid BuildingId(Guid world, bool cabin)
+    public static Guid BuildingId(Guid world, bool cabin) => BuildingId(world, cabin ? "shared-cabin" : "shipping-bin");
+
+    internal static Guid BuildingId(Guid world, string key)
     {
-        string key = cabin ? "shared-cabin" : "shipping-bin";
         return new Guid(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes($"{world:N}/{key}")).AsSpan(0, 16));
     }

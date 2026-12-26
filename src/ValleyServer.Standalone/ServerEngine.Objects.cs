@@ -60,6 +60,10 @@ public sealed partial class ServerEngine
         if (bag.Version == long.MaxValue || _revision == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
 
         var definition = _itemDefinitions[source.DefinitionId];
+        var cycle = definition.Machine is { } device && OutdoorCycle.Supports(device)
+            ? OutdoorCycle.Start(device, _calendar.DayId) : null;
+        if (cycle != null && player.LocationId != "Farm") return Reject(ErrorCode.InvalidLocation);
+        if (cycle != null && !_itemDefinitions.ContainsKey(cycle.ProductId)) return Reject(ErrorCode.InvalidRecipe);
         if (definition.CrabPot && !Fishing.NearWater(_locations[player.LocationId], command.Position)) return Reject(ErrorCode.InvalidWaterSource);
         if (definition.Fixture is { } kind)
         {
@@ -68,7 +72,7 @@ public sealed partial class ServerEngine
         }
         var obj = new WorldObjectState(Guid.NewGuid().ToString("N"), player.LocationId, command.Position,
             source with { Quantity = 1 }) {
-                Machine = definition.Machine.HasValue ? new(true) : null,
+                Machine = definition.Machine.HasValue ? new(true) { Cycle = cycle } : null,
                 Fixture = definition.Fixture is { } fixture ? FixtureState.New(fixture) : null
             };
         var remainder = source.Quantity == 1 ? null : source with { Quantity = source.Quantity - 1 };
@@ -120,7 +124,8 @@ public sealed partial class ServerEngine
         if (obj.LocationId != player.LocationId || !CanReachPosition(player, obj.Position)) return Reject(ErrorCode.OutOfReach);
         var bag = _inventories[InventoryModel.BackpackId(player.PlayerId)];
         if (bag.Version != command.ExpectedBackpackVersion) return Reject(ErrorCode.StaleInventory);
-        if (obj.Machine?.Batch != null || obj.Pot != null || _locks.ContainsKey(new(ResourceKind.Object, obj.Id))) return Reject(ErrorCode.ResourceBusy);
+        if (obj.Machine?.Batch != null || obj.Machine?.Cycle?.Ready == true || obj.Pot != null ||
+            _locks.ContainsKey(new(ResourceKind.Object, obj.Id))) return Reject(ErrorCode.ResourceBusy);
         int slot = command.TargetSlot;
         var error = CheckReturnSlot(bag, slot, obj.ReturnItem);
         if (error != ErrorCode.None) return Reject(error);

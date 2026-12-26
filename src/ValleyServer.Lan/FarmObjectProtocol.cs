@@ -2,12 +2,17 @@ using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
 
-internal enum ObjectAction { Place, Remove, Insert, Collect, OpenGate, CloseGate, Repair, Display }
+internal enum ObjectAction { Place, Remove, Insert, Collect, HarvestHive, OpenGate, CloseGate, Repair, Display }
 
 internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersion Creation,
     ObjectAction Action, string? Item = null, LocationDelta? Dirt = null, DropDelta? Debris = null)
 {
     public ItemHint? Icon { get; init; }
+    public ItemQuality Quality { get; private init; }
+    private string? Rule { get; init; }
+
+    public bool CanInsert(string machine) => Item != null && Workshop.ByItem.TryGetValue(machine, out var plan) &&
+        MachineRecipe.ByInput.TryGetValue((plan.Kind, Item), out var recipe) && (recipe.Rule ?? "Default_Pickled") == Rule;
 
     public static FarmObjectDelta? Read(ReadOnlySpan<byte> data, long player, FarmScene scene = default)
     {
@@ -22,9 +27,16 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
     {
         if (location is "Farm" or "Cabin" || !ClientMap.Supported.TryGetValue(location, out var map)) return null;
         var r = NetReader.Frame(data, 6, player, out _);
-        if (r.Boolean() || r.String(16) != location) return null;
+        if (r.Boolean() || r.String(32) != location) return null;
         var fields = r.Root(map.FieldCount, out var clock);
         return fields.Only(16, 22) ? ReadBody(r, fields, clock, player, location) : null;
+    }
+
+    private static string? ReadMachine(ref NetReader head)
+    {
+        if (head.Int32() != 0 || head.Int32() != -9 || !head.Boolean()) return null;
+        string name = head.String(64);
+        return Workshop.Machines.FirstOrDefault(m => m.Name == name)?.ItemId;
     }
 
     private static FarmObjectDelta? ReadBody(NetReader r, NetMask fields, NetVersion clock,
@@ -40,6 +52,8 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
         if (!r.Valid || creation.Host > clock.Host || creation.Client > clock.Client) return null;
         ObjectAction action;
         string? item = null;
+        string? rule = null;
+        ItemQuality quality = ItemQuality.Normal;
         LocationDelta? till = null;
         DropDelta? debris = null;
         if (operation != NetEdit.Remove && !fields.Only(16, 22)) return null;
@@ -58,15 +72,19 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
             item = type switch
             {
                 "StardewValley.Objects.Sign" => "sign",
-                "StardewValley.Object" => "preserver",
+                "StardewValley.Object" => ReadMachine(ref head),
                 _ => null
             };
             if (item == null) return null;
             using var buffer = new MemoryStream();
             using var w = new BinaryWriter(buffer);
-            LobbyProtocol.WriteObjectAt(w, new("", location, tile, new(item, 1)), player);
+            var placed = new WorldObjectState("", location, tile, new(item, 1));
+            LobbyProtocol.WriteObjectAt(w, placed, player);
             int length = checked((int)buffer.Length);
-            if (!r.Take(length).SequenceEqual(buffer.GetBuffer().AsSpan(0, length)) || r.Count(0) != 0) return null;
+            var empty = r;
+            if (empty.Take(length).SequenceEqual(buffer.GetBuffer().AsSpan(0, length))) r = empty;
+            else if (item != "bee-house" || location != "Farm" || !LobbyProtocol.ReadNewHive(ref r, placed, player)) return null;
+            if (r.Count(0) != 0) return null;
             action = ObjectAction.Place;
         }
         else if (operation == NetEdit.Remove)
@@ -80,7 +98,8 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
             if (fields.Has(21))
             {
                 debris = DropDelta.ReadDebris(ref r, player, clock);
-                if (debris?.Item is not { Quantity: 1, Id: "sign" or "preserver" or "gate" or "fence" }) return null;
+                if (debris?.Item is not { Quantity: 1 } icon || icon.Id is not ("sign" or "gate" or "fence") &&
+                    !Workshop.ByItem.ContainsKey(icon.Id)) return null;
             }
             action = ObjectAction.Remove;
         }
@@ -115,6 +134,15 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
                     !InventoryDelta.ReadRef(ref body, clock, out var empty) || empty != null) return null;
                 action = ObjectAction.Collect;
             }
+            else if (mask.Only(26, 27, 30, 32, 33) && mask.Has(26) && mask.Has(27) && mask.Has(32) && mask.Has(33))
+            {
+                // The vanilla harvest immediately starts its next batch. Ignore
+                // its duration and use the server's season-aware day counter.
+                if (body.Boolean() || body.Boolean() || !InventoryDelta.ReadRef(ref body, clock, out var honey) ||
+                    honey is not { Id: "cc-340", Quantity: 1, Quality: ItemQuality.Normal } ||
+                    !body.Boolean() || body.String(16) != "Default" || body.Int32() <= 0) return null;
+                action = ObjectAction.HarvestHive;
+            }
             else if (mask.Only(30, 31, 32, 33) && mask.Has(31) && mask.Has(32) && mask.Has(33))
             {
                 // Do not adopt the client's predicted output, price, processing time or recipe.
@@ -122,25 +150,30 @@ internal sealed record FarmObjectDelta(NetVersion Clock, Position Tile, NetVersi
                 var predicted = body.Block();
                 var version = predicted.Version();
                 if (version == default || version.Host > clock.Host || version.Client > clock.Client ||
-                    !predicted.Match("StardewValley.Objects.ColoredObject"u8) || predicted.Left is < 100 or > 512 ||
-                    !InventoryDelta.ReadRef(ref body, clock, out var input) || input?.Id != "turnip" ||
-                    !body.Boolean() || !body.Match("Default_Pickled"u8) || body.Int32() <= 0) return null;
+                    predicted.String(64) is not ("StardewValley.Objects.ColoredObject" or "StardewValley.Object") ||
+                    predicted.Left is < 100 or > 512 ||
+                    !InventoryDelta.ReadRef(ref body, clock, out var input) || input == null || !body.Boolean()) return null;
+                rule = body.String(64);
+                if (body.Int32() <= 0 || !MachineRecipe.All.Any(recipe => recipe.InputId == input.Id &&
+                    (recipe.Rule ?? "Default_Pickled") == rule)) return null;
                 action = ObjectAction.Insert;
                 item = input.Id;
+                quality = input.Quality;
             }
             else return null;
             if (!body.End) return null;
         }
         if (fields.Has(22) && !LocationDelta.SkipAudio(ref r)) return null;
-        return r.End ? new(clock, tile, creation, action, item, till, debris) : null;
+        return r.End ? new(clock, tile, creation, action, item, till, debris) { Quality = quality, Rule = rule } : null;
     }
 }
 
 internal static partial class LobbyProtocol
 {
     internal static bool VisibleObject(WorldObjectState obj) => obj.LocationId is "Farm" or "Cabin" &&
-        WarpRequest.InBounds(obj.LocationId, obj.Position) && obj.ReturnItem.DefinitionId is "sign" or "preserver" or "fence" or "gate" &&
-        (obj.Machine?.Batch == null || obj.Machine.Batch.RecipeId == "pickle");
+        WarpRequest.InBounds(obj.LocationId, obj.Position) && (obj.ReturnItem.DefinitionId is "sign" or "fence" or "gate" ||
+            Workshop.ByItem.ContainsKey(obj.ReturnItem.DefinitionId)) &&
+        (obj.Machine?.Batch is not { } batch || Mapped(batch.Input) && Mapped(batch.Output));
 
     internal static int SignType(string? id) => id switch
     {
@@ -158,21 +191,31 @@ internal static partial class LobbyProtocol
         return Mapped(item) ? item : null;
     }
 
-    private static int Minutes(ProcessingBatch? batch) => batch == null ? 0 :
-        checked((int)(batch.FinishStep - batch.StartedStep - batch.CompletedSteps) * 10);
+    private static int Minutes(ProcessingBatch? batch) => batch?.MinutesLeft ?? 0;
 
-    internal static void WriteObjectAt(BinaryWriter w, WorldObjectState obj, long player = 0)
+    // In season the client creates a pending batch directly in the initial
+    // placement, without an enclosing length. Validate it but never import it.
+    internal static bool ReadNewHive(ref NetReader r, WorldObjectState obj, long player)
     {
-        if (obj.Fixture is { Kind: FixtureKind.Gate or FixtureKind.Fence } fixture)
-        {
-            WriteFence(w, obj, fixture);
-            return;
-        }
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        WritePlacedHeader(writer, obj, player, false);
+        int size = checked((int)buffer.Length);
+        if (!r.Take(size).SequenceEqual(buffer.GetBuffer().AsSpan(0, size))) return false;
+        const int wildHoneyLength = 155; // 1.6.15 unqualified parent "-1", no flower
+        var predicted = new NetReader(r.Take(wildHoneyLength));
+        return ReadHint(ref predicted, default, out var honey) &&
+            honey is { Id: "cc-340", Quantity: 1, Quality: ItemQuality.Normal } && r.Int16() == 0 &&
+            r.Boolean() && r.String(16) == "Default" && r.Int32() > 0 &&
+            r.Int32() == (int)obj.Position.X * 64 && r.Int32() == (int)obj.Position.Y * 64 &&
+            r.Int32() == 64 && r.Int32() == 64 && r.Int64() == 0 && r.Valid;
+    }
+
+    private static void WritePlacedHeader(BinaryWriter w, WorldObjectState obj, long player, bool ready)
+    {
         bool sign = obj.ReturnItem.DefinitionId == "sign";
         var info = Objects[obj.ReturnItem.DefinitionId];
         var tile = obj.Position;
-        var batch = obj.Machine?.Batch;
-        bool ready = batch?.Ready == true;
         w.Write((byte)0);
         ItemHeader(w, obj.ReturnItem, sign ? "Objects.Sign" : "Object", info.Category, info.Name,
             info.Index, info.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -182,14 +225,27 @@ internal static partial class LobbyProtocol
         w.Write(0); w.Write(info.Price); w.Write(info.Edibility); w.Write(0);
         w.Write(true); w.Write(true); w.Write(true);
         w.Write(ready); w.Write(ready); Zeros(w, 2);
-        WriteItem(w, batch?.Output, default);
+    }
+
+    internal static void WriteObjectAt(BinaryWriter w, WorldObjectState obj, long player = 0, TapperView? tap = null)
+    {
+        if (obj.Fixture is { Kind: FixtureKind.Gate or FixtureKind.Fence } fixture)
+        {
+            WriteFence(w, obj, fixture);
+            return;
+        }
+        var batch = obj.Machine?.Batch;
+        bool ready = tap?.Ready ?? (obj.Machine?.ReadyOutput != null);
+        WritePlacedHeader(w, obj, player, ready);
+        var tile = obj.Position;
+        WriteItem(w, tap?.Output ?? batch?.Output ?? obj.Machine?.Cycle?.Output, default);
         WriteItem(w, batch?.Input, default);
         if (batch == null) w.Write(false);
-        else Text(w, "Default_Pickled");
-        w.Write(Minutes(batch));
+        else Text(w, MachineRecipe.ById[batch.RecipeId].Rule ?? "Default_Pickled");
+        w.Write(tap?.Minutes ?? Minutes(batch));
         w.Write((int)tile.X * 64); w.Write((int)tile.Y * 64); w.Write(64); w.Write(64);
         Zeros(w, 8);
-        if (sign)
+        if (obj.ReturnItem.DefinitionId == "sign")
         {
             var icon = SignItem(obj.Display);
             WriteItem(w, icon, default);

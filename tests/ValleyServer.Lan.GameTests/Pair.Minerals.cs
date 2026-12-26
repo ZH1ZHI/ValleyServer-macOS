@@ -6,6 +6,200 @@ using StardewValley.Locations;
 
 internal sealed partial class Pair
 {
+    private static string Mining(int port, Pair a, Pair b)
+    {
+        Contracts.PrepareMining();
+        const string map = "UndergroundMine4";
+        a.Join(port, 1, map);
+        b.Join(port, 2, map);
+        a.Peer(2);
+        b.Peer(1);
+        a.Activate();
+        a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!pickaxe"); });
+        a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
+            r.ReadString().Contains("Issued"), "pickaxe command"));
+        a.ReceiveBag();
+        Require(a.Actor.Items[9] is StardewValley.Tools.Pickaxe, "starter tool");
+        a.Actor.Items[10] = a.Actor.Items[9];
+        a.Actor.Items[9] = null;
+        a.SendBag();
+        a.ReceiveBag();
+        Require(a.Actor.Items[10] is StardewValley.Tools.Pickaxe, "pickaxe bag transfer");
+        a.Actor.CurrentToolIndex = 10;
+        a.SendBag();
+        a.ReceiveBag();
+        b.PeerEdit(1);
+        void SendFloor()
+        {
+            a.Send(6, w => { w.Write(false); w.Write(map); a.outside.Write(w); });
+            a.outside.MarkClean();
+            a.outside.TickTree();
+        }
+        foreach (var (x, rock, loot, amount) in new[] { (19, "751", "378", 2), (17, "BasicCoalNode0", "382", 1) })
+        {
+            var tile = new Vector2(x, 7);
+            var node = a.outside.Value.objects[tile];
+            Require(node.ItemId == rock && node.IsBreakableStone() && node.MinutesUntilReady == 1 &&
+                !node.IsSpawnedObject && b.outside.Value.objects.ContainsKey(tile), "wrong ore " + rock);
+            Game1.currentLocation = a.Actor.currentLocation = a.outside.Value;
+            a.Actor.Position = new Vector2(18, 6.25f) * 64;
+            a.Actor.CurrentTool.DoFunction(a.outside.Value, x * 64 + 32, 7 * 64 + 32, 0, a.Actor);
+            Require(!a.outside.Value.objects.ContainsKey(tile), "native swing did not remove stone");
+            SendFloor();
+            a.outside = a.ReceiveMap(false, map);
+            b.ReceiveLocation(b.outside);
+            b.ReceiveLocation(b.outside);
+            foreach (var p in new[] { a, b })
+            {
+                var item = p.outside.Value.debris.Single().item;
+                Require(!p.outside.Value.objects.ContainsKey(tile) &&
+                    item.ItemId == loot && item.Stack == amount, "ore quantity and removal");
+            }
+            a.ReceiveBag();
+            a.outside.Value.debris.Remove(a.outside.Value.debris.Single(d => d.item != null));
+            SendFloor();
+            b.ReceiveLocation(b.outside);
+            a.ReceiveBag();
+            Require(!b.outside.Value.debris.Any(d => d.item != null), "mine debris still occupied");
+        }
+        Require(a.Actor.Items[0].Stack == 25 && a.Actor.Items.Single(item => item?.ItemId == "382").Stack == 1,
+            "copper and coal missing");
+        return "pickaxe, rock removal, ore and coal pickup and peer sync";
+    }
+
+    private static string Sword(int port, Pair a, Pair b)
+    {
+        Contracts.PrepareMining();
+        const string map = "UndergroundMine101";
+        a.Join(port, 1, map);
+        b.Join(port, 2, map);
+        a.Peer(2);
+        b.Peer(1);
+        a.Activate();
+        a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!sword"); });
+        a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
+            r.ReadString().Contains("Issued"), "sword command"));
+        a.ReceiveBag();
+        Require(a.Actor.Items[9]?.QualifiedItemId == "(W)0", "starter sword");
+        (a.Actor.Items[10], a.Actor.Items[9]) = (a.Actor.Items[9], a.Actor.Items[10]);
+        a.SendBag();
+        a.ReceiveBag();
+        a.Actor.CurrentToolIndex = 10;
+        a.SendBag();
+        a.ReceiveBag();
+        b.PeerEdit(1);
+        Require(a.Actor.CurrentTool is StardewValley.Tools.MeleeWeapon && a.Actor.Items[9]?.QualifiedItemId == "(BC)37",
+            "equip sword and retain wood sign");
+        var sword = (StardewValley.Tools.MeleeWeapon)a.Actor.CurrentTool;
+        Require(sword.ItemId == "0" && sword.minDamage.Value == 2 && sword.maxDamage.Value == 5, "sword stats");
+        var shaft = a.outside.Value;
+        Game1.currentLocation = a.Actor.currentLocation = shaft;
+        a.Actor.Position = new Vector2(7, 7.25f) * 64;
+        a.Actor.FacingDirection = 2;
+        // Use the center of the swing. A windowless client has no draw loop
+        // to advance the wielding farmer's animation.
+        a.Actor.FarmerSprite.currentAnimationIndex = 3;
+        sword.lastUser = a.Actor;
+        for (int left = 2; left >= 0; left -= 2)
+        {
+            if (left == 0) System.Threading.Thread.Sleep(550);
+            var bat = (StardewValley.Monsters.Monster)shaft.characters.Single();
+            bat.currentLocation = shaft;
+            bat.invincibleCountdown = 0;
+            sword.DoDamage(shaft, 7 * 64 + 32, 8 * 64 + 32, 2, 1, a.Actor);
+            Require(bat.Health == left + 1, "missing client strike before server correction");
+            a.Send(6, w => { w.Write(false); w.Write(map); a.outside.Write(w); });
+            a.outside.MarkClean();
+            a.outside.TickTree();
+            foreach (var p in new[] { a, b })
+            {
+                p.ReceiveLocation(p.outside);
+                var actors = p.outside.Value.characters;
+                Require(left == 0 ? actors.Count == 0 : ((StardewValley.Monsters.Monster)actors.Single()).Health == left,
+                    "sword damage mismatch");
+            }
+        }
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveLocation(p.outside);
+            p.ReceiveLocation(p.outside);
+            var mine = p.outside.Value;
+            Require(mine.debris.Single(d => d.item != null).item.Stack == 3 &&
+                mine.Map.GetLayer("Buildings").Tiles[8, 8]?.TileIndex == 173, "sword drop and ladder");
+        }
+        return "starter sword, native attacks, shared health and ladder";
+    }
+
+    private static string Combat(int port, Pair a, Pair b)
+    {
+        const string map = "UndergroundMine101";
+        a.Join(port, 1, map);
+        b.Join(port, 2, map);
+        a.Peer(2);
+        b.Peer(1);
+        static void Submit(Pair p)
+        {
+            var root = p.outside;
+            p.Send(6, w => { w.Write(false); w.Write(root.Value.Name); root.Write(w); });
+            root.MarkClean();
+            root.TickTree();
+        }
+        static StardewValley.Monsters.Monster Target(Pair p) =>
+            (StardewValley.Monsters.Monster)p.outside.Value.characters.Single();
+        Require(Target(a).Name == "Lava Bat" && Target(b).Health == 4, "lava encounter");
+        for (int remaining = 3; remaining >= 0; remaining--)
+        {
+            var player = remaining % 2 == 1 ? a : b;
+            var viewer = player == a ? b : a;
+            if (remaining == 1) System.Threading.Thread.Sleep(550);
+            player.Activate();
+            if (remaining > 0) Target(player).Health--;
+            else player.outside.Value.characters.Remove(Target(player));
+            Submit(player);
+            viewer.ReceiveLocation(viewer.outside);
+            if (remaining > 0) Require(Target(viewer).Health == remaining, "peer hit");
+        }
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveLocation(p.outside);
+            p.ReceiveLocation(p.outside);
+            var mine = p.outside.Value;
+            var loot = mine.debris.Single(d => d.item != null).item;
+            Require(mine.characters.Count == 0 && mine.Map.GetLayer("Buildings").Tiles[8, 8]?.TileIndex == 173 &&
+                loot.QualifiedItemId == "(O)767" && loot.Stack == 3, "lava kill, descent and loot");
+        }
+        b.ReceiveBag();
+        a.Activate();
+        a.outside.Value.debris.Remove(a.outside.Value.debris.Single(d => d.item != null));
+        Submit(a);
+        b.ReceiveLocation(b.outside);
+        a.ReceiveBag();
+        Require(!b.outside.Value.debris.Any(d => d.item != null) &&
+            a.Actor.Items.Single(item => item?.QualifiedItemId == "(O)767").Stack == 3, "peer collection");
+        return "deep combat, progression, bat wings and collection by the other player";
+    }
+
+    private static string Elevator(int port, Pair a, Pair b)
+    {
+        a.Join(port, 1, "Mine");
+        b.Join(port, 2, "Mine");
+        a.Peer(2);
+        b.Peer(1);
+        Require(a.Actor.deepestMineLevel == 100 && b.Actor.deepestMineLevel == 0 &&
+            a.world.Value.LowestMineLevel == 100 && b.world.Value.LowestMineLevel == 100, "elevator availability");
+        var walk = new ForageWalk(a, b, a.outside.Value);
+        walk.Go("UndergroundMine100");
+        foreach (var peer in new[] { a, b })
+            Require(peer.outside.Value is StardewValley.Locations.MineShaft floor &&
+                floor.mineLevel == 100 && floor.characters.Count == 0 &&
+                floor.tileBeneathElevator == new Vector2(12, 10), "lift landing");
+        walk.Go("UndergroundMine101");
+        foreach (var peer in new[] { a, b })
+            Require(peer.outside.Value.characters.Count == 1 && peer.Actor.deepestMineLevel == 101, "shaft progress");
+        walk.Go("Mine");
+        return "team elevator, rest floor, three-digit descent and return";
+    }
+
     private sealed partial class ForageWalk
     {
         private static readonly Stop[] MineralsRoute =

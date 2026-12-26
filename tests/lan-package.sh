@@ -13,8 +13,21 @@ ditto -x -k "dist/$name.zip" "$trial/unpacked"
 release="$trial/unpacked/$name"
 test -s "$release/licenses/dotnet.txt"
 test -s "$release/licenses/dotnet-third-party.txt"
+test -s "$release/p1-gameplay.md"
+grep -Fq '(p1-gameplay.md#en)' "$release/README.md"
+grep -Fq '(p1-gameplay.md#zh)' "$release/README.md"
+grep -Fq "!pickup X Y" "$release/p1-gameplay.md"
+grep -Fq -- './start.sh --bind ' "$release/p1-gameplay.md"
+grep -Fq '127.0.0.1' "$release/p1-gameplay.md"
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动独立服.command" --help
 env -i HOME="$trial" PATH=/usr/bin:/bin "$release/启动场景测试.command" --help
 test ! -e "$release/scene-test-data"
 test ! -e "$release/lan-data"
 echo "PASS clean-cache build and extracted LAN launcher"
+
+# Exercise the extracted host and its CLI with no SDK on PATH. Pointing the
+# .NET fallback at a missing file also guards against a false positive on CI.
+dotnet publish tests/ValleyServer.Lan.Tests -c Release -r osx-arm64 --self-contained true -o "$trial/harness"
+env -i HOME="$trial" PATH=/usr/bin:/bin DOTNET_HOST_PATH="$trial/no-dotnet" \
+    VALLEY_SERVER_EXECUTABLE="$release/app/ValleyServer.Lan" \
+    "$trial/harness/ValleyServer.Lan.Tests" --persistence
