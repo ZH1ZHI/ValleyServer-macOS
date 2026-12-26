@@ -251,6 +251,9 @@ internal sealed partial class Pair : IDisposable
             "orchard" => Orchard,
             "woodlot" => Woodlot,
             "greenhouse" => Greenhouse,
+            "ranch-supplies" => RanchSupplies,
+            "ranch-supplies-resume" => RanchSuppliesResume,
+            "ranch-supplies-dawn" => RanchSuppliesDawn,
             "barn-tools" => BarnTools,
             "barn-tools-resume" => BarnToolsResume,
             "ranch" => Ranch,
@@ -910,7 +913,7 @@ internal sealed partial class Pair : IDisposable
     private static void Settle(Pair[] players, Vector2? tile, bool payouts, int extraObjects = 0, int day = 2,
         bool sharedBin = false, bool morningSoil = false)
     {
-        bool cartReset = CartRows(players[0]) > 0;
+        var stockReset = players.Where(p => StockRows(p).Count() > 0).ToHashSet();
         Vote(players, "sleep");
         foreach (var p in players)
         {
@@ -959,7 +962,7 @@ internal sealed partial class Pair : IDisposable
             if (tile.HasValue) p.ReceiveFarm();
             for (int i = 0; i < extraObjects; i++) p.ReceiveFarm();
             p.ReceiveBag(morningSoil);
-            if (payouts || cartReset) p.Expect(13, -2, p.team.Read);
+            if (payouts || stockReset.Contains(p)) p.Expect(13, -2, p.team.Read);
             foreach (var other in players.Where(other => other != p)) p.PeerEdit(other.id);
             for (int i = 0; i < 20; i++) { p.team.TickTree(); p.host.TickTree(); p.world.TickTree(); }
             Require(p.Actor.Stamina == 270 && p.host.Value.stats.DaysPlayed == day, "morning " + day);

@@ -470,6 +470,26 @@ if (args[0] == "smelting")
             { Slots = bag.Slots.SetItem(1, new("stone", 25)).SetItem(9, new("ore", 25)).SetItem(10, new("cc-382", 1)) })
     }};
 }
+if (args[0] == "ranch-supplies")
+{
+    var date = new Calendar(1, 0, 4, 900);
+    world = world with
+    {
+        Revision = 200,
+        Calendar = date, Conditions = DailyConditions.Create(id, 4), Shop = ShopState.Fresh(4),
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 12000) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "ScienceHouse", ResumePosition = new(7 + p.Id, 20.25) }).ToImmutableArray(),
+        Entities = world.Entities! with
+        {
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
+            Inventories = world.Entities.Inventories.Select(b => b with
+            {
+                Slots = b.Slots.Select((s, i) => i >= (b.Id == "player:1" ? 5 : 9) ? null : s).ToImmutableArray()
+            }).ToImmutableArray()
+        }
+    };
+}
 if (args[0] == "barn-tools")
 {
     var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),

@@ -21,11 +21,11 @@ class P1NetworkTests(unittest.TestCase):
 
     def test_ranch_selection_and_lan_restart_are_explicit(self):
         selected = run.parse_options(["--network-case", "ranch-controls", "--network-case", "ranch"])
-        self.assertEqual(selected.network_case, ["ranch", "buy-animal", "barn-tools"])
+        self.assertEqual(selected.network_case, ["ranch", "buy-animal", "barn-tools", "ranch-supplies"])
         combined = run.parse_options(["--network-case", "ranch-controls", "--network-case", "p1"])
-        self.assertCountEqual(combined.network_case, (*run.P1_CASES, "barn-tools"))
+        self.assertCountEqual(combined.network_case, (*run.P1_CASES, "barn-tools", "ranch-supplies"))
         endpoint = ["--lan-p1", "10.0.0.10:24761", "--network-case"]
-        for case in ("ranch-resume", "barn-tools", "barn-tools-resume"):
+        for case in ("ranch-resume", "barn-tools", "barn-tools-resume", "ranch-supplies", "ranch-supplies-resume"):
             self.assertEqual(run.parse_options([*endpoint, case]).network_case, [case])
         for options in (["--network-case", "barn-tools-resume"], [*endpoint, "ranch-controls"]):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):

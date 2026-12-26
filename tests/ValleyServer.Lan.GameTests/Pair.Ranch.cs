@@ -7,6 +7,71 @@ using StardewValley.Tools;
 
 internal sealed partial class Pair
 {
+    private static string RanchSupplies(int port, Pair a, Pair b)
+    {
+        a.Join(port, 1, "ScienceHouse");
+        b.Join(port, 2, "ScienceHouse");
+        b.Peer(1);
+        a.Peer(2);
+        new ForageWalk(a, b, a.outside.Value).BuyRanchSupplies();
+        CheckSupplies(a, b);
+        return "Robin and Marnie, two buyers sharing gold across five menu orders";
+    }
+
+    private static string RanchSuppliesResume(int port, Pair a, Pair b)
+    {
+        b.Join(port, 2, "AnimalShop");
+        a.Join(port, 1, "AnimalShop");
+        b.Peer(1);
+        a.Peer(2);
+        CheckSupplies(a, b);
+        return "reverse rejoin with the same tools, materials and shared balance";
+    }
+
+    private static string RanchSuppliesDawn(int port, Pair a, Pair b)
+    {
+        RanchSuppliesResume(port, a, b);
+        var walk = new ForageWalk(a, b, a.outside.Value);
+        walk.Go("Forest");
+        walk.Go("Farm");
+        walk.Go("Cabin");
+        walk.Rest();
+        Require(!StockRows(a).Any() && !StockRows(b).Any() && b.Actor.Items[9] is MilkPail &&
+            b.Actor.Items[10] is Shears && a.team.Value.money.Value == 4850 && b.team.Value.money.Value == 4850,
+            "personal stock did not reset at dawn");
+        return "personal stock cleared at dawn without changing tools or money";
+    }
+
+    private static void CheckSupplies(Pair a, Pair b)
+    {
+        var shelf = StockRows(b);
+        Require(!StockRows(a).Any() && shelf.Count() == 2 &&
+            shelf["AnimalShop/2/(T)MilkPail"] == 0 && shelf["AnimalShop/2/(T)Shears"] == 0,
+            "per-buyer tool stock");
+        Require(a.team.Value.money.Value == 4850 && b.team.Value.money.Value == 4850 &&
+            a.Actor.Items.Where(i => i?.ItemId == "388").Select(i => i.Stack).SequenceEqual(new[] { 99, 99, 99, 13 }) &&
+            a.Actor.Items.Where(i => i?.ItemId == "390").Select(i => i.Stack).SequenceEqual(new[] { 99, 1 }) &&
+            b.Actor.Items[9] is MilkPail && b.Actor.Items[10] is Shears && b.Actor.Items[11].ItemId == "178" &&
+            b.Actor.Items[11].Stack == 5, "settled ranch purchases");
+    }
+
+    private sealed partial class ForageWalk
+    {
+        internal void BuyRanchSupplies()
+        {
+            Buy(a, 0, "388", 10, 300);
+            Buy(a, 1, "390", 20, 95);
+            Go("Mountain");
+            Go("Backwoods");
+            Go("Farm");
+            Go("Forest");
+            Go("AnimalShop");
+            Buy(b, 9, "(T)MilkPail", 1000);
+            Buy(b, 10, "(T)Shears", 1000);
+            Buy(b, 11, "178", 50, 5);
+        }
+    }
+
     private static string BarnTools(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);

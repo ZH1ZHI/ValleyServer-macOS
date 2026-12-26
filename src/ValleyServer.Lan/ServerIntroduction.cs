@@ -57,10 +57,10 @@ internal static partial class LobbyProtocol
         ObjectList(w, "StardewValley.Minigames.NetLeaderboardsEntry");
         w.Write(10); // leaderboard capacity
         w.Write(0); // cellars
-        w.Write(state.Cart.Length);
-        foreach (var item in state.Cart)
+        w.Write(state.Cart.Length + state.PurchasedRanchTools.Length);
+        foreach (var item in ShopStockBook.Rows(state.PlayerId, state.Cart, state.PurchasedRanchTools))
         {
-            w.Write(CartDelta.Key(item.Shelf));
+            w.Write(item.Key);
             w.Write((byte)0);
             w.Write(item.Remaining);
         }

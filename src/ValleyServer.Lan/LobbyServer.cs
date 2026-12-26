@@ -423,7 +423,7 @@ internal sealed partial class LobbyServer
         session.Conditions = snapshot.State.Conditions;
         session.Date = snapshot.State.Calendar;
         session.WorldId = snapshot.WorldId;
-        session.Cart.Install(snapshot.State.Cart);
+        session.Stock.Install(snapshot.State);
         session.Farm.Reset(snapshot);
         if (!Ranch.FarmRoot(viewer.LocationId))
         {

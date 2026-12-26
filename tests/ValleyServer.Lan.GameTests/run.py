@@ -23,11 +23,13 @@ ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
-RANCH_CASES = ("ranch", "buy-animal", "barn-tools")
-LAN_RESUME = ("ranch-resume", "barn-tools-resume")
+RANCH_EXTRA = ("barn-tools", "ranch-supplies")
+RANCH_CASES = ("ranch", "buy-animal", *RANCH_EXTRA)
+RANCH_RESTARTS = ("ranch", *RANCH_EXTRA)
+LAN_RESUME = tuple(case + "-resume" for case in RANCH_RESTARTS)
 LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_RESUME))
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
-                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, "barn-tools", "rebase", "outdoors",
+                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -149,11 +151,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods", "ranch", "barn-tools"):
+        if case not in ("pair", "craft", "resident", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
-        before = read_snapshot(saved) if case in ("four", "spring", "woods", "ranch", "barn-tools") else None
+        before = read_snapshot(saved) if case in ("four", "spring", "woods", *RANCH_RESTARTS) else None
         (output / resume).mkdir()
         restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
@@ -165,6 +167,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
             changed = sorted(key for key in before.keys() | after.keys()
                              if key not in before or key not in after or before[key] != after[key])
             check(not changed, f"{case} restart changed saved data: {changed}")
+        if case == "ranch-supplies":
+            morning = output / "ranch-supplies-dawn"
+            morning.mkdir()
+            refreshed = network_pair(work, morning, fixtures, server, env, morning.name, saved, impaired=impaired)
+            check(refreshed == created, "Next-day stock used another farm")
         if case == "spring":
             market = output / "spring-market"
             market.mkdir()
@@ -445,6 +452,23 @@ def validate_world(case, save, logs, initial=None, *, days=1):
     elif case == "buy-animal":
         check(len(entities["Animals"]) == 2 and {a["Stall"] for a in entities["Animals"]} == {0, 1}
               and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
+    elif case == "ranch-supplies-dawn":
+        check(world["Calendar"]["DayId"] == 5 and world["Shop"]["DayId"] == 5 and
+              not world["Shop"]["Purchases"] and count("milk-pail") == count("shears") == [0, 1] and
+              count("cc-178") == [0, 5] and len(world["ItemFlows"]) == 9 and world["Wallet"]["Gold"] == {"0": 4850},
+              "tool limits, inventory or wallet after overnight settlement")
+    elif case in ("ranch-supplies", "ranch-supplies-resume"):
+        purchases = [(p["PlayerId"], p["ItemId"], p["Quantity"]) for p in world["Shop"]["Purchases"]]
+        check(purchases == [(1, "wood", 300), (1, "stone", 95), (2, "milk-pail", 1), (2, "shears", 1),
+                            (2, "cc-178", 5)] and world["Wallet"]["Gold"] == {"0": 4850}
+              and world["Wallet"]["Version"] == 6 and count("wood") == [310, 10] and count("stone") == [100, 5]
+              and count("milk-pail") == count("shears") == [0, 1] and count("cc-178") == [0, 5]
+              and all(p["ResumeLocationId"] == "AnimalShop" for p in players.values()),
+              "carpenter or ranch counter, buyer, quantity, balance or extra purchase")
+        flows = world["ItemFlows"]
+        check(len(flows) == 9 and len({f["Retail"]["Id"] for f in flows}) == 5 and
+              sum(f["Retail"]["UnitPrice"] * f["Item"]["Quantity"] for f in flows) == 7150,
+              "purchase split, duplicate receipt or total")
     elif case in ("barn-tools", "barn-tools-resume"):
         expected = {"cc-186": 2, "cc-440": 1, "cc-436": 3}
         check(len(entities["Animals"]) == 3 and all(a["OwnerId"] == 2 and a["Produce"] is None

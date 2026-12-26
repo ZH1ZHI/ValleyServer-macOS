@@ -59,6 +59,7 @@ if (args is ["--p1"])
     await RanchBuildTests.Run();
     await HerdTests.Run();
     await RanchInputTests.Run();
+    await RanchStockTests.Run();
     await WorkshopProtocolTests.Run();
     await RunMines();
     return;
@@ -134,6 +135,7 @@ await GreenhouseTests.Run();
 await RanchBuildTests.Run();
 await HerdTests.Run();
 await RanchInputTests.Run();
+await RanchStockTests.Run();
 await WorkshopProtocolTests.Run();
 await ShaftTests.Run();
 ChestBatchTests.Run();

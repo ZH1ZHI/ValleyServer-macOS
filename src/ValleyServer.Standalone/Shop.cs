@@ -60,6 +60,15 @@ public sealed record ShopState(long DayId, [property: JsonRequired] long Version
     public int Allowance(ShopOffer offer, long playerId) => offer.PerPlayer -
         Purchases.Where(p => p.PlayerId == playerId && p.ItemId == offer.ItemId).Sum(p => p.Quantity);
 
+    // The purchase ledger resets at dawn. Moving a tool out of a player's
+    // backpack must not restore that player's stock for the same day.
+    internal ImmutableArray<string> RanchToolsFor(long playerId)
+    {
+        if (Purchases.IsEmpty) return [];
+        return Purchases.Where(p => p.PlayerId == playerId && p.ItemId is "milk-pail" or "shears")
+            .Select(p => p.ItemId).ToImmutableArray();
+    }
+
     internal static string Source(ShopOffer offer, long dayId) =>
         FormattableString.Invariant($"shop:{dayId}:{offer.ItemId}");
 
