@@ -9,7 +9,7 @@ public sealed partial class ServerEngine
 
     private static ResourceKey BuildingLock(Guid id) => new(ResourceKind.Building, id.ToString("N"));
 
-    private static bool NearBuilding(OnlinePlayer actor, BuildingState b) =>
+    public static bool NearBuilding(OnlinePlayer actor, BuildingState b) =>
         actor.LocationId == "Farm" && b.Site().Any(p => CanReachPosition(actor, p));
 
     private void ReserveSite(BuildingState b, bool reserve)

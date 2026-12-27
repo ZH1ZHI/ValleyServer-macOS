@@ -62,6 +62,10 @@
 2. 在柜台选择「建造农场建筑」，切换到鸡舍或畜棚蓝图并在农场预览中选址。升级时选择对应的大型或豪华蓝图，再点原建筑。当前仅支持这两类建筑的三个等级。服务端核对费用、材料和位置后才下单。可以用 `!ranch` 确认工期。也可在柜台使用 `!build coop 60 40`、`!build barn 60 40` 或 `!upgrade 60 40`。
 3. 完工后，周三至周日 09:00 至 16:00 前到牧场 (12, 15)。选择购买动物，在农场预览中点有空位的鸡舍或畜棚，填入本场未用的名字，再确认。名字最多 24 个字符，可用中文、字母、数字、空格和常用连接符。买鸡和牛时毛色由客户端决定。用 `!animals` 在舍内确认登记结果，也可在牧场柜台用 `!animal chicken 60 40` 买白鸡。在玛妮的物资菜单买干草（50g）、奶桶或剪刀（各 1,000g）。两种工具每人每天各限购一件，重登不重置。也可用 `!buy 178 5`、`!buy pail 1`、`!buy shears 1`。
 
+**搬迁和拆除**　用 `!ranch` 查看建筑左上角坐标，站到建筑旁，在公共聊天输入 `!ranch move 60 40 59 40` 可把建筑向左移一格。室内的动物、未拾的蛋和食槽随建筑一起保留。施工中、有人在屋里、动物尚在室外或目标地块被占用时不能搬迁。
+
+仅空建筑可拆。`!ranch demolish 60 44` 会私发完整的确认指令。确认坐标后，在 30 秒内原样输入一次。再次请求、换图或建筑版本变化会使原确认失效。**拆除不退款、不返材料。** 这些操作使用聊天指令，输入 `!help layout` 可查看格式。
+
 **日常照料可以直接操作。** 走近目标，在原版客户端按下表操作。想用指令时，先在舍内输入 `!animals` 查看编号与栏位，再将 ID 换成动物编号。
 
 | 目标 | 原版操作 | 备用指令 |
@@ -217,6 +221,10 @@ The server receives changed tiles. If any extend beyond ordinary reach, all must
 1. Visit Robin at (8, 19) from 09:00 until 17:00, except Tuesdays. Buy wood and stone from the shop menu. The host splits large orders into stacks of up to 99 and declines the whole order without charging if it will not fit. Chat alternatives include `!buy 388 10` and `!buy 390 10`.
 2. Choose **Construct Farm Buildings**, select a coop or barn and pick a clear site on the farm preview. To upgrade, choose the matching Big or Deluxe blueprint and click the existing building. Only these two building types and their three tiers are supported. The host checks the price, materials and site before accepting the order. Use `!ranch` to check progress. The counter also accepts `!build coop 60 40`, `!build barn 60 40` and `!upgrade 60 40`.
 3. Once construction finishes, visit Marnie at (12, 15) Wednesday through Sunday from 09:00 until 16:00. Select **Purchase Animals**, choose a suitable building with space, then enter a unique name. Names can contain up to 24 characters, including Chinese characters, letters, numbers, spaces and common separators. The client selects the color of chickens and cows. Use `!animals` inside the building to check the roster. The ranch counter also accepts `!animal chicken 60 40` for a white chicken. Open Supplies for hay (50g), a Milk Pail or Shears (1,000g each). Each player can buy one of each tool per day. Reconnecting preserves that limit. The commands `!buy 178 5`, `!buy pail 1` and `!buy shears 1` also work.
+
+**Move or remove a building.** Read its top-left coordinates with `!ranch` and stand beside it. In public chat, `!ranch move 60 40 59 40` moves the building one tile left. Indoor animals, uncollected eggs and trough contents move with it. Wait until construction has finished, all players are out, the animals have returned and the destination is clear.
+
+Only empty buildings can be removed. Send `!ranch demolish 60 44`, check the coordinates and enter the complete confirmation command from the private reply within 30 seconds. A new request, map change or building revision invalidates the old code. **There is no refund of money or materials.** Use `!help layout` for these chat controls.
 
 **Use the vanilla controls for daily care.** Stand near the target. For chat alternatives, run `!animals` indoors to find the animal ID and stall.
 

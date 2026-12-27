@@ -14,7 +14,7 @@ internal sealed partial class LobbyServer
             return await ApplyHerdChatAsync(connection, session, actor, args);
         if (verb is not ("!build" or "!upgrade" or "!ranch")) return false;
         if (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId) is not { } maps) return true;
-        if (verb == "!ranch")
+        if (verb == "!ranch" && args.Length == 1)
         {
             if (maps.Ranches.Length == 0) return Reply("Visit the carpenter. !build coop X Y or !build barn X Y");
             foreach (var house in maps.Ranches)
@@ -23,8 +23,10 @@ internal sealed partial class LobbyServer
             return true;
         }
         if (!CanExchange(session) || session.Sale != null || session.Construction != null ||
+            session.Livestock != null || session.Smith != null ||
             await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is not { } owner)
             return Reply("Finish your current transaction first.");
+        if (verb == "!ranch") return Reply(await EditRanchAsync(session, actor, maps, args));
         if (args.Length != (verb == "!build" ? 4 : 3) || !Number(args[^2], out int x) || !Number(args[^1], out int y))
             return Reply("Use !build coop X Y, !build barn X Y or !upgrade X Y at the carpenter.");
         var origin = new Position(x, y);
@@ -41,6 +43,52 @@ internal sealed partial class LobbyServer
             Send(connection, LobbyProtocol.Notice(actor.PlayerId, message));
             return true;
         }
+    }
+
+    private sealed record Demolition(Guid Building, long Version, long Epoch, long Day, long Started, string Code);
+
+    private async Task<string> EditRanchAsync(PeerSession session, OnlinePlayer actor, EntryMapSnapshot maps, string[] args)
+    {
+        const string help = "By the building / 在建筑旁 · !ranch move X Y NEW_X NEW_Y · !ranch demolish X Y";
+        const string expired = "Invalid confirmation / 确认已失效 · !ranch demolish X Y";
+        var pending = session.PendingRemoval;
+        session.PendingRemoval = null;
+        bool move = args[1] == "move";
+        if ((move ? args.Length != 6 : args[1] != "demolish" || args.Length is not (4 or 5)) ||
+            !Number(args[2], out int x) || !Number(args[3], out int y)) return help;
+        var house = maps.Ranches.FirstOrDefault(b => b.Origin == new Position(x, y));
+        if (house == null) return "No building there / 没找到建筑 · !ranch";
+        if (!ServerEngine.NearBuilding(actor, house)) return "OutOfReach · Stand beside it / 请靠近建筑";
+        if (house.Project != null) return "ResourceBusy · Under construction / 施工中";
+        BuildingCommand command;
+        if (move)
+        {
+            if (!Number(args[4], out int left) || !Number(args[5], out int top)) return help;
+            var target = new Position(left, top);
+            if ((house with { Origin = target }).Site().Any(tile => session.Farm.Blocked("Farm", tile)))
+                return "PositionBlocked · Reserved tile / 保留地块";
+            command = new MoveBuilding(session.Id, house.Id, house.Version, actor.MovementEpoch, target);
+        }
+        else
+        {
+            if (maps.Herd.Any(a => a.HomeId == house.Id)) return "ResourceBusy · Animals live here / 舍内有动物";
+            long now = tradeClock.ElapsedMilliseconds;
+            if (args.Length == 4)
+            {
+                string code = Guid.NewGuid().ToString("N")[..8];
+                session.PendingRemoval = new(house.Id, house.Version, actor.MovementEpoch, session.Date.DayId, now, code);
+                return $"Demolish {house.Kind}, no refund / 拆除不退款 · 30s · !ranch demolish {x} {y} {code}";
+            }
+            if (pending == null || pending.Code != args[4] || pending.Building != house.Id ||
+                pending.Version != house.Version || pending.Epoch != actor.MovementEpoch ||
+                pending.Day != session.Date.DayId || now - pending.Started >= 30000) return expired;
+            command = new DemolishBuilding(session.Id, house.Id, pending.Version, pending.Epoch);
+        }
+        var result = await engine.ExecuteAsync(command);
+        if (result.Kind == ResultKind.NoChange) return "Site unchanged / 位置未变";
+        if (result.Kind != ResultKind.Applied) return $"Ranch / 牧场 · {result.Error}";
+        checkpoints?.Request(move ? "building moved" : "building demolished");
+        return move ? $"Moved / 已搬迁 · {args[4]} {args[5]}" : "Demolished / 已拆除";
     }
 
     private async Task<CommandResult> OrderConstructionAsync(PeerSession session, OnlinePlayer actor,

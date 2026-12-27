@@ -620,7 +620,7 @@ if (args[0] == "barn-tools")
         }
     };
 }
-if (args[0] is "pasture" or "ranch" or "buy-animal" or "menu-chicken" or "animal-separate" or "animal-race")
+if (args[0] is "layout" or "pasture" or "ranch" or "buy-animal" or "menu-chicken" or "animal-separate" or "animal-race")
 {
     var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
         BuildingKind.Coop, new(60, 40), 1, 1, null) { AnimalDoorOpen = true };
@@ -647,6 +647,16 @@ if (args[0] is "pasture" or "ranch" or "buy-animal" or "menu-chicken" or "animal
                     .SetItem(9, new("shears", 1, Instance: new(Guid.NewGuid()))).SetItem(10, new("cc-178", 1)).SetItem(11, null)
             })
         }
+    };
+}
+if (args[0] == "layout")
+{
+    var empty = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
+        BuildingKind.LivestockBarn, new(60, 44), 1, 1, null);
+    world = world with
+    {
+        Locations = world.Locations.Add(new LocationDefinition(empty.RoomId!, 18, 15, false, empty.Id) { BuildingId = empty.Id }),
+        Entities = world.Entities! with { Buildings = [world.Entities.Buildings[0] with { AnimalDoorOpen = false }, empty] }
     };
 }
 if (args[0] == "pasture")

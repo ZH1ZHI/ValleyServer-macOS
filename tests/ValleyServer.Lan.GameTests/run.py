@@ -28,7 +28,7 @@ LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu
                    "menu-pig", "animal-separate", "animal-race")
 MENU_CASES = ("carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
               "deluxe-coop", "deluxe-barn", *LIVESTOCK_CASES)
-RANCH_EXTRA = ("barn-tools", "ranch-supplies")
+RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout")
 RANCH_CASES = ("ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", *RANCH_EXTRA)
 RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken")
 # These stages require the saved world from their base case. Only LAN
@@ -562,6 +562,16 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and count("cc-178") == [1, 0] and world["Calendar"]["TimeOfDay"] >= 1710
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [5, 0],
               "outdoor grazing must preserve the egg and hay and award only one pet")
+    elif case in ("layout", "layout-resume"):
+        house, = entities["Buildings"]
+        hen, = entities["Animals"]
+        check((house["Origin"]["X"], house["Origin"]["Y"]) == (59, 40) and house["Version"] == 2 and
+              (house["Entrance"]["X"], house["Entrance"]["Y"]) == (60, 43) and
+              players[1]["ResumeLocationId"] == "Farm" and players[1]["ResumePosition"]["X"] == 60 and
+              house["Id"] == hen["HomeId"] and hen["Produce"]["Item"]["DefinitionId"] == "cc-176" and
+              {loc["Id"] for loc in world["Locations"] if loc["Id"].startswith("room-")} ==
+              {"room-00000000000000000000000000000171"} and not world["ItemFlows"],
+              "relocation lost the hen or egg, generated a refund or kept an empty barn")
     elif case in ("ranch", "ranch-resume"):
         check(len(entities["Buildings"]) == 2 and players[1]["ResumeLocationId"] == "Farm"
               and players[1]["ResumePosition"]["Y"] == 43.25 and sorted(count("cc-176")) == [0, 1]

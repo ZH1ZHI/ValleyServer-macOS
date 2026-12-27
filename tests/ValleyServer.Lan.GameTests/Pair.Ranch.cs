@@ -213,6 +213,58 @@ internal sealed partial class Pair
             animal.wasPet.Value, "pet at animal cursor position");
     }
 
+    private static string RanchLayout(int port, Pair a, Pair b, bool resume)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        (resume ? b : a).Join(port, resume ? 2 : 1);
+        (resume ? a : b).Join(port, resume ? 1 : 2);
+        a.Peer(2);
+        b.Peer(1);
+        const string name = "room-00000000000000000000000000000171";
+        if (!resume)
+        {
+            a.Board("!ranch demolish 60 40", "ResourceBusy");
+            a.Send(5, w => { w.Write((short)3); w.Write((short)8); w.Write(name); w.Write((byte)33); });
+            b.PeerEdit(1);
+            b.Board("!ranch move 60 40 59 40", "LocationBusy");
+            a.Send(5, w => { w.Write((short)61); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
+            b.PeerEdit(1);
+            a.PeerEdit(2);
+            a.Board("!ranch move 60 40 59 40", "Moved");
+            foreach (var client in new[] { a, b })
+            {
+                client.ReceiveFarm();
+                client.ReceiveFarm();
+            }
+            b.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!ranch demolish 60 44"); });
+            string confirm = null;
+            b.Expect(10, -2, r =>
+            {
+                Require(r.ReadInt64() == 2 && r.ReadInt16() == 0, "private demolition confirmation");
+                string text = r.ReadString();
+                confirm = text.Substring(text.IndexOf("!ranch", StringComparison.Ordinal));
+            });
+            b.Board(confirm, "Demolished");
+            a.ReceiveFarm();
+            b.ReceiveFarm();
+            a.Send(5, w => { w.Write((short)3); w.Write((short)8); w.Write(name); w.Write((byte)33); });
+            b.PeerEdit(1);
+            a.Send(5, w => { w.Write((short)60); w.Write((short)43); w.Write("Farm"); w.Write((byte)32); });
+            b.PeerEdit(1);
+            a.PeerEdit(2);
+        }
+        foreach (var client in new[] { a, b })
+        {
+            Require(!client.Map.buildings.Any(x => x.buildingType.Value == "Barn"), "barn not removed");
+            var house = client.Map.buildings.Single(x => x.buildingType.Value == "Coop");
+            var room = (AnimalHouse)house.indoors.Value;
+            Require(house.tileX.Value == 59 && house.tileY.Value == 40 && room.NameOrUniqueName == name &&
+                room.warps.Single().TargetX == 60 && room.animals.Pairs.Single().Value.ownerID.Value == 1 &&
+                room.objects[new Vector2(4, 7)].ItemId == "176", "moved coop, exit, hen or uncollected egg");
+        }
+        return "shared move with hen, room lock, new landing and confirmed empty barn removal" + (resume ? " on rejoin" : "");
+    }
+
     private static string Ranch(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
