@@ -591,6 +591,27 @@ if (args[0] is "barn-menu" or "carpenter-separate" or "upgrade-coop" or "upgrade
         }
     };
 }
+if (args[0] == "breeding")
+{
+    var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
+        BuildingKind.LivestockBarn, new(50, 40), 2, 10, null);
+    // A regular successful evening roll, without forcing the engine's result.
+    var date = new Calendar(1, 2, 5, 900);
+    var cow = new AnimalState(Guid.Parse("01555555-0000-0000-0000-000000000111"), AnimalKind.WhiteCow,
+        barn.Id, 1, date.DayId, 80, Fed: true, Petted: true) { OwnerId = 1, Stall = 0, Name = "Daisy" };
+    world = world with
+    {
+        Revision = 200,
+        Locations = world.Locations.Add(new LocationDefinition(barn.RoomId!, 22, 15, false, barn.Id) { BuildingId = barn.Id }),
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Farm", ResumePosition = new(50 + p.Id, 44.25) }).ToImmutableArray(),
+        Calendar = date, Conditions = DailyConditions.Create(id, date.DayId), Shop = ShopState.Fresh(date.DayId),
+        Entities = world.Entities! with
+        {
+            Buildings = [barn], Animals = [cow], Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision)
+        }
+    };
+}
 if (args[0] == "barn-tools")
 {
     var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),

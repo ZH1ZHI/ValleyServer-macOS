@@ -29,8 +29,9 @@ internal sealed partial class LobbyServer
                 string token = a.Id.ToString("N")[..8];
                 if (herd.Count(x => x.Id.ToString("N").StartsWith(token, StringComparison.Ordinal)) > 1) token = a.Id.ToString("N");
                 string label = a.Name == null ? species.Name : $"{a.Name} ({species.Name})";
+                string breeding = Ranch.CanBreed(a, home) ? (a.AllowReproduction ? "breeding on, " : "breeding off, ") : "";
                 Reply($"{token} {label} {(outside ? "outside " : "")}({pos.X},{pos.Y}) age {a.Age}, " +
-                    $"{(a.Fed ? "fed" : "needs hay")}, {(a.Petted ? "petted" : "needs petting")}, " +
+                    $"{breeding}{(a.Fed ? "fed" : "needs hay")}, {(a.Petted ? "petted" : "needs petting")}, " +
                     (a.Produce is { } product ? $"ready {product.Item.DefinitionId} {species.Tool}" : "no produce"));
             }
             return true;
@@ -60,11 +61,19 @@ internal sealed partial class LobbyServer
         }
         else
         {
-            if (args.Length != 2 || args[1].Length is not (8 or 32)) return Reply($"Use {verb} ID after !animals.");
+            if (verb == "!breed" && (args.Length != 3 || args[2] is not ("on" or "off")))
+                return Reply("Use !breed ID on/off after !animals.");
+            if (args.Length != (verb == "!breed" ? 3 : 2) || args[1].Length is not (8 or 32))
+                return Reply("Check the ID with !animals.");
             var found = maps.Herd.Where(a => a.Id.ToString("N").StartsWith(args[1], StringComparison.Ordinal)).ToArray();
             if (found.Length != 1) return Reply("Check the ID with !animals.");
             var a = found[0];
-            if (verb == "!feed")
+            if (verb == "!breed")
+            {
+                result = await engine.ExecuteAsync(new SetAnimalReproduction(session.Id, a.Id, a.Version, epoch, args[2] == "on"));
+                success = args[2] == "on" ? "Breeding enabled / 已允许繁殖" : "Breeding disabled / 已关闭繁殖";
+            }
+            else if (verb == "!feed")
             {
                 int source = Array.FindIndex(bag.Slots.Take(slots).ToArray(), t => t?.DefinitionId == "cc-178");
                 if (source < 0) return Reply("Buy hay at Marnie's with !buy 178 1.");
@@ -110,7 +119,10 @@ internal sealed partial class LobbyServer
             (!input.Sheared || member.State.Kind == AnimalKind.Sheep) &&
             CanExchange(session) && session.Sale == null && session.Private is { Backpack: var bag })
         {
-            var result = input.Collect
+            var result = input.Reproduction is bool allow
+                ? await engine.ExecuteAsync(new SetAnimalReproduction(session.Id, member.State.Id, member.Revision,
+                    actor.MovementEpoch, allow))
+                : input.Collect
                 ? await engine.GatherProduceAsync(session.Id, actor.MovementEpoch, member.State.Id, member.Revision,
                     bag.Version, LobbyProtocol.SlotCount(bag), AnimalCollection.Tool)
                 : await engine.ExecuteAsync(new PetAnimal(session.Id, member.State.Id, member.Revision, actor.MovementEpoch));

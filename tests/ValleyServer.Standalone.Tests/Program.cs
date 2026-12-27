@@ -159,6 +159,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ranch door, weather, obstructions, traffic and evening return", HusbandryTests.Return),
     ("outdoor care, indoor eggs and prepaid hay", HusbandryTests.OutdoorCare),
     ("shared troughs, distance, duplicate portions and restart through dawn", HusbandryTests.Troughs),
+    ("owner reproduction settings and one birth across failed saves and rejoin", HusbandryTests.Reproduction),
+    ("livestock birth capacity, species, timing, unique identity and validation", HusbandryTests.BirthLimits),
     ("ranch species, tiers, prices and capacity", HusbandryTests.Purchases),
     ("named livestock, invalid saves, final stall contention and restart", HusbandryTests.NamesAndCapacity),
     ("livestock feeding, maturity, tools, harvest, cooldown and replay", HusbandryTests.Products),

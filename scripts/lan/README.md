@@ -10,7 +10,7 @@
 
 普通开服双击 `启动独立服.command` 或运行 `./start.sh`。新档可种植、建造鸡舍和畜棚、饲养动物、加工物品并下到矿井第 120 层。下方场景测试档另存。
 
-建材和牧场物资可从罗宾和玛妮的柜台菜单购买。原版客户端可直接开关动物门、放置干草、抚摸动物、拾蛋、挤奶和剪毛。在罗宾的柜台新建或升级鸡舍、畜棚，在玛妮的柜台购买动物、选舍并命名。也可使用原有聊天指令，详见[牧场操作](../../docs/p1-gameplay.md#zh)。
+建材和牧场物资可从罗宾和玛妮的柜台菜单购买。原版客户端可直接开关动物门、放置干草、抚摸动物、拾蛋、挤奶和剪毛。在罗宾的柜台新建或升级鸡舍、畜棚，在玛妮的柜台购买动物、选舍并命名。用 `!help layout` 查看搬迁和拆除确认。大型、豪华畜棚中，主人可在成年动物的信息页开启繁殖，或用 `!breed ID on/off`。详见[牧场操作](../../docs/p1-gameplay.md#zh)。
 
 **客户端模组（实验性）**　原版可直接加入。使用 SMAPI 时，先只开本地界面类模组，用相同的局域网地址加入。服务端不需要安装 SMAPI，也不支持同步自定义物品、地图或模组消息。遇到异常时，请先用原版复测。
 
@@ -110,7 +110,7 @@ The default address accepts local connections only. On a trusted LAN, use `--bin
 
 ### New farms
 
-Use the vanilla shop menus for building materials and ranch supplies. Right-click the animal door, place hay, pet livestock, collect eggs, milk and shear with the usual controls. Build or upgrade coops and barns at Robin’s counter. Buy animals, choose a home and name them at Marnie’s counter. The [ranch guide](../../docs/p1-gameplay.md#en) also covers the chat commands.
+Use the vanilla shop menus for building materials and ranch supplies. Right-click the animal door, place hay, pet livestock, collect eggs, milk and shear with the usual controls. Build or upgrade coops and barns at Robin’s counter. Buy animals, choose a home and name them at Marnie’s counter. Use `!help layout` for relocation and demolition. Owners can enable reproduction for adult animals in Big and Deluxe Barns from the animal menu or with `!breed ID on/off`. The [ranch guide](../../docs/p1-gameplay.md#en) also covers the chat commands.
 
 New farms default to four playable slots. Use `./start.sh --new-players 8 --data ./farm-eight` to create an eight-player farm. Valid counts are 1–8. The host takes no slot. Existing saves retain their original capacity.
 

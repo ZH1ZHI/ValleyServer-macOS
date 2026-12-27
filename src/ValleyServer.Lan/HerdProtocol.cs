@@ -58,9 +58,10 @@ internal static partial class LobbyProtocol
         w.Write(-1); w.Write(0); w.Write(false);
         Zeros(w, 9); w.Write(true); Zeros(w, 8);
         WriteCare(w, a);
-        w.Write(false); w.Write(false); // auto-pet and reproduction
+        w.Write(false); w.Write(a.AllowReproduction); // auto-pet and reproduction
         Text(w, species.Name); Text(w, species.House == BuildingKind.Coop ? "Coop" : "Barn");
-        w.Write(Ranch.NetworkId(a.Id)); w.Write(a.OwnerId!.Value); w.Write(-1L);
+        w.Write(Ranch.NetworkId(a.Id)); w.Write(a.OwnerId!.Value);
+        w.Write(a.ParentId is Guid parent ? Ranch.NetworkId(parent) : -1L);
         Zeros(w, 16); // home reference, mood, eating and events
         w.Write((int)Math.Min(int.MaxValue, a.Age)); w.Write(false); w.Write(false);
     }
@@ -145,8 +146,8 @@ internal static partial class LobbyProtocol
             member.Block(animal =>
             {
                 animal.Fields(NetSchema.FarmAnimal, !care ? [1] :
-                    tile.HasValue ? [0, 1, 21, 22, 23, 24, 25, 26, 27, 28, 29, 44] :
-                    [0, 21, 22, 23, 24, 25, 26, 27, 28, 29, 44]);
+                    tile.HasValue ? [0, 1, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 44] :
+                    [0, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 44]);
                 if (care)
                 {
                     animal.Write(false);
@@ -160,6 +161,7 @@ internal static partial class LobbyProtocol
                 }
                 if (!care) return;
                 WriteCare(animal, a);
+                animal.Write(a.AllowReproduction);
                 animal.Write((int)Math.Min(int.MaxValue, a.Age));
             });
         });
