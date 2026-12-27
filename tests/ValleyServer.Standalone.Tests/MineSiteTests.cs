@@ -392,11 +392,61 @@ static class MineSiteTests
         var maps = await restored.GetActiveMapsAsync(session, 1);
         Require(maps!.State is { Health: 1, MineTargetHealth: 1 } && actor.LocationId == site.LocationId,
             "same-day restart lost the active floor or health");
-        Require((await restored.TouchMineTargetAsync(session, actor.MovementEpoch, site)).Kind == ResultKind.NoChange,
-            "host must not strand a player at zero health");
+        await Host(restored.TouchMineTargetAsync(session, actor.MovementEpoch, site));
+        Require((await Actor(restored, session)).LocationId == "Cabin", "last HP must trigger rescue");
         await Travel(restored, session, "Town");
         await Morning(restored);
         Require(site.Health(await Snapshot(restored)) == 2, "new day must restore the target");
+    }
+
+    public static async Task Rescue()
+    {
+        foreach (var (mode, balance, left) in new[] { (WalletMode.Shared, 1050, 950),
+            (WalletMode.Separate, 127, 115), (WalletMode.Shared, 0, 0) })
+        {
+            var store = new MemoryStore();
+            var site = MineSite.Floors.Single(s => s.Floor == 82);
+            var farm = DeepFarm();
+            await using (var e = await ServerEngine.CreateAsync(store, initialWorld: farm))
+            {
+                if (mode == WalletMode.Separate) await Host(e.SetWalletModeAsync(new(mode, farm.Wallet.Version)));
+                var a = await JoinFarm(e);
+                var b = await JoinFarm(e, 2);
+                if (balance > 0) await Credit(e, balance);
+                if (mode == WalletMode.Separate) await Credit(e, 77, 2);
+                var epoch = await Enter(e, a, site);
+                var other = await Enter(e, b, site, 1);
+                await Host(e.ApplyDamageAsync(new(1, 96, 0, "fixture")));
+                await e.DrainOutboundAsync(a);
+                var before = await Snapshot(e);
+                var hits = await Task.WhenAll(e.TouchMineTargetAsync(a, epoch, site), e.TouchMineTargetAsync(a, epoch, site));
+                var snap = await Snapshot(e);
+                var home = snap.Players[0];
+                var who = await Actor(e, a);
+                Require(hits.Count(h => h.Kind == ResultKind.Applied) == 1 &&
+                    who.LocationId == home.HomeLocationId && who.Position == home.BedPosition && who.MovementEpoch > epoch &&
+                    home is { Vitals.Health: 1, Passout: null }, "one lethal collision must recover only the victim at home");
+                Require(snap.Revision == before.Revision + 1 && snap.Wallet.Balance(1) == left &&
+                    snap.Wallet.Balance(2) == (mode == WalletMode.Shared ? left : 77) &&
+                    snap.Calendar == before.Calendar && (await Actor(e,b)).MovementEpoch == other &&
+                    site.Health(snap) == site.StartingHealth, "rescue must not advance time, debit twice or disturb a teammate");
+                var events = (await e.DrainOutboundAsync(a)).Select(x => x.Payload).OfType<EventUpdate>()
+                    .Select(x => x.Event.Payload).ToList();
+                var incident = events.OfType<PlayerPassedOut>().Single().Incident;
+                Require(incident.Reason == PassoutReason.HealthDepleted && incident.LocationId == site.LocationId &&
+                    events.OfType<PlayerRescued>().Single().Incident == incident &&
+                    events.OfType<PlayerLossesApplied>().Count() == (balance == 0 ? 0 : 1), "one matching rescue receipt");
+                await Host(e.RescuePlayerAsync(new(1, incident.Id)), ErrorCode.StaleEntity);
+                Require((await e.StrikeMineTargetAsync(a, epoch, site)).Kind == ResultKind.Rejected, "old swing after rescue");
+                InitialWorld.Validate(snap);
+                await e.ShutdownAsync();
+            }
+            await using var reopened = await ServerEngine.CreateAsync(store);
+            var returning = await JoinFarm(reopened);
+            var saved = await Snapshot(reopened);
+            Require((await Actor(reopened, returning)).LocationId == saved.Players[0].HomeLocationId &&
+                saved.Wallet.Balance(1) == left && saved.Players[0].Vitals!.Health == 1, "restart replayed a rescue");
+        }
     }
 
     public static Task Rewards() => WithDisk(async store =>

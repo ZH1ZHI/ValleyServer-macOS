@@ -9,7 +9,7 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
 {
     internal static MineAttackDelta? Read(ReadOnlySpan<byte> data, long player, string location, Guid target)
     {
-        if (MineSite.At(location) == null ||
+        if (MineSite.At(location)?.Enemy is not { } enemy ||
             target == default || data.Length > 32768) return null;
         var r = NetReader.Frame(data, 6, player, out _);
         if (r.Boolean() || r.String(32) != location) return null;
@@ -44,7 +44,7 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
             }
         }
         bool redNumber = false;
-        if (mask.Has(21) && !Effects(ref r, clock, out redNumber)) return null;
+        if (mask.Has(21) && !Effects(ref r, clock, out redNumber, maxContact: enemy.Damage)) return null;
         Position? cue = null;
         if (mask.Has(22))
         {
@@ -75,7 +75,7 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
 
     // Damage digits and impact particles share the debris collection with
     // drops. Never treat a visual effect as a grant or accept a client item.
-    internal static bool Effects(ref NetReader r, NetVersion clock, out bool redNumber, bool mining = false)
+    internal static bool Effects(ref NetReader r, NetVersion clock, out bool redNumber, bool mining = false, int maxContact = 0)
     {
         redNumber = false;
         int edits = r.Count(64);
@@ -102,7 +102,7 @@ internal sealed record MineAttackDelta(NetVersion Clock, bool Attack, bool Conta
             r.Boolean();
             if (r.Boolean()) r.String(128);
             uint color = r.UInt32();
-            redNumber |= kind == 7 && number == 1 && color == 0xff0000ffU;
+            redNumber |= kind == 7 && number > 0 && number <= maxContact && color == 0xff0000ffU;
             r.UInt32();
             if (r.Boolean()) r.String(128);
             if (r.Version() != default || !r.Match(""u8)) return false;

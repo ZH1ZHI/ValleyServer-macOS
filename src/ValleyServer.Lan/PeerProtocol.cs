@@ -37,8 +37,8 @@ internal static partial class LobbyProtocol
         PublicLoadout? previous = null, PublicLoadout? current = null) =>
         Movement(actor, new(tick, 0), actor.PlayerId, location, previous, current);
 
-    internal static byte[] PositionCorrection(OnlinePlayer actor, NetVersion clock) =>
-        Movement(actor, clock, HostId, false);
+    internal static byte[] PositionCorrection(OnlinePlayer actor, NetVersion clock, bool location = false) =>
+        Movement(actor, clock, HostId, location);
 
     private static byte[] Movement(OnlinePlayer actor, NetVersion clock, long sender, bool location,
         PublicLoadout? previous = null, PublicLoadout? current = null) => Frame(0, w =>

@@ -310,7 +310,7 @@ internal sealed partial class LobbyServer
                     if (LobbyProtocol.ReadMineDrop(packetData, actor.PlayerId, site.LocationId) is { } mineDrop)
                         return await ApplyMineDropAsync(connection, session, actor, mineDrop);
                     if (MineAttackDelta.Read(packetData, actor.PlayerId, site.LocationId, LobbyProtocol.MineKey(site)) is { } impact)
-                        await MineInputAsync(session, actor, site, impact);
+                        return await MineInputAsync(connection, session, actor, site, impact);
                     return true;
                 }
                 if (actor.LocationId == "Farm")
@@ -410,7 +410,10 @@ internal sealed partial class LobbyServer
             if (outcome.Kind == ResultKind.Applied)
             {
                 if (session.Contact != null && MineSite.At(updated.LocationId) is { } contactSite)
-                    await ApplyMineContactAsync(session, updated, contactSite);
+                {
+                    if (!await ApplyMineContactAsync(connection, session, updated, contactSite)) return false;
+                    if (session.Actor?.MovementEpoch != updated.MovementEpoch) return true;
+                }
                 await CollectNearbyAsync(session, actor, updated);
                 foreach (var (target, viewerSession) in sessions)
                 {
@@ -625,7 +628,7 @@ internal sealed partial class LobbyServer
     // An ignored map request leaves vanilla clients waiting behind a black screen.
     // Finish the pending load on the last known scene, then repair predicted movement.
     private async Task<bool> RestoreSceneAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
-        string? message = null)
+        string? message = null, bool relocate = false)
     {
         var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
         if (maps == null || maps.ResumeLocationId != actor.LocationId) return false;
@@ -641,9 +644,9 @@ internal sealed partial class LobbyServer
         else if (!ReplaceOutdoorMap(connection, session, maps, activate: true)) return false;
         session.CorrectPosition = false;
         if (!session.Farmer.Send(tick => Send(connection, LobbyProtocol.PositionCorrection(actor,
-                new(session.Farmer.Received ?? 0, tick))))) return false;
+                new(session.Farmer.Received ?? 0, tick), location: relocate)))) return false;
         session.RestoringUntil = Environment.TickCount64 + 2500;
-        Console.WriteLine($"Player {actor.PlayerId}: unavailable destination, restored {actor.LocationId}");
+        Console.WriteLine($"Player {actor.PlayerId}: restored {actor.LocationId}");
         return Send(connection, LobbyProtocol.Notice(actor.PlayerId, message ?? "Location unavailable / 此地点暂未开放"));
     }
 

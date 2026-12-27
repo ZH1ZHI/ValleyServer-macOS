@@ -27,6 +27,9 @@ public sealed partial record MineSite(string LocationId, int Floor, Position Tar
     }
 }
 
+public sealed record MineContactResult(CommandResult Result, PlayerVitals? Vitals = null,
+    OnlinePlayer? Recovered = null, long Fee = 0);
+
 public sealed partial class ServerEngine
 {
     // Cooldowns follow farmhands across reconnects, independently for attacks and contact.
@@ -59,6 +62,19 @@ public sealed partial class ServerEngine
     public Task<CommandResult> TouchMineTargetAsync(Guid sessionId, long epoch, MineSite site) =>
         InvokeAsync(() => InteractWithTarget(sessionId, epoch, site, true));
 
+    // Capture the receipt in the same turn. A separate query could include a
+    // teammate's purchase, a later move, or a disconnect from the same drain.
+    public Task<MineContactResult> ResolveMineContactAsync(Guid sessionId, long epoch, MineSite site) => InvokeAsync(() =>
+    {
+        var wallet = _wallet;
+        var result = InteractWithTarget(sessionId, epoch, site, true);
+        if (result.Kind != ResultKind.Applied || !TryPlayer(sessionId, out var actor))
+            return new MineContactResult(result);
+        long id = actor.PlayerId;
+        return new MineContactResult(result, _players[id].Vitals, actor.MovementEpoch == epoch ? null : actor,
+            wallet.Balance(id) - _wallet.Balance(id));
+    });
+
     private CommandResult InteractWithTarget(Guid sessionId, long epoch, MineSite site, bool contact, string? equipped = null)
     {
         var error = CheckMineSite(sessionId, epoch, site, out var actor);
@@ -77,12 +93,16 @@ public sealed partial class ServerEngine
 
         if (contact)
         {
-            // The LAN client has no portable death/rescue flow. Always leave a way out.
             var vitals = _players[id].Vitals!;
-            int amount = Math.Min(enemy.Damage, vitals.Health - 1);
-            if (amount <= 0) return NoChange();
-            var hit = ChangeHealth(id, amount, vitals.Version, "mine:contact", false);
-            if (hit.Kind == ResultKind.Applied) cooldown[id] = now + 900;
+            bool lethal = enemy.Damage >= vitals.Health;
+            // A shaft rescue shares the impact revision. A save, disconnect or
+            // second collision must never observe the incident half-applied.
+            if (lethal && (vitals.Version >= long.MaxValue - 1 || actor.MovementEpoch == long.MaxValue ||
+                _wallet.Version == long.MaxValue && _wallet.Balance(id) >= 10)) return Reject(ErrorCode.InvalidPhase);
+            var hit = ChangeHealth(id, enemy.Damage, vitals.Version, "mine:contact", false);
+            if (hit.Kind != ResultKind.Applied) return hit;
+            cooldown[id] = now + 900;
+            if (lethal) RescueNow(_players[id]);
             return hit;
         }
 

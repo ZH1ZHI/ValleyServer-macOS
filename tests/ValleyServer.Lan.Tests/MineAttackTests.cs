@@ -1,13 +1,14 @@
+using System.Collections.Immutable;
 using ValleyServer.Lan;
 using ValleyServer.Standalone;
 using static TestClients;
 
 internal static class MineAttackTests
 {
-    public static void Run()
+    public static async Task Run()
     {
         const string map = "UndergroundMine1";
-        var key = Guid.NewGuid();
+        var key = LobbyProtocol.MineKey(MineSite.First);
         void WriteImpact(BinaryWriter f, bool remove, int damage) =>
             f.Edit(remove ? NetEdit.Remove : NetEdit.Update, default, k => k.Write(key.ToByteArray()), entry =>
             {
@@ -24,7 +25,7 @@ internal static class MineAttackTests
         {
             w.Write(false);
             w.Write(map);
-            w.Root(new(3, 12), f =>
+            w.Root(new(0, 12), f =>
             {
                 f.Fields(66, 20);
                 WriteImpact(f, remove, damage);
@@ -41,11 +42,11 @@ internal static class MineAttackTests
               MineAttackDelta.Read(hit, 2, map, key) == null, "forged monster change");
         for (int i = 0; i < hit.Length; ++i)
             Check(MineAttackDelta.Read(hit.AsSpan(0, i), 1, map, key) == null, "short impact");
-        byte[] Contact(int displayed, string sound, bool? remove = null) => LobbyProtocol.Frame(6, w =>
+        byte[] Contact(int displayed, string sound, bool? remove = null, string room = map) => LobbyProtocol.Frame(6, w =>
         {
             w.Write(false);
-            w.Write(map);
-            w.Root(new(3, 12), f =>
+            w.Write(room);
+            w.Root(new(0, 12), f =>
             {
                 if (remove is bool defeat)
                 {
@@ -74,6 +75,11 @@ internal static class MineAttackTests
             });
         }, 1);
         var contact = Contact(1, "ow");
+        const string deep = "UndergroundMine82";
+        Check(MineAttackDelta.Read(Contact(6, "ow", room: deep), 1, deep, key) is { Contact: true } &&
+            MineAttackDelta.Read(Contact(7, "ow", room: deep), 1, deep, key) == null &&
+            MineAttackDelta.Read(Contact(0, "ow", room: deep), 1, deep, key) == null,
+            "recognize deep contact only within this enemy's damage range");
         Check(MineAttackDelta.Read(contact, 1, map, key) is { Attack: false, Contact: true, Cue: { X: 10, Y: 6 } } &&
               MineAttackDelta.Read(Contact(2, "ow"), 1, map, key) == null &&
               MineAttackDelta.Read(Contact(1, "hitEnemy"), 1, map, key) == null,
@@ -91,6 +97,39 @@ internal static class MineAttackTests
               "an attack alone never proves contact");
         for (int i = 0; i < combined.Length; ++i)
             Check(MineAttackDelta.Read(combined.AsSpan(0, i), 1, map, key) == null, "short combined frame");
+        var site = MineSite.First;
+        var farm = LobbySnapshot.PracticeWorld(WalletMode.Shared, 2);
+        var initial = farm with { Players = farm.Players.Select(p => p with
+        {
+            ResumeLocationId = site.LocationId, ResumePosition = site.Target,
+            Mine = p.Mine with { Deepest = 1, Version = 1 }
+        }).ToImmutableArray() };
+        await using var engine = await LobbySnapshot.OpenAsync(new Store(), initial);
+        await using var lan = new LanFixture(engine);
+        await lan.Join(1, scenes: 2);
+        await lan.Join(2, scenes: 2);
+        var health = (await engine.InspectAsync()).World.Players[0].Vitals!;
+        Check((await engine.ApplyDamageAsync(new(1, health.Health - 1, health.Version, "fixture"))).Kind == ResultKind.Applied,
+            "prepare one remaining HP");
+        lan.Send(1, combined);
+        lan.Send(1, combined);
+        await Until(async () => (await engine.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 1).LocationId == "Cabin");
+        await lan.Expect(1, 3, skipOthers: true);
+        var self = await lan.Expect(1, 0, LobbyProtocol.HostId, true);
+        var peer = await lan.Expect(2, 0, 1, true);
+        Check(self.AsSpan().IndexOf("Cabin"u8) > 0 && peer.AsSpan().IndexOf("Cabin"u8) > 0,
+            "client and peer must both switch the rescued farmer's location");
+        var notice = await RetailTests.Reply(lan, 1);
+        var rescued = await engine.InspectAsync();
+        Check(rescued.World.Wallet.Balance(1) == 90 && site.Health(rescued.World) == site.StartingHealth &&
+            rescued.OnlinePlayers.Single(p => p.PlayerId == 2).LocationId == map,
+            "late contact or swing after rescue");
+        Check(notice.Contains("10g") && (await RetailTests.Order(lan, 2, "!attack")).Contains("1/2"),
+            "session or teammate stuck after mine rescue " + notice);
+        await lan.Drop(1);
+        await lan.Expect(2, 19, 1, true);
+        await lan.Join(1);
+        Check((await engine.InspectAsync()).World.Wallet.Balance(1) == 90, "reconnect charged another fee");
         Console.WriteLine("PASS bounded mine hit, combined contact, prediction, defeat and identity checks");
     }
 }

@@ -49,13 +49,18 @@ public sealed partial class ServerEngine
         if (!_players.TryGetValue(command.PlayerId, out var player)) return Reject(ErrorCode.RoleUnavailable);
         if (player.Passout is null || player.Passout.Id != command.PassoutId) return Reject(ErrorCode.StaleEntity);
         if (player.Vitals!.Version == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
-        var restored = Recover(player, overnight: false);
         _revision++;
+        RescueNow(player);
+        return Applied();
+    });
+
+    private void RescueNow(PlayerRecord player)
+    {
+        var restored = Recover(player, overnight: false);
         if (_online.ContainsKey(player.Id)) CancelSleep(SleepCancellation.Rescued, player.Id);
         ChargeRescue(player);
         ApplyRecovery(player, restored, overnight: false);
-        return Applied();
-    });
+    }
 
     private static PlayerRecord Recover(PlayerRecord player, bool overnight)
     {
