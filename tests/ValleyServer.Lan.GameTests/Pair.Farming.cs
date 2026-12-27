@@ -366,7 +366,7 @@ internal sealed partial class Pair
         a.Journal("Personal Harvest 0/2", "Farm Harvest 0/4");
         Submit(a, (soil, _) => soil.crop = null);
         a.ReceiveTeam();
-        a.ReadyNotice("!quest claim harvest");
+        a.PrivateNotice("!quest claim harvest");
         b.ReceiveTeam();
         foreach (var who in players) who.Journal("Farm Harvest 3/4");
         Require(players.All(p => row.All(t => Soil(p, t).crop == null)) &&

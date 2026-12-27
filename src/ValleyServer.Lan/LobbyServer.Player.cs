@@ -8,6 +8,12 @@ internal sealed partial class LobbyServer
     private async Task ApplyPrivateInputAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
         FarmerDelta delta)
     {
+        if (delta.OpenedLetter != null)
+        {
+            session.CorrectPlayer = true;
+            await OpenMailboxAsync(connection, session, actor, delta);
+            return;
+        }
         if (delta.Smith != null)
         {
             await ApplySmithAsync(session, actor, delta);

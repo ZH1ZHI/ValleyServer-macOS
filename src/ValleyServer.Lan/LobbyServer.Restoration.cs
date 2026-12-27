@@ -32,9 +32,11 @@ internal sealed partial class LobbyServer
 
 internal static partial class LobbyProtocol
 {
-    private static void TravelMail(NetChanges fields, PrivatePlayerState? prior, PrivatePlayerState next)
+    private static void TravelMail(NetChanges fields, PrivatePlayerState? prior, PrivatePlayerState next,
+        string? opened)
     {
-        if (prior != null && prior.DayId == next.DayId && prior.Restoration.Version == next.Restoration.Version) return;
+        if (opened == null && prior != null && prior.DayId == next.DayId &&
+            prior.Restoration.Version == next.Restoration.Version) return;
         if (next.Restoration.CanRead(next.PlayerId) && prior?.Restoration.CanRead(next.PlayerId) != true)
             fields.Add(62, w => AddSetEntries(w, ["112"]));
 
@@ -43,7 +45,7 @@ internal static partial class LobbyProtocol
         var mail = TravelMailFor(next);
         if (mail.Count != 0 && prior != null && prior.DayId == next.DayId)
             mail.RemoveAll(TravelMailFor(prior).Contains);
-        if (mail.Count != 0) fields.Add(58, w => AddSetEntries(w, mail));
+        if (mail.Count != 0 || opened != null) fields.Add(58, w => AddSetEntries(w, mail, opened));
     }
 
     private static List<string> TravelMailFor(PrivatePlayerState next)
@@ -60,9 +62,15 @@ internal static partial class LobbyProtocol
         return mail;
     }
 
-    private static void AddSetEntries(BinaryWriter w, IReadOnlyList<string> entries)
+    private static void AddSetEntries(BinaryWriter w, IReadOnlyList<string> entries, string? remove = null)
     {
-        w.Write((byte)entries.Count);
+        w.Write7BitEncodedInt(entries.Count + (remove == null ? 0 : 1));
+        if (remove != null)
+        {
+            // Do not leave server-only keys in the vanilla letter collection.
+            w.Write(true);
+            Text(w, remove);
+        }
         foreach (string entry in entries)
         {
             w.Write(false); // add

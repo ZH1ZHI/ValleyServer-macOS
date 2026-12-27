@@ -9,7 +9,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
     string? Emote = null, int? RefillSlot = null, ItemHint? Meal = null,
     bool PersonalBinChanged = false, ShippingDelta? Shipment = null, CraftDelta? Craft = null, ResidentDelta? Resident = null,
     bool SawScroll = false, bool LearnedScript = false, RodDelta? Rod = null, FishRecordDelta? FishRecord = null,
-    bool InvalidItems = false, int? RefillCapacity = null, SmithDelta? Smith = null)
+    bool InvalidItems = false, int? RefillCapacity = null, SmithDelta? Smith = null, string? OpenedLetter = null)
 {
     public static FarmerDelta? Read(ReadOnlySpan<byte> packet, long playerId)
         => ReadFrame(LobbyProtocol.Unpack(packet), playerId);
@@ -70,7 +70,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         if (r.Int64() != playerId) return null;
         var fields = r.Root(NetSchema.Farmer, out var clock);
         if (clock.Client > sent || !fields.Only(1, 2, 3, 4, 7, 25, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49,
-                50, 51, 52, 58, 59, 61, 62, 63, 74, 76, 78, 81, 84, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 104, 105, 106, 107, 109, 114,
+                50, 51, 52, 58, 59, 60, 61, 62, 63, 74, 76, 78, 81, 84, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 104, 105, 106, 107, 109, 114,
                 124, 131, 132, 134, 137, 143, 150, 151, 152, 153, 154, 155)) return null;
         Position? tile = null;
         if (fields.Has(1))
@@ -125,9 +125,22 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         // Local mail and trigger bookkeeping can accompany the wake-up step.
         // Consume the bounded set edits without importing client-authored progress.
         bool scroll = false, learned = false;
-        foreach (int index in (ReadOnlySpan<int>)[58, 59, 61, 62, 63])
+        string? opened = null;
+        foreach (int index in (ReadOnlySpan<int>)[58, 59, 60, 61, 62, 63])
         {
             if (!fields.Has(index)) continue;
+            if (index == 60)
+            {
+                // One mailbox activation removes the sole string from slot 0
+                // and adds the same key to mailReceived in this farmer frame.
+                if (opened == null || !fields.Only(1, 2, 3, 4, 7, 25, 40, 58, 60) ||
+                    r.Int32() != 0 || r.Boolean()) return null;
+                var slots = r.Block();
+                var changed = slots.Fields(10);
+                if (!changed.Has(0) || !changed.Only(0) || slots.Boolean() || !slots.End) return null;
+                check = true;
+                continue;
+            }
             int count = r.Count(32);
             for (int i = 0; i < count; i++)
             {
@@ -135,6 +148,8 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
                 if (!r.Boolean()) return null;
                 string key = r.String(256);
                 if (removal) continue;
+                if (index == 58 && fields.Has(60) && count == 1 &&
+                    key.StartsWith(LobbyProtocol.MailPrefix, StringComparison.Ordinal)) opened = key;
                 if (index == 58 && key == "seenJunimoNote") scroll = true;
                 if (index == 58 && key == "canReadJunimoText" || index == 62 && key == "112") learned = true;
             }
@@ -243,6 +258,6 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
                 unsupported || items.Empty ? null : items, scene, emote,
                 unsupported ? null : items.RefillSlot, unsupported ? null : meal, personalBin, unsupported ? null : shipment,
                 unsupported ? null : craft, resident, scroll, learned, unsupported ? null : items.Rod,
-                fishRecord, unsupported, unsupported ? null : items.RefillCapacity, smith) : null;
+                fishRecord, unsupported, unsupported ? null : items.RefillCapacity, smith, opened) : null;
     }
 }

@@ -172,7 +172,10 @@ internal static partial class LobbyProtocol
             StringList(w); StringList(w);
             WriteChest(w, null); // empty farmhouse fridge
             w.Write(1); w.Write(-1); // crib, displayed upgrade
-            Zeros(w, 9); w.Write(-1L); // shared home, no exclusive owner or lock
+            // Each viewer lives in this shared cabin. Vanilla checks this
+            // reference before opening the current farmer's mailbox. Leave
+            // the building owner and the shared room's lock unchanged.
+            w.Write(true); w.Write(snapshot.State.PlayerId); w.Write(-1L);
         }
         else if (ranch != null)
         {
