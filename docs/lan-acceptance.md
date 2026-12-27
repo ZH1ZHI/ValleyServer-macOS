@@ -4,6 +4,22 @@
 
 ## 验收结果
 
+### Alpha 1
+
+[2026-12-27 发布包](https://github.com/ZH1ZHI/ValleyServer-macOS/releases/tag/lan-v0.1.0-alpha.1) · [独立服源码](https://github.com/ZH1ZHI/ValleyServer-macOS/tree/2af24e3) · [记录反馈](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/new)
+
+Apple Silicon 上的独立 CLI，玩家使用原版 1.6.15。此节只描述 `2af24e3`，下方报告保留各自版本和环境。Test the extracted CLI with a fresh farm. Keep the game's own saves separate.
+
+- [x] 匿名下载 ZIP 与校验文件，逐字节对照，校验 SHA-256。Anonymous downloads match the original package.
+- [x] 本机建档、停服、重开、恢复到新目录与场景档隔离。Local launch, clean restart, restore and practice save isolation.
+- [x] 本机无窗口双人和四人复测，包含逆序重连、居民交互、选舍和最后一格竞争。Local headless sessions cover reverse joins, NPCs and the last available stall.
+- [ ] 同一 ZIP 在另一台 Mac 开服，复测建造、买动物、过夜、重连与恢复。Repeat with a second Mac hosting this exact ZIP.
+- [ ] 真人核对原版菜单、选址、中文输入和实际模组组合。Check the visible menus, placement, text input and client mods.
+- [ ] [#5](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/5) 同一普通新档实玩到首航返程。Play one fresh farm through the island round trip.
+- [ ] [#9](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/9) 正式签名、公证、干净 Mac 下载与升级。Verify the signed builds on a clean Mac and during upgrades.
+
+Alpha 1 的主程序使用临时签名，本机 Gatekeeper 分发评估为 `rejected`。请保留系统安全设置。This ad hoc build failed Gatekeeper assessment. Keep default security settings.
+
 ### 2026-12-26 · 牧场交互双机验收
 
 [双机报告](ranch-lan-verification.md)和[脱敏数据](evidence/ranch-mini.json)记录了同一个解压包在 Mac mini 上的 48 项联机回归、2 项居民日程、两轮八人过夜、两人普通开荒、旧档和进程占用。见[双机从零建鸡舍](#双机从零建鸡舍)复测步骤。
@@ -367,9 +383,9 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case cultivate --ca
 
 ## 已知限制
 
-- 服务器采用正整数角色 ID 和连接绑定。默认仅限回环地址。显式指定本机私网 IPv4 可接入同一子网，已验证地址过滤及同一子网两台 Mac 的四会话联机。四个图形客户端同时联机、真实弱网及公网转发仍待实测。没有 Steam 身份认证、好友邀请或公网安全保障。
-- 默认示例世界有两个角色，创建时可选 1–4 人和两种钱包模式。旧版独立世界保留原有位置、道具和地图，未自动补齐新世界所有演示内容。原版存档不能直接导入。
-- 制作和栅栏已验证网络对象同步，尚未实测制作菜单、鼠标拖拽、栅栏修复和联动门。普通新档共有 21 个常驻和 17 个季节采集点。部分材料需要等旅行货车，不能指定次日货单。
+- 服务器采用正整数角色 ID 和连接绑定。默认仅限回环地址。显式指定本机私网 IPv4 可接入同一子网，[MP-1 两台 Mac](mp1-acceptance.md) 已验证四人、八人及原版和 SMAPI 混合图形窗口。真实弱网和公网转发仍待实测。没有 Steam 身份认证、好友邀请或公网安全保障。
+- 普通新档默认四个角色，可选 1–8 人和两种钱包模式。旧版独立世界保留原有位置、道具和地图，未自动补齐新世界所有演示内容。原版存档不能直接导入。
+- 制作和栅栏已验证网络对象同步，尚未实测制作菜单、鼠标拖拽、栅栏修复和联动门。普通新档的采集点与材料来源见[新档说明](fresh-farm.md)。部分材料需要等旅行货车，不能指定次日货单。
 - 只解析已映射的消息与字段组合。联机行为仍受本机游戏版本影响。未识别的组合、过期版本及并发写入可能需要下一次同步或重连。
 - 新建示例世界配置东侧池塘补水点和可见出货箱。共享和个人出货只处理已映射且有定价的物品，每箱最多 36 条。仅原投递者能撤回最后一条，服务端在结算后更新余额。已用原版共享出货箱菜单无窗口验证整叠投递。个人出货菜单、收入明细页和图形操作待实测。
 - 当前没有完成原版全部多人内容。商店、钓鱼、动物、战斗、矿洞、人物关系、剧情与节庆等仍需逐条接入原版协议并验收。
