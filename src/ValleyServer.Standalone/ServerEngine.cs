@@ -60,6 +60,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             options = options with { MaxPlayers = snapshot.Players.Length };
         }
         _store = store; _options = options;
+        _dayHooks = CreateDayHooks(options);
         _worldEvents = snapshot.Events;
         _festivals = snapshot.Festivals;
         _island = snapshot.Island;
@@ -162,6 +163,8 @@ public sealed partial class ServerEngine : IAsyncDisposable
             UnequipItem c => ChangeEquipment(c.SessionId, c.TargetSlot, c.Slot, c.ExpectedBackpackVersion, equip: false),
             BeginToolCharge c => BeginCharge(c), CancelToolCharge c => CancelCharge(c), TargetedToolCommand c => ResolveTool(c),
             RefillTool c => Refill(c),
+            PlantGrassStarter c => PlantGrass(c),
+            TrimPasture c => Mow(c),
             PlantTree c => Plant(c), ShakeTree c => Shake(c), UseTapper c => Tap(c),
             GatherCommand c => Gather(c),
             EnterDungeonLevel c => EnterMine(c), DungeonCommand c => Explore(c),
@@ -513,6 +516,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             AdvanceFishing();
             AdvanceOrbs();
             AdvanceNpcs();
+            AdvancePasture();
             ExpireArcade();
             if (_worldEvents.Mist?.EndStep <= _calendar.Step) ClearMist("expired");
             CancelInvitations();

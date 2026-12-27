@@ -216,7 +216,7 @@ internal static class Travel
     }
 
     // A chest or fence on a return tile can strand a player arriving from another scene.
-    private static readonly FrozenSet<Position> FarmArrivals = ClientMap.Supported.Keys.SelectMany(Exits)
+    internal static readonly FrozenSet<Position> FarmArrivals = ClientMap.Supported.Keys.SelectMany(Exits)
         .Where(link => link.Destination == "Farm").Select(link => new Position(link.ToX, link.ToY)).ToFrozenSet();
 
     public static bool IsFarmArrival(Position tile) => FarmArrivals.Contains(tile);

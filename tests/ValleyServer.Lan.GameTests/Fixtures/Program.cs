@@ -37,6 +37,28 @@ if (args[0] is "fish-counter" or "smith-counter")
         })
     };
 }
+if (args[0] == "scythe")
+{
+    world = world with
+    {
+        Entities = world.Entities! with
+        {
+            Resources = world.Entities.Resources
+                .Add(new("Farm", new(60, 18), ResourceNodeKind.Grass, 1, world.Revision))
+                .Add(new("Farm", new(61, 18), ResourceNodeKind.Grass, 1, world.Revision) { GrassCuts = 2 })
+        }
+    };
+}
+if (args[0] is "grass-starter" or "grass-bag")
+{
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 930 }, Revision = 25,
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 500) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "SeedShop", ResumePosition = new(3 + p.Id, 19.25) }).ToImmutableArray()
+    };
+}
 if (args[0] is "retail" or "retail-separate")
 {
     var inventories = world.Entities!.Inventories;
@@ -551,7 +573,7 @@ if (args[0] == "barn-tools")
         }
     };
 }
-if (args[0] is "ranch" or "buy-animal" or "menu-chicken" or "animal-separate" or "animal-race")
+if (args[0] is "pasture" or "ranch" or "buy-animal" or "menu-chicken" or "animal-separate" or "animal-race")
 {
     var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
         BuildingKind.Coop, new(60, 40), 1, 1, null) { AnimalDoorOpen = true };
@@ -578,6 +600,17 @@ if (args[0] is "ranch" or "buy-animal" or "menu-chicken" or "animal-separate" or
                     .SetItem(9, new("shears", 1, Instance: new(Guid.NewGuid()))).SetItem(10, new("cc-178", 1)).SetItem(11, null)
             })
         }
+    };
+}
+if (args[0] == "pasture")
+{
+    var gate = Ranch.AnimalExit(world.Entities!.Buildings[0]);
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 1630 },
+        Entities = world.Entities with { Resources = world.Entities.Resources.Add(new("Farm", gate, ResourceNodeKind.Grass, 4, 190)) },
+        Players = world.Players.Select(p => p with
+            { ResumePosition = new(p.Id == 1 ? 61 : 63, 43.25) }).ToImmutableArray()
     };
 }
 if (args[0] is "menu-duck" or "menu-rabbit" or "menu-cow" or "menu-goat" or "menu-sheep" or "menu-pig")

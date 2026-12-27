@@ -69,6 +69,7 @@ if (args is ["--p1"])
 {
     await CropProtocolTests.Run();
     await OrchardTests.Run();
+    await GrassStarterTests.Run();
     await PlantSupplyTests.Run();
     await GreenhouseTests.Run();
     await SoilBatchTests.Run();
@@ -148,6 +149,7 @@ BackpackProtocolTests.Run();
 await CraftingProtocolTests.Run();
 await CropProtocolTests.Run();
 await OrchardTests.Run();
+await GrassStarterTests.Run();
 await PlantSupplyTests.Run();
 await GreenhouseTests.Run();
 await RanchBuildTests.Run();

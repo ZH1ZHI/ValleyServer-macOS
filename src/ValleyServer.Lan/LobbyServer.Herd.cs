@@ -24,11 +24,12 @@ internal sealed partial class LobbyServer
             foreach (var a in herd)
             {
                 var species = Ranch.Kinds[a.Kind];
-                var pos = Ranch.StallPosition(home.Kind, a.Stall!.Value);
+                bool outside = maps.Pasture.TryGetValue(a.Id, out var pos);
+                if (!outside) pos = Ranch.StallPosition(home.Kind, a.Stall!.Value);
                 string token = a.Id.ToString("N")[..8];
                 if (herd.Count(x => x.Id.ToString("N").StartsWith(token, StringComparison.Ordinal)) > 1) token = a.Id.ToString("N");
                 string label = a.Name == null ? species.Name : $"{a.Name} ({species.Name})";
-                Reply($"{token} {label} ({pos.X},{pos.Y}) age {a.Age}, " +
+                Reply($"{token} {label} {(outside ? "outside " : "")}({pos.X},{pos.Y}) age {a.Age}, " +
                     $"{(a.Fed ? "fed" : "needs hay")}, {(a.Petted ? "petted" : "needs petting")}, " +
                     (a.Produce is { } product ? $"ready {product.Item.DefinitionId} {species.Tool}" : "no produce"));
             }
@@ -98,13 +99,14 @@ internal sealed partial class LobbyServer
     {
         var farm = session.Farm;
         var target = input.Target;
-        if (!farm.Houses.TryGet(target.Home, out var home) || home.Creation != target.Creation) return true;
-        var member = farm.Herd.Entries.FirstOrDefault(e => e.Value.State.HomeId == target.Home &&
-            Ranch.NetworkId(e.Key) == input.Resident).Value;
+        var member = farm.Herd.Entries.FirstOrDefault(e => Ranch.NetworkId(e.Key) == input.Resident).Value;
         if (member.State == null || member.Creation != input.Creation ||
+            !farm.Houses.TryGet(member.State.HomeId, out var home) ||
+            farm.Pasture.TryGetValue(member.State.Id, out var tile) != input.Outside ||
+            !input.Outside && (member.State.HomeId != target.Home || home.Creation != target.Creation) ||
             !farm.Clock.Accept(target.Clock.Client, target.Clock.Host)) return true;
         if (input.Collect) session.CorrectPlayer = true;
-        if (actor.LocationId == home.State.RoomId && target.Clock.Host >= member.LastSent &&
+        if (actor.LocationId == (input.Outside ? "Farm" : home.State.RoomId) && target.Clock.Host >= member.LastSent &&
             (!input.Sheared || member.State.Kind == AnimalKind.Sheep) &&
             CanExchange(session) && session.Sale == null && session.Private is { Backpack: var bag })
         {
@@ -118,28 +120,69 @@ internal sealed partial class LobbyServer
                 return true;
             }
         }
-        return farm.Clock.Send(tick => Send(source, LobbyProtocol.HerdEdit(home.State, home.Creation, [],
-            member.State, NetEdit.Update, new(tick, target.Clock.Client), member.Creation)));
+        return farm.Clock.Send(tick => Send(source, input.Outside
+            ? LobbyProtocol.PastureEdit(member.State, tile, NetEdit.Update, new(tick, target.Clock.Client), member.Creation)
+            : LobbyProtocol.HerdEdit(home.State, home.Creation, [], member.State, NetEdit.Update,
+                new(tick, target.Clock.Client), member.Creation)));
     }
 
     private bool SyncHerd(NetConnection target, FarmSync farm, EntryMapSnapshot maps)
     {
+        var current = maps.Herd.ToDictionary(a => a.Id);
         bool Publish(AnimalState a, NetEdit op, uint tick, NetVersion version)
         {
             if (!farm.Houses.TryGet(a.HomeId, out var house)) return false;
+            var clock = new NetVersion(tick, farm.Clock.Received ?? 0);
+            var positions = op == NetEdit.Remove ? (IReadOnlyDictionary<Guid, Position>)farm.Pasture : maps.Pasture;
+            if (positions.TryGetValue(a.Id, out var tile))
+                return Send(target, LobbyProtocol.PastureEdit(a, tile, op, clock, version));
             var residents = op == NetEdit.Update ? [] : maps.Herd.Where(t => t.HomeId == a.HomeId).ToArray();
-            return Send(target, LobbyProtocol.HerdEdit(house.State, house.Creation, residents, a, op,
-                new(tick, farm.Clock.Received ?? 0), version));
+            return Send(target, LobbyProtocol.HerdEdit(house.State, house.Creation, residents, a, op, clock, version));
         }
+
+        // A dictionary transfer keeps the logical identity and creates a new
+        // dictionary generation. An old room click cannot pet a new farm entry.
         foreach (var (id, old) in farm.Herd.Entries.ToArray())
         {
-            if (maps.Herd.Any(a => a.Id == id && a.HomeId == old.State.HomeId)) continue;
+            if (current.TryGetValue(id, out var active) && active.HomeId == old.State.HomeId &&
+                farm.Pasture.ContainsKey(id) == maps.Pasture.ContainsKey(id)) continue;
             if (!farm.Clock.Send(tick => Publish(old.State, NetEdit.Remove, tick, old.Creation))) return false;
             farm.Herd.Forget(id, old.Creation);
+            farm.Pasture.Remove(id);
         }
         foreach (var a in maps.Herd)
-            if (!farm.Herd.Publish(farm.Clock, a.Id, a.Version, a,
+        {
+            if (maps.Pasture.TryGetValue(a.Id, out var tile) && farm.Pasture.TryGetValue(a.Id, out var previous) &&
+                tile != previous && farm.Herd.TryGet(a.Id, out var seen) && seen.Revision == a.Version)
+            {
+                if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.PastureEdit(a, tile, NetEdit.Update,
+                    new(tick, farm.Clock.Received ?? 0), seen.Creation, care: false)))) return false;
+                farm.Herd.Remember(a.Id, seen.Creation, a.Version, a, farm.Clock.Sent);
+            }
+            else if (!farm.Herd.Publish(farm.Clock, a.Id, a.Version, a,
                 (op, tick, version) => Publish(a, op, tick, version))) return false;
+            if (maps.Pasture.ContainsKey(a.Id)) farm.Pasture[a.Id] = tile;
+        }
+        return true;
+    }
+
+    private bool SyncGrass(NetConnection target, FarmSync farm, EntryMapSnapshot maps)
+    {
+        var current = maps.Grass.ToDictionary(p => p.Position);
+        foreach (var (tile, old) in farm.Grass.Entries.ToArray())
+        {
+            // A trim keeps the dictionary reference. Replacing a cleared
+            // patch starts a fresh lifetime even if it occupies the same tile.
+            if (current.TryGetValue(tile, out var next) && (next.Version == old.Revision ||
+                next.GrassCuts > old.State.GrassCuts && next.CreatedDayId == old.State.CreatedDayId)) continue;
+            if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.GrassEdit(old.State, NetEdit.Remove,
+                new(tick, farm.Clock.Received ?? 0), old.Creation)))) return false;
+            farm.Grass.Forget(tile, old.Creation);
+        }
+        foreach (var patch in maps.Grass)
+            if (!farm.Grass.Publish(farm.Clock, patch.Position,
+                patch.Version, patch, (op, tick, version) => Send(target, LobbyProtocol.GrassEdit(patch,
+                    op, new(tick, farm.Clock.Received ?? 0), version)))) return false;
         return true;
     }
 }

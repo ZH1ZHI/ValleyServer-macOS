@@ -56,10 +56,20 @@ internal sealed record RanchDoorDelta(RanchTarget Target, bool Open)
 internal sealed record RanchCareDelta(RanchTarget Target, long Resident, NetVersion Creation, bool Collect = false,
     bool Sheared = false)
 {
+    public bool Outside => Target.Home == Guid.Empty;
+
     public static RanchCareDelta? Read(ReadOnlySpan<byte> data, long player)
     {
-        if (!RanchTarget.ReadRoom(data, player, out var target, out var room, out var mask) ||
-            !mask.Has(40) || !mask.Only(22, 40) ||
+        // Only a root-level Farm animal may omit the building reference.
+        if (!RanchTarget.ReadRoom(data, player, out var target, out var room, out var mask))
+        {
+            room = NetReader.Frame(data, 6, player, out _);
+            if (room.Boolean() || !room.Match("Farm"u8)) return null;
+            mask = room.Root(NetSchema.Farm, out var clock);
+            if (clock.Client == 0) return null;
+            target = new(clock, Guid.Empty, default);
+        }
+        if (!mask.Has(40) || !mask.Only(22, 40) ||
             mask.Has(22) && !LocationDelta.SkipAudio(ref room) ||
             !NetDictionary.Single(ref room, out var op) || op != NetEdit.Update) return null;
         long id = room.Int64();
@@ -83,8 +93,10 @@ internal sealed record RanchCareDelta(RanchTarget Target, long Resident, NetVers
         if (changes.Has(7))
         {
             var reference = animal.Fields(NetSchema.LocationRef);
-            if (!reference.Has(0) || !animal.Boolean() || animal.String(37) != $"room-{target.Home:N}" ||
-                reference.Has(1) && !animal.Boolean()) return null;
+            bool inside = target.Home != Guid.Empty;
+            string key = inside ? $"room-{target.Home:N}" : "Farm";
+            if (!reference.Has(0) || !animal.Boolean() || animal.String(37) != key ||
+                reference.Has(1) && animal.Boolean() != inside) return null;
         }
         // Tool use clears currentProduce. Accept a null request only,
         // never a replacement ID or quality.

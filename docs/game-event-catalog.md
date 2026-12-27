@@ -15,7 +15,7 @@
 - `...Changed` 不代表每帧都广播或存盘；只在有业务意义的变化或规定的同步节拍产生。
 
 
-共 28 类、321 个候选事件，321 个均有独立原型实现。客户端本地行为另列。
+共 28 类、323 个候选事件，323 个均有独立原型实现。客户端本地行为另列。
 
 
 ## 1. 服务端与世界生命周期
@@ -203,6 +203,7 @@
 | `TapperChanged` | 野树上的采集器安装、进度、收取或拆卸 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `GrassSpread` | 草地扩展 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `GrassCut` | 割草及产物结算 | 已实现 | [S4](implementation-roadmap.md#s4) |
+| `GrassTrimmed` | 镰刀修剪多格牧草 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `DebrisGenerated` | 生成石头、杂草、枝条等环境杂物 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `ResourceNodeDepleted` | 石块、矿石、树桩等资源耗尽 | 已实现 | [S4](implementation-roadmap.md#s4) |
 | `VeinBroken` | 当天矿脉耗尽，记录采矿者、楼层、坐标和共享掉落 ID | 已实现 | [S4](implementation-roadmap.md#s4) |
@@ -270,6 +271,7 @@
 | `AnimalHatched` | 孵化动物 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalHomeChanged` | 动物住所改变 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalFed` | 动物进食或喂养结果成立 | 已实现 | [S6](implementation-roadmap.md#s6) |
+| `AnimalGrazed` | 动物吃掉一格牧草并记为今日已进食 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalPetted` | 抚摸动物产生状态变化 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalStateChanged` | 心情、友好度、年龄等动物状态改变 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalPositionChanged` | 动物位置同步 | 已实现 | [S6](implementation-roadmap.md#s6) |

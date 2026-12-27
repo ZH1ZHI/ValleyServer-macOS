@@ -137,6 +137,13 @@ public sealed record ServerView(WorldSnapshot World, WorldPhase Phase, long Tick
 
 public sealed record ServerOptions
 {
+    // Fixed map fixtures supplied by the LAN projection (cabin, greenhouse).
+    public ImmutableHashSet<Position> FarmExclusions { get; init; } = [];
+    // An older world can be larger than the map displayed by its clients.
+    public (int Width, int Height) PastureSize { get; init; } = (int.MaxValue, int.MaxValue);
+    internal bool InPasture(Position tile) => tile.X >= 0 && tile.Y >= 0 &&
+        tile.X < PastureSize.Width && tile.Y < PastureSize.Height && !FarmExclusions.Contains(tile);
+    public int MaxFarmGrass { get; init; } = int.MaxValue;
     public bool ReusableFarmTools { get; init; }
     public int MaxWorldDrops { get; init; } = 4096;
     public int MaxPlayers { get; init; } = 4;
@@ -150,7 +157,8 @@ public sealed record ServerOptions
     public int OutboundCapacity { get; init; } = 256;
     public void Validate()
     {
-        if (MaxWorldDrops < 1 || MaxPlayers < 1 || TimePerTenMinutes <= TimeSpan.Zero || MaxElapsedPerInput <= TimeSpan.Zero
+        if (PastureSize.Width < 1 || PastureSize.Height < 1 || MaxFarmGrass < 1
+            || MaxWorldDrops < 1 || MaxPlayers < 1 || TimePerTenMinutes <= TimeSpan.Zero || MaxElapsedPerInput <= TimeSpan.Zero
             || MaxTimeStepsPerInput < 1 || JournalCapacity < 1 || PresentationHistoryCapacity < 1 || OutboundCapacity < 1)
             throw new ArgumentOutOfRangeException(nameof(ServerOptions));
     }

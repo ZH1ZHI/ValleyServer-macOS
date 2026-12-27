@@ -115,7 +115,13 @@ internal sealed partial class LobbyServer
             foreach (var entry in farm.RoomItems.Entries.Where(e => e.Key.Home == id).ToArray())
                 farm.RoomItems.Forget(entry.Key, entry.Value.Creation);
             foreach (var resident in farm.Herd.Entries.Where(e => e.Value.State.HomeId == id).ToArray())
+            {
+                if (farm.Pasture.TryGetValue(resident.Key, out var tile) &&
+                    !farm.Clock.Send(tick => Send(target, LobbyProtocol.PastureEdit(resident.Value.State, tile,
+                        NetEdit.Remove, new(tick, farm.Clock.Received ?? 0), resident.Value.Creation)))) return false;
+                farm.Pasture.Remove(resident.Key);
                 farm.Herd.Forget(resident.Key, resident.Value.Creation);
+            }
         }
         foreach (var house in maps.Ranches)
         {
@@ -130,10 +136,10 @@ internal sealed partial class LobbyServer
             if (added)
                 foreach (var animal in maps.Herd.Where(a => a.HomeId == house.Id))
                 {
-                    farm.Herd.Remember(animal.Id, default, animal.Version, animal);
+                    if (!maps.Pasture.ContainsKey(animal.Id)) farm.Herd.Remember(animal.Id, default, animal.Version, animal);
                     foreach (var item in RanchItem.For(animal)) farm.RoomItems.Remember(item.Key, default, 1, item);
                 }
         }
-        return SyncHerd(target, farm, maps) && SyncRanchItems(target, farm, maps);
+        return SyncHerd(target, farm, maps) && SyncGrass(target, farm, maps) && SyncRanchItems(target, farm, maps);
     }
 }

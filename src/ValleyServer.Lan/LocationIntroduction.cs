@@ -105,7 +105,13 @@ internal static partial class LobbyProtocol
         Zeros(w, 2 * 4); // projectiles, large terrain features
         var tiles = snapshot.Soil.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
         var trees = snapshot.Trees.Where(t => t.LocationId == location.Id && Fits(t.Position)).ToArray();
-        w.Write(tiles.Length + trees.Length);
+        w.Write(tiles.Length + trees.Length + (farm ? snapshot.Grass.Length : 0));
+        if (farm)
+            foreach (var patch in snapshot.Grass)
+            {
+                w.Write((float)patch.Position.X); w.Write((float)patch.Position.Y); w.Write((byte)0);
+                WriteGrass(w, patch);
+            }
         foreach (var tile in tiles) WriteSoil(w, tile);
         foreach (var tree in trees)
         {
@@ -143,7 +149,11 @@ internal static partial class LobbyProtocol
             }
         }
         else w.Write(0);
-        WriteHerd(w, herd);
+        // Keep the resident list and egg/trough objects in the room. An
+        // outdoor animal only occupies the farm's dictionary.
+        var visible = farm ? snapshot.Herd.Where(a => snapshot.Pasture.ContainsKey(a.Id))
+            : herd.Where(a => !snapshot.Pasture.ContainsKey(a.Id));
+        WriteHerd(w, visible.ToArray(), snapshot.Pasture);
         w.Write(0); // silo
         ObjectList(w, "StardewValley.MapSeat");
         w.Write(0); // mod data

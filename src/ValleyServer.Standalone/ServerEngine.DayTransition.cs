@@ -80,7 +80,8 @@ public sealed partial class ServerEngine
 
     // Hooks transform immutable drafts only. A successful stage is retained during retries.
     private sealed record DayUpdateHook(DayStage Stage, Func<WorldSnapshot, Guid, WorldSnapshot> Apply);
-    private static readonly DayUpdateHook[] DayHooks =
+    private readonly DayUpdateHook[] _dayHooks;
+    private static DayUpdateHook[] CreateDayHooks(ServerOptions options) =>
     [
         new(DayStage.Settlement, SettleEconomy),
         new(DayStage.Overnight, (world, _) => world with
@@ -111,7 +112,7 @@ public sealed partial class ServerEngine
         new(DayStage.Overnight, MailState.Advance),
         new(DayStage.Overnight, (world, _) => UpdateSoilOvernight(world)),
         new(DayStage.Overnight, (world, _) => UpdateTrees(world)),
-        new(DayStage.Overnight, (world, _) => SpreadOvernight(world)),
+        new(DayStage.Overnight, (world, _) => SpreadOvernight(world, options)),
         new(DayStage.Overnight, FestivalState.Morning),
         new(DayStage.Overnight, DiscoveryState.Morning)
     ];
@@ -124,7 +125,7 @@ public sealed partial class ServerEngine
         _correlation = id;
         try
         {
-            foreach (var stage in DayHooks.GroupBy(h => h.Stage))
+            foreach (var stage in _dayHooks.GroupBy(h => h.Stage))
             {
                 if (_transition.Stage != stage.Key) continue;
                 var next = _dayDraft!;

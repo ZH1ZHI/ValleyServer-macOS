@@ -316,6 +316,13 @@ internal sealed partial class LobbyServer
                 }
                 if (ChestDelta.Read(packetData, actor.PlayerId, scene) is { } chest)
                     return await ApplyChestAsync(connection, session, actor, chest);
+                if (actor.LocationId == "Farm" && GrassStarterDelta.Read(packetData, actor.PlayerId) is { } grass)
+                    return await ApplyGrassStarterAsync(connection, session, actor, grass);
+                // A removal alone has the same wire shape for grass and soil.
+                // Only claim an edit addressed to a known grass reference.
+                if (actor.LocationId == "Farm" && GrassSweepDelta.Read(packetData, actor.PlayerId) is { } sweep &&
+                    sweep.Cuts.Any(c => session.Farm.Grass.TryGet(c.Tile, out _)))
+                    return await ApplyGrassSweepAsync(connection, session, actor, sweep);
                 if (actor.LocationId == "Farm" && OrchardDelta.Read(packetData, actor.PlayerId) is { } orchard)
                     return await ApplyOrchardAsync(connection, session, actor, orchard);
                 var soil = LocationDelta.ReadBatch(packetData, actor.PlayerId);

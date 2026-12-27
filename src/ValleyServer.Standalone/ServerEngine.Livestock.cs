@@ -158,7 +158,7 @@ public sealed partial class ServerEngine
         if (error != ErrorCode.None) return Reject(error);
         if (!_animals.TryGetValue(c.AnimalId, out var current) || current.Version != c.ExpectedVersion) return Reject(ErrorCode.StaleEntity);
         var presence = _animalPositions[current.Id];
-        if (presence.LocationId != actor.LocationId) return Reject(ErrorCode.OutOfReach);
+        // Eggs and troughs remain inside the home while the animal is outside.
         if (c is FeedAnimal { TroughSlot: int slot })
         {
             var building = _buildings[current.HomeId];
@@ -174,7 +174,8 @@ public sealed partial class ServerEngine
                 Ranch.GroundTile(current) is not { } tile || !CanReachPosition(actor, tile))
                 return Reject(ErrorCode.OutOfReach);
         }
-        else if (!CanReachPosition(actor, presence.Position)) return Reject(ErrorCode.OutOfReach);
+        else if (presence.LocationId != actor.LocationId || !CanReachPosition(actor, presence.Position))
+            return Reject(ErrorCode.OutOfReach);
         if (_locks.TryGetValue(BuildingLock(current.HomeId), out var lease) && lease.SessionId != actor.SessionId)
             return Reject(ErrorCode.ResourceBusy);
         long id = actor.PlayerId;

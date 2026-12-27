@@ -47,6 +47,7 @@ public static class RetailCatalog
                 ("SandyHouse", "seed-494") => 20, ("SandyHouse", "seed-802") => 150,
                 ("Town", "seed-745") when day > 0 && (day - 1) % 112 == 12 => 100,
                 ("Forest", "seed-347") when TravelingCart.Visits(day) && (day - 1) % 112 < 56 => 1000,
+                ("SeedShop", "grass-starter") => 100,
                 ("SeedShop", "turnip-seed") => 20,
                 ("SeedShop", "bean-seed") => 60,
                 ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var crop) && crop.SoldOn(day) => crop.Cost,
@@ -67,6 +68,7 @@ public static class RetailCatalog
         {
             ("SeedShop", _) when Orchard.Products.TryGetValue(id, out var fruit) => fruit.SalePrice,
             ("SeedShop", _) when Orchard.Seeds.TryGetValue(id, out var tree) => tree.Price / 4,
+            ("SeedShop", "grass-starter") => 50,
             ("SeedShop", "turnip") => 35, ("SeedShop", "bean") => 40,
             ("SeedShop", _) when MarketCrop.Seeds.TryGetValue(id, out var seed) => seed.SeedNumber == 431 ? 20 : seed.Cost / 2,
             ("SeedShop", _) when MarketCrop.Products.TryGetValue(id, out var product) => product.SalePrice,

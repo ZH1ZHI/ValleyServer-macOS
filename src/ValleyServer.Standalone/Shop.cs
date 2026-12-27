@@ -17,6 +17,7 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
     internal static readonly ImmutableArray<ShopOffer> RetailOnly =
         [new("wood", 9999, 999, 10), new("stone", 9999, 999, 20), new("ore", 20, 12, 75), new("bait", 20, 12, 5), new("fishing-rod", 4, 1, 500),
             new("quality-fertilizer", 10, 6, 150), new("cc-178", 999, 999, 50),
+            new("grass-starter", 999, 999, 100),
             new("milk-pail", 8, 1, 1000), new("shears", 8, 1, 1000),
             .. TravelingCart.Products.Select(p => new ShopOffer(p.ItemId, 5, 5, p.BasePrice)),
             new("seed-745", 999, 999, 100), new("seed-347", 1, 1, 1000),
@@ -33,7 +34,7 @@ public sealed record ShopOffer(string ItemId, int DailyStock, int PerPlayer, int
         if (ItemId is "fishing-rod" or "milk-pail" or "shears") return product.IsInstance && product.WaterCapacity == null && product.Equipment == null;
         if (product.IsInstance || product.ChestCapacity.HasValue
             || product.MaxStack < PerPlayer) return false;
-        if (ItemId == "cc-178" || TravelingCart.ByItem.ContainsKey(ItemId))
+        if (ItemId is "cc-178" or "grass-starter" || TravelingCart.ByItem.ContainsKey(ItemId))
             return InventoryModel.SupportsResource(product, PerPlayer);
         return ItemId switch
         {

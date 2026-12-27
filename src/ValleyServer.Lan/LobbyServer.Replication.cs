@@ -186,6 +186,12 @@ internal sealed partial class LobbyServer
             // Movement is already published on its own path. Walking out of range
             // emits ChestClosed, so walking alone never needs a whole map projection.
             if (update.Event.Payload is PlayerPositionChanged or PresentationEvent) continue;
+            if (update.Event.Payload is AnimalPositionChanged or AnimalGrazed or GrassCut or GrassSpread or GrassTrimmed)
+            {
+                checkRanches = true;
+                if (update.Event.Payload is AnimalGrazed) checkpoints?.Request("pasture meal");
+                if (update.Event.Payload is AnimalPositionChanged or AnimalGrazed or GrassTrimmed) continue;
+            }
             if (update.Event.Payload is not GameTimeAdvanced)
             {
                 checkPlayer = true;
@@ -356,6 +362,8 @@ internal sealed partial class LobbyServer
         public ReplicaMap<Guid, BuildingState> Houses { get; } = new();
         public ReplicaMap<(Guid Home, Position Tile), RanchItem> RoomItems { get; } = new();
         public ReplicaMap<Guid, AnimalState> Herd { get; } = new();
+        public Dictionary<Guid, Position> Pasture { get; } = [];
+        public ReplicaMap<Position, ResourceNode> Grass { get; } = new();
         public ReplicaMap<Position, TreeState> Trees { get; } = new();
         public ReplicaMap<Position, TapperView> Tappers { get; } = new();
 
@@ -370,6 +378,10 @@ internal sealed partial class LobbyServer
             cabin = new(FarmScene.BuildingId(snapshot.WorldId, true));
             Houses.Reset();
             Herd.Reset();
+            Pasture.Clear();
+            foreach (var (id, tile) in snapshot.Pasture) Pasture.Add(id, tile);
+            Grass.Reset();
+            foreach (var patch in snapshot.Grass) Grass.Remember(patch.Position, default, patch.Version, patch);
             RoomItems.Reset();
             foreach (var item in snapshot.Herd.SelectMany(RanchItem.For))
                 RoomItems.Remember(item.Key, default, 1, item);

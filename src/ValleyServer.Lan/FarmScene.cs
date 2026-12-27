@@ -26,19 +26,26 @@ internal readonly record struct FarmScene(Guid? CabinId = null)
             yield return ("Farm", bin);
             yield return ("Farm", bin with { X = bin.X + 1 });
         }
-        if (HasGreenhouse(snapshot))
-            for (int x = GlassX; x < GlassX + GlassWidth; x++)
-                for (int y = GlassY; y < GlassY + GlassHeight; y++)
-                    yield return ("Farm", new(x, y));
-        if (!snapshot.Locations.Any(l => l.Id == "Cabin" && l.InstanceId == null)) yield break;
-        for (int x = CabinX; x < CabinX + CabinWidth; x++)
-            for (int y = CabinY; y < CabinY + CabinHeight; y++)
-                yield return ("Farm", new(x, y));
-        yield return ("Farm", Entrance);
+        bool cabin = snapshot.Locations.Any(l => l.Id == "Cabin" && l.InstanceId == null);
+        foreach (var point in FixedFarmTiles(HasGreenhouse(snapshot), cabin)) yield return ("Farm", point);
+        if (!cabin) yield break;
         yield return ("Cabin", Landing);
         foreach (var tile in AisleTiles(snapshot.Members.Length)) yield return ("Cabin", tile);
         foreach (var bed in LobbyProtocol.VisibleBeds(snapshot))
             foreach (var tile in BedTiles(bed)) yield return ("Cabin", tile);
+    }
+
+    public static IEnumerable<Position> FixedFarmTiles(bool greenhouse, bool cabin)
+    {
+        if (greenhouse)
+            for (int x = GlassX; x < GlassX + GlassWidth; x++)
+                for (int y = GlassY; y < GlassY + GlassHeight; y++)
+                    yield return new(x, y);
+        if (!cabin) yield break;
+        for (int x = CabinX; x < CabinX + CabinWidth; x++)
+            for (int y = CabinY; y < CabinY + CabinHeight; y++)
+                yield return new(x, y);
+        yield return Entrance;
     }
 
     // Keep placeable objects out of the path from the door to every bed.
