@@ -79,8 +79,9 @@ public sealed partial class ServerEngine
     {
         var error = CheckMineSite(sessionId, epoch, site, out var actor);
         if (error != ErrorCode.None) return Reject(error);
-        double dx = actor.Position.X - site.Target.X;
-        double dy = actor.Position.Y - site.Target.Y;
+        var target = MineTargetPosition(site);
+        double dx = actor.Position.X - target.X;
+        double dy = actor.Position.Y - target.Y;
         double reach = contact ? 1.15 : 2.5;
         if (!actor.Position.IsFinite || dx * dx + dy * dy > reach * reach) return Reject(ErrorCode.OutOfReach);
         var flag = _teamFlags.GetValueOrDefault(site.Key);
@@ -128,7 +129,7 @@ public sealed partial class ServerEngine
                 return Reject(ErrorCode.InvalidPayload);
             defeat = PlanStat(_players[id], PlayerStat.MonstersDefeated, 1, MineSite.Source);
             if (_drops.Count >= _options.MaxWorldDrops || defeat == null) return Reject(ErrorCode.CapacityExceeded);
-            prize = new(Guid.NewGuid().ToString("N"), site.LocationId, site.Target, loot, id,
+            prize = new(Guid.NewGuid().ToString("N"), site.LocationId, target, loot, id,
                 ExpiresAtStep: _calendar.Step + DropTime.LifetimeSteps);
         }
 
@@ -138,6 +139,7 @@ public sealed partial class ServerEngine
         cooldown[id] = now + 450;
         if (prize != null && defeat != null)
         {
+            _pursuits.Remove(site.LocationId);
             // One engine turn and one revision for depletion, experience and the
             // shared pickup. A repeat attack sees zero HP even after a reload.
             _drops.Add(prize.Id, prize);

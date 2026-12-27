@@ -120,7 +120,7 @@ internal static partial class LobbyProtocol
         }
         WriteSceneNpcs(w, location.Id, snapshot.State.Calendar, snapshot.State.Conditions,
             location.Id == "Mine" ? mineHealth : snapshot.State.MineTargetHealth ?? 0,
-            snapshot.State.Restoration.BusReady);
+            snapshot.State.Restoration.BusReady, snapshot.State.MineTargetPosition);
         WriteDrops(w, snapshot, location.Id);
         Zeros(w, 8); // audio and lights
         Zeros(w, 8 + 1 + 8); // splash point, frenzy species, ore pan point

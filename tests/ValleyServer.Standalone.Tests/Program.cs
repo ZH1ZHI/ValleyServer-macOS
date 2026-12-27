@@ -70,6 +70,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("all mine floors, durable shaft depth and generated dungeon isolation", MineSiteTests.DeepMines),
     ("mine floor reach, player and target health, cooldowns and stale sessions", MineSiteTests.Contact),
     ("atomic mine rescue and no duplicate fee on restart", MineSiteTests.Rescue),
+    ("mine pursuit, protected entrances, shared target and loot at the last position", MineSiteTests.Pursuit),
+    ("mine trails avoid gaps and ladders, break ties consistently and reset on empty", MineSiteTests.Trail),
     ("mine damage, rescue after same-day restore and new day", MineSiteTests.Resume),
     ("ore and combat experience exactly once across simultaneous final hits and disk reload", MineSiteTests.Rewards),
     ("per-player deepest floor, drop capacity rollback and retries", MineSiteTests.Progress),

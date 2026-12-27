@@ -608,7 +608,7 @@ internal sealed partial class LobbyServer
             }
             // A cached center may have missed room completions and releases
             // while away. Refresh its root even when the client knows the map.
-            else if (!warp.NeedsMap && warp.Location is not ("CommunityCenter" or "Greenhouse") &&
+            else if (!warp.NeedsMap && mine == null && warp.Location is not ("CommunityCenter" or "Greenhouse") &&
                      session.Outdoors.TryGetValue(warp.Location, out var cached))
             {
                 if (!SyncForage(connection, cached, maps) || !SyncResident(connection, session, moved.LocationId) ||

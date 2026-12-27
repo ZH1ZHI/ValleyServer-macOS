@@ -9,6 +9,20 @@ internal sealed partial class LobbyServer
     // one message before the move. Only a validated server position can hurt a player.
     private sealed record PendingContact(long Epoch, long Deadline);
 
+    // The game may omit a hurt effect when an enemy moves onto a stationary
+    // farmer. Give the player time to step away, then use the same cooldown
+    // and engine-side reach check as a client-reported collision.
+    private async Task<bool> CheckMineCollisionAsync(NetConnection connection, PeerSession session, OnlinePlayer actor)
+    {
+        long now = Environment.TickCount64;
+        if (session.CollisionAt == 0 || now < session.CollisionAt || session.MineTarget is not { } target ||
+            MineSite.At(actor.LocationId) is not { } site || Math.Abs(actor.Position.X - target.X) > 0.6 ||
+            Math.Abs(actor.Position.Y - target.Y) > 0.6) return true;
+        session.CollisionAt = now + 950;
+        session.Contact = new(actor.MovementEpoch, now + 300);
+        return await ApplyMineContactAsync(connection, session, actor, site);
+    }
+
     private async Task<bool> ApplyMineContactAsync(NetConnection source, PeerSession session, OnlinePlayer actor, MineSite site)
     {
         if (session.Contact is not { } pending) return true;
@@ -17,10 +31,12 @@ internal sealed partial class LobbyServer
         var receipt = await engine.ResolveMineContactAsync(session.Id, actor.MovementEpoch, site);
         if (receipt.Result.Error == ErrorCode.OutOfReach) session.Contact = pending;
         if (receipt.Vitals is not { } vitals) return true;
+        session.CollisionAt = Environment.TickCount64 + 950;
         if (receipt.Recovered is { } home)
         {
             checkpoints?.Request("mine rescue");
             session.Actor = home;
+            session.MineTarget = null;
             session.MineDrops.Reset();
             session.AwaitingMineLanding = false;
             session.ArrivalUntil = 0;
@@ -42,8 +58,8 @@ internal sealed partial class LobbyServer
     private async Task<bool> MineInputAsync(NetConnection source, PeerSession session, OnlinePlayer actor, MineSite site, MineAttackDelta delta)
     {
         if (!session.MineClock.Accept(delta.Clock.Client, delta.Clock.Host)) return true;
-        if (delta.Contact && delta.Cue is { IsFinite: true } cue &&
-            Math.Abs(cue.X - site.Target.X) <= 2 && Math.Abs(cue.Y - site.Target.Y) <= 2)
+        if (delta.Contact && delta.Cue is { IsFinite: true } cue && session.MineTarget is { } target &&
+            Math.Abs(cue.X - target.X) <= 2 && Math.Abs(cue.Y - target.Y) <= 2)
         {
             session.Contact = new(actor.MovementEpoch, Environment.TickCount64 + 300);
             if (!await ApplyMineContactAsync(source, session, actor, site)) return false;
@@ -66,6 +82,7 @@ internal sealed partial class LobbyServer
         foreach (var (connection, peerSession) in sessions)
         {
             if (peerSession.Actor?.LocationId != site.LocationId) continue;
+            if (hp == 0) peerSession.MineTarget = null;
             bool local = peerSession == session && prediction != null;
             if (!hit && !local) continue;
             // Only a native tool swing predicts damage. Send the difference,
@@ -75,7 +92,7 @@ internal sealed partial class LobbyServer
             int delta = (local && !removed ? 1 : 0) - (hit ? MineSite.StrikePower(equipped) : 0);
             if (hp == 0 ? !removed : removed || delta != 0)
                 clock.Send(tick => Send(connection, LobbyProtocol.MineImpact(site,
-                    new(tick, clock.Received ?? 0), hp, removed, delta)));
+                    new(tick, clock.Received ?? 0), hp, removed, delta, maps.State.MineTargetPosition)));
             if (hit && hp == 0 && site.HasNext)
                 clock.Send(tick => Send(connection, LobbyProtocol.MineLadder(site, tick, clock.Received ?? 0)));
         }

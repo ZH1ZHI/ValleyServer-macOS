@@ -19,6 +19,7 @@ public sealed record EntryWorldState(Calendar Calendar, int PlayerLimit, long Pl
     public bool CenterIntroduced { get; init; }
     public int DeepestMineFloor { get; init; }
     public int? MineTargetHealth { get; init; }
+    public Position? MineTargetPosition { get; init; }
 }
 public sealed record MapForage(ResourceNode Node, ItemStack Reward)
 {
@@ -129,6 +130,8 @@ public sealed partial class ServerEngine
     private EntryMapSnapshot CaptureMaps(PlayerRecord player)
     {
         long playerId = player.Id;
+        var site = MineSite.At(player.ResumeLocationId);
+        int? health = site?.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key));
         var locations = _locations.Values.Where(l => l.AlwaysActive || l.Id == player.ResumeLocationId ||
             l.Id == player.HomeLocationId).OrderBy(l => l.Id, StringComparer.Ordinal).ToImmutableArray();
         var ids = locations.Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
@@ -146,8 +149,8 @@ public sealed partial class ServerEngine
                     PurchasedRanchTools = _shop.RanchToolsFor(playerId),
                     CenterIntroduced = HasTravelFlag(TravelProgress.Center),
                     DeepestMineFloor = Math.Max(player.Mine.Deepest, player.Mine.ShaftDepth),
-                    MineTargetHealth = MineSite.At(player.ResumeLocationId) is { } site
-                        ? site.Health(_calendar.DayId, _teamFlags.GetValueOrDefault(site.Key)) : null
+                    MineTargetPosition = health > 0 ? MineTargetPosition(site!) : null,
+                    MineTargetHealth = health
                 })
         {
             WalletVersion = _wallet.Version,

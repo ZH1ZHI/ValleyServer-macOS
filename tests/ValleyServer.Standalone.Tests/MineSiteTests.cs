@@ -399,6 +399,72 @@ static class MineSiteTests
         Require(site.Health(await Snapshot(restored)) == 2, "new day must restore the target");
     }
 
+    public static async Task Pursuit()
+    {
+        var site = MineSite.First;
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: DeepFarm(3));
+        var a = await JoinFarm(e);
+        var b = await JoinFarm(e, 2);
+        var c = await JoinFarm(e, 3);
+        var epoch = await Enter(e, a, site);
+        await Travel(e, b, site.LocationId, 10, 4);
+        long other = (await Actor(e, b)).MovementEpoch;
+        async Task Step(int ms) => await e.ExecuteAsync(new AdvanceSimulation(TimeSpan.FromMilliseconds(ms)));
+        for (int i = 1; i <= 3; i++)
+            await Apply(e, new ApplyPlayerMovement(a, new(10 - i, 6), 3, i, epoch));
+        await Step(100);
+        await Host(e.TouchMineTargetAsync(a, epoch, site), ErrorCode.OutOfReach);
+        await Step(2400); // no unbounded catch-up when a tick stalls
+        await Host(e.TouchMineTargetAsync(a, epoch, site), ErrorCode.OutOfReach);
+        await Step(900);
+        await Step(900);
+        await Host(e.TouchMineTargetAsync(a, epoch, site));
+        await Host(e.TouchMineTargetAsync(b, other, site), ErrorCode.OutOfReach);
+        await Host(e.StrikeMineTargetAsync(a, epoch, site));
+        long last = await Enter(e, c, site);
+        Require((await e.GetActiveMapsAsync(c, 3))!.State is { MineTargetHealth: 1, MineTargetPosition: { X: 7, Y: 6 } },
+            "late join lost the moving enemy or its health");
+        await Host(e.StrikeMineTargetAsync(c, last, site), ErrorCode.OutOfReach);
+        await Apply(e, new ApplyPlayerMovement(c, new(7, 6), 1, 1, last));
+        await Host(e.StrikeMineTargetAsync(c, last, site));
+        await Step(900);
+        var world = await Snapshot(e);
+        Require(site.Health(world) == 0 && world.Entities!.Drops.Single().Position == new Position(7, 6) &&
+            world.Players[1].Vitals!.Health == 100, "moving enemy lost or duplicated its drop, or hit a protected arrival");
+        Require((await e.GetActiveMapsAsync(a, 1))!.State.MineTargetPosition == null, "dead enemy still has a target tile");
+        InitialWorld.Validate(world);
+    }
+
+    public static async Task Trail()
+    {
+        var site = MineSite.First;
+        await using var e = await ServerEngine.CreateAsync(new MemoryStore(), initialWorld: DeepFarm());
+        var a = await JoinFarm(e);
+        var b = await JoinFarm(e, 2);
+        var ea = await Enter(e, a, site);
+        var eb = await Enter(e, b, site);
+        async Task At(Position target)
+        {
+            await e.ExecuteAsync(new AdvanceSimulation(TimeSpan.FromMilliseconds(800)));
+            Require((await e.GetActiveMapsAsync(a, 1))!.State.MineTargetPosition == target, "pursuit expected " + target);
+        }
+        await Apply(e, new ApplyPlayerMovement(a, new(7, 6), 3, 1, ea));
+        await Apply(e, new ApplyPlayerMovement(b, site.Ladder, 3, 1, eb));
+        await At(site.Target); // don't cross an unknown gap or block the ladder
+        await Apply(e, new ApplyPlayerMovement(a, new(9, 6), 3, 2, ea));
+        await Apply(e, new ApplyPlayerMovement(b, new(10, 5), 3, 2, eb));
+        await At(new(9, 6)); // both one step away, pick P1
+        await Host(e.StrikeMineTargetAsync(a, ea, site));
+        await Travel(e, b, "Town");
+        await Travel(e, a, "Town");
+        await Enter(e, a, site, -1);
+        await At(site.Target);
+        Require(site.Health(await Snapshot(e)) == 1, "reset pursuit must preserve damage");
+        await Travel(e, a, "Town");
+        await Morning(e);
+        Require(site.Health(await Snapshot(e)) == site.StartingHealth, "damaged enemy failed to reset at dawn");
+    }
+
     public static async Task Rescue()
     {
         foreach (var (mode, balance, left) in new[] { (WalletMode.Shared, 1050, 950),

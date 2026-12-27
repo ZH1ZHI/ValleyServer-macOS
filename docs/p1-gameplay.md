@@ -89,7 +89,7 @@
 
 1. 在矿井大厅用 `!sword` 和 `!pickaxe` 分别领取新手剑和十字镐。每个角色每件限一次，丢弃后不会补发。十字镐也可在铁匠铺领取。
 2. 从 (23, 9) 梯子进入。靠近敌人，选中剑或锄头攻击，也可用 `!attack`。用 `!mine` 查看敌人或矿点，手持十字镐直接挥动或用 `!mine X Y`。别忘记拾取掉落。队伍每深入五层解锁电梯站点，大厅电梯在 (17, 3)。
-3. 两个起始层保留原有矿物拾取点。第 3 层起，符合条件的楼层按 1–40、41–80、81–119 分区提供铜、铁、金，第 119 层提供铱。每十层休息，最深第 120 层。矿点次日刷新。当前战斗层各有一个固定敌人，共 12 种，尚未模拟追击和完整战斗行为。
+3. 两个起始层保留原有矿物拾取点。第 3 层起，符合条件的楼层按 1–40、41–80、81–119 分区提供铜、铁、金，第 119 层提供铱。每十层休息，最深第 120 层。矿点次日刷新。每个战斗层有一名敌人，共 12 种。开发版支持[近距离追击与昏倒救援](mine-combat.md)，用 `!me` 查看服务端生命值。
 4. 备齐 20 铜矿石和 25 石头，输入 `!craft furnace`。在农场空地或小屋放置，例如 `!place furnace 61 18`。把 5 铜矿石放到背包第 10 格并带 1 煤，站在旁边发 `!load 61 18 10`。30 游戏分钟后用 `!take 61 18` 取铜锭。背包格从 **1** 起算。
 5. `!machine X Y` 查状态，`!pickup X Y` 收回机器。先收成品再搬运，加工中的投料不能直接拆走。蜂房和避雷针仅放在农场，自动生产。蜂房累计四个非冬季夜晚产一份野蜂蜜，暂不区分花蜜。独立服每个雷雨日最多给一根空杆充电，已消耗在作物上的雷击不会再充电。两者都可直接点击收取。
 
@@ -246,7 +246,7 @@ Animals head home at 17:00. Keep the door open until all residents return. A blo
 
 1. At the mine entrance, request a starter sword with `!sword` and a pickaxe with `!pickaxe`. Each character receives each tool once. Discarding a tool does not unlock another. The blacksmith also issues the pickaxe.
 2. Descend at (23, 9). Approach an enemy with a sword or hoe equipped and swing or use `!attack`. Use `!mine` to check the encounter or find ore. Swing a pickaxe or enter `!mine X Y` and pick up the drop. The shared elevator at (17, 3) unlocks stops every five floors.
-3. The first two levels retain six shared mineral pickups. Eligible floors starting at 3 offer copper through 40, iron through 80 and gold deeper down, with iridium at 119. Every tenth floor is a rest stop and 120 is the last floor. Ore refreshes daily. Each combat floor has one stationary enemy drawn from 12 types. Pursuit and the full combat simulation are still pending.
+3. The first two levels retain six shared mineral pickups. Eligible floors starting at 3 offer copper through 40, iron through 80 and gold deeper down, with iridium at 119. Every tenth floor is a rest stop and 120 is the last floor. Ore refreshes daily. Each combat floor has one enemy drawn from 12 types. The development branch supports [short-range pursuit and rescue](mine-combat.md). Check your server HP with `!me`.
 4. Use `!craft furnace` with 20 copper ore and 25 stone. On the farm or inside the cabin use `!place furnace 61 18`, choosing a nearby free tile. Put five copper ore in slot 10 and carry one coal. Use `!load 61 18 10` and, 30 game minutes later, `!take 61 18`. Slot numbering starts at **1**.
 5. Inspect with `!machine X Y` and recover with `!pickup X Y`. Finish processing and collect the output before moving a machine. Bee houses and lightning rods work automatically outdoors on the farm. Wild honey takes four non-winter nights. Flower variants are pending. Each storm day charges at most one empty rod on the farm, unless a crop already took the strike. Click to collect either output.
 

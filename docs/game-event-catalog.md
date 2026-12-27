@@ -15,7 +15,7 @@
 - `...Changed` 不代表每帧都广播或存盘；只在有业务意义的变化或规定的同步节拍产生。
 
 
-共 28 类、323 个候选事件，323 个均有独立原型实现。客户端本地行为另列。
+共 28 类、324 个候选事件，324 个均有独立原型实现。客户端本地行为另列。
 
 
 ## 1. 服务端与世界生命周期
@@ -328,6 +328,7 @@
 | `LadderRevealed` | 梯子出现 | 已实现 | [S7](implementation-roadmap.md#s7) |
 | `ShaftUsed` | 进入竖井及下落结果结算 | 已实现 | [S7](implementation-roadmap.md#s7) |
 | `MineProgressChanged` | 矿洞或电梯进度改变 | 已实现 | [S7](implementation-roadmap.md#s7) |
+| `MineTargetMoved` | 同层玩家共享敌人的追击位置，空层后重置 | 已实现 | [S7](implementation-roadmap.md#s7) |
 | `DungeonRewardClaimed` | 领取地牢奖励 | 已实现 | [S7](implementation-roadmap.md#s7) |
 | `DungeonSwitchChanged` | 地牢开关状态改变 | 已实现 | [S7](implementation-roadmap.md#s7) |
 | `DungeonGateOpened` | 地牢门开启 | 已实现 | [S7](implementation-roadmap.md#s7) |

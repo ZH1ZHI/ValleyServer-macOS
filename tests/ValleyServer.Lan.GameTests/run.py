@@ -23,7 +23,7 @@ ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 P1_CASES = ("field", "cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor",
             "cut-mixed", "cut-mixed-full", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", "workshop",
-            "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
+            "smelting", "preserves", "passive", "elevator", "combat", "sword", "pursuit", "mining")
 LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu-goat", "menu-sheep",
                    "menu-pig", "animal-separate", "animal-race")
 MENU_CASES = ("carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
@@ -437,6 +437,11 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         check(world["TeamFlags"]["mine.rock.UndergroundMine4"]["Value"] == "1/3" and not entities["Drops"] and
               count("ore") == [25, 0] and count("cc-382") == [1, 0] and count("pickaxe") == [1, 0] and
               players[1]["Skills"]["Mining"]["Experience"] == 8, "pickaxe, copper or coal")
+    elif case == "pursuit":
+        check(players[1]["Vitals"]["Health"] == 1 and players[1]["ResumeLocationId"] == "Cabin"
+              and players[2]["Vitals"]["Health"] == 100 and players[2]["ResumeLocationId"] == "UndergroundMine101"
+              and world["Wallet"]["Gold"] == {"0": 90} and not entities["Drops"]
+              and "mine.target.UndergroundMine101" not in world["TeamFlags"], "rescue, teammate or wallet")
     elif case == "sword":
         check(world["TeamFlags"]["mine.target.UndergroundMine101"]["Value"] == "1/0"
               and count("rusty-sword") == [1, 0] and len(entities["Drops"]) == 1

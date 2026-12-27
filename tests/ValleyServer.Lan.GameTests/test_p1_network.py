@@ -17,7 +17,7 @@ class P1NetworkTests(unittest.TestCase):
             "field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe",
             "cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor",
             "cut-mixed", "cut-mixed-full", "workshop",
-            "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining"))
+            "smelting", "preserves", "passive", "elevator", "combat", "sword", "pursuit", "mining"))
         self.assertEqual(len(run.NETWORK_CASES), len(set(run.NETWORK_CASES)))
         self.assertEqual(run.parse_options(["--network-case", "field"]).network_case, ["field"])
 

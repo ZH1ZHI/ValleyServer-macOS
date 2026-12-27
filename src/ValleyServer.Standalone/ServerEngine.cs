@@ -384,6 +384,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             ReleaseLocks(player, reason);
             _players[id] = Project(player);
             _members[player.LocationId].Remove(id);
+            if (_members[player.LocationId].Count == 0) _pursuits.Remove(player.LocationId);
             _claims.Remove(id);
             session.PlayerId = null;
             session.Phase = SessionPhase.Closed;
@@ -419,6 +420,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
             return Reject(ErrorCode.PositionBlocked);
         _online[player.PlayerId] = player with { Dialogue = null, Position = command.Position, Facing = command.Facing, LastMovementSequence = command.Sequence };
         if (player.Position == command.Position && player.Facing == command.Facing) return NoChange();
+        if (player.Position != command.Position) ObserveMineStep(player.LocationId, command.Position);
         _revision++;
         Broadcast(Emit(new PlayerPositionChanged(player.PlayerId, player.LocationId, player.Position,
             command.Position, command.Facing, player.MovementEpoch)));
@@ -484,6 +486,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
         }
         _members[player.LocationId].Remove(player.PlayerId);
         _members[location.Id].Add(player.PlayerId);
+        if (_members[player.LocationId].Count == 0) _pursuits.Remove(player.LocationId);
         SetSubscriptions(session, location.Id);
         Send(session, new LocationBaseline(location, _members[location.Id].Select(id => VisibleActor(_online[id], player.PlayerId)).ToImmutableArray(), ActiveLocations()));
         PublishActivityChange(location.Id, destinationWasActive, "entered", session.Id);
@@ -537,7 +540,8 @@ public sealed partial class ServerEngine : IAsyncDisposable
             _clockAccumulator = TimeSpan.FromTicks(remainder);
         }
         bool powerChanged = _phase == WorldPhase.Running && AdvanceCharges(elapsed);
-        return steps == 0 && !powerChanged ? NoChange() : Applied();
+        bool pursued = _phase == WorldPhase.Running && AdvancePursuits(elapsed);
+        return steps == 0 && !powerChanged && !pursued ? NoChange() : Applied();
     }
 
     private WorldSnapshot Capture() => new(InitialWorld.CurrentSchema, _worldId, _revision, _calendar,

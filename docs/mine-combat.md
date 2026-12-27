@@ -1,5 +1,27 @@
 # 矿井联机测试
 
+## 开发分支的追击和救援 / Pursuit and rescue in development
+
+以下改动未包含在 Alpha 1 发布包里。每个战斗层的敌人按最短连通路线追击，路线相同时优先选择角色编号较小的玩家。只使用服务器已接收的相邻移动格，半径为初始位置周围 5 格。每 0.8 秒最多移动一格，避开入口、电梯、梯子和矿脉。没有保存玩家地图或美术资源。最后一人离开或重启时位置复原，同日血量和已结算掉落继续以存档为准。
+
+追上玩家后会检查碰撞，即使没有收到受击提示也能生效。原版受击提示与服务端碰撞使用相同的距离和冷却检查。不同敌人每次造成 1–6 点伤害。生命耗尽时，角色以 1 HP 在自己的床边恢复，按当前钱包的 10% 向下取整收费，最高 100g。不会扣背包、推进日期或把队友送回家。服务端以 `!me` 为准，原版 HUD 的本地血条和动画仍需实机核对。以上为独立服规则。
+
+The Alpha 1 archive predates this change. Enemies follow connected steps within five tiles of their spawn, at most one step every 0.8 seconds. They follow the shortest observed path, breaking ties by player ID, and avoid arrivals, elevators, ladders and veins. Emptying a floor or restarting resets movement. Saved enemy HP and drops survive a same-day return.
+
+Server collisions and client hurt cues share reach and cooldown checks. A hit costs 1–6 HP. On depletion only the injured player returns to bed at 1 HP. The current wallet pays 10% rounded down, capped at 100g. Items and the day are unchanged. Use `!me` for server health. The local HUD and animation still need a graphical playtest.
+
+### 本机复验 / Local regression
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/run.py --network-case pursuit --network-case combat --network-case sword --network-case mining
+```
+
+在有本机原版安装的 Mac 上运行。四项均通过普通回环和加上 `--impaired` 的模拟弱网测试。`pursuit` 在第 101 层让两名客户端核对同一只敌人的移动。第一名玩家剩 2 HP，未发送受击提示。两人收到一致的回家位置，停服存档核实第一人 1 HP，队友原地 100 HP，共享余额由 100g 变为 90g。该次弱网测试丢弃 6 个包，额外复制 8 个包，延迟 11 个包。未做跨机或真人验收。
+
+These four headless cases passed locally with the installed client libraries, both normally and with `--impaired`. The pursuit case checks both peers on floor 101, rescue without a hurt cue, the unchanged teammate and one 10g fee in the saved world. Cross-machine and graphical tests remain pending.
+
+## 历史验收 / Earlier builds
+
 当前独立服有 [120 层矿井与共享电梯](p1-gameplay.md#zh)。下文记录早期两层版本，原始数据保留用于回归对照。
 
 The [current guide](p1-gameplay.md#en) covers 120 mine floors and the shared elevator. The results below refer to the earlier two-floor build.
