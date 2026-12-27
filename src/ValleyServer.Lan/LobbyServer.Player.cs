@@ -146,6 +146,8 @@ internal sealed partial class LobbyServer
             session.Drag = null;
         }
         var shared = new NetChanges(NetSchema.Team);
+        if (old != null)
+            LobbyProtocol.JournalChanges(shared, old, state, new(session.Team.Sent + 1, session.Team.Received ?? 0));
         var commitStock = session.Sale?.Stock != null ? null : session.Stock.Plan(shared, state,
             new(session.Team.Sent + 1, session.Team.Received ?? 0));
         if (old != null && (!shared.Empty || old.Gold != state.Gold || old.WalletMode != state.WalletMode))
@@ -156,6 +158,18 @@ internal sealed partial class LobbyServer
             commitStock?.Invoke();
             if (old.WalletMode != state.WalletMode && state.WalletMode == WalletMode.Separate)
                 session.PersonalWallet = new(session.Team.Sent, session.Team.Received ?? 0);
+        }
+        if (old != null)
+        {
+            // A manual wood submission already replies with a claim command.
+            foreach (var task in state.Journal)
+            {
+                if (task.Stage != QuestStage.Completed || task.Kind == ObjectiveKind.Delivery || old.Journal.Contains(task))
+                    continue;
+                string board = task.Team ? "!order" : "!quest";
+                string key = TaskTypes.Single(t => t.Kind == task.Kind).Key;
+                Send(target, LobbyProtocol.Notice(state.PlayerId, $"Ready / 可领取 · {board} claim {key}"));
+            }
         }
         var look = PublicLoadout.From(state);
         if (session.Look is { } previous && previous != look)

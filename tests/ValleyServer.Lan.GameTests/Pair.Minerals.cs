@@ -77,7 +77,10 @@ internal sealed partial class Pair
         b.Peer(1);
         a.Activate();
         a.Board("!quest take hunt", "hunt 0/1 active");
+        a.ReceiveTeam();
         b.Board("!order take hunt", "hunt 0/2 active");
+        a.ReceiveTeam();
+        b.ReceiveTeam();
         a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!sword"); });
         a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
             r.ReadString().Contains("Issued"), "sword command"));
@@ -131,6 +134,10 @@ internal sealed partial class Pair
         }
         a.ReceiveBag();
         Require(a.Actor.experiencePoints[4] == 10 && b.Actor.experiencePoints[4] == 0, "sword XP owner");
+        a.ReceiveTeam();
+        a.ReadyNotice("!quest claim hunt");
+        b.ReceiveTeam();
+        foreach (var who in new[] { a, b }) who.Journal("Farm Hunt 1/2");
         a.Board("!quest", "hunt 1/1 ready");
         b.Board("!order", "hunt 1/2 active");
         return "starter sword, native attacks, shared health, task credit and ladder";

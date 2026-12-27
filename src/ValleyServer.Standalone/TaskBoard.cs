@@ -10,6 +10,19 @@ public sealed record UseTaskBoard(Guid SessionId, long ExpectedMovementEpoch, lo
 public sealed record TaskRow(ObjectiveKind Kind, QuestStage Stage, int Count, int Target, long ThroughDay);
 public sealed record TaskBoard(long DayId, ImmutableArray<TaskRow> Entries);
 
+// Only the most recent outstanding task for each board and kind is
+// addressable. Omit actor counters, grant IDs and closed task history.
+public sealed record JournalEntry(bool Team, ObjectiveKind Kind, QuestStage Stage, int Count, int Target, long ThroughDay)
+{
+    internal static ImmutableArray<JournalEntry> For(PlayerRecord owner, ImmutableArray<ObjectiveState> orders) =>
+        owner.Quests.IsEmpty && orders.IsEmpty ? [] : owner.Quests.Concat(orders)
+            .Where(q => q.Stage is QuestStage.Active or QuestStage.Completed)
+            .GroupBy(q => (q.Team, q.Kind)).Select(g => g.Last())
+            .OrderBy(q => q.Team).ThenBy(q => q.Kind)
+            .Select(q => new JournalEntry(q.Team, q.Kind, q.Stage, q.Count, q.Target, q.ThroughDay))
+            .ToImmutableArray();
+}
+
 public sealed partial class ServerEngine
 {
     private ObjectiveState? CurrentTask(long player, bool team, ObjectiveKind kind)
