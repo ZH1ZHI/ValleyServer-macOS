@@ -32,6 +32,16 @@ if (args is ["--perf-local", ..])
     await PerformanceClient.Run(args);
     return;
 }
+if (args is ["--history-restarts"])
+{
+    await RotationTests.RestartProcesses();
+    return;
+}
+if (args is ["--history"])
+{
+    await SnapshotHistoryTests.Run();
+    return;
+}
 if (args is ["--persistence"])
 {
     await PersistenceTests.Run();

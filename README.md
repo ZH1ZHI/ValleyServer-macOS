@@ -51,7 +51,7 @@
 
 这条命令把农场保存在 `lan-four/`。续玩时用同一条命令。新建世界时可用 `--new-players` 选择 1–8 人，默认四人共用钱包，添加 `--new-wallet separate` 可分账。已有世界沿用存档中的人数和钱包设置。两人档和四人档可在停服后[备份并扩容](docs/player-capacity.md)。
 
-**停服和备份**　按 Ctrl+C，等到出现 `Shutdown saved revision` 后再复制整个存档目录。请保留 `current.json` 及配套快照。如果只剩快照缺少清单，服务端会停止启动，请从同一份备份恢复。
+**停服和备份**　用 [快照报告](docs/snapshot-history.md) 只读检查存档占用。按 Ctrl+C，等到出现 `Shutdown saved revision` 后再复制整个存档目录。请保留 `current.json` 及配套快照。如果只剩快照缺少清单，服务端会停止启动，请从同一份备份恢复。
 
 [独立服参数与玩法](src/ValleyServer.Lan/README.md) · [四人跨机测试步骤](docs/lan-acceptance.md#可选四人跨机测试) · [引擎路线图](docs/implementation-roadmap.md)
 
@@ -140,7 +140,7 @@ Copy `dist/ValleyServer-Lan-osx-arm64.zip` to the host and extract it fully. The
 
 This example saves the farm in `lan-four/`. Run the same command to resume it. For a new world, choose 1–8 slots (default 4) with `--new-players` and add `--new-wallet separate` for individual earnings. The default is a shared wallet. Existing worlds keep their saved player count and wallet settings. See [offline expansion and recovery](docs/player-capacity.md#english) for the 2 → 4 → 8 upgrade path.
 
-To back up the farm, press Ctrl+C and wait for `Shutdown saved revision`. Copy the entire save directory, including `current.json` and its snapshots. If snapshots remain but the manifest is missing, startup stops. Restore the matching files from the same backup.
+Use the [snapshot report](docs/snapshot-history.md#english) to check save sizes. To back up the farm, press Ctrl+C and wait for `Shutdown saved revision`. Copy the entire save directory, including `current.json` and its snapshots. If snapshots remain but the manifest is missing, startup stops. Restore the matching files from the same backup.
 
 [Server options and gameplay](src/ValleyServer.Lan/README.md) · [Two-Mac test procedure](docs/lan-acceptance.md#可选四人跨机测试) · [Engine roadmap](docs/implementation-roadmap.md)
 

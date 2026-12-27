@@ -75,7 +75,7 @@
 
 仅在可信的局域网内，可以加上 `--bind` 和这台 Mac 的实际私网 IPv4 地址。玩家需在同一子网，使用这个地址加入。未提供账户认证，任何能连接的人都可以选用空闲角色。此前 MP-1 版本已验证 Mac mini 开服、另一台 Mac 用四个和八个图形窗口联机。P1 新玩法的多人图形验收与长期运行仍待验证。
 
-默认每 60 秒检查一次有改动的世界，最后一人下线、过夜和正常停服也会保存。`--autosave-seconds 0` 可关闭定期检查。运行期间最多保留本进程最近写入的 16 代，启动前已有的快照会保留。请勿使用原版存档或让另一进程同时打开此世界。
+默认每 60 秒检查一次有改动的世界，最后一人下线、过夜和正常停服也会保存。`--autosave-seconds 0` 可关闭定期检查。跨重启保留最近 16 份已登记快照，首次和此后每 8 次保存更新 `auto-backup/`，保留两代。遇到备份或校验失败会暂停轮换，旧版和来源不明的文件保留。见[检查与恢复](../../docs/snapshot-history.md)。请勿使用原版存档或让另一进程同时打开此世界。
 
 本版使用独立的示例世界与配方，仅实现部分联机操作。可以测试行走切图、双人耕作和过夜、箱子存取、丢弃拾取、木牌、罐头瓶、聊天和表情。补水、进食、赠礼、共享与个人出货、四人过夜、小屋内箱子与加工、物品制作、栅栏门、多格耕作、批量存取、木牌展示和八张室外地图的每日采集已做无窗口协议测试，游戏界面待确认。新世界已学会木栅栏、栅栏门、木牌和箱子四种制作配方。请勿把正式农场存档交给此版本。没有 Steam 身份验证或平台邀请。完整兼容情况和验收说明见源码中的 `src/ValleyServer.Lan/README.md`。
 
@@ -95,6 +95,8 @@
 Use the vanilla shop menus for building materials and ranch supplies. Right-click the animal door, place hay, pet livestock, collect eggs, milk and shear with the usual controls. See the [ranch guide](../../docs/p1-gameplay.md#en) for the chat commands to build, upgrade and buy animals.
 
 New farms default to four playable slots. Use `./start.sh --new-players 8 --data ./farm-eight` to create an eight-player farm. Valid counts are 1–8. The host takes no slot. Existing saves retain their original capacity.
+
+The LAN host keeps 16 tracked snapshots across restarts plus two local backup generations in `auto-backup/`. Legacy and unrelated files are left alone. If backup verification fails, rotation pauses. See [snapshot inspection and recovery](../../docs/snapshot-history.md#english).
 
 Stop safely. For a two-player farm run `./start.sh --data ./farm --expand-players 4`. For a four-player farm use `--expand-players 8`. Substitute the real farm path. Each step verifies a separate `ValleyBackup-…` snapshot beside the farm before updating it. To roll back, copy the desired backup into a fresh directory and open the copy with `--data`.
 

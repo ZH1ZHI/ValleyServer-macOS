@@ -59,9 +59,28 @@ final class ArchiveTests: XCTestCase {
         host.stop()
         try await waitFor { host.state == .stopped }
 
-        let refs = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: [String: String]])
-        let latest = backup.appendingPathComponent(try XCTUnwrap(refs["Current"]?["File"]))
-        let older = backup.appendingPathComponent(try XCTUnwrap(refs["Previous"]?["File"]))
+        let automatic = backup.appendingPathComponent("auto-backup")
+        let archive = try Data(contentsOf: automatic.appendingPathComponent("current.json"))
+        let rescue = try FarmArchive.copy(automatic, into: root.appendingPathComponent("自动恢复"),
+                                          mode: .restore, verifier: exe)
+        let restoredData = try Data(contentsOf: rescue.appendingPathComponent("current.json"))
+        let restored = try XCTUnwrap(JSONSerialization.jsonObject(with: restoredData) as? [String: Any])
+        XCTAssertNil(restored["Automatic"])
+        XCTAssertNil(restored["Rotation"])
+        try launch(rescue)
+        try await waitFor { host.state == .running }
+        XCTAssertEqual(host.status?.worldId, world)
+        host.stop()
+        try await waitFor { host.state == .stopped }
+        XCTAssertEqual(try Data(contentsOf: automatic.appendingPathComponent("current.json")), archive)
+
+        let refs = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        func file(_ key: String) throws -> URL {
+            let ref = try XCTUnwrap(refs[key] as? [String: String])
+            return backup.appendingPathComponent(try XCTUnwrap(ref["File"]))
+        }
+        let latest = try file("Current")
+        let older = try file("Previous")
         try Data("damaged".utf8).write(to: latest)
         func restore(_ approval: String? = nil) throws -> URL {
             try FarmArchive.copy(backup, into: farms, mode: .restore, verifier: exe, approvedPrevious: approval)

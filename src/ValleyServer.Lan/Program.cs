@@ -9,6 +9,8 @@ bool extendMaps = false;
 bool extendFarm = false;
 bool newScenes = false;
 bool report = false;
+bool inventory = false;
+string? restoreTo = null, generation = null;
 int? expansion = null;
 Guid? expectedWorld = null;
 bool managerInput = false;
@@ -19,13 +21,16 @@ int newPlayers = LobbySnapshot.DefaultPlayers;
 string bindAddress = "127.0.0.1";
 string usage = "Usage: ValleyServer.Lan [--port PORT] [--data DIRECTORY] [--autosave-seconds 0..86400] " +
     $"[--new-wallet shared|separate] [--new-players 1..{LobbySnapshot.MaxPlayers}] [--bind LOCAL_IPV4] [--extend-maps | --extend-farm] [--new-scenes] [--status-json [--manager-input]]\n" +
+    "       ValleyServer.Lan --restore-to NEW_DIRECTORY [--data DIRECTORY] [--generation current|previous] [--expect-world UUID]\n" +
+    "       ValleyServer.Lan --snapshot-report [--data DIRECTORY]\n" +
     "       ValleyServer.Lan --farm-report [--data DIRECTORY]\n" +
     "       ValleyServer.Lan --expand-players 4|8 [--data DIRECTORY] [--expect-world UUID]";
 for (int i = 0; i < args.Length; i++)
 {
     if (args[i] is "--help" or "-h") { Console.WriteLine(usage); return 0; }
+    if (args[i] == "--snapshot-report" && !inventory) { inventory = true; continue; }
     if (args[i] == "--farm-report") { report = true; continue; }
-    if (args[i] is not ("--data" or "--expand-players" or "--expect-world")) serving = true;
+    if (args[i] is not ("--data" or "--expand-players" or "--expect-world" or "--restore-to" or "--generation")) serving = true;
     if (args[i] == "--status-json") continue;
     if (args[i] == "--manager-input") { managerInput = true; continue; }
     if (args[i] == "--new-scenes") { newScenes = true; continue; }
@@ -37,6 +42,12 @@ for (int i = 0; i < args.Length; i++)
     {
         case "--data" when !string.IsNullOrWhiteSpace(value) && !value.StartsWith("--", StringComparison.Ordinal):
             data = value;
+            break;
+        case "--restore-to" when restoreTo == null && !string.IsNullOrWhiteSpace(value) && !value.StartsWith("--", StringComparison.Ordinal):
+            restoreTo = value;
+            break;
+        case "--generation" when generation == null && value is "current" or "previous":
+            generation = value;
             break;
         case "--expand-players" when expansion == null && value is "4" or "8":
             expansion = int.Parse(value);
@@ -63,6 +74,29 @@ for (int i = 0; i < args.Length; i++)
             if (statusJson) LanStatus.Error(usage);
             Console.Error.WriteLine(usage);
             return 2;
+    }
+}
+
+if (inventory || restoreTo != null || generation != null)
+{
+    if (serving || report || expansion != null || (inventory
+        ? restoreTo != null || generation != null || expectedWorld != null : restoreTo == null))
+    {
+        Console.Error.WriteLine(usage);
+        return 2;
+    }
+    try
+    {
+        var store = new FileSnapshotStore(data);
+        var result = restoreTo == null ? await store.ReportAsync()
+            : await store.RestoreToNewAsync(restoreTo, expectedWorld, generation);
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(result));
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Snapshot operation failed: {ex.Message}");
+        return 1;
     }
 }
 

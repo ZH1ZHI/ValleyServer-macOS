@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
@@ -12,13 +13,16 @@ public interface ISnapshotStore
     Task WriteAsync(Guid saveId, WorldSnapshot snapshot);
 }
 
-public sealed class FileSnapshotStore(string directory, int retainNewGenerations = 0) : ISnapshotStore
+public sealed partial class FileSnapshotStore(string directory, int retainNewGenerations = 0) : ISnapshotStore
 {
     private sealed record Entry(string File, string Sha256);
-    private sealed record Manifest(Entry Current, Entry? Previous);
+    // Keep optional ownership metadata separate from the two recovery pointers.
+    // Even a future or corrupt rotation format must not prevent loading a farm.
+    private sealed record Manifest(Entry Current, Entry? Previous,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Rotation = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Automatic = false);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     private readonly string _directory = Path.GetFullPath(directory);
-    private readonly Queue<string> _written = new();
     private readonly int _retention = retainNewGenerations is 0 or >= 2
         ? retainNewGenerations : throw new ArgumentOutOfRangeException(nameof(retainNewGenerations));
 
@@ -26,7 +30,7 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
 
     public async Task<SnapshotLoad> LoadWithMetadataAsync() => (await LoadGenerationAsync()).Load;
 
-    private async Task<(SnapshotLoad Load, Entry? Verified)> LoadGenerationAsync()
+    private async Task<(SnapshotLoad Load, Entry? Verified, Manifest? Pointer)> LoadGenerationAsync()
     {
         string pointer = Path.Combine(_directory, "current.json");
         if (!File.Exists(pointer))
@@ -34,25 +38,17 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
             // Without the manifest we cannot tell a committed save from an interrupted write.
             if (Directory.Exists(_directory) && Directory.EnumerateFiles(_directory, "snapshot-*.json").Any())
                 throw new InvalidDataException("Found snapshots without current.json. Restore the matching manifest from backup or choose an empty world directory.");
-            return (new(null), null);
+            return (new(null), null, null);
         }
-        var manifest = JsonSerializer.Deserialize<Manifest>(await File.ReadAllBytesAsync(pointer), Json)
-            ?? throw new InvalidDataException("Invalid snapshot manifest.");
+        var manifest = ParseManifest(await ReadPointerAsync());
         List<Exception> errors = [];
         foreach (var entry in new[] { manifest.Current, manifest.Previous })
         {
             if (entry is null) continue;
             try
             {
-                if (string.IsNullOrEmpty(entry.File) || Path.GetFileName(entry.File) != entry.File || !entry.File.StartsWith("snapshot-", StringComparison.Ordinal))
-                    throw new InvalidDataException("Invalid snapshot file name.");
-                byte[] bytes = await File.ReadAllBytesAsync(Path.Combine(_directory, entry.File));
-                if (Convert.ToHexString(SHA256.HashData(bytes)) != entry.Sha256)
-                    throw new InvalidDataException("Snapshot checksum mismatch.");
-                var snapshot = JsonSerializer.Deserialize<WorldSnapshot>(bytes, Json)
-                    ?? throw new InvalidDataException("Empty snapshot.");
-                InitialWorld.Validate(snapshot);
-                return (new(snapshot, !ReferenceEquals(entry, manifest.Current)), entry);
+                var (snapshot, _) = await ReadVerifiedAsync(entry);
+                return (new(snapshot, !ReferenceEquals(entry, manifest.Current)), entry, manifest);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or ArgumentException)
             {
@@ -66,7 +62,7 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
     // not a serialized projection. A self-contained manifest needs no older files.
     public async Task<string> BackupCurrentAsync(Guid worldId, long revision)
     {
-        var (load, entry) = await LoadGenerationAsync();
+        var (load, entry, _) = await LoadGenerationAsync();
         if (load.Recovered || load.World?.WorldId != worldId || load.World.Revision != revision || entry == null)
             throw new InvalidDataException("The current snapshot changed or could not be verified.");
         var snapshot = Path.Combine(_directory, entry.File);
@@ -76,8 +72,7 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
         string id = Guid.NewGuid().ToString("N");
         string stage = Path.Combine(parent.FullName, $".backup-{id}.partial");
         string destination = Path.Combine(parent.FullName, $"ValleyBackup-{worldId:N}-r{revision}-{id[..12]}");
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(stage);
-        else Directory.CreateDirectory(stage, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        CreatePrivateDirectory(stage);
         try
         {
             await WriteDurablyAsync(Path.Combine(stage, entry.File), await File.ReadAllBytesAsync(snapshot));
@@ -106,37 +101,25 @@ public sealed class FileSnapshotStore(string directory, int retainNewGenerations
         string pointer = Path.Combine(_directory, "current.json");
         string temporary = Path.Combine(_directory, $".current-{saveId:N}.tmp");
         // Keep the exact generation that passed both checksum and model validation.
-        var previous = (await LoadGenerationAsync()).Verified;
+        var (load, previous, old) = await LoadGenerationAsync();
+        if (old?.Automatic == true)
+            throw new InvalidDataException("Automatic backups are read-only. Use --restore-to first.");
+        var current = new Entry(file, Convert.ToHexString(SHA256.HashData(bytes)));
+        var (index, maintain) = NextIndex(snapshot, current, load, old);
+        var manifest = new Manifest(current, previous, index == null ? null : Encode(index));
+        byte[] pointerBytes = JsonSerializer.SerializeToUtf8Bytes(manifest, Json);
         try
         {
             await WriteDurablyAsync(target, bytes);
-            var manifest = new Manifest(new(file, Convert.ToHexString(SHA256.HashData(bytes))), previous);
-            await WriteDurablyAsync(temporary, JsonSerializer.SerializeToUtf8Bytes(manifest, Json));
+            await WriteDurablyAsync(temporary, pointerBytes);
             File.Move(temporary, pointer, overwrite: true);
-            if (_retention > 0) TrimNewGenerations(file, previous?.File);
         }
         finally
         {
             if (File.Exists(temporary)) File.Delete(temporary);
         }
-    }
-
-    // Only this store's own committed files are eligible for rotation.
-    // Never collect files from a previous process for deletion.
-    private void TrimNewGenerations(string current, string? previous)
-    {
-        _written.Enqueue(current);
-        while (_written.Count > _retention)
-        {
-            string candidate = _written.Dequeue();
-            if (candidate == current || candidate == previous) continue;
-            try { File.Delete(Path.Combine(_directory, candidate)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // The manifest is already published. Cleanup cannot roll back a save.
-                Console.Error.WriteLine($"Could not rotate {candidate}. {ex.Message}");
-            }
-        }
+        if (index != null && maintain)
+            await MaintainHistoryAsync(index, manifest, pointerBytes, bytes);
     }
 
     private static async Task WriteDurablyAsync(string path, byte[] bytes)
