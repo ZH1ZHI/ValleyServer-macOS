@@ -6,7 +6,7 @@ namespace ValleyServer.Lan;
 // Team field 35 contains both the cart's shared shelves and a farmer's
 // personal daily limits. Only the server's purchase ledger grants stock.
 internal sealed record ShopStockDelta(string Key, NetEdit Edit, NetVersion Creation,
-    CartSelection? Cart = null, string? Tool = null)
+    CartSelection? Cart = null, string? Tool = null, int? SmithRow = null)
 {
     internal static string CartKey(int shelf) => shelf == 1 ? "Traveler/Global/RandomObjects" :
         FormattableString.Invariant($"Traveler/Global/RandomObjects{shelf}");
@@ -24,12 +24,19 @@ internal sealed record ShopStockDelta(string Key, NetEdit Edit, NetVersion Creat
         string key = r.String(48);
         var created = r.Version();
         if (created.Host > clock.Host || created.Client > clock.Client) return null;
-        if (location == "AnimalShop")
+        if (location is "AnimalShop" or "Blacksmith")
         {
             // Each tool is a single, per-buyer purchase. No shared keys,
             // updates to existing entries or arbitrary stock counts.
             if (edit != NetEdit.Add || created.Client == 0 || r.Int32() != 0 || r.Count(0) != 0 || !r.Valid)
                 return null;
+            if (location == "Blacksmith")
+            {
+                string prefix = FormattableString.Invariant($"ClintUpgrade/{playerId}/ToolUpgrades");
+                if (!key.StartsWith(prefix, StringComparison.Ordinal)) return null;
+                int row = key[prefix.Length..] switch { "" => 1, "2" => 2, "3" => 3, "4" => 4, "5" => 5, _ => 0 };
+                return row == 0 ? null : new(key, edit, created, SmithRow: row);
+            }
             string? tool = key == ToolKey(playerId, "milk-pail") ? "milk-pail" :
                 key == ToolKey(playerId, "shears") ? "shears" : null;
             return tool == null ? null : new(key, edit, created, Tool: tool);

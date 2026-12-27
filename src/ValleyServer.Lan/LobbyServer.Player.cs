@@ -8,6 +8,11 @@ internal sealed partial class LobbyServer
     private async Task ApplyPrivateInputAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
         FarmerDelta delta)
     {
+        if (delta.Smith != null)
+        {
+            await ApplySmithAsync(session, actor, delta);
+            return;
+        }
         if (await ApplyFishingAsync(session, actor, delta)) return;
         if (delta.Resident is { } resident)
             await ApplyResidentAsync(session, actor, delta, resident);
@@ -110,6 +115,7 @@ internal sealed partial class LobbyServer
         var old = session.Private;
         if (!refresh && !session.CorrectPosition && old == state) return true;
         bool changedBag = old == null || old.Backpack.Slots != state.Backpack.Slots;
+        if (changedBag && session.Smith != null) refresh = true;
         if (session.Drag != null && (changedBag || old?.Backpack.Version != state.Backpack.Version)) refresh = true;
         var clock = session.Farmer;
         var version = new NetVersion(clock.Received ?? 0, clock.Sent + 1);
@@ -133,6 +139,7 @@ internal sealed partial class LobbyServer
         if (changedBag && !predicted || refresh || changedBin)
         {
             session.Sale = null;
+            session.Smith = null;
             session.Livestock = null;
             if (session.Discard is { Spawn: null }) session.Discard = null;
             session.BagSent = clock.Sent;

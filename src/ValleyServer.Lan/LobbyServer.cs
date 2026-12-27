@@ -206,6 +206,7 @@ internal sealed partial class LobbyServer
                     if (fare != null) session.Fare = await engine.ApproveFareAsync(session.Id, actor.MovementEpoch, fare);
                     else if (actor.LocationId == "CommunityCenter") await CommitVaultAsync(session);
                     else if (sale != null) await SendRetailOrderAsync(connection, session, actor, sale);
+                    else if (session.Smith != null) await TryStartSmithAsync(session, actor);
                     else if (session.Livestock != null)
                         await TryBuyAnimalAsync(session, actor);
                     else if (session.Construction is { Grant: 0 } order)

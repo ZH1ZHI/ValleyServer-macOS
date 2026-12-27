@@ -5,6 +5,58 @@ namespace ValleyServer.Lan;
 
 internal sealed partial class LobbyServer
 {
+    private sealed record SmithOrder(int Slot, int Row, SmithUpgrade Offer, long Epoch, long BagVersion,
+        long WalletVersion, long Started)
+    {
+        public bool Expired(OnlinePlayer actor, PrivatePlayerState? state, long now) =>
+            actor.LocationId != "Blacksmith" || actor.MovementEpoch != Epoch ||
+            state?.Backpack.Version != BagVersion || now - Started > 5000;
+    }
+
+    private async Task ApplySmithAsync(PeerSession session, OnlinePlayer actor, FarmerDelta delta)
+    {
+        if (actor.LocationId == "Blacksmith" && session.Smith == null && CanExchange(session) &&
+            session.Private is { } owner && delta.Acknowledged >= session.BagSent &&
+            delta is { Smith: { } edit, Items: { } items, InvalidItems: false, Meal: null, Craft: null,
+                Resident: null, PersonalBinChanged: false, FishRecord: null } && SmithDelta.ValidBag(owner.Backpack, items))
+        {
+            var bag = owner.Backpack;
+            if (owner.Upgrade == null && edit.Deposit(bag, items) is { } deposit)
+            {
+                session.Smith = new(deposit.Slot, deposit.Row, deposit.Offer, actor.MovementEpoch,
+                    bag.Version, owner.WalletRevision, tradeClock.ElapsedMilliseconds);
+                await TryStartSmithAsync(session, actor);
+                return;
+            }
+            if (session.Sale == null && owner.Upgrade is { } order &&
+                edit.CollectionSlot(bag, items, order) is int slot)
+            {
+                var result = await engine.ExecuteAsync(new CollectToolUpgrade(session.Id, order.Id, slot,
+                    bag.Version, actor.MovementEpoch));
+                if (result.Kind == ResultKind.Applied) checkpoints?.Request("collect upgraded tool");
+            }
+        }
+        CancelSale(session);
+        session.CorrectPlayer = true;
+    }
+
+    private async Task TryStartSmithAsync(PeerSession session, OnlinePlayer actor)
+    {
+        if (session.Smith is not { } order || session.Sale is not { } bill) return;
+        if (bill.Order == null && (bill.Prediction == null || bill.Stock == null)) return;
+        CancelSale(session);
+        long now = tradeClock.ElapsedMilliseconds;
+        if (order.Expired(actor, session.Private, now) || bill.Expired(actor, session.Private, now) ||
+            now - bill.Started > 5000 || bill.Combined || bill.Order != null || !CanExchange(session) ||
+            bill.Stock?.SmithRow != order.Row || bill.Prediction != -order.Offer.Gold) return;
+        var result = await engine.ExecuteAsync(new StartToolUpgrade(session.Id, order.Slot, order.BagVersion,
+            order.Epoch, order.WalletVersion)
+        {
+            SmithTier = order.Offer.Tier, VisibleSlots = LobbyProtocol.SlotCount(session.Private!.Backpack)
+        });
+        if (result.Kind == ResultKind.Applied) checkpoints?.Request("blacksmith order");
+    }
+
     private async Task<bool> ApplySmithChatAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
         ChatInput chat)
     {
@@ -20,7 +72,7 @@ internal sealed partial class LobbyServer
             Send(connection, LobbyProtocol.Notice(actor.PlayerId, message));
             return true;
         }
-        bool Available() => CanExchange(session) && session.Sale == null && session.Construction == null &&
+        bool Available() => CanExchange(session) && session.Sale == null && session.Smith == null && session.Construction == null &&
             session.Livestock == null && session.Private!.Backpack.Slots == bag.Slots;
         string busy = zh ? "请先完成背包或商店操作后重试。" : "Finish the current inventory or shop action first.";
         string help = zh ? "铁匠铺 (3, 15) · 09:00–16:00 · !smith 3 查背包第 3 格报价 · !smith take 取件" :
