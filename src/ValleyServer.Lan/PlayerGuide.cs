@@ -1,0 +1,48 @@
+using ValleyServer.Standalone;
+
+namespace ValleyServer.Lan;
+
+// Read-only replies use the sender's chat language and are sent only to that
+// connection. Do not intercept direct messages, even when they start with !.
+internal static partial class LobbyProtocol
+{
+    internal static string? PlayerGuide(OnlinePlayer actor, ChatInput chat)
+    {
+        if (chat.Recipient != 0 || !chat.Text.StartsWith('!')) return null;
+        bool zh = chat.Language == "zh";
+        if (chat.Text.Equals("!where", StringComparison.OrdinalIgnoreCase))
+        {
+            // The standing pixel is 32px right and 16px below the transmitted
+            // position. Coordinates are in tiles of 64px.
+            int x = (int)Math.Floor(actor.Position.X + .5);
+            int y = (int)Math.Floor(actor.Position.Y + .25);
+            string axes = zh ? "向右 X 增大，向下 Y 增大" : "X grows right, Y grows down";
+            return $"{actor.LocationId} · {x} {y} · {axes} · !help";
+        }
+        string[] args = chat.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (args.Length < 1 || !args[0].Equals("!help", StringComparison.OrdinalIgnoreCase)) return null;
+        return (args.Length == 2 ? args[1].ToLowerInvariant() : "") switch
+        {
+            "farm" => (zh ? "农场 · 用 !where 查脚下坐标" : "Farm · !where shows your tile") +
+                " · !harvest X Y · !scythe · !plant oak X Y · !craft tapper · !tap X Y · !untap X Y",
+            "ranch" => (zh ? "先用 !ranch 查建筑，进屋用 !animals 查编号" : "Use !ranch for sites and !animals indoors for IDs") +
+                " · !build coop X Y · !upgrade X Y · !animal chicken X Y · !door X Y open/close · !pet ID · !feed ID · !collect ID",
+            "machines" => (zh ? "背包从第 1 格开始" : "Slots start at 1") +
+                " · !craft furnace · !place furnace X Y · !load X Y 1 · !machine X Y · !take X Y · !pickup X Y",
+            "mine" => (zh ? "矿井里领工具，下层后查看目标和矿点" : "Get tools at the mine, check targets and ore below") +
+                " · !sword · !pickaxe · !mine · !attack · !mine X Y",
+            "shop" => (zh ? "在柜台输入物品号和数量" : "At the counter, use an item number and quantity") +
+                " · !buy 472 1 · !sell 24 1 · " + (zh ? "姜岛南部" : "Island South") + " · !trade 831 1",
+            "tasks" => (zh ? "个人 !quest · 团队 !order" : "Personal !quest · Team !order") +
+                " · wood / harvest / fish / hunt · !quest take wood · !quest submit wood · !quest claim wood · !order take fish",
+            "mail" => (zh ? "寄件立即扣物，次日送达" : "Sending spends items now for next-day delivery") +
+                " · !mail · !mail players · !mail send 2 wood 1 · !mail read 1 · !mail claim 1",
+            "friends" => zh
+                ? "!friends 查生日 · !friends list 查姓名 · !friends Pierre 查好感与建议礼物。每日一份，通常每周两份。"
+                : "!friends for birthdays · !friends list for names · !friends Pierre for hearts and a gift idea. One gift a day, usually two a week.",
+            _ => (zh ? "帮助 · !where 查坐标 · 输入 !help farm 或替换最后一词" :
+                "Guide · !where shows your tile · Try !help farm or pick a topic") +
+                " · farm / ranch / machines / mine / shop / tasks / mail / friends"
+        };
+    }
+}

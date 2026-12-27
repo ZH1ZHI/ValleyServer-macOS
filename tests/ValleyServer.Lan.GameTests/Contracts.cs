@@ -437,6 +437,8 @@ internal static class Contracts
     private static void CheckLocations(NetFarmerRoot player, Farm map)
     {
         Game1.characterData = DataLoader.Characters(Game1.content);
+        Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
+        var gifts = File.ReadAllLines("data/suggested-gifts").Select(line => line.Split('/')).ToDictionary(g => g[0]);
         var destinations = new[] { "SamHouse", "HaleyHouse", "Hospital", "ScienceHouse", "AnimalShop",
             "FishShop", "Saloon", "Blacksmith", "CommunityCenter", "Woods", "Mine", "IslandSouth",
             "Desert", "SeedShop" };
@@ -467,6 +469,16 @@ internal static class Contracts
             if (villager != null)
             {
                 Check(scene.characters.Count == (id is "AnimalShop" or "ScienceHouse" ? 2 : 1), "resident count " + id);
+                foreach (var local in scene.characters)
+                {
+                    var data = Game1.characterData[local.Name];
+                    Check(local.Birthday_Season == data.BirthSeason.ToString().ToLowerInvariant() &&
+                        local.Birthday_Day == data.BirthDay, "birthday for " + local.Name);
+                    var gift = gifts[local.Name];
+                    int taste = local.getGiftTasteForThisItem(ItemRegistry.Create(gift[1]));
+                    Check(taste == (gift[2] == "20" ? 0 : 2), "suggested gift for " + local.Name);
+                    gifts.Remove(local.Name);
+                }
                 var npc = scene.characters.Single(n => n.Name == villager);
                 var before = npc.Tile;
                 CheckConversation(scene, villager, player);
@@ -483,6 +495,8 @@ internal static class Contracts
                 if (id == "ScienceHouse") CheckCarpenter(root, map, player);
             }
         }
+        Check(gifts.Count == 0, "unvisited residents");
+        Console.WriteLine("PASS eleven resident birthdays and suggested gifts");
         var names = File.ReadAllLines("data/mine-enemies");
         var routes = File.ReadAllLines("data/mine-routes");
         Check(routes.Length == 120, "expected mine route coverage");
@@ -843,8 +857,14 @@ internal static class Contracts
                     case "pair": Pair.Test(port); break;
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;
+                    case "parcels": Pair.Parcels(port, false); break;
+                    case "parcels-resume": Pair.Parcels(port, true); break;
+                    case "tasks": Pair.Tasks(port, false); break;
+                    case "tasks-resume": Pair.Tasks(port, true); break;
                     case "resident": Pair.Resident(port, false); break;
                     case "resident-resume": Pair.Resident(port, true); break;
+                    case "birthday": Pair.Resident(port, false, true); break;
+                    case "birthday-resume": Pair.Resident(port, true, true); break;
                     case "gift": Pair.Gift(port); break;
                     case "lan-four": Pair.Four(port, 1, false, System.Net.IPAddress.Parse(args[2])); break;
                     case "four": Pair.Four(port, days, false); break;

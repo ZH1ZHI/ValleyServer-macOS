@@ -58,6 +58,33 @@ class ImpairedLinkTests(unittest.TestCase):
         stats = dict(received=34, dropped=1, duplicates=2, forwarded=33, delayed=2)
         self.assertEqual(json.loads(self.log.read_text()), [{"up": stats, "down": stats}] * 4)
 
+    def test_capacity_relay_keeps_each_new_source_port(self):
+        # Eight players, a contender, a refused join and a reconnect.
+        with impaired_link(self.server.getsockname()[1], self.log, max_peers=11) as port:
+            relay = ("127.0.0.1", int(port))
+            clients = [self.endpoint() for _ in range(11)]
+            for i, client in enumerate(clients):
+                client.sendto(bytes([i]), relay)
+            addresses = set()
+            for _ in clients:
+                packet, addr = self.server.recvfrom(32)
+                addresses.add(addr)
+                self.server.sendto(packet, addr)
+            self.assertEqual(len(addresses), 11)
+            for i, client in enumerate(clients):
+                self.assertEqual(client.recvfrom(32), (bytes([i]), relay))
+            for _ in range(12):
+                clients[0].sendto(b"more", relay)
+            for _ in range(12):  # includes one duplicate and one loss
+                self.server.recvfrom(32)
+        self.assertEqual(len(json.loads(self.log.read_text())), 11)
+
+    def test_relay_limit_remains_bounded(self):
+        for invalid in (0, 12):
+            with self.assertRaises(ValueError):
+                with impaired_link(self.server.getsockname()[1], self.log, max_peers=invalid):
+                    self.fail("invalid limit accepted")
+
     def test_failure_closes_link_and_preserves_log(self):
         with self.assertRaisesRegex(RuntimeError, "client failed"):
             with impaired_link(self.server.getsockname()[1], self.log) as port:

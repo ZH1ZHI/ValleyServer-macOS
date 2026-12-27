@@ -18,6 +18,7 @@ internal static partial class LobbyProtocol
         ["grass-starter"] = new(297, "Grass Starter", 0, 50, "Crafting"),
         ["tapper"] = new(105, "Tapper", -9, 0, "Crafting"),
         ["ore"] = new(378, "Copper Ore", -15, 5),
+        ["berry"] = new(296, "Salmonberry", -79, 5, Edibility: 10),
         ["bait"] = new(685, "Bait", -21, 1),
         ["wood"] = new(388, "Wood", -16, 2),
         ["fence"] = new(322, "Wood Fence", -8, 1, "Crafting"),

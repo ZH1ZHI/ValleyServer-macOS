@@ -12,7 +12,9 @@
 - **在同一台 Mac 玩**　双击 `启动独立服.command` 或运行 `./start.sh`。默认仅监听本机，游戏里填 `127.0.0.1`。
 - **在另一台设备玩**　在解压目录运行 `./start.sh --bind 192.168.1.20`，把示例地址换成开服 Mac 的实际局域网 IPv4 地址。同一子网的玩家填这个地址。没有账号认证，请只在可信的局域网开放。
 
-以下带 `!` 的指令发在**游戏内聊天框**。X、Y 是地图格坐标。先在目标附近站好。商店操作要在营业时间靠近对应柜台，交易和箱子界面不要同时打开。生产设备和地面物品由全队共享，收取前留一个空背包格。
+在**游戏内公共聊天**输入 `!help` 查看分类，输入 `!help farm` 查看农场用法。用 `!where` 查当前地图和脚下的 X Y 坐标。向右一格 X 加 1，向下一格 Y 加 1。例如站在 (8, 7) 时，右侧是 `9 7`。查询结果仅自己可见。私聊里的指令保留为普通消息。
+
+先在目标附近站好。商店操作要在营业时间靠近对应柜台，交易和箱子界面不要同时打开。生产设备和地面物品由全队共享，收取前留一个空背包格。
 
 ### 1. 种植和树木
 
@@ -134,7 +136,9 @@ Extract the archive and choose one of the options below. In the game select **Co
 - **Play on the host Mac**　Double-click `启动独立服.command` or run `./start.sh`. The default listener accepts local connections only. Join at `127.0.0.1`.
 - **Play on another device**　Run `./start.sh --bind 192.168.1.20` from the extracted directory. Use the host Mac’s actual private IPv4 address in place of the example. Players on the same subnet join at that address. Use a trusted LAN because players are unauthenticated.
 
-Enter commands beginning with `!` in **in-game chat**. X and Y are map tile coordinates. Stand near the target or the open shop counter. Finish inventory or shop transactions first and keep a free backpack slot. Machines, their outputs and ground pickups are shared. See the [reference tables](#reference) for seed sources, animal keys, building costs and machine types.
+Type `!help` in **public game chat** to see topics. Try `!help farm` or `!where` to see your current map and tile. Moving one tile right adds 1 to X. Moving down adds 1 to Y. At (8, 7), the tile on your right is `9 7`. Only you see the replies. Direct messages remain ordinary messages.
+
+Stand near the target or the open shop counter. Finish inventory or shop transactions first and keep a free backpack slot. Machines, their outputs and ground pickups are shared. See the [reference tables](#reference) for seed sources, animal keys, building costs and machine types.
 
 ### 1. Crops, fruit and tappers
 

@@ -62,7 +62,7 @@ internal sealed partial class LobbyServer
 
     private async Task ApplyMealAsync(PeerSession session, OnlinePlayer actor, FarmerDelta delta, ItemHint meal)
     {
-        if (meal is not { Id: "turnip" or "bean", Quantity: 1 } || session.Private is not { } state ||
+        if (meal is not { Id: "turnip" or "bean" or "berry", Quantity: 1 } || session.Private is not { } state ||
             session.Drag != null || session.Chest != null || delta.Acknowledged < session.BagSent) return;
         var bag = state.Backpack;
         if (bag.ActiveSlot is not int slot || slot >= LobbyProtocol.SlotCount(bag) ||

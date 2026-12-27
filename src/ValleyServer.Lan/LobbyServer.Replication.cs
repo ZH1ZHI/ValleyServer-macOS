@@ -227,7 +227,7 @@ internal sealed partial class LobbyServer
                     if (date != null) { date = time.Current; break; }
                     session.World.Send(tick => Send(connection, LobbyProtocol.WorldTime(tick, time.Current.TimeOfDay)));
                     break;
-                case FoodConsumed meal when meal.Food.DefinitionId is "turnip" or "bean":
+                case FoodConsumed meal when meal.Food.DefinitionId is "turnip" or "bean" or "berry":
                     if (session.Peers.TryGetValue(meal.PlayerId, out var eater) && sessions.Values.Any(s =>
                         s.Actor is { } player && player.PlayerId == meal.PlayerId && player.LocationId == actor.LocationId))
                         eater.Send(tick => Send(connection, LobbyProtocol.PeerMeal(meal.PlayerId, tick, meal.Food)));

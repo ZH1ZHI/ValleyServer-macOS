@@ -358,11 +358,15 @@ internal sealed partial class Pair
         b.Send(5, w => { w.Write((short)61); w.Write((short)17); w.Write("Farm"); w.Write((byte)32); });
         a.PeerEdit(2);
         b.PeerEdit(1);
+        a.Board("!quest take harvest", "harvest 0/2 active");
+        b.Board("!order take harvest", "harvest 0/4 active");
         Submit(a, (soil, _) => soil.crop = null);
         Require(players.All(p => row.All(t => Soil(p, t).crop == null)) &&
             a.Actor.Items.Single(i => i?.QualifiedItemId == "(O)24").Stack == 3 &&
             a.Actor.experiencePoints[0] == 24 && b.Actor.experiencePoints[0] == 0, "shared harvest");
-        return "grouped fertilizer, planting, four mornings, crop clearing and harvest credit";
+        a.Board("!quest", "harvest 2/2 ready");
+        b.Board("!order", "harvest 3/4 active");
+        return "grouped fertilizer, planting, four mornings, harvest and shared task credit";
     }
 
     public static void Rebase(int port)

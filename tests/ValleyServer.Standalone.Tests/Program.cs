@@ -53,8 +53,10 @@ var tests = new (string Name, Func<Task> Run)[]
     ("mutual consent, refusal, shared marriage and offline divorce after restart", SocialTests.Couple),
     ("delivery, cancellation, expiration and claim ledger", ObjectiveTests.Personal),
     ("cross-player order, counter replay protection and reward contention", ObjectiveTests.Team),
+    ("task boards, private progress, shared turn-ins, replay and space", ObjectiveTests.Boards),
     ("offline objectives, mail delivery rollback and restart", ObjectiveTests.Offline),
     ("mail idempotency, privacy, read and attachment retries", ObjectiveTests.Mail),
+    ("paid parcels for offline farmers, index stability and durable one-time claim", ObjectiveTests.Parcels),
     ("NPC schedules, interrupted dialogue, persistence, home and removal", ResidentTests.Schedule),
     ("dialogue ownership, one outcome per day and timeout", ResidentTests.Dialogue),
     ("bus driver, counter range, route, hours and funds", PassengerTests.BusRules),
@@ -351,6 +353,7 @@ var tests = new (string Name, Func<Task> Run)[]
 };
 if (args is ["--p1"]) tests = tests.Where(t => t.Run.Method.Name == nameof(RestorationTests.ArtisanOfferings) || t.Run.Method.DeclaringType == typeof(MineSiteTests) || t.Run.Method.DeclaringType == typeof(WorkshopTests) || t.Run.Method.DeclaringType == typeof(HusbandryTests) || t.Run.Method.DeclaringType == typeof(RanchTests) || t.Run.Method.DeclaringType == typeof(OrchardTests) ||
     t.Run.Method.DeclaringType == typeof(SpecialCropTests) || t.Run.Method.DeclaringType == typeof(MarketCropTests)).ToArray();
+if (args is ["--objectives"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(ObjectiveTests)).ToArray();
 if (args is ["--restoration"]) tests = tests.Where(t => t.Run.Method.DeclaringType == typeof(RestorationTests)).ToArray();
 if (tests.Length == 0) throw new InvalidOperationException("No tests selected.");
 int failed = 0;

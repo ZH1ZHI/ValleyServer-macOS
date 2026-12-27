@@ -413,16 +413,21 @@ internal sealed partial class Pair : IDisposable
 
     // This action is performed by the installed client. Only the map-change
     // request uses the existing test helper's direct LAN transport.
-    public static void Resident(int port, bool resume)
+    public static void Resident(int port, bool resume, bool birthday = false)
     {
         using var viewer = new Pair();
         viewer.Join(port, 1);
         var actor = viewer.Actor;
+        int day = birthday ? 26 : 1;
+        int expected = birthday ? 1400 : 300;
+        int weekly = birthday ? 2 : 1;
         if (resume)
         {
             Require(actor.friendshipData.TryGetValue("Pierre", out var saved) && saved.TalkedToToday &&
-                saved.Points == 12 && saved.GiftsToday == 1 && saved.GiftsThisWeek == 1 &&
-                saved.LastGiftDate?.DayOfMonth == 1 && actor.Items[0].Stack == 9, "saved private NPC friendship");
+                saved.Points == expected && actor.getFriendshipHeartLevelForNPC("Pierre") == expected / 250 &&
+                saved.GiftsToday == 1 && saved.GiftsThisWeek == weekly &&
+                saved.LastGiftDate?.DayOfMonth == day && actor.Items[0].Stack == 9, "saved private NPC friendship");
+            viewer.Board("!friends Pierre", birthday ? "56/100" : "12/100");
             Console.WriteLine("PASS loopback private resident dialogue, gifts and points after server restart");
             return;
         }
@@ -431,11 +436,15 @@ internal sealed partial class Pair : IDisposable
         observer.Join(port, 2);
         viewer.Peer(2);
         observer.Peer(1);
+        viewer.Board("!friends", birthday ? "Pierre" : "Haley");
+        viewer.Board("!friends pIeRrE", birthday ? "Today" : "Parsnip");
+        viewer.Board("!friends Unknown", "!friends Pierre");
         viewer.Activate();
         Game1.characterData = DataLoader.Characters(Game1.content);
         Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
-        Game1.dayOfMonth = 1;
+        Game1.dayOfMonth = day;
         Game1.year = 1;
+        Game1.season = Season.Spring;
         Game1.timeOfDay = 1000;
         var shop = new NetRoot<GameLocation>();
         viewer.Send(5, w => { w.Write((short)5); w.Write((short)17); w.Write("SeedShop"); w.Write((byte)36); });
@@ -446,6 +455,7 @@ internal sealed partial class Pair : IDisposable
         });
         observer.PeerEdit(1);
         var resident = shop.Value.characters.Single();
+        Require(resident.isBirthday() == birthday, "resident birthday on the client");
         Game1.locations.Add(shop.Value);
         Game1.currentLocation = shop.Value;
         actor.currentLocation = shop.Value;
@@ -465,15 +475,18 @@ internal sealed partial class Pair : IDisposable
         }
         Interact();
         Require(actor.friendshipData.TryGetValue(resident.Name, out var talked) && talked.TalkedToToday &&
-            talked.Points == 2 && talked.GiftsToday == 0, "talk projection");
+            talked.Points == (birthday ? 550 : 50) && talked.GiftsToday == 0, "talk projection");
         actor.CurrentToolIndex = 0;
         viewer.SendBag();
         viewer.ReceiveBag();
         Interact();
         Require(actor.friendshipData.TryGetValue(resident.Name, out var gifted) &&
-            gifted.TalkedToToday && gifted.Points == 12 && gifted.GiftsToday == 1 && gifted.GiftsThisWeek == 1 &&
+            gifted.TalkedToToday && gifted.Points == expected && gifted.GiftsToday == 1 && gifted.GiftsThisWeek == weekly &&
+            actor.getFriendshipHeartLevelForNPC(resident.Name) == expected / 250 &&
             actor.Items[0].Stack == 9 && !observer.Actor.friendshipData.ContainsKey(resident.Name),
             "gift projection and role isolation");
+        viewer.Board("!friends Pierre", birthday ? "56/100" : "12/100");
+        observer.Board("!friends Pierre", "0/100");
         viewer.Send(5, w => { w.Write((short)60); w.Write((short)17); w.Write("Farm"); w.Write((byte)36); });
         viewer.Expect(3, 0, r =>
         {
@@ -485,9 +498,11 @@ internal sealed partial class Pair : IDisposable
         observer.PeerEdit(1);
         var returned = observer.peer.Value;
         Require(returned.Position == new Vector2(60, 17.25f) * 64 &&
-            returned.CurrentItem is { QualifiedItemId: "(O)388", Stack: 1 },
+            returned.CurrentItem is { Stack: 1 } && returned.CurrentItem.QualifiedItemId == (birthday ? "(O)24" : "(O)388"),
             "shop return restores position and public hand together");
-        Console.WriteLine("PASS loopback real NPC.checkAction talk, private gift and farm reunion");
+        Console.WriteLine(birthday
+            ? "PASS loopback birthday, gold gift after weekly limit, five hearts and farm reunion"
+            : "PASS loopback real NPC.checkAction talk, private gift, one heart and farm reunion");
     }
 
     public static void Gift(int port)

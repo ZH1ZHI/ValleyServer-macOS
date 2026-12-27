@@ -37,6 +37,22 @@ if (args is ["--history-restarts"])
     await RotationTests.RestartProcesses();
     return;
 }
+if (args is ["--guide"])
+{
+    await SocialTests.Run();
+    return;
+}
+if (args is ["--residents"])
+{
+    await NpcProtocolTests.Run();
+    await ResidentInteractionTests.Run();
+    return;
+}
+if (args is ["--objectives"])
+{
+    await TaskBoardTests.Run();
+    return;
+}
 if (args is ["--history"])
 {
     await SnapshotHistoryTests.Run();
@@ -188,6 +204,7 @@ await ForageTests.HardwoodRace();
 await SocialTests.Run();
 await PresenceTests.Run();
 await GiftTests.Run();
+await TaskBoardTests.Run();
 await ResidentInteractionTests.Run();
 await RefillTests.Run();
 await MealTests.Run();

@@ -6,6 +6,9 @@ public enum MailStatus { Scheduled, Delivered, Read, Claimed }
 public sealed record MailState(Guid Id, string Key, long DeliveryDay, ItemStack? Attachment, MailStatus Status,
     RewardReceipt? Receipt = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ParcelOrigin? Parcel { get; init; }
+
     internal string Source => $"mail:{Id:N}";
 
     internal static bool ValidAttachment(ItemStack? item, Dictionary<string, ItemDefinition> definitions) => item == null
@@ -18,12 +21,23 @@ public sealed record MailState(Guid Id, string Key, long DeliveryDay, ItemStack?
         foreach (var p in w.Players)
         {
             if (p.Mail.IsDefault || w.SchemaVersion < 48 && !p.Mail.IsEmpty) throw new InvalidDataException("Invalid mailbox.");
+            var senders = new HashSet<(long Id, long Day)>();
             foreach (var m in p.Mail)
             {
                 if (m == null || m.Id == Guid.Empty || !ids.Add(m.Id) || !ItemFlowModel.ValidReference(m.Key)
                     || m.DeliveryDay < 1 || !Enum.IsDefined(m.Status) || (m.DeliveryDay > w.Calendar.DayId) != (m.Status == MailStatus.Scheduled)
                     || !ValidAttachment(m.Attachment, definitions) || (m.Status == MailStatus.Claimed) != (m.Receipt != null)
                     || (m.Receipt != null && m.Attachment == null)) throw new InvalidDataException("Invalid mail.");
+                if (m.Parcel is { } origin)
+                {
+                    if (origin.Sender == p.Id || origin.CostId == Guid.Empty || m.Key != ParcelOrigin.Subject ||
+                        m.DeliveryDay < 2 || m.DeliveryDay > w.Calendar.DayId + 1 ||
+                        !senders.Add((origin.Sender, m.DeliveryDay)) ||
+                        m.Attachment is not { Quality: ItemQuality.Normal } supply ||
+                        !ParcelOrigin.Allows(supply.DefinitionId, supply.Quantity))
+                        throw new InvalidDataException("Invalid farm parcel.");
+                    audit.Cost(origin.CostId, origin.Sender, supply, ParcelOrigin.Source(m.Id, p.Id));
+                }
                 if (m.Receipt != null) audit.Add(m.Receipt, m.Attachment!, m.Source, p.Id);
             }
         }

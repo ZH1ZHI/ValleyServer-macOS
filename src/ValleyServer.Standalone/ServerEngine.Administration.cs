@@ -7,6 +7,7 @@ public sealed partial class ServerEngine
     private static PlayerPermissions Required(AwakePlayerCommand command) => command switch
     {
         SendEmote => PlayerPermissions.Emote,
+        SendSupplyParcel => PlayerPermissions.Chat | PlayerPermissions.Containers,
         OpenChest or CookMeal or ChestInventoryAction => PlayerPermissions.Containers,
         PlaceChest or HitChest or MoveChest or RemoveChest or ChangeChestAppearance => PlayerPermissions.Containers | PlayerPermissions.Construction,
         PlaceObject or RemoveObject or SetSignDisplay or StartBuildingConstruction or BuildingCommand or

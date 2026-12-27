@@ -558,7 +558,7 @@ sealed partial class Client
         // authoritative response before selecting the gift or exiting the game.
         bool Matches(bool gifted) =>
             Me.friendshipData.TryGetValue(owner.Name, out var bond) && bond.TalkedToToday &&
-            bond.Points == (gifted ? 12 : 2) && bond.GiftsToday == (gifted ? 1 : 0) &&
+            bond.Points == (gifted ? 300 : 50) && bond.GiftsToday == (gifted ? 1 : 0) &&
             bond.GiftsThisWeek == bond.GiftsToday && (!gifted || bond.LastGiftDate?.DayOfMonth == 1) &&
             Quantity("(O)388") == (gifted ? 9 : 10);
         for (int i = 0; i < 100 && !Matches(retry); i++) yield return 2;

@@ -76,6 +76,8 @@ internal sealed partial class Pair
         a.Peer(2);
         b.Peer(1);
         a.Activate();
+        a.Board("!quest take hunt", "hunt 0/1 active");
+        b.Board("!order take hunt", "hunt 0/2 active");
         a.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!sword"); });
         a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
             r.ReadString().Contains("Issued"), "sword command"));
@@ -127,7 +129,11 @@ internal sealed partial class Pair
             Require(mine.debris.Single(d => d.item != null).item.Stack == 3 &&
                 mine.Map.GetLayer("Buildings").Tiles[8, 8]?.TileIndex == 173, "sword drop and ladder");
         }
-        return "starter sword, native attacks, shared health and ladder";
+        a.ReceiveBag();
+        Require(a.Actor.experiencePoints[4] == 10 && b.Actor.experiencePoints[4] == 0, "sword XP owner");
+        a.Board("!quest", "hunt 1/1 ready");
+        b.Board("!order", "hunt 1/2 active");
+        return "starter sword, native attacks, shared health, task credit and ladder";
     }
 
     private static string Combat(int port, Pair a, Pair b)
