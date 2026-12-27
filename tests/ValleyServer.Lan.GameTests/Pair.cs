@@ -251,6 +251,9 @@ internal sealed partial class Pair : IDisposable
             "orchard" => Orchard,
             "woodlot" => Woodlot,
             "greenhouse" => Greenhouse,
+            "carpenter-menu" or "barn-menu" or "carpenter-separate" or
+                "upgrade-coop" or "upgrade-barn" or "deluxe-coop" or "deluxe-barn" =>
+                (p, a, b) => BuildMenu(p, a, b, scenario),
             "ranch-supplies" => RanchSupplies,
             "ranch-supplies-resume" => RanchSuppliesResume,
             "ranch-supplies-dawn" => RanchSuppliesDawn,
@@ -258,6 +261,10 @@ internal sealed partial class Pair : IDisposable
             "barn-tools-resume" => BarnToolsResume,
             "ranch" => Ranch,
             "ranch-resume" => RanchResume,
+            "animal-race" => LastStall,
+            "menu-chicken" or "menu-chicken-resume" or "menu-duck" or "menu-rabbit" or "menu-cow" or
+                "menu-goat" or "menu-sheep" or "menu-pig" or "animal-separate" =>
+                (p, a, b) => LivestockMenu(p, a, b, scenario),
             "buy-animal" => RanchShop,
             "workshop" => Workshop,
             "smelting" => Smelting,

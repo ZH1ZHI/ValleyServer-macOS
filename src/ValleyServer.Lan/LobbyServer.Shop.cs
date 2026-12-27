@@ -15,7 +15,7 @@ internal sealed partial class LobbyServer
     // Store debits can precede inventory updates by the time the item spends
     // on the cursor. Other predictions should arrive together in either order.
     private sealed record SalePair(long Epoch, long BagVersion, long Started, int? Prediction, RetailOrder? Order,
-        ShopStockDelta? Stock = null)
+        ShopStockDelta? Stock = null, bool Combined = false)
     {
         public bool Expired(OnlinePlayer player, PrivatePlayerState? state, long now) => player.MovementEpoch != Epoch ||
             state?.Backpack.Version != BagVersion || now - Started > (Prediction < 0 ? 30_000 : 500);
@@ -51,13 +51,7 @@ internal sealed partial class LobbyServer
         {
             if (!fields.Has(17) || !fields.Only(1, 17, 35)) return false;
             if (fields.Has(1)) earnings = r.Int32();
-            if (!NetDictionary.Single(ref r, out var op) ||
-                op != NetEdit.Update || r.Int64() != actor.PlayerId || r.Version() != session.PersonalWallet) return false;
-            var entry = r.Block();
-            if (entry.Boolean()) return false;
-            var value = entry.Block();
-            amount = value.Int32();
-            if (!entry.End || !value.End) return false;
+            if (!LobbyProtocol.ReadPersonalDebit(ref r, actor.PlayerId, session.PersonalWallet, out amount)) return false;
         }
         ShopStockDelta? stock = null;
         if (fields.Has(35) && (amount > 0 ||
@@ -101,6 +95,7 @@ internal sealed partial class LobbyServer
     {
         if (session.Sale?.Order != null || session.Sale?.Stock != null) session.CorrectPlayer = true;
         session.Sale = null;
+        session.Livestock = null;
     }
 
     private RetailOrder? MatchSale(PeerSession session, OnlinePlayer actor, PrivatePlayerState state,
@@ -122,6 +117,7 @@ internal sealed partial class LobbyServer
         }
         pair = pair with
         {
+            Combined = pair.Combined || accumulate,
             Prediction = accumulate ? pair.Prediction + prediction : pair.Prediction ?? prediction,
             Order = pair.Order ?? order,
             Stock = stock ?? pair.Stock

@@ -22,34 +22,18 @@ internal sealed partial class LobbyServer
                     (house.Project is { } p ? $", ready in {p.DaysLeft} night(s)" : ""));
             return true;
         }
-        if (!CanExchange(session) || session.Sale != null ||
+        if (!CanExchange(session) || session.Sale != null || session.Construction != null ||
             await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is not { } owner)
             return Reply("Finish your current transaction first.");
         if (args.Length != (verb == "!build" ? 4 : 3) || !Number(args[^2], out int x) || !Number(args[^1], out int y))
             return Reply("Use !build coop X Y, !build barn X Y or !upgrade X Y at the carpenter.");
         var origin = new Position(x, y);
-        int slots = LobbyProtocol.SlotCount(owner.Backpack);
-        ServerCommand order;
-        if (verb == "!build")
-        {
-            if (args[1] is not ("coop" or "barn")) return Reply("Choose coop or barn.");
-            var kind = args[1] == "coop" ? BuildingKind.Coop : BuildingKind.LivestockBarn;
-            var draft = new BuildingState(Guid.Empty, kind, origin, 0, 0, null);
-            if (draft.Site().Any(p => session.Farm.Blocked("Farm", p) ||
-                maps.Ranches.Any(other => other.Site().Contains(p)))) return Reply("That site is blocked.");
-            order = new StartBuildingConstruction(session.Id, kind, origin, actor.MovementEpoch, maps.WalletVersion)
-                { ExpectedBackpackVersion = owner.Backpack.Version, VisibleSlots = slots };
-        }
-        else
-        {
-            var house = maps.Ranches.FirstOrDefault(b => b.Origin == origin);
-            if (house == null) return Reply("No building there. Use !ranch for coordinates.");
-            order = new UpgradeBuilding(session.Id, house.Id, house.Version, actor.MovementEpoch, maps.WalletVersion)
-                { ExpectedBackpackVersion = owner.Backpack.Version, VisibleSlots = slots };
-        }
-        var result = await engine.ExecuteAsync(order);
+        if (verb == "!build" && args[1] is not ("coop" or "barn")) return Reply("Choose coop or barn.");
+        BuildingKind? kind = verb != "!build" ? null : args[1] == "coop" ? BuildingKind.Coop : BuildingKind.LivestockBarn;
+        var result = await OrderConstructionAsync(session, actor, maps, owner, origin, kind);
+        if (result.Error == ErrorCode.PositionBlocked) return Reply("That site is blocked.");
+        if (result.Error == ErrorCode.InvalidLocation) return Reply("No building there. Use !ranch for coordinates.");
         if (result.Kind != ResultKind.Applied) return Reply($"Construction declined. {result.Error}");
-        checkpoints?.Request("ranch construction");
         return Reply($"Construction started at {x} {y}. Use !ranch to check progress.");
 
         bool Reply(string message)
@@ -57,6 +41,31 @@ internal sealed partial class LobbyServer
             Send(connection, LobbyProtocol.Notice(actor.PlayerId, message));
             return true;
         }
+    }
+
+    private async Task<CommandResult> OrderConstructionAsync(PeerSession session, OnlinePlayer actor,
+        EntryMapSnapshot maps, PrivatePlayerState owner, Position origin, BuildingKind? kind)
+    {
+        int slots = LobbyProtocol.SlotCount(owner.Backpack);
+        ServerCommand order;
+        if (kind.HasValue)
+        {
+            var draft = new BuildingState(Guid.Empty, kind.Value, origin, 0, 0, null);
+            if (draft.Site().Any(p => session.Farm.Blocked("Farm", p) ||
+                maps.Ranches.Any(other => other.Site().Contains(p)))) return new(ResultKind.Rejected, ErrorCode.PositionBlocked);
+            order = new StartBuildingConstruction(session.Id, kind.Value, origin, actor.MovementEpoch, maps.WalletVersion)
+                { ExpectedBackpackVersion = owner.Backpack.Version, VisibleSlots = slots };
+        }
+        else
+        {
+            var house = maps.Ranches.FirstOrDefault(b => b.Origin == origin);
+            if (house == null) return new(ResultKind.Rejected, ErrorCode.InvalidLocation);
+            order = new UpgradeBuilding(session.Id, house.Id, house.Version, actor.MovementEpoch, maps.WalletVersion)
+                { ExpectedBackpackVersion = owner.Backpack.Version, VisibleSlots = slots };
+        }
+        var result = await engine.ExecuteAsync(order);
+        if (result.Kind == ResultKind.Applied) checkpoints?.Request("ranch construction");
+        return result;
     }
 
     private async Task<bool> ApplyAnimalDoorAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
@@ -98,7 +107,8 @@ internal sealed partial class LobbyServer
         {
             var next = maps.Ranches.FirstOrDefault(b => b.Id == id);
             if (next != null && (next.Version == old.Revision ||
-                next == (old.State with { Version = next.Version, AnimalDoorOpen = next.AnimalDoorOpen }))) continue;
+                next == (old.State with { Version = next.Version, AnimalDoorOpen = next.AnimalDoorOpen }) ||
+                next.Level > 0 && next == (old.State with { Version = next.Version, Project = next.Project }))) continue;
             if (!farm.Clock.Send(tick => Send(target, LobbyProtocol.HouseEdit(old.State, maps,
                 NetEdit.Remove, new(tick, farm.Clock.Received ?? 0), old.Creation)))) return false;
             farm.Houses.Forget(id, old.Creation);
@@ -109,11 +119,13 @@ internal sealed partial class LobbyServer
         }
         foreach (var house in maps.Ranches)
         {
-            bool added = !farm.Houses.TryGet(house.Id, out _);
+            bool added = !farm.Houses.TryGet(house.Id, out var before);
+            bool upgrade = !added && before.State.Project != house.Project;
             if (!farm.Houses.Publish(farm.Clock, house.Id, house.Version, house, (edit, tick, creation) =>
-                Send(target, edit == NetEdit.Update
-                    ? LobbyProtocol.DoorEdit(house, new(tick, farm.Clock.Received ?? 0), creation)
-                    : LobbyProtocol.HouseEdit(house, maps, edit, new(tick, farm.Clock.Received ?? 0), creation))))
+                Send(target, edit != NetEdit.Update
+                    ? LobbyProtocol.HouseEdit(house, maps, edit, new(tick, farm.Clock.Received ?? 0), creation)
+                    : upgrade ? LobbyProtocol.UpgradeEdit(house, new(tick, farm.Clock.Received ?? 0), creation)
+                    : LobbyProtocol.DoorEdit(house, new(tick, farm.Clock.Received ?? 0), creation))))
                 return false;
             if (added)
                 foreach (var animal in maps.Herd.Where(a => a.HomeId == house.Id))

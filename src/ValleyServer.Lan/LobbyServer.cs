@@ -198,11 +198,18 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 13)
             {
+                if (session.Private is { } buyer &&
+                    CarpenterTeam.Read(packetData, actor.PlayerId, buyer.WalletMode, session.PersonalWallet) is { } build)
+                    return await ApplyBuildTeamAsync(connection, session, actor, buyer, build);
                 if (ApplyShopMoney(connection, session, actor, packetData, out var sale, out var fare))
                 {
                     if (fare != null) session.Fare = await engine.ApproveFareAsync(session.Id, actor.MovementEpoch, fare);
                     else if (actor.LocationId == "CommunityCenter") await CommitVaultAsync(session);
                     else if (sale != null) await SendRetailOrderAsync(connection, session, actor, sale);
+                    else if (session.Livestock != null)
+                        await TryBuyAnimalAsync(session, actor);
+                    else if (session.Construction is { Grant: 0 } order)
+                        await TryUpgradeAsync(session, actor, order);
                     return true;
                 }
                 if (GiftDelta.Read(packetData, actor.PlayerId) is { } gift)
@@ -245,8 +252,22 @@ internal sealed partial class LobbyServer
             }
             if (!packetData.IsEmpty && packetData[0] == 6)
             {
+                if (ConstructionSite.Read(packetData, actor.PlayerId) is { } proposal)
+                    return await ApplyBuildSiteAsync(connection, session, actor, proposal);
+                if (session.Construction is { Grant: > 0 } && actor.LocationId == "ScienceHouse" &&
+                    ConstructionSite.OtherPlacement(packetData, actor.PlayerId) is { } other &&
+                    session.Farm.Clock.Accept(other.Client, other.Host))
+                {
+                    session.CorrectPlayer = true;
+                    return await engine.GetActiveMapsAsync(session.Id, actor.PlayerId) is { } placementSnapshot &&
+                        await ReplaceFarmAsync(connection, session, actor, placementSnapshot, false);
+                }
+                if (UpgradeProposal.Read(packetData, actor.PlayerId) is { } upgrade)
+                    return await ApplyUpgradeAsync(connection, session, actor, upgrade);
                 if (RanchDoorDelta.Read(packetData, actor.PlayerId) is { } door)
                     return await ApplyAnimalDoorAsync(connection, session, actor, door);
+                if (AnimalPurchase.Read(packetData, actor.PlayerId) is { } animalOrder)
+                    return await ApplyLivestockOrderAsync(connection, session, actor, animalOrder);
                 if (RanchItemDelta.Read(packetData, actor.PlayerId) is { } item)
                     return item.Edit == NetEdit.Remove
                         ? await ApplyRanchPickupAsync(connection, session, actor, item)

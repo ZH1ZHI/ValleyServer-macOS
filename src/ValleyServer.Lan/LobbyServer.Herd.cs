@@ -27,7 +27,8 @@ internal sealed partial class LobbyServer
                 var pos = Ranch.StallPosition(home.Kind, a.Stall!.Value);
                 string token = a.Id.ToString("N")[..8];
                 if (herd.Count(x => x.Id.ToString("N").StartsWith(token, StringComparison.Ordinal)) > 1) token = a.Id.ToString("N");
-                Reply($"{token} {species.Name} ({pos.X},{pos.Y}) age {a.Age}, " +
+                string label = a.Name == null ? species.Name : $"{a.Name} ({species.Name})";
+                Reply($"{token} {label} ({pos.X},{pos.Y}) age {a.Age}, " +
                     $"{(a.Fed ? "fed" : "needs hay")}, {(a.Petted ? "petted" : "needs petting")}, " +
                     (a.Produce is { } product ? $"ready {product.Item.DefinitionId} {species.Tool}" : "no produce"));
             }

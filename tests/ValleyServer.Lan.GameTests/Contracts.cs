@@ -51,7 +51,7 @@ internal static class Contracts
     {
         public override void globalChatInfoMessage(string key, params string[] args)
         {
-            if (key is not ("BundleDonate" or "Bundle")) base.globalChatInfoMessage(key, args);
+            if (key is not ("BundleDonate" or "Bundle" or "BuildingBuild")) base.globalChatInfoMessage(key, args);
         }
     }
 
@@ -153,6 +153,111 @@ internal static class Contracts
         if (!Game1.locations.Any(l => l.Name == "FarmHouse"))
             Game1.locations.Add(new StardewValley.Locations.FarmHouse(
                 Game1.locationData["FarmHouse"].CreateOnLoad.MapPath, "FarmHouse"));
+    }
+
+    // The game loads these locations before opening the remote building view.
+    // A non-instanced interior missing from the lookup recurses through the farm.
+    // Supply dimensions and key bindings only. No window, audio device or game loop.
+    private sealed class PlacementInput : InputState
+    {
+        public override Microsoft.Xna.Framework.Input.MouseState GetMouseState() => new(384, 320, 0, Microsoft.Xna.Framework.Input.ButtonState.Released,
+            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released,
+            Microsoft.Xna.Framework.Input.ButtonState.Released, Microsoft.Xna.Framework.Input.ButtonState.Released);
+        public override Microsoft.Xna.Framework.Input.KeyboardState GetKeyboardState() => default;
+    }
+
+    // Both client roots run in one windowless process. The game normally
+    // completes a warp on the next frame. Don't carry that pending warp,
+    // keyboard focus or location lookup into the other player's transaction.
+    private sealed class EndPreview(Action cleanup) : IDisposable
+    {
+        public void Dispose() => cleanup();
+    }
+
+    internal static IDisposable Preview(GameLocation farm, GameLocation shop, Farmer buyer)
+    {
+        PrepareDeparture();
+        var input = Game1.input;
+        var viewport = Game1.viewport;
+        var frozen = Game1.viewportFreeze;
+        var request = Game1.locationRequest;
+        var fading = Game1.fadeToBlack;
+        var keyboard = Game1.keyboardDispatcher;
+        var locations = Game1.locations.ToArray();
+        var scope = new EndPreview(() =>
+        {
+            Game1.locations.Clear();
+            foreach (var location in locations) Game1.locations.Add(location);
+            Game1.flushLocationLookup();
+            Game1.input = input;
+            Game1.viewport = viewport;
+            Game1.viewportFreeze = frozen;
+            Game1.locationRequest = request;
+            Game1.fadeToBlack = fading;
+            Game1.keyboardDispatcher = keyboard;
+            Game1.activeClickableMenu = null;
+            Game1.dialogueUp = false;
+            Game1.currentLocation = buyer.currentLocation = shop;
+            buyer.CanMove = true;
+        });
+        try
+        {
+            Game1.locations.Clear();
+            Game1.flushLocationLookup();
+            PreparePlacement(farm, shop);
+            Game1.viewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
+            Game1.keyboardDispatcher ??= Blank<KeyboardDispatcher>();
+            return scope;
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
+
+    private static void PreparePlacement(GameLocation farm, GameLocation shop)
+    {
+        PrepareNoteMenu();
+        PrepareCounter(farm);
+        Game1.farmAnimalData ??= DataLoader.FarmAnimals(Game1.content);
+        // The native random spawn may collide with an existing egg. Its
+        // passability check queries the normal floor and path definitions.
+        Game1.floorPathData ??= DataLoader.FloorsAndPaths(Game1.content);
+        var chars = Enumerable.Range(32, 95).Select(i => (char)i).ToList();
+        var rects = chars.Select(_ => new Rectangle(0, 0, 8, 16)).ToList();
+        Game1.smallFont = Game1.dialogueFont = Game1.tinyFont = new SpriteFont(Game1.mouseCursors, rects, rects,
+            chars, 16, 0, chars.Select(_ => new Vector3(0, 8, 0)).ToList(), '?');
+        if (!Game1.locations.Contains(farm)) Game1.locations.Add(farm);
+        if (!Game1.locations.Any(x => x.Name == "FarmHouse"))
+            Game1.locations.Add(new StardewValley.Locations.FarmHouse(
+                Game1.locationData["FarmHouse"].CreateOnLoad.MapPath, "FarmHouse"));
+        foreach (string name in farm.buildings.Select(b => b.nonInstancedIndoorsName.Value)
+            .Where(n => !string.IsNullOrEmpty(n)).Distinct())
+            if (!Game1.locations.Any(x => x.Name == name))
+                Game1.locations.Add(new GameLocation(Game1.locationData[name].CreateOnLoad.MapPath, name));
+        if (!Game1.locations.Contains(shop)) Game1.locations.Add(shop);
+        Game1.activeClickableMenu = null;
+        Game1.input = new PlacementInput();
+        Set("zoomModifier", 1f, Game1.game1);
+        Game1.options.desiredBaseZoomLevel = Game1.options.desiredUIScale = 1;
+        Game1.options.baseZoomLevel = Game1.options.baseUIScale = 1;
+        foreach (var field in typeof(Options).GetFields(BindingFlags.Instance | BindingFlags.Public))
+            if (field.FieldType == typeof(InputButton[]) && field.GetValue(Game1.options) == null)
+                field.SetValue(Game1.options, Array.Empty<InputButton>());
+    }
+
+    internal static void PlacePointer(int x, int y)
+    {
+        Game1.oldMouseState = Game1.input.GetMouseState();
+        Game1.viewport = new xTile.Dimensions.Rectangle(x * 64 - Game1.getMouseX(), y * 64 - Game1.getMouseY(), 1280, 720);
+    }
+
+    internal static void FinishFade()
+    {
+        var fade = (StardewValley.BellsAndWhistles.ScreenFade)typeof(Game1).GetField("screenFade", Flags).GetValue(null);
+        for (int i = 0; i < 300 && Game1.globalFade; i++) fade.UpdateGlobalFade();
+        Check(!Game1.globalFade, "placement fade");
     }
 
     private static void Check(bool ok, string label)

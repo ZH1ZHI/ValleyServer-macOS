@@ -149,6 +149,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ground produce, stall spacing, quality and pickup reach", HusbandryTests.Ground),
     ("shared troughs, distance, duplicate portions and restart through dawn", HusbandryTests.Troughs),
     ("ranch species, tiers, prices and capacity", HusbandryTests.Purchases),
+    ("named livestock, invalid saves, final stall contention and restart", HusbandryTests.NamesAndCapacity),
     ("livestock feeding, maturity, tools, harvest, cooldown and replay", HusbandryTests.Products),
     ("ranch construction, multi-stack costs, upgrades and restart", RanchTests.Construction),
     ("seasonal, forage, island and perennial seeds through harvest and restart", SpecialCropTests.Grow),

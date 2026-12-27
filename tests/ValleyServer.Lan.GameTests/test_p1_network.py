@@ -19,6 +19,13 @@ class P1NetworkTests(unittest.TestCase):
         self.assertEqual(len(run.NETWORK_CASES), len(set(run.NETWORK_CASES)))
         self.assertEqual(run.parse_options(["--network-case", "field"]).network_case, ["field"])
 
+    def test_menu_cases_have_disposable_lan_fixtures(self):
+        opts = run.parse_options(["--network-case", "menus", "--network-case", "barn-menu"])
+        self.assertCountEqual(opts.network_case, run.MENU_CASES)
+        for case in run.MENU_CASES:
+            one = run.parse_options(["--lan-p1", "192.168.1.52:24642", "--network-case", case])
+            self.assertEqual(one.network_case, [case])
+
     def test_ranch_selection_and_lan_restart_are_explicit(self):
         selected = run.parse_options(["--network-case", "ranch-controls", "--network-case", "ranch"])
         self.assertEqual(selected.network_case, ["ranch", "buy-animal", "barn-tools", "ranch-supplies"])

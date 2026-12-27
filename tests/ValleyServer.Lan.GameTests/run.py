@@ -23,19 +23,23 @@ ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
 P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
+LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu-goat", "menu-sheep",
+                   "menu-pig", "animal-separate", "animal-race")
+MENU_CASES = ("carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
+              "deluxe-coop", "deluxe-barn", *LIVESTOCK_CASES)
 RANCH_EXTRA = ("barn-tools", "ranch-supplies")
 RANCH_CASES = ("ranch", "buy-animal", *RANCH_EXTRA)
-RANCH_RESTARTS = ("ranch", *RANCH_EXTRA)
+RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken")
 # These stages require the saved world from their base case. Only LAN
 # callers select them directly. Local runs schedule them automatically.
 RANCH_DAWN = "ranch-supplies-dawn"
 LAN_FOLLOWUPS = tuple(case + "-resume" for case in RANCH_RESTARTS) + (RANCH_DAWN,)
-LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS))
+LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 # Separate from generated P1 fixtures. Each step continues the same ordinary farm.
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
 NETWORK_CASES = ("pair", "separate", "gift", "resident", "four", "cabin", "craft", "barriers",
-                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, "rebase", "outdoors",
+                 "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
 UNTICKETED = {"unticketed-desert": "BusStop", "unticketed-island": "Beach"}
@@ -68,7 +72,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
-        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.Objects.cs",
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
@@ -463,6 +467,28 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and count("cc-334") == [0, 1] and count("ore") == [0, 0] and count("cc-382") == [0, 0]
               and sum(1 for f in world["ItemFlows"] if f["RuleReference"].startswith("fuel:")) == 1,
               "furnace, bar or fuel ledger")
+    elif case == "animal-race":
+        check(len(entities["Animals"]) == 4 and {a.get("Name") for a in entities["Animals"]} == {None, "甲"}
+              and {a["Stall"] for a in entities["Animals"]} == set(range(4)) and
+              world["Wallet"]["Gold"] == {"0": 1900}, "contested stall overfilled or billed twice")
+    elif case in (*LIVESTOCK_CASES, "menu-chicken-resume"):
+        animal, = (a for a in entities["Animals"] if a.get("Name") == "春芽")
+        home, = (h for h in entities["Buildings"] if h["Id"] == animal["HomeId"])
+        chicken = case in ("menu-chicken", "menu-chicken-resume", "animal-separate")
+        check(len(entities["Animals"]) == (2 if chicken else 1) and animal["OwnerId"] == 1 and
+              animal["Stall"] == int(chicken) and animal["Age"] == 0 and home["Level"] >= 1 and
+              world["Wallet"]["Gold"] == {"1" if case == "animal-separate" else "0": 1900},
+              "native animal owner, name, stall, age or balance")
+    elif case in MENU_CASES:
+        house, = entities["Buildings"]
+        level = 1 if case.startswith("upgrade-") else 2 if case.startswith("deluxe-") else 0
+        cost = ((6000, 12000, 25000) if "barn" in case else (4000, 10000, 20000))[level]
+        check(house["Level"] == level and house["Kind"] == (5 if "barn" in case else 4) and
+              house["Project"]["DaysLeft"] == (2 if level else 3) and house["Project"]["Paid"] == cost and
+              (house["Origin"]["X"], house["Origin"]["Y"]) == (60, 40) and
+              world["Wallet"]["Gold"] == {"1" if case == "carpenter-separate" else "0": 3100} and
+              count("wood") == [10, 10] and count("stone") == [0, 5],
+              "native construction price, site or material mismatch")
     elif case == "buy-animal":
         check(len(entities["Animals"]) == 2 and {a["Stall"] for a in entities["Animals"]} == {0, 1}
               and world["Wallet"]["Gold"]["0"] == 1900, "ranch purchase, ID or gold")
@@ -860,8 +886,8 @@ def parse_options(argv=None):
                         help="One stage on the same two-player LAN test farm. Requires --lan-p1.")
     parser.add_argument("--lan-four", type=private_address, metavar="PRIVATE_IP",
                         help="Join a fresh four-player test farm on UDP 24642 and advance it by one day")
-    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, *LAN_FOLLOWUPS, "p1", "ranch-controls"),
-                        help="Select headless cases and their restart checks. Use p1 or ranch-controls for local groups.")
+    parser.add_argument("--network-case", action="append", choices=(*NETWORK_CASES, *LAN_FOLLOWUPS, "p1", "ranch-controls", "menus"),
+                        help="Select headless cases and their restart checks. Use p1, ranch-controls or menus for local groups.")
     parser.add_argument("--impaired", action="store_true",
                         help="Inject per-player delay, loss and duplicates on loopback only. Implies --network")
     parser.add_argument("--days", type=int, help="Run 1 to 1120 nights in the four-player case. Implies --network")
@@ -888,6 +914,8 @@ def parse_options(argv=None):
             selected.update(P1_CASES)
         if "ranch-controls" in selected:
             selected.update(RANCH_CASES)
+        if "menus" in selected:
+            selected.update(MENU_CASES)
         args.network_case = [case for case in NETWORK_CASES if case in selected]
     if args.continue_journey and args.forage_journey not in forage_journey.EXTENSIONS:
         parser.error("--continue-journey requires a longer --forage-journey route")
