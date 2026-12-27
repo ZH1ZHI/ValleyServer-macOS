@@ -2,7 +2,9 @@
 
 服务端按角色和居民分别保存最近一次问候、好感、上次送礼日期和本周礼物数。十一位室内居民沿用[日程中的身份和站位](resident-schedule.md)。互动时会检查玩家所在场景、与居民的距离、角色状态和当前日期。赠礼还需要核对手持物品、背包版本和同一次操作中减少的一件物品。游戏文本由玩家本机客户端显示。
 
-在游戏聊天里输入 `!friends`，查看接下来三位过生日的居民。输入 `!friends Pierre`，查看你和皮埃尔的好感、今日是否已送礼、建议礼物和生日。英文名不区分大小写，`!friends list` 可列出姓名。回复仅自己可见。
+在游戏聊天里输入 `!friends`，查看接下来三位过生日的居民。输入 `!friends Pierre`，查看你和皮埃尔的好感、今日是否已送礼、建议礼物和生日。也可以输入 `!friends 皮埃尔`。英文名不区分大小写，`!friends list` 可列出姓名。回复仅自己可见。
+
+在公共聊天输入 `!find` 列出可查询的居民。`!find 皮埃尔` 和 `!find Pierre` 都会给出当前室内位置、门外的地图和坐标。查店主时还会显示当天柜台营业时间或休息提示。例如，白天的皮埃尔位于 `SeedShop 4,17`，店外是 `Town 43,57`。用 `!where` 核对自己的位置。居民在室内不代表柜台正在营业。
 
 | 互动 | 独立服规则 |
 | --- | --- |
@@ -31,7 +33,9 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --windowed --case resident-gift-
 
 ## English
 
-The server records the last greeting, friendship points, last gift date and weekly count separately for each player and indoor resident. It checks reach against the current schedule and requires an exact one-item change to the held stack for a gift. Type `!friends` for the next three birthdays, `!friends list` for names or `!friends Pierre` for a private summary of your score, gift status, suggestion and birthday. Names are case insensitive.
+The server records the last greeting, friendship points, last gift date and weekly count separately for each player and indoor resident. It checks reach against the current schedule and requires an exact one-item change to the held stack for a gift. Type `!friends` for the next three birthdays, `!friends list` for names or `!friends Pierre` for a private summary of your score, gift status, suggestion and birthday. English names are case insensitive. Chinese names work too.
+
+Use `!find` to list residents and `!find Pierre` or `!find 皮埃尔` for the current spot and the tile outside the front door. During the day, Pierre is at `SeedShop 4,17` and the store exits to `Town 43,57`. Use `!where` to check your position. Shopkeepers also show today's counter hours or a closure notice. Finding a resident indoors does not guarantee the counter is open.
 
 The first daily greeting adds two points. A gift usually adds ten, with one suggested item per resident worth 15 or 20. Silver, gold and iridium add one, two and three points respectively. A birthday doubles the total gift score. A gold parsnip for Pierre on Spring 26 adds 34. The daily limit is one per player and resident. Each week permits two, starting on days 1, 8, 15 and 22 of each season. An extra gift is possible on a birthday if the weekly allowance has already been used.
 

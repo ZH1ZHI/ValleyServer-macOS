@@ -349,8 +349,8 @@ python3 -B "$runner" --server "$server" --forage-journey island \
 | 游戏日 | 实际操作 | 核对内容 |
 | --- | --- | --- |
 | 1–50 | 两人从春季开始采集、出货，在小屋箱子腾出背包格 | 共享余额 10,290g，尚无鸡舍 |
-| 50 | 玩家一在罗宾的原版商店菜单购买 300 木材、95 石料，加上初始的 5 石料，支付 4,000g 建造费 | 比对背包的 6 笔材料入账与 6 笔建造扣料。余额 1,390g，工期三晚 |
-| 53 | 玩家二从物资菜单买 5 份干草，玩家一用 `!animal` 买一只白鸡 | 两人看到同一间完工的鸡舍和同一只幼鸡。余额 340g |
+| 50 | 玩家一在罗宾的原版商店菜单购买 300 木材、95 石料，加上初始的 5 石料，选择鸡舍蓝图放在 (60, 40)，支付 4,000g 建造费 | 比对背包的 6 笔材料入账与 6 笔建造扣料。余额 1,390g，工期三晚 |
+| 53 | 玩家二从物资菜单买 5 份干草，玩家一从玛妮的菜单中买一只白鸡，选舍并取名「春芽」 | 两人看到同一间完工的鸡舍和同一只幼鸡。余额 340g |
 | 53–56 | 玩家二连续三天点击食槽放草、抚摸动物。玩家一点击拾取首枚鸡蛋并通过出货箱交付 | 干草逐日扣减，共扣 3 份。只有一次收蛋和一次出货 |
 | 57 | 交换两人登录顺序 | 重启后同一世界只有修订号变化。共享余额 390g，玩家二还有 2 份干草，没有重复产蛋 |
 
@@ -434,7 +434,7 @@ python3 -I ./record-visit.pyz --server ./start.sh --data ./fresh-farm --log visi
 
 The [P1 rerun](evidence/p1-island.json) reached all six rooms on day 1,401. Both players sailed and returned on day 2,499. The [material ledger](evidence/p1-materials.csv) traces 106 contributions and three repair payments. The [rejoin report](evidence/p1-rejoin.json) confirms both passengers at the dock with 51,213g. The earlier runs below used different farms.
 
-Run `--forage-journey coop` for a separate two-player farm. The current route uses shop menus, the trough, petting and ground pickup. Construction and livestock purchases still use `!build` and `!animal`. The pair earn 10,290g by day 50, buy 300 wood and 95 stone, contribute five starter stones and pay the 4,000g construction fee. After three nights one player buys a chick and the other buys five hay and looks after it. The first egg ships for 50g. The test restarts the server and reverses the login order on day 57. It checks the 390g shared balance, two remaining hay and all saved fields except the revision. This route uses the server’s ranch chat commands and the installed shipping menu.
+Run `--forage-journey coop` for a separate two-player farm. The headless clients use the carpenter blueprint and livestock purchase menus, the trough, petting and ground pickup. The pair earn 10,290g by day 50, buy 300 wood and 95 stone, contribute five starter stones and pay the 4,000g construction fee. After three nights one player buys a chick and the other buys five hay and looks after it. The first egg ships for 50g. The test restarts the server and reverses the login order on day 57. It checks the 390g shared balance, two remaining hay and all saved fields except the revision. The route checks the named chick and the shipping menu. Testing mouse placement and Chinese text input in the visible client remains a separate step.
 
 The server has an obtainable combination for each of the 26 standard material bundles and all three boat repairs. The installed 1.6.15.24356 menu matches 125 candidate slots, 106 required contributions and four Vault payments worth 42,500g. Certain products rely on the shared traveling cart and can take many in-game years. Use the `island` route above for a headless ordinary farm or `--farm-report` to inspect a saved generation without opening the lobby.
 

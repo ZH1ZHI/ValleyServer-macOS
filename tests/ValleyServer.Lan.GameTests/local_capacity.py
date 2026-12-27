@@ -64,13 +64,13 @@ def shutdown(host, output, start):
     raise RuntimeError(f"Clean shutdown timed out. See {output}")
 
 
-def exercise(args, work, output, save, previous=None):
+def run_host(args, output, save, play, *, create=False):
     output.mkdir()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
     cmd = [args.server, "--bind", "127.0.0.1", "--port", port, "--data", save]
-    if previous is None:
+    if create:
         cmd.extend(["--new-players", str(args.players)])
     log = output / "server.log"
     start = time.monotonic()
@@ -81,10 +81,7 @@ def exercise(args, work, output, save, previous=None):
         wait_for(host, log, f"UDP 127.0.0.1:{port}", 30)
         link = impaired_link(port, output / "network.json", max_peers=args.players + 3)
         with (link if args.impaired else nullcontext(port)) as client_port:
-            protocol(SimpleNamespace(address="127.0.0.1", players=args.players, port=client_port,
-                                     days=args.days, resume=previous is not None,
-                                     resume_time=previous["Calendar"]["TimeOfDay"] if previous else 600),
-                     work, output)
+            play(client_port)
             # Let even a dropped disconnect time out naturally before stopping.
             limit = time.monotonic() + 35
             while not all_closed(log.read_text()):
@@ -95,6 +92,17 @@ def exercise(args, work, output, save, previous=None):
     world = read_snapshot(save)
     check(host.returncode == 0 and f"Shutdown saved revision {world['Revision']} (" in log.read_text(),
           f"Missing clean shutdown. See {log}")
+    return world
+
+
+def exercise(args, work, output, save, previous=None):
+    def play(client_port):
+        protocol(SimpleNamespace(address="127.0.0.1", players=args.players, port=client_port,
+                                 days=args.days, resume=previous is not None,
+                                 resume_time=previous["Calendar"]["TimeOfDay"] if previous else 600),
+                 work, output)
+
+    world = run_host(args, output, save, play, create=previous is None)
     verify_farm(world, args.players, args.days, previous)
     return world
 

@@ -20,6 +20,8 @@ internal static class SocialTests
         Check(Guide("!help", to: 2) == null && Guide("!where", to: 2) == null &&
             Guide("!helper") == null && Guide("hello") == null && Guide("!quest") == null,
             "guide intercepted a message");
+        Check(Guide("!help friends")!.Contains("!find Pierre") &&
+            Guide("!help friends", "zh")!.Contains("!find 皮埃尔"), "resident guide");
         string[] examples = ["!shops", "!harvest", "!animal", "!load", "!mine", "!buy", "!smith", "!quest", "!mail", "!friends"];
         string[] topics = ["day", "farm", "ranch", "machines", "mine", "shop", "smith", "tasks", "mail", "friends"];
         foreach (string language in new[] { "en", "zh", "ja" })

@@ -221,6 +221,9 @@ internal static class Travel
 
     public static bool IsFarmArrival(Position tile) => FarmArrivals.Contains(tile);
 
+    // The first exit of an indoor resident room is its public front door.
+    internal static TravelLink FrontExit(string scene) => Exits(scene).First();
+
     public static TravelLink[] From(string scene, EntryMapSnapshot snapshot) => Exits(scene)
         .Where(link => snapshot.StaticLocations.Any(l => l.Id == link.Destination &&
             l.Contains(new(link.ToX, link.ToY + 0.25)))).ToArray();
