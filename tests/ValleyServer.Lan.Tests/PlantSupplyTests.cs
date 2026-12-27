@@ -19,6 +19,21 @@ internal static class PlantSupplyTests
 
     private static async Task Upgrade(WorldSnapshot farm)
     {
+        foreach (int capacity in new[] { 6, 9 })
+        {
+            var original = FarmToolTests.LegacyCan(farm, capacity);
+            var legacy = new Save(original);
+            await LobbySnapshot.ExtendMapsAsync(legacy);
+            Check(legacy.Current == original, "map-only extension changed starter cans");
+            await LobbySnapshot.ExtendMapsAsync(legacy, supplies: true);
+            var extended = legacy.Current;
+            Check(extended.Entities!.ItemDefinitions.Single(item => item.Id == "watering-can").WaterCapacity ==
+                    (capacity == 6 ? 40 : capacity) && extended.Entities.Inventories == original.Entities!.Inventories &&
+                    extended.Revision == original.Revision + (capacity == 6 ? 1 : 0),
+                    "change only sample capacity, preserve charges, IDs and custom cans");
+            await LobbySnapshot.ExtendMapsAsync(legacy, supplies: true);
+            Check(extended == legacy.Current, "can extension should run once");
+        }
         var island = farm.Locations.Single(l => l.Id == "IslandSouth");
         ForageSite custom = new(new(19, 29), new("wood", 3));
         var old = farm with

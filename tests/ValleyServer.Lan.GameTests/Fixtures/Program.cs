@@ -19,6 +19,43 @@ world = world with
     Conditions = DailyConditions.Create(id, 1),
     Calendar = world.Calendar with { TimeOfDay = args[0] is "forced" or "mixed" ? 2530 : 600 }
 };
+if (args[0] is "power-copper" or "power-steel" or "power-gold" or "power-iridium")
+{
+    var tier = SmithUpgrade.Tiers.Single(t => args[0] == "power-" + t.Metal).Tier;
+    var inventories = world.Entities!.Inventories.Select(b =>
+    {
+        if (!b.Id.StartsWith("player:", StringComparison.Ordinal)) return b;
+        bool water = b.Id == "player:2";
+        int slot = water ? 3 : 2;
+        var tool = b.Slots[slot]!;
+        return b with { ActiveSlot = slot, Slots = b.Slots.SetItem(slot, tool with
+        {
+            Instance = tool.Instance! with
+            {
+                UpgradeLevel = tier, Charge = water ? SmithUpgrade.CanCapacity(tier) : null
+            }
+        }) };
+    });
+    world = world with
+    {
+        Revision = 25,
+        Players = world.Players.Select(p => p with { ResumePosition = new(60, 17.25), Facing = 2 }).ToImmutableArray(),
+        Entities = world.Entities with { Inventories = inventories.ToImmutableArray() }
+    };
+}
+if (args[0] == "smith")
+{
+    var supplies = world.Entities!.Inventories.Select(b => b.Id.StartsWith("player:", StringComparison.Ordinal)
+        ? b with { Slots = b.Slots.SetItem(8, new("cc-334", 3)).SetItem(9, new("cc-334", 2)) } : b);
+    world = world with
+    {
+        Calendar = world.Calendar with { TimeOfDay = 930 }, Revision = 25,
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 4000) },
+        Players = world.Players.Select(p => p with
+            { ResumeLocationId = "Blacksmith", ResumePosition = new(2 + p.Id, 15.25) }).ToImmutableArray(),
+        Entities = world.Entities with { Inventories = supplies.ToImmutableArray() }
+    };
+}
 if (args[0] is "fish-counter" or "smith-counter")
 {
     bool fish = args[0] == "fish-counter";
@@ -160,7 +197,7 @@ if (args[0] == "vault-menu")
         Restoration = world.Restoration with { Version = 2 + slots.Values.Sum(v => v.Length), Slots = slots }
     };
 }
-if (args[0] is "boat-repair" or "boat-ferry" or "dock-pair" or "sail-pair" or "greenhouse")
+if (args[0] is "boat-repair" or "boat-ferry" or "dock-pair" or "sail-pair" or "greenhouse" or "cut-indoor")
 {
     // The repair test starts before donating. The ferry test starts after the overnight repair.
     var date = new Calendar(2, 0, 15, 1200);
@@ -652,6 +689,76 @@ if (args[0] is "buy-animal" or "menu-chicken" or "animal-separate" or "animal-ra
         Players = world.Players.Select(p => p with
             { ResumeLocationId = "AnimalShop", ResumePosition = new(11 + p.Id, 16.25) }).ToImmutableArray()
     };
+if (args[0] is "cut-crops" or "cut-rice" or "cut-wheat" or "cut-fiber" or "cut-full" or "cut-race" or "cut-indoor" or "cut-mixed" or "cut-mixed-full")
+{
+    bool indoor = args[0] == "cut-indoor";
+    string location = indoor ? "Greenhouse" : "Farm";
+    string seed = args[0] switch
+    {
+        "cut-rice" => "seed-273", "cut-wheat" => "seed-483", "cut-fiber" or "cut-indoor" => "seed-885", _ => "seed-477"
+    };
+    var entities = world.Entities!;
+    var date = indoor ? world.Calendar :
+        new Calendar(seed == "seed-273" ? 2 : 1, seed == "seed-483" ? 1 : 0, 1, 600);
+    Position[] cells = indoor ? [new(10, 17), new(11, 17)] : [new(60, 18), new(61, 18)];
+    Position Spawn(long player) => indoor ? new(9 + player, 18) : new(59 + player, 17);
+    int days = entities.ItemDefinitions.Single(d => d.Id == seed).Crop!.StageDays.Sum();
+    world = world with
+    {
+        Calendar = date, Conditions = DailyConditions.Create(id, date.DayId), Shop = ShopState.Fresh(date.DayId),
+        Entities = entities with
+        {
+            Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision),
+            Soil = cells.Select(t => new SoilTile(location, t, date.DayId, !indoor, 0)).ToImmutableArray(),
+            Inventories = entities.Inventories.Select(b =>
+                b.Id == InventoryModel.BackpackId(1) && args[0] is not ("cut-full" or "cut-mixed-full")
+                    ? b with { Slots = b.Slots.SetItem(9, null).SetItem(10, null) } :
+                b.Id == InventoryModel.BackpackId(2)
+                    ? b with { Slots = b.Slots.SetItem(9, new(seed, 2)).SetItem(10, null) } : b)
+                .ToImmutableArray()
+        }
+    };
+    if (indoor)
+        world = world with { Players = world.Players.Select(p => p.Id == 1
+            ? p with { ResumeLocationId = "Farm", ResumePosition = new(30, 16) }
+            : p with { ResumeLocationId = location, ResumePosition = Spawn(p.Id) }).ToImmutableArray() };
+    await using var e = await ServerEngine.CreateAsync(new FileSnapshotStore(args[1] + "-garden"), initialWorld: world);
+    if (indoor)
+    {
+        var grower = Guid.NewGuid();
+        await e.ExecuteAsync(new OpenSession(grower));
+        await e.ExecuteAsync(new JoinPlayer(grower, 1));
+        if ((await e.IssueScytheAsync(grower, 0, 12)).Kind != ResultKind.Applied)
+            throw new Exception("fixture scythe");
+    }
+    var session = Guid.NewGuid();
+    await e.ExecuteAsync(new OpenSession(session));
+    await e.ExecuteAsync(new JoinPlayer(session, 2));
+    foreach (var tile in cells)
+        if (!await e.ApplyFarmInputAsync(session, 0, tile, 0, seed, 12))
+            throw new Exception("fixture scythe planting");
+    for (long day = date.DayId; day < date.DayId + days; day++)
+    {
+        var farm = (await e.InspectAsync()).World.Conditions.Regions[WeatherRegion.Farm];
+        await e.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Rain, day, farm.Today.Version));
+        await e.DrainOutboundAsync(session);
+        if ((await e.BeginDayTransitionAsync(new(day))).Kind != ResultKind.Applied)
+            throw new Exception("fixture scythe night");
+    }
+    world = (await e.InspectAsync()).World;
+    world = world with { Players = world.Players.Select(p => p with
+        { ResumeLocationId = location, ResumePosition = Spawn(p.Id) }).ToImmutableArray() };
+    if (args[0] is "cut-mixed" or "cut-mixed-full")
+        world = world with
+        {
+            Entities = world.Entities! with
+            {
+                Resources = world.Entities.Resources
+                    .Add(new("Farm", new(59, 18), ResourceNodeKind.Grass, 1, world.Revision))
+                    .Add(new("Farm", new(59, 17), ResourceNodeKind.Grass, 1, world.Revision) { GrassCuts = 3 })
+            }
+        };
+}
 if (args[0] == "greenhouse")
 {
     var bag = world.Entities!.Inventories.Single(i => i.Id == InventoryModel.BackpackId(1));

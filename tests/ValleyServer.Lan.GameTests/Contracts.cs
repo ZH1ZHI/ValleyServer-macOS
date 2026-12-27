@@ -349,6 +349,44 @@ internal static class Contracts
         Read("clock", 12, world.Read);
         for (int i = 0; i < 20; i++) world.TickTree();
         Check(((NetInt)typeof(NetWorldState).GetField("timeOfDay", Flags).GetValue(world.Value)).Value == 610, "clock");
+        var tools = new NetFarmerRoot(new Farmer());
+        using (var sink = new BinaryWriter(Stream.Null)) tools.CreateConnectionPacket(sink, 2L);
+        tools.MarkClean();
+        Read("upgraded-tools", 0, r =>
+        {
+            Check(r.ReadInt64() == 1, "private collection of upgraded tools");
+            tools.Read(r);
+        });
+        for (int i = 0; i < 20; i++) tools.TickTree();
+        tools.MarkClean();
+        tools.TickTree();
+        string[] metals = { "Copper", "Steel", "Gold", "Iridium" };
+        var buyer = new Farmer();
+        buyer.Items.Add(null);
+        using var offers = new BinaryWriter(File.Create("data/smith-offers"));
+        for (int i = 0; i < 8; i++)
+        {
+            var item = (Tool)tools.Value.Items[i];
+            var model = (Tool)ItemRegistry.Create("(T)" + metals[i % 4] + (i < 4 ? "Hoe" : "WateringCan"));
+            Check(item.GetType() == model.GetType() && item.QualifiedItemId == model.QualifiedItemId &&
+                item.UpgradeLevel == model.UpgradeLevel && item.Name == model.Name &&
+                item.InitialParentTileIndex == model.InitialParentTileIndex && item.IndexOfMenuItemView == model.IndexOfMenuItemView,
+                "upgraded tool identity " + model.ItemId + " got " + item.ItemId);
+            if (item is WateringCan received)
+                Check(received.WaterLeft == 7 && received.waterCanMax == ((WateringCan)model).waterCanMax,
+                    "upgraded watering can capacity " + item.ItemId);
+            var recipe = Game1.toolData[model.ItemId];
+            buyer.Items[0] = ItemRegistry.Create(recipe.ConventionalUpgradeFrom);
+            var price = StardewValley.Internal.ShopBuilder.GetToolUpgradeData(recipe, buyer);
+            Check(price != null, "missing smith price " + model.ItemId);
+            offers.Write(model.UpgradeLevel);
+            offers.Write(price.TradeItemId);
+            offers.Write(price.TradeItemAmount);
+            offers.Write(price.Price);
+            tools.Value.Items[i] = model;
+        }
+        using (var file = new BinaryWriter(File.Create("data/tool-replacements"))) tools.Write(file);
+        Console.WriteLine("PASS eight client tool grades, held sprites, names and water capacities");
         var player = new NetFarmerRoot(Game1.player);
         using (var sink = new BinaryWriter(Stream.Null)) player.CreateConnectionPacket(sink, 2L);
         player.MarkClean();
@@ -360,10 +398,12 @@ internal static class Contracts
         for (int i = 0; i < 20; i++) player.TickTree();
         Check(player.Value.deepestMineLevel == 1, "owner mine depth on join");
         var can = (WateringCan)player.Value.Items[3];
-        Check(can.WaterLeft == 6 && player.Value.Items[0].Stack == 10, "item states");
+        Check(can.WaterLeft == 40 && can.WaterLeft == can.waterCanMax && player.Value.Items[0].Stack == 10,
+            "new can should match the installed client's capacity");
+        can.WaterLeft = 0;
         player.MarkClean();
         player.TickTree();
-        can.WaterLeft = 40;
+        can.WaterLeft = can.waterCanMax;
         using (var output = new BinaryWriter(File.Create("data/refill"))) player.Write(output);
         player.MarkClean();
         player.TickTree();
@@ -857,6 +897,12 @@ internal static class Contracts
                     case "pair": Pair.Test(port); break;
                     case "resume": Pair.Resume(port); break;
                     case "separate": Pair.Separate(port); break;
+                    case "power-copper": Pair.PowerTools(port, 1); break;
+                    case "power-steel": Pair.PowerTools(port, 2); break;
+                    case "power-gold": Pair.PowerTools(port, 3); break;
+                    case "power-iridium": Pair.PowerTools(port, 4); break;
+                    case "smith": Pair.Smith(port, false); break;
+                    case "smith-resume": Pair.Smith(port, true); break;
                     case "parcels": Pair.Parcels(port, false); break;
                     case "parcels-resume": Pair.Parcels(port, true); break;
                     case "tasks": Pair.Tasks(port, false); break;

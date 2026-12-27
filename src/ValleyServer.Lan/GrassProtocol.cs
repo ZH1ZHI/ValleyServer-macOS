@@ -29,15 +29,20 @@ internal sealed record GrassStarterDelta(NetVersion Clock, Position Tile, NetVer
 internal readonly record struct GrassCutEdit(Position Tile, NetVersion Creation, byte Remaining);
 internal sealed record GrassSweepDelta(NetVersion Clock, ImmutableArray<GrassCutEdit> Cuts)
 {
+    public ImmutableArray<LocationDelta> Harvests { get; init; } = [];
+    public DebrisEffect[] Effects { get; init; } = [];
+
     public static GrassSweepDelta? Read(ReadOnlySpan<byte> frame, long player)
     {
         var r = NetReader.Frame(frame, 6, player, out _);
         if (r.Boolean() || !r.Match("Farm"u8)) return null;
         var mask = r.Root(NetSchema.Farm, out var clock);
-        if (clock.Client == 0 || !mask.Has(19) || !mask.Only(19, 22)) return null;
+        if (clock.Client == 0 || !mask.Has(19) || !mask.Only(19, 21, 22)) return null;
         int removed = r.Count(FarmToolEdit.MaxTargets);
         if (!r.Valid) return null;
         var cuts = ImmutableArray.CreateBuilder<GrassCutEdit>();
+        var crops = ImmutableArray.CreateBuilder<LocationDelta>();
+        var seen = new HashSet<Position>();
         // Native dictionaries group structural changes before field updates.
         for (int group = 0; group < 2; group++)
         {
@@ -45,12 +50,25 @@ internal sealed record GrassSweepDelta(NetVersion Clock, ImmutableArray<GrassCut
             for (int i = 0; i < count; i++)
             {
                 if (group == 0 && !r.Boolean()) return null;
+                if (group == 1 && mask.Has(21))
+                {
+                    // A swing at the edge of a field may hit both grass
+                    // and mature dirt. Reject all other terrain edits.
+                    var trial = r;
+                    if (LocationDelta.ReadEntry(ref trial, clock, NetEdit.Update) is { Action: FarmAction.Harvest } crop)
+                    {
+                        if (!seen.Add(crop.Tile)) return null;
+                        crops.Add(crop);
+                        r = trial;
+                        continue;
+                    }
+                }
                 var tile = new Position(r.Single(), r.Single());
                 var creation = r.Version();
                 if (!r.Valid || !WarpRequest.InBounds("Farm", tile) ||
                     tile.X != Math.Truncate(tile.X) || tile.Y != Math.Truncate(tile.Y) ||
                     creation.Host > clock.Host || creation.Client > clock.Client ||
-                    cuts.Any(c => c.Tile == tile)) return null;
+                    !seen.Add(tile)) return null;
                 int density = 0;
                 if (group != 0)
                 {
@@ -65,8 +83,10 @@ internal sealed record GrassSweepDelta(NetVersion Clock, ImmutableArray<GrassCut
                 cuts.Add(new(tile, creation, (byte)density));
             }
         }
-        if (cuts.Count == 0 || mask.Has(22) && !LocationDelta.SkipAudio(ref r)) return null;
-        return r.End ? new(clock, cuts.ToImmutable()) : null;
+        if (cuts.Count == 0 || mask.Has(21) != (crops.Count > 0)) return null;
+        DebrisEffect[]? effects = crops.Count == 0 ? [] : DropDelta.ReadEffects(ref r, player, clock, crops.Count);
+        if (effects == null || mask.Has(22) && !LocationDelta.SkipAudio(ref r)) return null;
+        return r.End ? new(clock, cuts.ToImmutable()) { Harvests = crops.ToImmutable(), Effects = effects } : null;
     }
 }
 
@@ -77,19 +97,38 @@ internal sealed partial class LobbyServer
     {
         var farm = session.Farm;
         if (!farm.Clock.Accept(input.Clock.Client, input.Clock.Host)) return true;
+        Task<bool> RestoreAsync()
+        {
+            // As in a crop-only swing, retire the predicted harvest and
+            // resend the authoritative inventory after the farm baseline.
+            if (!input.Harvests.IsEmpty) session.CorrectPlayer = true;
+            return RefreshFarmAsync(source, session, actor);
+        }
+        if (!ClearPredictions(source, session, farm, input.Effects))
+            return await RestoreAsync();
+        var targets = ImmutableArray.CreateBuilder<FarmTarget>(input.Harvests.Length);
+        foreach (var crop in input.Harvests)
+        {
+            if (!farm.Tiles.TryGet(crop.Tile, out var tile) || tile.Creation != crop.Version ||
+                tile.LastSent > input.Clock.Host) return await RestoreAsync();
+            targets.Add(new(crop.Tile, tile.Revision));
+        }
         var patches = ImmutableArray.CreateBuilder<GrassStroke>(input.Cuts.Length);
         foreach (var cut in input.Cuts)
         {
             if (!farm.Grass.TryGet(cut.Tile, out var patch) || patch.Creation != cut.Creation ||
-                patch.LastSent > input.Clock.Host) return await RefreshFarmAsync(source, session, actor);
+                patch.LastSent > input.Clock.Host) return await RestoreAsync();
             patches.Add(new(cut.Tile, patch.Revision, cut.Remaining));
         }
         if (!CanExchange(session) || session.Sale != null ||
             await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is not { Backpack: var bag } ||
             bag.Slots != session.Private!.Backpack.Slots ||
             (await engine.ExecuteAsync(new TrimPasture(session.Id, actor.MovementEpoch, bag.Version,
-                patches.MoveToImmutable()))).Kind != ResultKind.Applied)
-            return await RefreshFarmAsync(source, session, actor);
+                patches.MoveToImmutable())
+            {
+                Harvests = targets.MoveToImmutable(), VisibleSlots = LobbyProtocol.SlotCount(bag)
+            })).Kind != ResultKind.Applied)
+            return await RestoreAsync();
 
         checkpoints?.Request("grass sweep");
         // The sender already applied each stroke. Do not remove a key twice.

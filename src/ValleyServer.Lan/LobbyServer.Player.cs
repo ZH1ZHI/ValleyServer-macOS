@@ -51,11 +51,12 @@ internal sealed partial class LobbyServer
             session.Drag == null && session.Discard == null && session.Chest == null &&
             session.Private?.Backpack is { } pack && pack.ActiveSlot == can &&
             (delta.Slot == null || delta.Slot == can) && can < pack.Slots.Length &&
-            pack.Slots[can] is { DefinitionId: "watering-can", Instance.UpgradeLevel: 0 } &&
+            pack.Slots[can] is { DefinitionId: "watering-can", Instance: { UpgradeLevel: var tier } } &&
+            delta.RefillCapacity == SmithUpgrade.CanCapacity(tier) &&
             actor.LocationId is "Farm" or "Greenhouse" && session.Destinations[actor.LocationId].WaterSource is { } water)
         {
             // RefillTool validates the server position, selected tool and bag version.
-            // The original client predicts 40. Our catalog supplies the actual capacity.
+            // An old farm may still have a six-use can. The engine decides how much it holds.
             await engine.ExecuteAsync(new RefillTool(session.Id, water, pack.Version, actor.PowerVersion, actor.MovementEpoch));
         }
     }

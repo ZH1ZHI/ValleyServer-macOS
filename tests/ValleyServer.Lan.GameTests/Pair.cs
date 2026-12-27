@@ -262,6 +262,9 @@ internal sealed partial class Pair : IDisposable
             "ranch" => Ranch,
             "pasture" => Pasture,
             "scythe" => Scythe,
+            "cut-crops" or "cut-wheat" or "cut-rice" or "cut-fiber" or "cut-full" or "cut-race" or "cut-indoor"
+                or "cut-mixed" or "cut-mixed-full" =>
+                (p, a, b) => CutCrops(p, a, b, scenario),
             "grass-starter" or "grass-bag" => (s, x, y) => GrassStarter(s, x, y, scenario == "grass-bag"),
             "ranch-resume" => RanchResume,
             "animal-race" => LastStall,
@@ -295,10 +298,10 @@ internal sealed partial class Pair : IDisposable
         a.Peer(2);
         var can = (WateringCan)b.Actor.Items[3];
         Require(can.WaterLeft == 0, "empty can");
-        can.WaterLeft = 40;
+        can.WaterLeft = can.waterCanMax;
         b.SendBag();
         b.ReceiveBag();
-        Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 6, "server can capacity");
+        Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 40, "server can capacity");
 
         void Deposit()
         {
@@ -341,7 +344,7 @@ internal sealed partial class Pair : IDisposable
         b.ReceiveBag();
         a.ReceiveFarm();
         Require(((HoeDirt)a.Map.terrainFeatures[tile]).state.Value == 1 &&
-            b.Actor.Stamina == 268 && ((WateringCan)b.Actor.Items[3]).WaterLeft == 5, "watering");
+            b.Actor.Stamina == 268 && ((WateringCan)b.Actor.Items[3]).WaterLeft == 39, "watering");
         Console.WriteLine("CHECK join, peer, refill, shipping, till and watering");
         a.Actor.CurrentToolIndex = 9;
         a.SendBag();
@@ -376,7 +379,7 @@ internal sealed partial class Pair : IDisposable
                 "restart roster");
         }
         Require(a.Actor.Items[0].Stack == 7 && a.Actor.Items[9].Stack == 1 && a.Actor.CurrentToolIndex == 9 &&
-            b.Actor.Items[0].Stack == 10 && b.Actor.Items[9] == null && ((WateringCan)b.Actor.Items[3]).WaterLeft == 5,
+            b.Actor.Items[0].Stack == 10 && b.Actor.Items[9] == null && ((WateringCan)b.Actor.Items[3]).WaterLeft == 39,
             "restart inventory or tool charge");
         Console.WriteLine("PASS loopback pair after server restart and reverse login order");
     }
@@ -421,6 +424,9 @@ internal sealed partial class Pair : IDisposable
         int day = birthday ? 26 : 1;
         int expected = birthday ? 1400 : 300;
         int weekly = birthday ? 2 : 1;
+        viewer.Board("!today", birthday ? "Birthday Pierre" : "Spring 1 Mon");
+        viewer.Board("!tomorrow", birthday ? "Birthday Emily" : "Spring 2 Tue");
+        viewer.Board("!shops", birthday ? "Cart 06:00" : "Carpenter 09:00");
         if (resume)
         {
             Require(actor.friendshipData.TryGetValue("Pierre", out var saved) && saved.TalkedToToday &&

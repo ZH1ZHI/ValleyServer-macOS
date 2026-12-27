@@ -215,6 +215,16 @@ internal static partial class HusbandryTests
             await RejectWith(e, stroke with { Patches = [pair[0], pair[0]] }, ErrorCode.InvalidPayload);
             await RejectWith(e, stroke with { Patches = [pair[0], pair[1] with { Remaining = 0 }] }, ErrorCode.InvalidPayload);
             await RejectWith(e, stroke with { Patches = [pair[0], pair[1] with { Version = 0 }] }, ErrorCode.StaleEntity);
+            await RejectWith(e, stroke with { Harvests = default }, ErrorCode.InvalidPayload);
+            await RejectWith(e, stroke with
+            {
+                VisibleSlots = 12,
+                Harvests = Enumerable.Range(0, FarmToolEdit.MaxTargets - 1)
+                    .Select(i => new FarmTarget(new(i, 3), 0)).ToImmutableArray()
+            }, ErrorCode.InvalidPayload);
+            await RejectWith(e, stroke with { VisibleSlots = 12, Harvests = [new(left, 0)] }, ErrorCode.InvalidSoil);
+            Require((await Snapshot(e)).Entities!.Resources.All(node => node.GrassCuts == 0),
+                "invalid crop partially trimmed grass");
             await Apply(e, stroke);
             await RejectWith(e, stroke with { SessionId = b, ExpectedMovementEpoch = other.MovementEpoch,
                 ExpectedBackpackVersion = Backpack(await Snapshot(e), 2).Version }, ErrorCode.StaleEntity);

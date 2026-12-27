@@ -57,7 +57,11 @@ public sealed record ResourceNode(string LocationId, Position Position, [propert
 // Host rules seed the first grass patch and place debris. Subsequent growth runs at dawn.
 public readonly record struct GrassStroke(Position Tile, long Version, byte Remaining);
 public sealed record TrimPasture(Guid SessionId, long ExpectedMovementEpoch, long ExpectedBackpackVersion,
-    ImmutableArray<GrassStroke> Patches) : AwakePlayerCommand(SessionId);
+    ImmutableArray<GrassStroke> Patches) : AwakePlayerCommand(SessionId)
+{
+    public ImmutableArray<FarmTarget> Harvests { get; init; } = [];
+    public int VisibleSlots { get; init; }
+}
 public sealed record GrassTrimmed(long PlayerId, Guid ToolId, ImmutableArray<GrassStroke> Patches) : ServerEvent;
 public sealed record PlantGrassStarter(Guid SessionId, Position Target, int SourceSlot, long ExpectedBackpackVersion,
     long ExpectedMovementEpoch) : AwakePlayerCommand(SessionId);

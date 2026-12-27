@@ -21,7 +21,8 @@ from farm_snapshot import check, read_snapshot
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DEFAULT_GAME = Path.home() / "Library/Application Support/Steam/steamapps/common/Stardew Valley/Contents/MacOS"
-P1_CASES = ("field", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", "workshop",
+P1_CASES = ("field", "cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor",
+            "cut-mixed", "cut-mixed-full", "orchard", "woodlot", "greenhouse", "ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", "workshop",
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "mining")
 LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu-goat", "menu-sheep",
                    "menu-pig", "animal-separate", "animal-race")
@@ -38,7 +39,8 @@ LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 # Separate from generated P1 fixtures. Each step continues the same ordinary farm.
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
-NETWORK_CASES = ("pair", "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
+POWER = {"power-copper": (1, 3), "power-steel": (2, 5), "power-gold": (3, 9), "power-iridium": (4, 18)}
+NETWORK_CASES = ("pair", "smith", *POWER, "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -72,7 +74,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
-        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Tasks.cs", HERE / "Pair.Pasture.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Smith.cs", HERE / "Pair.Tasks.cs", HERE / "Pair.Pasture.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
@@ -169,7 +171,7 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "craft", "resident", "birthday", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
+        if case not in ("pair", "smith", "craft", "resident", "birthday", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
@@ -236,7 +238,7 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
             timeout += 120
         if case == "construction":
             timeout += 900 if impaired else 300
-        if case in ("dock-repair", "embark", "coop-store", "coop-ready"):
+        if case in ("dock-repair", "embark", "coop-store", "coop-ready", "smith-resume"):
             timeout += 180  # The shop opens at 09:00.
         if case in ("bus-trip", "desert-harvest"):
             timeout += 210  # Wait until 10:00 on an ordinary service day.
@@ -338,7 +340,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
             t = soil[59 + n, 18]
             check(t["IsWet"] and t["Crop"]["SeedId"] == seed and t["Crop"]["PlayerId"] == n
                   and t["Fertilizer"]["ItemId"] == fertilizer, "Saved crop")
-            check(bags[f"player:{n}"][3]["Instance"]["Charge"] == 5
+            check(bags[f"player:{n}"][3]["Instance"]["Charge"] == 39
                   and players[n]["Vitals"]["Stamina"] == 266, "Tool costs")
         check(count("turnip-seed") == [9, 10] and count("bean-seed") == [3, 2]
               and count("fertilizer") == [4, 5] and count("retaining-soil") == [3, 2], "Planting costs")
@@ -519,6 +521,21 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [30, 0]
               and sum(f["RuleReference"] == "animal:produce" for f in world["ItemFlows"]) == 3,
               "barn harvest, ownership, experience, quality, tools or ledger")
+    elif case in ("cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fiber", "cut-race", "cut-indoor",
+                  "cut-mixed", "cut-mixed-full"):
+        product = {"cut-rice": "cc-271", "cut-wheat": "cc-262", "cut-fiber": "fiber",
+                   "cut-indoor": "fiber"}.get(case, "cc-250")
+        full = case in ("cut-full", "cut-mixed-full")
+        if case in ("cut-mixed", "cut-mixed-full"):
+            patches = {g["Position"]["Y"]: g.get("GrassCuts", 0) for g in entities["Resources"]
+                       if g["LocationId"] == "Farm" and g["Position"]["X"] == 59 and g["Position"]["Y"] in (17, 18)}
+            check(patches == ({17: 3, 18: 0} if full else {18: 1}), "mixed grass and crop persistence")
+        total = 0 if full else (8 if product == "fiber" else 2)
+        check(count("scythe") == [1, int(case == "cut-race")] and count(product) == [total, 0]
+              and not entities["Drops"] and count("cc-178") == [0, 0] and count("cc-770") == [0, 0]
+              and len(entities["Soil"]) == 2 and all(bool(t.get("Crop")) == full for t in entities["Soil"])
+              and sum(f["RuleReference"].startswith("harvest:") for f in world["ItemFlows"]) == (0 if full else 2),
+              "non-atomic crop removal, incorrect harvest or extra drops")
     elif case == "scythe":
         check(count("scythe") == [1, 0] and count("fiber") == [0, 0]
               and not any(n["Kind"] == 0 for n in entities["Resources"])
@@ -585,7 +602,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         check(count("wood") == [10, 10] and len(entities["Soil"]) == 1 and entities["Soil"][0]["IsWet"] and
               (entities["Soil"][0]["Position"]["X"], entities["Soil"][0]["Position"]["Y"]) == (60, 16) and
               [players[n]["Vitals"]["Stamina"] for n in (1, 2)] == [260, 264] and
-              bags["player:2"][3]["Instance"]["Charge"] == 3 and
+              bags["player:2"][3]["Instance"]["Charge"] == 37 and
               bags["player:1"][2]["Instance"]["Durability"] == 100 and
               bags["player:2"][3]["Instance"]["Durability"] == 100, "Grouped tool accounting")
     elif case == "barriers":
@@ -631,6 +648,33 @@ def validate_world(case, save, logs, initial=None, *, days=1):
         nodes = permanent_piles()
         check(len(nodes) == 11 and all(n["CreatedDayId"] == 1 for n in nodes),
               "Untouched forage was duplicated or replaced")
+    elif case in POWER:
+        grade, length = POWER[case]
+        tool = bags["player:1"][2]["Instance"]
+        can = bags["player:2"][3]["Instance"]
+        check(tool["UpgradeLevel"] == can["UpgradeLevel"] == grade and
+              can["Charge"] == 40 + 15 * grade - (grade + 1) and not entities["Drops"] and
+              players[1]["Vitals"]["Stamina"] == 270 - 2 * grade and
+              players[2]["Vitals"]["Stamina"] == 270 - 2 * (grade + 1) and
+              len(entities["Soil"]) == length and all(t["IsWet"] for t in entities["Soil"]),
+              "charged tool area, level, water or drops")
+    elif case in ("smith", "smith-resume"):
+        pending = case == "smith"
+        check(world["Calendar"]["DayId"] == (1 if pending else 3) and
+              not any(world["Wallet"]["Gold"].values()) and count("cc-334") == [0, 0],
+              "smith date, money or bars")
+        paid = [f for f in world["ItemFlows"] if f["RuleReference"].startswith("smith:")]
+        check(len(paid) == 4 and sum(f["Item"]["Quantity"] for f in paid) == 10, "smith payment records")
+        for n, tool in ((1, "watering-can"), (2, "tool")):
+            order = players[n].get("Upgrade")
+            kept = [s for s in bags[f"player:{n}"] if s and s["DefinitionId"] == tool]
+            if pending:
+                check(not kept and order["AtBlacksmith"] and not order["Ready"] and
+                      order["Tool"]["DefinitionId"] == tool and order["TargetLevel"] == 1,
+                      "tool not in escrow")
+            else:
+                check(not order and len(kept) == 1 and kept[0]["Instance"]["UpgradeLevel"] == 1,
+                      "missing or repeated collection")
     elif case in ("parcels", "parcels-resume"):
         mail = players[2]["Mail"]
         check(world["Calendar"]["DayId"] == 2 and len(mail) == 1 and not players[1]["Mail"]
@@ -686,7 +730,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
     elif case in ("pair", "resume"):
         check(count("turnip") == [1, 0] and sum(f["RuleReference"] == "food:turnip" for f in world["ItemFlows"]) == 1,
               "Meal not committed exactly once")
-        check(count("wood") == [7, 10] and bags["player:2"][3]["Instance"]["Charge"] == 5, "Paired items")
+        check(count("wood") == [7, 10] and bags["player:2"][3]["Instance"]["Charge"] == 39, "Paired items")
         check(len(entities["Soil"]) == 1 and not entities["Soil"][0]["IsWet"] and world["Calendar"]["DayId"] == 2
               and all(p["Vitals"]["Stamina"] == 270 for p in players.values()), "Paired morning")
         check(not entities["Drops"] and not world["Shipping"]["Pending"] and world["Wallet"]["Gold"] == {"0": 6}, "Paired payout")

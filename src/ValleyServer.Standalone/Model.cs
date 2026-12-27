@@ -21,7 +21,7 @@ public sealed record Calendar(int Year, int Season, int Day, int TimeOfDay)
 {
     // Each playable day spans 120 ten-minute advances, from 06:00 to 26:00.
     public long DayId => ((Year - 1L) * 4 + Season) * 28 + Day;
-    internal Calendar NextMorning() => Day < 28 ? new(Year, Season, Day + 1, 600)
+    public Calendar NextMorning() => Day < 28 ? new(Year, Season, Day + 1, 600)
         : Season < 3 ? new(Year, Season + 1, 1, 600) : new(checked(Year + 1), 0, 1, 600);
     internal long Step => (DayId - 1) * 120
         + (TimeOfDay / 100 * 60 + TimeOfDay % 100 - 360) / 10;
@@ -86,6 +86,9 @@ public sealed record PlayerRecord(long Id, string Name, string HomeLocationId, s
 public sealed record OnlinePlayer(long PlayerId, Guid SessionId, string LocationId, Position Position,
     int Facing, long MovementEpoch, long LastMovementSequence)
 {
+    // The LAN position is 32px left and 16px above the standing pixel.
+    public Position StandingTile() => new(Math.Floor(Position.X + .5), Math.Floor(Position.Y + .25));
+
     public MinigameRun? Minigame { get; init; }
     public Guid? ReadyFestival { get; init; }
     public DialogueContext? Dialogue { get; init; }

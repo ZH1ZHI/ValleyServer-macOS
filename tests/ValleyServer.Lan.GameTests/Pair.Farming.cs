@@ -453,7 +453,7 @@ internal sealed partial class Pair
         b.SendFarm();
         b.ReceiveBag();
         foreach (var tile in targets) a.ReceiveFarm();
-        Require(b.Actor.Stamina == 264 && ((WateringCan)b.Actor.Items[3]).WaterLeft == 3 &&
+        Require(b.Actor.Stamina == 264 && ((WateringCan)b.Actor.Items[3]).WaterLeft == 37 &&
             targets.All(t => ((HoeDirt)a.Map.terrainFeatures[t]).state.Value == 1), "grouped water");
         foreach (var tile in targets.Take(2)) a.Map.terrainFeatures.Remove(tile);
         a.SendFarm();

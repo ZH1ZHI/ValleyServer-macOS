@@ -14,15 +14,44 @@
 
 在**游戏内公共聊天**输入 `!help` 查看分类，输入 `!help farm` 查看农场用法。用 `!where` 查当前地图和脚下的 X Y 坐标。向右一格 X 加 1，向下一格 Y 加 1。例如站在 (8, 7) 时，右侧是 `9 7`。查询结果仅自己可见。私聊里的指令保留为普通消息。
 
+用 `!help day` 查看日程指令。日期按这座农场的游戏时间计算。
+
+| 公共聊天指令 | 仅自己可见的结果 |
+| --- | --- |
+| `!today` | 日期、时钟、农场和小镇的天气、今日运气、当日生日及限时摊位 |
+| `!tomorrow` | 次日预报、生日和摊位。次日运气要等过夜后才能查看 |
+| `!shops`、`!shops tomorrow` | 当天或次日有营业的柜台。星号表示现在营业，关门时刻起不能再买。仍需满足交通解锁、技能和库存条件 |
+| `!me` | 本人的编号、生命、体力、钱包类型与余额、五项技能和最深矿层。受伤后可在这里核对服务端血量 |
+
 先在目标附近站好。商店操作要在营业时间靠近对应柜台，交易和箱子界面不要同时打开。生产设备和地面物品由全队共享，收取前留一个空背包格。
 
 ### 1. 种植和树木
 
-- 春季开垦、播种、浇水。新档防风草需要四个生长日，青豆需要十个，之后每三天再收。收割类作物可站到旁边用 `!harvest X Y`。再生作物每轮重新计算施肥天数。
+- 新档每人有一把装满 40 份水的基础水壶。在农场东侧池塘 (71, 28) 的北岸补水，温室内也可在 (10, 7) 附近补水。普通浇水每格消耗一份。
+- 春季开垦、播种、浇水。新档防风草需要四个生长日，青豆需要十个，之后每三天再收。小麦、甘蓝、未碾米和种植的纤维可直接挥镰收割，也可站在作物旁输入 `!harvest X Y`。再生作物每轮重新计算施肥天数。
 - 50 种播种配置包含季节作物、四季野种、特殊种子和 1.6 新增种子。杂货店按季节与年份供货。另有沙漠绿洲、春 13 日镇上摊位、春夏旅行货车、姜岛兑换和 [采集点](#reference)。远古种子可由种子生产器低概率产出，咖啡豆可由灰尘精灵掉落。齐豆有种植数据，尚未开放获取它的任务。每次播种野种时，服务端从对应季节的采集物中选定产物，重登后保持不变。
 - 在杂货店买树苗，例如 `!buy 633 1` 买苹果树。用手中树苗在农场种下，周围八格保持空旷，两棵果树中心至少沿一个方向相隔三格。正常生长 28 晚后按季结果，最多挂三枚，摇树收取。支持樱桃、杏、橙、桃、石榴、苹果、香蕉和芒果。
 - 茶水间修复后从农场 (30, 16) 附近进入温室。温室作物能跨季生长，室外降雨不会浇到室内。仙人掌种在温室，果树种在农场。
 - 从森林 (68, 6)、(70, 6)、(72, 6) 取得橡实、枫树种子、松果。用原版操作或 `!plant oak X Y` 种植，另可选 `maple`、`pine`。采集 4 级后用 40 木材和 2 铜锭 `!craft tapper`，在成熟树旁用 `!tap X Y` 安装、查询或收取，`!untap X Y` 拆下。松焦油、橡树树脂、枫糖浆分别需 5、7、9 晚。
+
+### 铁匠铺升级农具
+
+支持锄头和水壶。用公共聊天指令送修，升级后的实体工具可以直接装备。当前未接入铁匠的原版升级菜单。
+
+1. 背包格从 1 开始数。输入 `!smith 4` 查看第 4 格农具的下一级报价。查看报价不扣款。新档的锄头在第 3 格，水壶在第 4 格。
+2. 09:00 至 16:00 前站到铁匠铺柜台 (3, 15)，关闭其他交易界面。带齐五个相应的金属锭，按报价中的指令确认。例如 `!smith 4 copper` 将第 4 格的普通水壶升级为铜水壶。金属锭可分放多格。
+3. 服务端同时收走原工具、金属锭和金币。共享钱包从团队扣款，独立钱包从个人扣款。每人限一件在修，可用 `!smith` 查询取件日。两晚后回到柜台输入 `!smith take` 取回。背包已满可腾出空间再取，工具保留原有水量。
+
+| 确认用词 | 所需材料 | 费用 | 升级后的满水量 |
+| --- | --- | ---: | ---: |
+| `copper` | 5 铜锭 | 2,000g | 55 |
+| `steel` | 5 铁锭 | 5,000g | 70 |
+| `gold` | 5 金锭 | 10,000g | 85 |
+| `iridium` | 5 铱锭 | 25,000g | 100 |
+
+装备升级后的工具，面向田地，按住使用键蓄力后放开。铜、钢、金、铱的最大范围依次为正前方 3 格、5 格、3×3 和 3×6。完整蓄力浇水分别消耗 2、3、4、5 份水。站位可用 `!where` 查看。
+
+服务端根据实际变化的地块推断档位。超出近身范围时，整组地块必须落在同一方向、同一档位内，按能覆盖它们的最低档位结算一次。仅收到近身地块时沿用逐格结算。客户端临时显示的挖掘掉落物不计入背包。
 
 ### 2. 建造和照料
 
@@ -46,7 +75,9 @@
 
 **铺草**　在皮埃尔的杂货店买 100g 的草籽（物品 297），走到农场动物门附近，选中后在相邻空地上使用一次。1,000g 的同名配方暂未接入。非冬季每个原有草丛每夜最多向相邻空格扩散一格。联机农场最多保留 256 格牧草，铺设失败会同步服务端背包。旧档缺少物品定义时，先按下文说明在副本上执行 `--extend-farm`。
 
-**割草**　在农场输入 `!scythe` 领取一把普通镰刀，每位玩家限领一次，需要一个空槽。装备后在草旁使用，同一次挥动可削减多格草的密度。完整草丛需割四次，重启后保留剩余密度。此操作清理草地，不产干草或纤维。作物收割继续使用 `!harvest X Y`。
+**镰刀**　在农场输入 `!scythe` 领取一把普通镰刀，每位玩家限领一次，需要一个空槽。装备后在草旁使用，同一次挥动可削减多格草的密度。完整草丛需割四次，重启后保留剩余密度。清理牧草不产干草或纤维。
+
+**收割**　在农场或温室里选中镰刀，走到成熟的小麦、甘蓝、未碾米或纤维旁挥动。每次可收多格。服务端按实际作物和施肥记录结算，产物直接进背包。小麦、甘蓝、未碾米每格一份，纤维每格四份。客户端可能临时画出干草或混合种子，独立服不会发放这些随机副产物。同一刀也能削减旁边的牧草。背包容纳不下整次收成时，作物和牧草都保留原状，腾出空间后再试。
 
 **放牧**　在非冬季的晴天或有风天气打开动物门。08:00 至 17:00 前，未施工的鸡舍和畜棚会依次放出动物。每过十个游戏分钟，动物在门前六格范围内走一步，绕开建筑、玩家、作物和障碍物，寻找可达的牧草。吃掉一格即算当天已进食，已吃过干草的动物不再消耗牧草。站在舍内输入 `!animals` 可查室外位置。室外可以抚摸，产蛋和食槽仍留在舍内。
 
@@ -62,7 +93,7 @@
 
 ### 旧独立服存档
 
-停服并完整备份整个数据目录。将副本放在解压目录下，首次升级副本时运行 `./start.sh --data ./farm-copy --extend-farm`，之后用 `./start.sh --data ./farm-copy`。该操作追加缺少的定义、地图和可用采集点，不修改原有生长周期，不解锁社区中心、温室、沙漠或姜岛。只想补定义和地图可改用 `--extend-maps`。原版游戏存档与独立服不通用。
+停服并完整备份整个数据目录。将副本放在解压目录下，首次升级副本时运行 `./start.sh --data ./farm-copy --extend-farm`，之后用 `./start.sh --data ./farm-copy`。该操作把旧版默认水壶容量从 6 提到 40，保留原有剩余水量，下次在水源补满即可。它还会追加缺少的定义、地图和可用采集点，不修改原有生长周期，不解锁社区中心、温室、沙漠或姜岛。只想补定义和地图可改用 `--extend-maps`。原版游戏存档与独立服不通用。
 
 <a id="reference"></a>
 ## 指令与配方 / Reference
@@ -138,15 +169,44 @@ Extract the archive and choose one of the options below. In the game select **Co
 
 Type `!help` in **public game chat** to see topics. Try `!help farm` or `!where` to see your current map and tile. Moving one tile right adds 1 to X. Moving down adds 1 to Y. At (8, 7), the tile on your right is `9 7`. Only you see the replies. Direct messages remain ordinary messages.
 
+Use `!help day` for the farm calendar. Dates follow the in-game clock.
+
+| Public chat command | Private reply |
+| --- | --- |
+| `!today` | Date, time, farm and town weather, today's luck, birthdays and visiting stalls |
+| `!tomorrow` | Next day's forecast, birthdays and stalls. Luck is available after sleeping |
+| `!shops`, `!shops tomorrow` | Today's or tomorrow's counter hours. An asterisk means open now. Trading stops at the closing time. Travel, skill and stock requirements still apply |
+| `!me` | Your ID, server health, energy, wallet type and balance, five skill levels and deepest mine floor |
+
 Stand near the target or the open shop counter. Finish inventory or shop transactions first and keep a free backpack slot. Machines, their outputs and ground pickups are shared. See the [reference tables](#reference) for seed sources, animal keys, building costs and machine types.
 
 ### 1. Crops, fruit and tappers
 
-- Till, plant and water in spring. A new farm needs four growing days for parsnips and ten for beans, then three per bean regrowth. Stand beside scythe crops and use `!harvest X Y`. Fertilizer coverage starts over for each regrowth cycle.
+- Each player on a new farm starts with a full 40-use watering can. Refill on the north bank of the eastern pond at (71, 28), or by the water at (10, 7) inside the greenhouse. Regular watering uses one unit per tile.
+- Till, plant and water in spring. A new farm needs four growing days for parsnips and ten for beans, then three per bean regrowth. Use the scythe on wheat, kale, unmilled rice and planted fiber. You can also stand next to a crop and enter `!harvest X Y`. Fertilizer coverage starts over for each regrowth cycle.
 - The 50 planting profiles include wild seeds, specialist crops and the four seasonal additions from 1.6. Shop availability depends on the season and year. Other sources include the Oasis, the spring 13 stall, the traveling cart, island trades and ground pickups. The seed maker can occasionally produce an ancient seed. Dust sprites can drop coffee beans. Qi beans have planting data but no quest source yet. The host chooses a seasonal forage item when you sow each wild seed. Reconnecting preserves that choice.
 - Buy a sapling at the general store, for example `!buy 633 1` for apple. Plant on the farm and leave the eight surrounding tiles clear. Space fruit trees at least three tiles apart on one axis. After 28 unobstructed nights, trees bear fruit in season and hold up to three fruit each. Shake to collect. Cherry, apricot, orange, peach, pomegranate, apple, banana and mango are supported.
 - After the Pantry is restored, enter the greenhouse near (30, 16) on the farm. Crops survive season changes. Rain does not water them. Grow cactus inside and fruit trees outside on the farm.
 - Pick up acorns, maple seeds and pine cones in the Forest at (68, 6), (70, 6) and (72, 6). Plant normally or use `!plant oak X Y`, substituting `maple` or `pine` as needed. At Foraging 4, use `!craft tapper` with 40 wood and two copper bars. At the mature tree use `!tap X Y` to attach, inspect or collect and `!untap X Y` to detach. Pine tar, oak resin and maple syrup take five, seven and nine nights respectively.
+
+### Upgrading farm tools
+
+Send hoes and watering cans to the smith through public chat. You can equip the upgraded tools directly. The vanilla upgrade menu is still pending.
+
+1. Slots start at 1. Use `!smith 4` for a free quote on slot 4. New farmers start with the hoe in slot 3 and the can in slot 4.
+2. Visit the smith counter at (3, 15) from 09:00 to before 16:00. Close other transactions. Carry five matching bars, split across stacks if needed. Confirm with the command shown in the quote. For example, `!smith 4 copper` orders a copper upgrade on a basic can in slot 4.
+3. The server holds the tool, consumes the bars and debits your shared or personal wallet together. Each player can have one pending order. Check the due day with `!smith`. After two nights, use `!smith take` at the counter. Make room and retry if your bag is full. The can keeps its remaining water.
+
+| Confirmation word | Materials | Price | New can capacity |
+| --- | --- | ---: | ---: |
+| `copper` | 5 copper bars | 2,000g | 55 |
+| `steel` | 5 iron bars | 5,000g | 70 |
+| `gold` | 5 gold bars | 10,000g | 85 |
+| `iridium` | 5 iridium bars | 25,000g | 100 |
+
+Equip the upgraded tool, face the field, hold the use button and release it. Copper reaches three tiles ahead, steel five, gold a 3×3 area and iridium a 3×6 area. A full watering sweep uses 2, 3, 4 or 5 units respectively. Use `!where` to check your standing tile.
+
+The server receives changed tiles. If any extend beyond ordinary reach, all must fit one pattern in the direction you face. The lowest matching charge level determines the cost of the swing. Changes entirely within ordinary reach still cost per tile. Temporary dig effects do not add items to the inventory.
 
 ### 2. Buildings and animals
 
@@ -170,7 +230,9 @@ Each portion feeds one unfed animal in that room. The trough slot stays occupied
 
 **Planting grass**　Buy Grass Starter (item 297, 100g) from Pierre. Use it on an adjacent empty farm tile near an animal door. The 1,000g recipe is unsupported. Outside winter each existing patch can spread to one adjacent tile overnight. LAN farms allow up to 256 patches. A rejected placement restores the authoritative inventory. If an older save lacks the item definition, use `--extend-farm` on a copy as described below.
 
-**Clearing grass**　Type `!scythe` on the farm with a free slot. Each player can claim one regular scythe. Equip it and swing beside the grass to thin one or more patches. A full patch takes four cuts. Partial cuts survive a restart. Clearing grass awards no hay or fiber. Continue to use `!harvest X Y` for crops.
+**Scythe**　Type `!scythe` on the farm with a free slot. Each player can claim one regular scythe. Equip it and swing beside the grass to thin one or more patches. A full patch takes four cuts. Partial cuts survive a restart. Clearing grass awards no hay or fiber.
+
+**Harvesting**　Swing beside mature wheat, kale, unmilled rice or planted fiber on the farm or in the greenhouse. One swing can cover several tiles. The host calculates yield and quality from the planted crops and fertilizer history and puts the harvest directly in your backpack. Each tile yields one crop or four fiber. The client can briefly show hay or mixed seeds. This build omits those random byproducts. One swing can also thin nearby grass. If the whole harvest cannot fit, the crops and grass stay intact. Free space and try again.
 
 **Grazing**　Open the animal door on a sunny or windy day outside winter. From 08:00 until 17:00, animals can leave a completed coop or barn one at a time. Each ten-minute game tick moves them one tile within six tiles of the door. They avoid players, crops, buildings and obstacles and seek reachable grass. One patch feeds one animal for the day. A hay meal prevents a second meal. Use `!animals` inside to see outdoor positions. Pet animals outside and collect eggs or refill troughs inside.
 
@@ -186,4 +248,4 @@ Animals head home at 17:00. Keep the door open until all residents return. A blo
 
 ### Older standalone farms
 
-Stop the server and back up the entire data directory. Put a copy named `farm-copy` beside the launcher and run `./start.sh --data ./farm-copy --extend-farm` once. On later starts use `./start.sh --data ./farm-copy`. This adds missing definitions, maps and eligible supply sites while preserving previous growth schedules and unlock requirements. Use `--extend-maps` for definitions and maps only. Vanilla game saves are incompatible.
+Stop the server and back up the entire data directory. Put a copy named `farm-copy` beside the launcher and run `./start.sh --data ./farm-copy --extend-farm` once. On later starts use `./start.sh --data ./farm-copy`. This raises the legacy starter can capacity from 6 to 40. Existing cans keep their remaining water until you refill. It also adds missing definitions, maps and eligible supply sites while preserving previous growth schedules and unlock requirements. Use `--extend-maps` for definitions and maps only. Vanilla game saves are incompatible.

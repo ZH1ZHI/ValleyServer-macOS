@@ -185,7 +185,7 @@ internal static class ForageTests
         for (int n = 0; n < prediction.Length; n++)
             Check(FarmerDelta.ReadFrame(prediction.AsSpan(0, n), 1, 1) == null, "truncated level-up");
         lan.Send(1, prediction);
-        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 40);
         Check((await engine.InspectAsync()).World.Players.All(p => p.Skills[SkillKind.Foraging].Experience == 0),
             "predicted skill gain credited before the map edit");
         Console.WriteLine("PASS level-up predictions correct the owner's state without granting XP");

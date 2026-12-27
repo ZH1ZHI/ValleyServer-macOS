@@ -108,7 +108,7 @@ internal static class PlayerProtocolTests
         var state = new PrivatePlayerState(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, WalletMode.Shared, 300);
         var initial = new NetVersion(24, 1);
         var fields = LobbyProtocol.PlayerChanges(null, state, initial);
-        CheckBag(LobbyProtocol.PrivateUpdate(player.Id, initial, fields), player.Id, 6);
+        CheckBag(LobbyProtocol.PrivateUpdate(player.Id, initial, fields), player.Id, 40);
         Check(LobbyProtocol.PlayerChanges(state, state, initial).Empty && !LobbyProtocol.Mapped(new("unknown", 2)),
             "identical farmer or unmapped stack");
         var scroll = state with { DayId = 5, Restoration = new() { Version = 1,

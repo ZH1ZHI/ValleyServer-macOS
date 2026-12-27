@@ -48,6 +48,8 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
     ImmutableSortedDictionary<SkillKind, SkillProgress> Skills, ImmutableDictionary<EquipmentSlot, ItemStack> Equipment,
     WalletMode WalletMode, long Gold)
 {
+    public long WalletRevision { get; init; }
+    public ToolUpgradeOrder? Upgrade { get; init; }
     public ImmutableArray<CartSelection> Cart { get; init; } = [];
     public ImmutableArray<string> PurchasedRanchTools { get; init; } = [];
     public ImmutableArray<ResidentFriendship> Friendships { get; init; } = [];
@@ -76,7 +78,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
     internal static PrivatePlayerState Project(PlayerRecord player, InventoryState bag, WalletState wallet,
         ShippingState shipping, ImmutableArray<Bond> bonds, long day) => new(player.Id, bag, player.Vitals!, player.Skills, player.Equipment, wallet.Mode, wallet.Balance(player.Id))
         {
-            DayId = day,
+            DayId = day, WalletRevision = wallet.Version, Upgrade = player.Upgrade,
             DeepestMineFloor = Math.Max(player.Mine.Deepest, player.Mine.ShaftDepth),
             Friendships = ResidentFriendship.For(player, bonds, day),
             PersonalShipping = wallet.Mode == WalletMode.Separate ? shipping.ForOwner(player.Id) : null,

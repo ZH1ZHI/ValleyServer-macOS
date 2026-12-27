@@ -115,7 +115,7 @@ internal static class ShippingTests
         await lan.Expect(1, 0, -2);
         lan.Send(1, Edit(1, 19, 2, 0, null));
         Check(Bin(await lan.Expect(1, 6), 0) == 3, "undo");
-        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 6);
+        PlayerProtocolTests.CheckBag(await lan.Expect(1, 0, -2), 1, 40);
         Check(Bin(await lan.Expect(2, 6), 0) == 3, "undo propagation");
         var reversed = (await engine.InspectAsync()).World;
         Check(reversed.Shipping.Pending.IsEmpty && Wood(reversed, 1) == 10 &&

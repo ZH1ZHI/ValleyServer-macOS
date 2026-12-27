@@ -37,6 +37,25 @@ if (args is ["--history-restarts"])
     await RotationTests.RestartProcesses();
     return;
 }
+if (args is ["--cut"])
+{
+    CropSweepTests.Decode();
+    await CropProtocolTests.Run();
+    await DropProtocolTests.Run();
+    return;
+}
+if (args is ["--smith"])
+{
+    await BlacksmithTests.Run();
+    return;
+}
+if (args is ["--farm-tools"])
+{
+    await CompoundTests.Run();
+    await RefillTests.Run();
+    await ExpansionTests.Run();
+    return;
+}
 if (args is ["--guide"])
 {
     await SocialTests.Run();
@@ -83,6 +102,8 @@ if (args is ["--menus"])
 }
 if (args is ["--p1"])
 {
+    await BlacksmithTests.Run();
+    CropSweepTests.Decode();
     await CropProtocolTests.Run();
     await OrchardTests.Run();
     await GrassStarterTests.Run();
@@ -163,6 +184,7 @@ BindingTests.Run();
 PlayerProtocolTests.Run();
 BackpackProtocolTests.Run();
 await CraftingProtocolTests.Run();
+CropSweepTests.Decode();
 await CropProtocolTests.Run();
 await OrchardTests.Run();
 await GrassStarterTests.Run();
@@ -207,6 +229,7 @@ await GiftTests.Run();
 await TaskBoardTests.Run();
 await ResidentInteractionTests.Run();
 await RefillTests.Run();
+await BlacksmithTests.Run();
 await MealTests.Run();
 await ShippingTests.Run();
 await CompoundTests.Run();
@@ -270,7 +293,7 @@ await using (var moving = await ServerEngine.CreateAsync(new Store(), initialWor
             return packet;
         }
         for (int i = 0; i < clients.Length; i++)
-            PlayerProtocolTests.CheckBag(await PrivateFrame(i, 1), i + 1, 6);
+            PlayerProtocolTests.CheckBag(await PrivateFrame(i, 1), i + 1, 40);
         Console.WriteLine("PASS private backpacks follow the server root and never appear on the roster");
         await CheckPeer(clients[0], 2, new(61, 17));
         await CheckPeer(clients[1], 1, new(60, 17));
@@ -304,14 +327,14 @@ await using (var moving = await ServerEngine.CreateAsync(new Store(), initialWor
         Check(waterFrame.AsSpan().IndexOf("slosh"u8) >= 0, "missing watering cue");
         var watered = LocationDelta.Read(waterFrame, LobbyProtocol.HostId);
         Check(watered is { Wet: true, Add: false, Version.Client: 489 }, "sender creation clock not preserved");
-        PlayerProtocolTests.CheckBag(await PrivateFrame(1, 2), 2, 5);
+        PlayerProtocolTests.CheckBag(await PrivateFrame(1, 2), 2, 39);
         var hand = await ReadFrame(clients[0], 0, 2);
         Check(Encoding.UTF8.GetString(hand).Contains("WateringCan") && !Encoding.UTF8.GetString(hand).Contains("Wood"),
             "expected held item only");
         var soilView = (await moving.InspectAsync()).World;
         Check(soilView.Entities!.Soil is [{ IsWet: true, Version: 1 }] &&
             soilView.Players.All(p => p.Vitals!.Stamina == 268) &&
-            soilView.Entities.Inventories.Single(b => b.Id == InventoryModel.BackpackId(2)).Slots[3]!.Instance!.Charge == 5,
+            soilView.Entities.Inventories.Single(b => b.Id == InventoryModel.BackpackId(2)).Slots[3]!.Instance!.Charge == 39,
             "soil authority or duplicate costs");
         Console.WriteLine("PASS UDP till and cross-player water, per-client versions, tool costs and replay");
         BitConverter.GetBytes(54f).CopyTo(till, 43);
@@ -321,7 +344,7 @@ await using (var moving = await ServerEngine.CreateAsync(new Store(), initialWor
         Check(refresh[13] == 0 && (await moving.InspectAsync()).World.Entities!.Soil.Length == 1,
             "out-of-reach till changed the world or warped the player");
         Console.WriteLine("PASS rejected local till restores the farm root without a warp");
-        PlayerProtocolTests.CheckBag(await PrivateFrame(0, 3), 1, 6);
+        PlayerProtocolTests.CheckBag(await PrivateFrame(0, 3), 1, 40);
         var serverActor = (await moving.InspectAsync()).OnlinePlayers.Single(p => p.PlayerId == 1);
         var fresh = await moving.ApplyFarmToolAsync(serverActor.SessionId, 0, new(59, 18), null);
         Check(fresh is { IsWet: false }, "server till failed");
@@ -369,7 +392,7 @@ await using (var moving = await ServerEngine.CreateAsync(new Store(), initialWor
             Resume: LobbySnapshot.Resume("Farm", saved.ResumePosition, farm.Calendar))));
         await ReadFrame(clients[1], 3, 0);
         await ReadFrame(clients[1], 1, LobbyProtocol.HostId);
-        PlayerProtocolTests.CheckBag(await PrivateFrame(1, 1), 2, 5);
+        PlayerProtocolTests.CheckBag(await PrivateFrame(1, 1), 2, 39);
         await CheckPeer(clients[1], 1, new(60, 17));
         await CheckPeer(clients[0], 2, saved.ResumePosition);
         SendStep(clients[1], MovementTests.Frame(1, 4096));
@@ -425,7 +448,7 @@ await using (var moving = await ServerEngine.CreateAsync(new Store(), initialWor
         var recoveredTime = await ReadFrame(clients[1], 12, LobbyProtocol.HostId);
         WorldProtocolTests.CheckWeather(recoveredTime, 4, rain, (await moving.InspectAsync()).World.Calendar);
         WorldProtocolTests.CheckLuck(await ReadFrame(clients[1], 13, LobbyProtocol.HostId), 1, conditions.Luck.Value);
-        PlayerProtocolTests.CheckBag(await PrivateFrame(1, 2), 2, 5, active);
+        PlayerProtocolTests.CheckBag(await PrivateFrame(1, 2), 2, 39, active);
         Console.WriteLine("PASS active resync keeps the cabin parent and restores position, facing, clock and private state");
         await moving.SetPlayerBanAsync(new(2, true, 0));
         await ReadFrame(clients[0], 19, 2);
@@ -460,7 +483,7 @@ await using (var clock = await ServerEngine.CreateAsync(new Store(),
         client.Recycle(await Receive(client, NetIncomingMessageType.Data));
         client.Recycle(await Receive(client, NetIncomingMessageType.Data));
         var state = await Receive(client, NetIncomingMessageType.Data);
-        PlayerProtocolTests.CheckBag(state.ReadBytes(state.LengthBytes), 1, 6);
+        PlayerProtocolTests.CheckBag(state.ReadBytes(state.LengthBytes), 1, 40);
         client.Recycle(state);
         var update = await Receive(client, NetIncomingMessageType.Data);
         Check(update.Data[0] == 12 && BitConverter.ToInt32(update.Data, 35) == 2550, "automatic clock");

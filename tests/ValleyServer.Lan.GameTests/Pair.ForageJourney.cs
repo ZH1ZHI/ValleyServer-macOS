@@ -95,6 +95,9 @@ internal sealed partial class Pair
                     "LockedDoorWarp 8 24 WizardHouse 600 2300" => (5, 26, 8, 24),
                 "ScienceHouse" when here.Name == "Mountain" && here.doesTileHaveProperty(12, 25, "Action", "Buildings") ==
                     "LockedDoorWarp 6 24 ScienceHouse 900 2000" => (12, 25, 6, 24),
+                "Blacksmith" when here.Name == "Town" &&
+                    here.doesTileHaveProperty(94, 81, "Action", "Buildings")?.Contains("Blacksmith") == true =>
+                    (94, 81, 5, 19),
                 "SeedShop" when here.Name == "Town" && here.doesTileHaveProperty(43, 56, "Action", "Buildings") ==
                     "LockedDoorWarp 6 29 SeedShop 900 2100" => (43, 56, 6, 29),
                 "FishShop" when here.Name == "Beach" && here.doesTileHaveProperty(30, 33, "Action", "Buildings") ==

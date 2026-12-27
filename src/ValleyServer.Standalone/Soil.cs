@@ -24,7 +24,7 @@ public sealed record SoilTile(string LocationId, Position Position, long TilledD
 // One field operation affects distinct tiles. Every target carries the last
 // soil version observed by its caller. The server chooses actual bag slots.
 public readonly record struct FarmTarget(Position Position, long SoilVersion);
-public enum FarmOperation { ApplyItem, RemoveFertilizer, Harvest }
+public enum FarmOperation { ApplyItem, RemoveFertilizer, Harvest, Scythe }
 public sealed record CultivateFarm(Guid SessionId, long ExpectedMovementEpoch, FarmOperation Operation,
     ImmutableArray<FarmTarget> Targets, int VisibleSlots, string? ItemId = null) : AwakePlayerCommand(SessionId);
 

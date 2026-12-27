@@ -172,6 +172,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("orchard calendar, shared harvest, three-fruit cap and restart", OrchardTests.Fruit),
     ("orchard growth stops when a crop occupies the ring", OrchardTests.Clearance),
     ("market seed seasons, second-year stock and vendor restrictions", MarketCropTests.Offers),
+    ("scythe maturity, tool check, simultaneous claims and durable quality", MarketCropTests.ScytheRace),
     ("market crops, stage timing, regrowth, yield, resale and harvest replay", MarketCropTests.Seasons),
     ("fertilizer grades, midway changes, invalid counts, restart and regrowth reset", MarketCropTests.Quality),
     ("closing moisture, fertilizer and crop stages", CropTests.Growth),

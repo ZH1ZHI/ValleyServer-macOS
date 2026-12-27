@@ -13,6 +13,18 @@ internal static class FarmToolTests
     private static WorldSnapshot ReplaceBag(WorldSnapshot world, InventoryState bag) =>
         world with { Entities = world.Entities! with { Inventories = world.Entities.Inventories.Replace(Bag(world), bag) } };
 
+    internal static WorldSnapshot LegacyCan(WorldSnapshot farm, int capacity = 6) =>
+        farm with { Entities = farm.Entities! with
+        {
+            ItemDefinitions = farm.Entities.ItemDefinitions.Select(item => item.Id == "watering-can"
+                ? item with { WaterCapacity = capacity } : item).ToImmutableArray(),
+            Inventories = farm.Entities.Inventories.Select(bag => bag with
+            {
+                Slots = bag.Slots.Select(item => item?.DefinitionId == "watering-can"
+                    ? item with { Instance = item.Instance! with { Charge = capacity } } : item).ToImmutableArray()
+            }).ToImmutableArray()
+        } };
+
     private static async Task<Guid> Join(ServerEngine engine)
     {
         var session = Guid.NewGuid();
@@ -32,8 +44,10 @@ internal static class FarmToolTests
         CheckDeposits(pair, full);
         await CheckSelection(ReplaceBag(world, pair));
         await CheckGroupedUse(world, pair);
+        await CheckSweeps();
         await CheckRepeatedUse(world);
-        await CheckLegacySave(world, bag);
+        var legacy = LegacyCan(world);
+        await CheckLegacySave(legacy, Bag(legacy));
     }
 
     private static void CheckDeposits(InventoryState bag, ItemStack full)
@@ -78,8 +92,8 @@ internal static class FarmToolTests
             var action = await engine.ApplyFarmToolAsync(session, 0, Tile, tile!.Version);
             var after = Bag((await engine.InspectAsync()).World);
             Check(after.ActiveSlot == slot && after.Slots[3]!.Instance!.Charge == 0 &&
-                (slot == 3 ? action == null && after.Slots[9]!.Instance!.Charge == 6 :
-                    action != null && after.Slots[9]!.Instance!.Charge == 5), "ignored selected watering can");
+                (slot == 3 ? action == null && after.Slots[9]!.Instance!.Charge == 40 :
+                    action != null && after.Slots[9]!.Instance!.Charge == 39), "ignored selected watering can");
         }
         Console.WriteLine("PASS watering respects both dry and full selected cans without switching slots");
     }
@@ -109,10 +123,73 @@ internal static class FarmToolTests
             "full spare can could not water the same row");
         var saved = (await engine.InspectAsync()).World;
         var uses = (await engine.EventsAsync()).Select(e => e.Payload).OfType<ToolUseResolved>().ToArray();
-        Check(Bag(saved).Slots[3] == low && Bag(saved).Slots[9]!.Instance is { Charge: 4, Durability: 100 } &&
+        Check(Bag(saved).Slots[3] == low && Bag(saved).Slots[9]!.Instance is { Charge: 38, Durability: 100 } &&
             saved.Players[0].Vitals!.Stamina == 262 && uses.Length == 4 && uses.All(e => e.RemainingDurability == 100),
             "grouped water cost or reusable durability event");
         Console.WriteLine("PASS grouped LAN watering respects the selected can, rolls back costs and reports actual wear");
+    }
+
+    private static async Task CheckSweeps()
+    {
+        foreach (int tier in new[] { 1, 2, 3, 4 })
+        {
+            // Exercise all four facing directions, including a fractional standing tile.
+            int facing = tier % 4;
+            (int dx, int dy) = facing switch { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) };
+            int length = tier switch { 2 => 5, 4 => 6, _ => 3 };
+            int radius = tier >= 3 ? 1 : 0;
+            Position Point(int depth, int offset = 0) =>
+                new(53 + dx * depth + dy * offset, 23 + dy * depth - dx * offset);
+            var edits = (from d in Enumerable.Range(1, length)
+                         from offset in Enumerable.Range(-radius, 2 * radius + 1)
+                         select new FarmToolEdit(Point(d, offset), null)).ToImmutableArray();
+            var world = LobbySnapshot.NewFarm(playerCount: 1);
+            var bag = Bag(world);
+            ItemStack Grade(int slot) => bag.Slots[slot]! with
+            {
+                Instance = bag.Slots[slot]!.Instance! with { UpgradeLevel = tier, Charge = slot == 3 ? tier + 1 : null }
+            };
+            var low = Grade(3) with { Instance = Grade(3).Instance! with { Id = Guid.NewGuid(), Charge = tier } };
+            var equipped = bag with { ActiveSlot = 3, Slots = bag.Slots.SetItem(2, Grade(2)).SetItem(3, Grade(3)).SetItem(9, low) };
+            world = ReplaceBag(world, equipped) with
+            {
+                Revision = 25, Players = [world.Players[0] with { Facing = facing, ResumePosition = new(52.75, 23.25) }]
+            };
+            await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+            await engine.SetLocationWeatherAsync(new(WeatherRegion.Farm, WeatherKind.Sunny, 1, 0));
+            var session = await Join(engine);
+            async Task Denied(ImmutableArray<FarmToolEdit> batch)
+            {
+                var before = (await engine.InspectAsync()).World;
+                int events = (await engine.EventsAsync()).Length;
+                Check((await engine.ApplyFarmToolsAsync(session, 0, batch, 12)).IsEmpty, "allowed invalid sweep " + tier);
+                var after = (await engine.InspectAsync()).World;
+                Check(before.Revision == after.Revision && events == (await engine.EventsAsync()).Length &&
+                    Bag(after) == Bag(before) && after.Players[0].Vitals == before.Players[0].Vitals &&
+                    before.Entities!.Soil.SequenceEqual(after.Entities!.Soil), "partial sweep " + tier);
+            }
+            await Denied(edits); // Matching upgraded tool is not active.
+            await engine.ExecuteAsync(new SelectActiveItem(session, 2, Bag((await engine.InspectAsync()).World).Version));
+            await Denied([new(Point(-3), null)]);
+            await Denied([new(Point(3, radius + 1), null)]);
+            await Denied([new(Point(length, radius), null), new(Point(length + 1), null)]);
+            await Denied([new(Point(3), null), new(Point(3), null)]);
+            var row = await engine.ApplyFarmToolsAsync(session, 0, edits, 12);
+            Check(row.Length == edits.Length && row.All(t => !t.IsWet), "charged hoe tier " + tier);
+            var water = row.Select(t => new FarmToolEdit(t.Position, t.Version)).ToImmutableArray();
+            await Denied(water.Select(e => e with { Remove = true }).ToImmutableArray());
+            await engine.ExecuteAsync(new SelectActiveItem(session, 9, Bag((await engine.InspectAsync()).World).Version));
+            await Denied(water); // One charge short, even though the other can is ready.
+            await engine.ExecuteAsync(new SelectActiveItem(session, 3, Bag((await engine.InspectAsync()).World).Version));
+            await Denied(water.SetItem(water.Length - 1, water[^1] with { SoilVersion = 1000 }));
+            Check((await engine.ApplyFarmToolsAsync(session, 0, water, 12)).Length == row.Length, "charged can tier " + tier);
+            var final = (await engine.InspectAsync()).World;
+            InitialWorld.Validate(final);
+            Check(final.Entities!.Soil.Count(t => t.IsWet) == edits.Length && Bag(final).Slots[3]!.Instance!.Charge == 0 &&
+                final.Players[0].Vitals!.Stamina == 270 - 4 * tier - 2 &&
+                (await engine.EventsAsync()).Count(e => e.Payload is ToolUseResolved) == 2, "cost per swing " + tier);
+        }
+        Console.WriteLine("PASS four directional tool grades, charged costs, reach, selection and stale-tile rollback");
     }
 
     private static async Task CheckRepeatedUse(WorldSnapshot world)

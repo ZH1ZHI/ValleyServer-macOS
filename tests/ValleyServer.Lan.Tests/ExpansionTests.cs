@@ -12,6 +12,7 @@ internal static class ExpansionTests
 
     public static async Task Run()
     {
+        foreach (int capacity in new[] { 40, 6 })
         foreach (var mode in new[] { WalletMode.Shared, WalletMode.Separate })
         {
             var root = Directory.CreateTempSubdirectory("LAN expand 农场 ");
@@ -20,6 +21,7 @@ internal static class ExpansionTests
                 var data = Path.Combine(root.FullName, "test");
                 var storage = new FileSnapshotStore(data);
                 var seed = LobbySnapshot.PracticeWorld(mode, 2);
+                if (capacity == 6) seed = FarmToolTests.LegacyCan(seed);
                 var wallet = seed.Wallet;
                 var original = seed with
                 {
@@ -52,7 +54,7 @@ internal static class ExpansionTests
                     foreach (var player in newcomers)
                     {
                         var bag = next.Entities.Inventories.Single(b => b.Id == InventoryModel.BackpackId(player.Id));
-                        Check(bag.Slots[2]?.Instance != null && bag.Slots[3]?.Instance?.Charge == 6 &&
+                        Check(bag.Slots[2]?.Instance != null && bag.Slots[3]?.Instance?.Charge == capacity &&
                             player.KnownRecipes.Length == 4 && next.Wallet.Balance(player.Id) == (mode == WalletMode.Shared ? 913 : 0),
                             "unexpected new backpack, recipes or money");
                     }

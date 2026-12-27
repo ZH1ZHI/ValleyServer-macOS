@@ -169,7 +169,7 @@ internal sealed partial class Pair
                 b.SendFarm();
                 b.ReceiveBag();
                 foreach (var tile in row) a.ReceiveFarm();
-                Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 4, "two water charges");
+                Require(((WateringCan)b.Actor.Items[3]).WaterLeft == 38, "two water charges");
             }
             Require(row.All(t => Plot(a, t).state.Value == 1 && Plot(b, t).state.Value == 1), "soil still dry");
         }

@@ -12,7 +12,7 @@ public sealed partial class ServerEngine
             "SandyHouse" => CanReachPosition(actor, new(2, 6)),
             "Town" => CanReachPosition(actor, new(43, 57)),
             "SeedShop" => CanReachPosition(actor, new(4, 18)) || CanReachPosition(actor, new(5, 18)),
-            "Blacksmith" => CanReachPosition(actor, new(3, 14)),
+            "Blacksmith" => CanReachPosition(actor, SmithCounter),
             "FishShop" => CanReachPosition(actor, new(4, 5)) || CanReachPosition(actor, new(6, 5)),
             "Forest" => CanReachPosition(actor, TravelingCart.Counter),
             "AnimalShop" => CanReachPosition(actor, new(12, 15)) || CanReachPosition(actor, new(13, 15)),

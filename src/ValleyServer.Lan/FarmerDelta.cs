@@ -9,7 +9,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
     string? Emote = null, int? RefillSlot = null, ItemHint? Meal = null,
     bool PersonalBinChanged = false, ShippingDelta? Shipment = null, CraftDelta? Craft = null, ResidentDelta? Resident = null,
     bool SawScroll = false, bool LearnedScript = false, RodDelta? Rod = null, FishRecordDelta? FishRecord = null,
-    bool InvalidItems = false)
+    bool InvalidItems = false, int? RefillCapacity = null)
 {
     public static FarmerDelta? Read(ReadOnlySpan<byte> packet, long playerId)
         => ReadFrame(LobbyProtocol.Unpack(packet), playerId);
@@ -236,6 +236,6 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
                 unsupported || items.Empty ? null : items, scene, emote,
                 unsupported ? null : items.RefillSlot, unsupported ? null : meal, personalBin, unsupported ? null : shipment,
                 unsupported ? null : craft, resident, scroll, learned, unsupported ? null : items.Rod,
-                fishRecord, unsupported) : null;
+                fishRecord, unsupported, unsupported ? null : items.RefillCapacity) : null;
     }
 }

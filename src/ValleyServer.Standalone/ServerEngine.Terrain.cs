@@ -61,7 +61,8 @@ public sealed partial class ServerEngine
         if (bag.ActiveSlot is not int index ||
             bag.Slots[index] is not { DefinitionId: "scythe", Instance: { Durability: > 0 } tool })
             return Reject(ErrorCode.InvalidTool);
-        if (request.Patches.IsDefaultOrEmpty || request.Patches.Length > FarmToolEdit.MaxTargets)
+        if (request.Patches.IsDefaultOrEmpty || request.Harvests.IsDefault ||
+            request.Patches.Length > FarmToolEdit.MaxTargets - request.Harvests.Length)
             return Reject(ErrorCode.InvalidPayload);
 
         var seen = new HashSet<Position>();
@@ -73,6 +74,14 @@ public sealed partial class ServerEngine
                 return Reject(ErrorCode.InvalidResource);
             if (patch.Version != cut.Version) return Reject(ErrorCode.StaleEntity);
             if (cut.Remaining != 3 - patch.GrassCuts) return Reject(ErrorCode.InvalidPayload);
+        }
+        // All grass checks are complete. Cultivate validates the entire crop
+        // batch before committing it. No other command can interleave here.
+        if (!request.Harvests.IsEmpty)
+        {
+            var result = Cultivate(new(request.SessionId, request.ExpectedMovementEpoch, FarmOperation.Scythe,
+                request.Harvests, request.VisibleSlots));
+            if (result.Kind != ResultKind.Applied) return result;
         }
         _revision++;
         foreach (var cut in request.Patches)

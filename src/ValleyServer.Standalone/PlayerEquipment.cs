@@ -7,7 +7,10 @@ public enum EquipmentKind { Hat, Boots, Ring }
 public sealed record ItemInstance(Guid Id, int UpgradeLevel = 0, int Durability = 100, int? Charge = null, RuneKind? Rune = null)
 {
     internal static ItemInstance Create(ItemDefinition? definition = null) => new(Guid.NewGuid(), Charge: definition?.WaterCapacity);
-    internal bool ValidCharge(ItemDefinition definition) => definition.WaterCapacity is int capacity
+    internal int? Capacity(ItemDefinition definition) =>
+        definition is { Id: "watering-can", WaterCapacity: SmithUpgrade.BaseWater }
+            ? SmithUpgrade.CanCapacity(UpgradeLevel) : definition.WaterCapacity;
+    internal bool ValidCharge(ItemDefinition definition) => Capacity(definition) is int capacity
         ? Charge is int value && value >= 0 && value <= capacity : Charge is null;
 }
 
@@ -95,7 +98,7 @@ internal static class EquipmentModel
         {
             if (player.Upgrade is { } order)
             {
-                if (!order.Valid(world, definitions) || !orders.Add(order.Id))
+                if (!order.Valid(world, player.Id, definitions) || !orders.Add(order.Id))
                     throw new InvalidDataException("Invalid tool upgrade order.");
                 Inspect(order.Tool);
             }

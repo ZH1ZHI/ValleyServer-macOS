@@ -240,7 +240,7 @@ sealed partial class Client : GameComponent
             Check(soil.state.Value == 1 && soil.fertilizer.Value == (i == 0 ? "(O)368" : "(O)370")
                 && soil.crop?.netSeedIndex.Value == (i == 0 ? "472" : "473"), "crop " + i);
         }
-        Check(Me.Stamina == 266 && ((WateringCan)Me.Items[3]).WaterLeft == 5, "tool costs");
+        Check(Me.Stamina == 266 && ((WateringCan)Me.Items[3]).WaterLeft == 39, "tool costs");
         Check(Quantity("(O)472") == (First ? 9 : 10) && Quantity("(O)473") == (First ? 3 : 2)
             && Quantity("(O)368") == (First ? 4 : 5) && Quantity("(O)370") == (First ? 3 : 2), "inventory");
     }

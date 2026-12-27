@@ -12,10 +12,7 @@ internal static partial class LobbyProtocol
         bool zh = chat.Language == "zh";
         if (chat.Text.Equals("!where", StringComparison.OrdinalIgnoreCase))
         {
-            // The standing pixel is 32px right and 16px below the transmitted
-            // position. Coordinates are in tiles of 64px.
-            int x = (int)Math.Floor(actor.Position.X + .5);
-            int y = (int)Math.Floor(actor.Position.Y + .25);
+            var (x, y) = actor.StandingTile();
             string axes = zh ? "向右 X 增大，向下 Y 增大" : "X grows right, Y grows down";
             return $"{actor.LocationId} · {x} {y} · {axes} · !help";
         }
@@ -23,6 +20,9 @@ internal static partial class LobbyProtocol
         if (args.Length < 1 || !args[0].Equals("!help", StringComparison.OrdinalIgnoreCase)) return null;
         return (args.Length == 2 ? args[1].ToLowerInvariant() : "") switch
         {
+            "day" => zh
+                ? "!today 看天气、运气和生日 · !tomorrow 查明日预报 · !shops 查营业时间 · !shops tomorrow 查明日营业 · !me 查角色状态"
+                : "!today for weather, luck and birthdays · !tomorrow for the forecast · !shops or !shops tomorrow for hours · !me for personal stats",
             "farm" => (zh ? "农场 · 用 !where 查脚下坐标" : "Farm · !where shows your tile") +
                 " · !harvest X Y · !scythe · !plant oak X Y · !craft tapper · !tap X Y · !untap X Y",
             "ranch" => (zh ? "先用 !ranch 查建筑，进屋用 !animals 查编号" : "Use !ranch for sites and !animals indoors for IDs") +
@@ -31,6 +31,9 @@ internal static partial class LobbyProtocol
                 " · !craft furnace · !place furnace X Y · !load X Y 1 · !machine X Y · !take X Y · !pickup X Y",
             "mine" => (zh ? "矿井里领工具，下层后查看目标和矿点" : "Get tools at the mine, check targets and ore below") +
                 " · !sword · !pickaxe · !mine · !attack · !mine X Y",
+            "smith" => zh
+                ? "铁匠铺 09:00–16:00 · !smith 4 查看背包第 4 格报价 · !smith 4 copper 确认 · 两晚后 !smith take 取回"
+                : "Smith 09:00–16:00 · !smith 4 for a quote on slot 4 · !smith 4 copper to order · !smith take after two nights",
             "shop" => (zh ? "在柜台输入物品号和数量" : "At the counter, use an item number and quantity") +
                 " · !buy 472 1 · !sell 24 1 · " + (zh ? "姜岛南部" : "Island South") + " · !trade 831 1",
             "tasks" => (zh ? "个人 !quest · 团队 !order" : "Personal !quest · Team !order") +
@@ -42,7 +45,7 @@ internal static partial class LobbyProtocol
                 : "!friends for birthdays · !friends list for names · !friends Pierre for hearts and a gift idea. One gift a day, usually two a week.",
             _ => (zh ? "帮助 · !where 查坐标 · 输入 !help farm 或替换最后一词" :
                 "Guide · !where shows your tile · Try !help farm or pick a topic") +
-                " · farm / ranch / machines / mine / shop / tasks / mail / friends"
+                " · day / farm / ranch / machines / mine / shop / smith / tasks / mail / friends"
         };
     }
 }
