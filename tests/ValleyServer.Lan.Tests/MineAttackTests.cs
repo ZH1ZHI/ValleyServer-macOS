@@ -120,6 +120,14 @@ internal static class MineAttackTests
         Check(self.AsSpan().IndexOf("Cabin"u8) > 0 && peer.AsSpan().IndexOf("Cabin"u8) > 0,
             "client and peer must both switch the rescued farmer's location");
         var notice = await RetailTests.Reply(lan, 1);
+        // Money is replicated on the next tick. An immediate attack or leave
+        // can otherwise overtake it, leaving a team packet queued at rejoin.
+        foreach (long viewer in new long[] { 1, 2 })
+        {
+            var wallet = NetReader.Frame(await lan.Expect(viewer, 13, LobbyProtocol.HostId, true), 13, LobbyProtocol.HostId, out _);
+            var fields = wallet.Root(NetSchema.Team, out _);
+            Check(fields.Has(0) && fields.Only(0) && wallet.Int32() == -10 && wallet.End, "shared rescue wallet delta");
+        }
         var rescued = await engine.InspectAsync();
         Check(rescued.World.Wallet.Balance(1) == 90 && site.Health(rescued.World) == site.StartingHealth &&
             rescued.OnlinePlayers.Single(p => p.PlayerId == 2).LocationId == map,
