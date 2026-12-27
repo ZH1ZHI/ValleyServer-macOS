@@ -6,6 +6,12 @@
 
 ## 简体中文
 
+**[下载独立服 Alpha 1 · 30.5 MB](https://github.com/ZH1ZHI/ValleyServer-macOS/releases/download/lan-v0.1.0-alpha.1/ValleyServer-Lan-2af24e3-osx-arm64.zip)** · [SHA-256](https://github.com/ZH1ZHI/ValleyServer-macOS/releases/download/lan-v0.1.0-alpha.1/ValleyServer-Lan-2af24e3-osx-arm64.zip.sha256) · [发布说明](https://github.com/ZH1ZHI/ValleyServer-macOS/releases/tag/lan-v0.1.0-alpha.1) · [测试反馈](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/new)
+
+开服请解压上面的 ZIP，双击包内的 `启动独立服.command`。根目录的 `start.sh` 属于游戏依赖版。Alpha 1 仅含命令行独立服，新档默认四人，适合可信局域网。未通过 Apple 公证，如被拦截请保留安全设置并反馈提示。
+
+[Alpha 1 的玩法](https://github.com/ZH1ZHI/ValleyServer-macOS/blob/2af24e3/docs/p1-gameplay.md#zh)包括柜台建造、购买和命名动物、放牧与蓄力农具。下方构建步骤和功能描述对应当前源码。测试前请阅读[验收清单](docs/lan-acceptance.md#alpha-1)。
+
 两版都在 Apple Silicon Mac 上运行，开服无需挂游戏窗口、登录 Steam 或运行 Docker。玩家用原版《星露谷物语》1.6.15，在 **合作 → 加入局域网游戏** 中输入服务器地址。
 
 | 选择版本 | 开服机需要什么 | 启动方式 | 默认存档 |
@@ -29,7 +35,7 @@
 
 **普通农场的出行限制**　新建农场默认锁定社区中心、沙漠和姜岛南部。未解锁时会收到私聊提示，角色留在原地图。春 5 日起，非雨天 08:00–13:00 从巴士站步行进镇可触发社区中心开场，完成后全队可进入。查看工艺室卷轴，次日到法师塔学习识读，就可以在原版菜单[提交献祭](docs/transport.md)。标准材料包都有至少一组可取得的组合。部分物品要等周五或周日的旅行货车，进度可跨多个游戏年。新建场景测试档能直接试走三条路线。补图和重开旧档不会自动解锁，完成四个收集包后交齐金库四笔款项，过夜修好巴士。乘车去沙漠 500g，返程免费。修复六个房间后到鱼店后门，捐齐三项修船材料并过夜，开航后去姜岛 1,000g，返程免费。[访问条件与复测](docs/travel-access.md)
 
-**已有独立包**　将 `ValleyServer-Lan-osx-arm64.zip` 完整解压到可写目录，即可选择下方的启动方式。仓库 `packages/` 中的 3.1.1 是游戏依赖版。
+**已有独立包**　将下载的独立服 ZIP 完整解压到可写目录，即可选择下方的启动方式。仓库 `packages/` 中的 3.1.1 是游戏依赖版。
 
 **从源码构建**　在装有 .NET 10 SDK 的 Apple Silicon Mac 上，从仓库根目录运行以下命令。首次构建需要可用的 NuGet 包源。
 
@@ -95,6 +101,12 @@
 
 ## English
 
+**[Download standalone Alpha 1 · 30.5 MB](https://github.com/ZH1ZHI/ValleyServer-macOS/releases/download/lan-v0.1.0-alpha.1/ValleyServer-Lan-2af24e3-osx-arm64.zip)** · [SHA-256](https://github.com/ZH1ZHI/ValleyServer-macOS/releases/download/lan-v0.1.0-alpha.1/ValleyServer-Lan-2af24e3-osx-arm64.zip.sha256) · [Release notes](https://github.com/ZH1ZHI/ValleyServer-macOS/releases/tag/lan-v0.1.0-alpha.1) · [Report a result](https://github.com/ZH1ZHI/ValleyServer-macOS/issues/new)
+
+Extract the ZIP above and open `启动独立服.command` inside it. The repository's root `start.sh` runs the game-dependent edition. Alpha 1 includes the CLI only. Start on a trusted LAN with a fresh farm (four slots by default). This build is not notarized. If macOS blocks it, leave security settings in place and report the warning.
+
+[Alpha 1 gameplay](https://github.com/ZH1ZHI/ValleyServer-macOS/blob/2af24e3/docs/p1-gameplay.md#en) includes construction and livestock menus, naming, grazing and charged tools. The build instructions and feature list below describe the checked-out source. See the [test checklist](docs/lan-acceptance.md#alpha-1).
+
 Host a farm on Apple Silicon without keeping a game window open, signing in to Steam or running Docker. Players use the unmodified Stardew Valley 1.6.15 client and enter the server address under **Co-op → Join LAN Game**.
 
 | Edition | Host requirements | Launcher in the extracted ZIP | Default saves |
@@ -118,7 +130,7 @@ New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md)
 
 **Travel on regular farms** starts with the Community Center, Desert and Island South locked. A private message explains a denied trip and the player stays on the original map. From Spring 5, walking into Town from the Bus Stop between 8 AM and 1 PM on a non-rainy day can trigger the introduction. Completing it opens the Community Center for the team. Inspect the Crafts Room scroll and visit the Wizard the next day to [contribute items](docs/transport.md). All standard material bundles have an obtainable combination. Some depend on the Friday and Sunday traveling cart and may take several game years. New practice worlds allow all three test routes. Restarting an older world or adding missing maps keeps its access rules. Complete four bundles, pay all four Vault installments and sleep to restore the bus. The desert trip costs 500g with a free return. After all six rooms are restored, use the back door in the Fish Shop, supply all three repairs and sleep. A trip to Ginger Island costs 1,000g with a free return. [Tests and limitations](docs/travel-access.md#english)
 
-If you **already have the standalone ZIP**, extract `ValleyServer-Lan-osx-arm64.zip` to a writable folder and skip to the launch options below. The 3.1.1 ZIP in `packages/` is the game-dependent edition.
+If you **already have the standalone ZIP**, extract the downloaded standalone archive to a writable folder and skip to the launch options below. The 3.1.1 ZIP in `packages/` is the game-dependent edition.
 
 To **build from source**, run these commands from the repository root on an Apple Silicon Mac with the .NET 10 SDK and access to NuGet packages.
 
