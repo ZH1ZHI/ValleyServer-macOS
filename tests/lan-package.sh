@@ -12,6 +12,7 @@ name=ValleyServer-Lan-osx-arm64
 unpacked="$trial/独立服 测试"
 ditto -x -k "dist/$name.zip" "$unpacked"
 release="$unpacked/$name"
+sh scripts/lan/check-native.sh "$release/app"
 test -s "$release/licenses/dotnet.txt"
 test -s "$release/licenses/dotnet-third-party.txt"
 test -s "$release/snapshot-history.md"

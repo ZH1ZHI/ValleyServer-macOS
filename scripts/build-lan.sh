@@ -8,12 +8,21 @@ mkdir -p "$root/dist"
 work=$(mktemp -d "$root/dist/.lan-publish.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 stage="$work/$name"
-mkdir -p "$stage/app" "$stage/licenses"
-dotnet publish src/ValleyServer.Lan/ValleyServer.Lan.csproj -c Release -r osx-arm64 \
+mkdir -p "$stage/app" "$stage/licenses" "$work/packs"
+project=src/ValleyServer.Lan/ValleyServer.Lan.csproj
+# Homebrew's SDK bundles runtime packs linked to its own Brotli install.
+# Keep the SDK reference assemblies and pruning data, but let NuGet resolve
+# the matching host and runtime packs for the machine receiving the ZIP.
+packs=$(dotnet msbuild "$project" -nologo -getProperty:NetCoreTargetingPackRoot)
+for ref in "$packs"/*.Ref; do
+    if [ -d "$ref" ]; then ln -s "$ref" "$work/packs/"; fi
+done
+dotnet publish "$project" -c Release -r osx-arm64 -p:NetCoreTargetingPackRoot="$work/packs" \
     --self-contained true -p:DebugType=none -p:DebugSymbols=false -o "$stage/app"
 # The engine is a referenced project. Do not ship its separate console entry point.
 rm -f "$stage/app/ValleyServer.Standalone" "$stage/app/ValleyServer.Standalone.deps.json" \
     "$stage/app/ValleyServer.Standalone.runtimeconfig.json"
+sh scripts/lan/check-native.sh "$stage/app"
 cp docs/p1-gameplay.md docs/task-board.md docs/snapshot-history.md LICENSE "$stage/"
 # The linked bilingual guide ends before developer commands and historical reports.
 awk '/^<!-- end-packaged-guide -->$/ { found=1; exit } { print } END { if (!found) exit 1 }' \
@@ -27,28 +36,11 @@ cp licenses/K4os.Compression.LZ4.txt licenses/SpaceWizards.Lidgren.Network.txt "
 runtime=$(plutil -extract runtimeOptions.includedFrameworks.0.version raw "$stage/app/ValleyServer.Lan.runtimeconfig.json")
 packages=$(dotnet nuget locals global-packages --list --force-english-output)
 runtime_dir="${packages#* }/microsoft.netcore.app.runtime.osx-arm64/$runtime"
-# A native SDK can publish from its bundled runtime pack without downloading
-# the NuGet package. Only use installed notices for the exact published version.
+# Ship notices from the same runtime package as the published native libraries.
 license="$runtime_dir/LICENSE.TXT"
 notices="$runtime_dir/THIRD-PARTY-NOTICES.TXT"
 if [ ! -s "$license" ] || [ ! -s "$notices" ]; then
-    shared=$(dotnet --list-runtimes | awk -v version="$runtime" '
-        $1 == "Microsoft.NETCore.App" && $2 == version {
-            sub(/^[^[]*\[/, ""); sub(/\]$/, ""); print; exit
-        }')
-    if [ -n "$shared" ] && [ -d "$shared/$runtime" ]; then
-        prefix=$(CDPATH= cd -P "$shared/../.." && pwd)
-        for doc in "$prefix" "$prefix/../share/doc/dotnet"; do
-            if [ -s "$doc/LICENSE.txt" ] && [ -s "$doc/ThirdPartyNotices.txt" ]; then
-                license="$doc/LICENSE.txt"
-                notices="$doc/ThirdPartyNotices.txt"
-                break
-            fi
-        done
-    fi
-fi
-if [ ! -s "$license" ] || [ ! -s "$notices" ]; then
-    echo "Missing .NET $runtime notices. Install the matching SDK or restore Microsoft.NETCore.App.Runtime.osx-arm64 $runtime." >&2
+    echo "Missing .NET $runtime notices. Restore Microsoft.NETCore.App.Runtime.osx-arm64 $runtime." >&2
     exit 1
 fi
 cp "$license" "$stage/licenses/dotnet.txt"

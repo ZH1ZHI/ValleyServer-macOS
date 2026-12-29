@@ -41,7 +41,7 @@
 
 **已有独立包**　将下载的独立服 ZIP 完整解压到可写目录，即可选择下方的启动方式。仓库 `packages/` 中的 3.1.1 是游戏依赖版。
 
-**从源码构建**　在装有 .NET 10 SDK 的 Apple Silicon Mac 上，从仓库根目录运行以下命令。首次构建需要可用的 NuGet 包源。
+**从源码构建**　在装有 .NET 10 SDK 和 Xcode 命令行工具的 Apple Silicon Mac 上，从仓库根目录运行以下命令。首次构建从 NuGet 还原运行时。打包前脚本用 `otool` 检查原生库是否依赖构建机的本地文件。
 
 ```sh
 ./scripts/build-lan.sh
@@ -140,7 +140,7 @@ Type `!help` in game chat to see the command topics, `!help ranch` for ranch exa
 
 If you **already have the standalone ZIP**, extract the downloaded standalone archive to a writable folder and skip to the launch options below. The 3.1.1 ZIP in `packages/` is the game-dependent edition.
 
-To **build from source**, run these commands from the repository root on an Apple Silicon Mac with the .NET 10 SDK and access to NuGet packages.
+To **build from source**, run these commands from the repository root on an Apple Silicon Mac with the .NET 10 SDK and Xcode Command Line Tools. The build restores the runtime from NuGet and checks native dependencies with `otool` before creating the ZIP.
 
 ```sh
 ./scripts/build-lan.sh
