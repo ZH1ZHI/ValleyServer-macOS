@@ -35,3 +35,25 @@ Two separate copies of the same historical test world were used. Each source sna
 | `parts-confirm` | Day 2498, revision 280848 | Day 2499, revision 281432. Dock repaired, ferry available the next morning, first paid trips, free returns and a final restart with 51,213g. |
 
 These are two recovery tests. The intervening days were not replayed on this build and neither run extends the fresh farm below.
+
+## Ordinary new farm through the Crafts Room
+
+Two local readers started in spring on day 1. The normal journey completed 365 nights and all four seasonal bundles. The host assembly SHA-256 prefixes were `f50c9e6e21ba` for LAN and `cde56ce52b87` for Standalone throughout. All 46 compressed shutdown snapshots were re-read. Their raw hashes, decoded state digests, world identity and revisions matched the journey ledger. The last snapshot also passed the continuation and Crafts Room checks.
+
+| Stage | Day | Revision | Shared gold |
+| --- | ---: | ---: | ---: |
+| First spring stop | 1 | 220 | 0 |
+| Bus repaired | 236 | 43117 | 1285 |
+| Two fares and return, after rejoin | 236 | 43218 | 285 |
+| Crops rechecked | 341 | 50390 | 179 |
+| Second desert visit and donations | 346 | 52150 | 154 |
+| Crafts Room rechecked | 366 | 57069 | 154 |
+
+The final save contains 902 item flows and two restored rooms. The complete six-room and island journey from this new farm remains open. Preserve the whole evidence directory including the ledger, shutdown images and live test farm. Continue from a separate copy with the same host and client assemblies.
+
+```sh
+python3 tests/ValleyServer.Lan.GameTests/run.py --server "$HOST_EXECUTABLE" \
+  --forage-journey island --continue-journey "$EVIDENCE_COPY"
+```
+
+Do not splice the archived runs into the new farm's ledger. A complete island audit requires the final ferry confirmation on the same farm.
