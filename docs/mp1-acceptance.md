@@ -77,6 +77,8 @@ python3 -B tests/ValleyServer.Lan.GameTests/local_capacity.py \
 
 去掉 `--impaired` 可直接走本机 UDP。启用时，转发器为每个来源端口的两个方向分别注入延迟、丢包和重复包，写入 `network.json`。最多 11 个来源端口，包括 8 个玩家、抢位失败者、满员拒绝和补位。服务端仍为八人上限。此项不验证图形界面、真实跨机线路或长期在线内存占用。
 
+另跑 `--days 1 --abrupt` 可模拟满员时所有客户端进程意外退出。测试在一次正常停服重启后，仅终止持有全部模拟玩家套接字的测试子进程。必须先有满员心跳，再看到所有大厅关闭且在线归零，随后对同一个服务端逆序重连，核对角色、住处、交易和库存。此选项与 `--impaired` 分开运行。
+
 ### 旧档恢复与扩容
 
 用停服的独立服测试档演练恢复。角色可以在农场、小屋、木匠店或威利的船坞，人数为 2、4 或 8。下面的路径指向双人姜岛长档，将它换成自己的测试目录。命令只在本机回环地址运行。
@@ -144,6 +146,8 @@ Use the [local command](#单机无窗口长测) from a source checkout on a test
 The runner creates a fresh farm, binds only to loopback, exercises slot contention, excess join denial, replacement and synchronized mornings, and waits for all lobbies to close. It restarts the same farm and rejoins in reverse order. It checks both saved generations and compares the world ID, homes, inventories, wallet and progression. The output directory retains the farm, logs and host process usage. The staged clients are temporary.
 
 Omit `--impaired` for direct UDP. With faults enabled, the relay records delays, losses and duplicates by source port and direction in `network.json`. Up to eleven source ports cover eight players, a failed claim, a full-farm denial and a reconnect. Capacity remains eight. These accelerated checks leave graphical play, real networks and long-term memory use to separate tests.
+
+Run `--days 1 --abrupt` separately to terminate the disposable client process with the farm full. The runner checks a full heartbeat followed by closed lobbies and zero online players, then reconnects to the same running host. Introduction order may change after timeouts. Each expected player ID must occur exactly once and match the ID in its associated root.
 
 ### Rehearse a restored farm
 
