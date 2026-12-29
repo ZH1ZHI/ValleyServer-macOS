@@ -7,7 +7,7 @@ using StardewValley;
 internal sealed partial class Pair
 {
     // Validate the expected checkpoint on both peers before walking, buying or sleeping.
-    private sealed record CoopVisit(string Step, IPAddress Address, int Day, int Gold)
+    private sealed record FarmVisit(string Step, IPAddress Address, int Day, int Gold)
     {
         public void Check(Pair a, Pair b)
         {
@@ -17,7 +17,7 @@ internal sealed partial class Pair
         }
     }
 
-    public static void RunCoopStep(int port, string step, IPAddress address)
+    public static void RunFarmStep(int port, string step, IPAddress address)
     {
         var (day, gold) = step switch
         {
@@ -25,14 +25,16 @@ internal sealed partial class Pair
             "ranch-funds" => (2, 195),
             "income-0" => (4, 585),
             "income-1" => (29, 5460),
-            "coop-store" or "coop-build" => (50, 10290),
+            "coop-store" or "coop-build" or "well-build" => (50, 10290),
+            "well-ready" => (51, 7790),
+            "well-confirm" => (52, 7790),
             "coop-ready" => (50, 1390),
             "coop-stock" => (53, 1390),
             "coop-care" => (53, 340),
             "coop-confirm" => (57, 390),
-            _ => throw new ArgumentException("Unknown LAN coop step " + step)
+            _ => throw new ArgumentException("Unknown farm step " + step)
         };
-        var visit = new CoopVisit(step, address, day, gold);
+        var visit = new FarmVisit(step, address, day, gold);
         if (step is "spring" or "spring-resume")
             Spring(port, step == "spring-resume", visit);
         else if (step is "income-0" or "income-1")

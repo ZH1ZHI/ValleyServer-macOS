@@ -346,6 +346,37 @@ python3 -B tests/ValleyServer.Lan.GameTests/run.py \
 
 **Two-Mac coop test.** Start a new shared-wallet farm with two slots. Use the same private IPv4 address and UDP port on both Macs. Run the steps in table order, one per client command. Wait for the matching `PASS LAN` marker and client exit, stop the host with Ctrl+C, wait for the shutdown save, then relaunch it with the same data directory. The day and balance columns show the expected end state. A mismatch before a step stops the scripted actions. These two values alone cannot identify the right save or step. Use a disposable farm and check the logs before retrying.
 
+### 双机从零建井
+
+用新的双人共享钱包测试档。以下命令会实际花钱、消耗材料和推进日期。将两端的示例地址换成开服 Mac 的局域网 IPv4 地址。只在首次开服时创建目录，之后每段重启都沿用这份存档。
+
+在开服 Mac 的解压目录下运行
+
+```sh
+trial=$(mktemp -d "$HOME/Documents/well-test.XXXXXXXX")
+printf '%s\n' "$trial"
+./start.sh --bind 192.168.1.20 --port 24768 --data "$trial" --new-players 2
+```
+
+在装有游戏的开发机上，从仓库根目录运行
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/run.py \
+  --lan-p1 192.168.1.20:24768 --well-step spring
+```
+
+每次只传一个阶段名。按上表前七行依次执行 `spring`、`spring-resume`、`spring-market`、`ranch-funds`、`income-0`、`income-1`、`coop-store`。最后一步是两条路线共用的整理背包和前往木匠柜台。全程使用 `--well-step`，抵达柜台后按下表继续。
+
+| 阶段 | 结束时的游戏日 | 共享余额 | 两名玩家要核对的状态 |
+| --- | ---: | ---: | --- |
+| `well-build` | 51 | 7,790g | 余料 5 个石头，施工剩一晚，井尚不能取水 |
+| `well-ready` | 52 | 7,790g | 井已完工，浇地后取水。雨天若水壶仍满，只记录取水范围 |
+| `well-confirm` | 52 | 7,790g | 反序重登，井仍在且工期为零 |
+
+每段等客户端打印对应的 `PASS LAN` 并退出，再在开服端按 Ctrl+C，看到 `Shutdown saved revision` 后用原目录重启。阶段开始时检查日期和余额。二者不能单独确定存档或步骤，重试前请核对双方日志。只在本机测试可用 `--forage-journey well`，本机结果与跨机结果分开记录。
+
+**Two-Mac well test.** Start a fresh two-slot shared farm. Use `--well-step` for all ten stages, including the seven shared steps through `coop-store`. Continue with `well-build`, `well-ready` and `well-confirm`. Check each named LAN result and the shutdown save before restarting the same farm. A full can on a rainy day only verifies the well tiles. Use the separate `well-menu` fixture for an empty-can check.
+
 ### 本机模拟延迟、丢包和重复包
 
 合并前的 #4 解压包以默认一天的四人用例复跑 21 个场景，全部通过。当时双向共收到 8,108 个 UDP 数据报，丢弃 269 个，转发 7,839 个原包，另发 356 个副本，438 个原包增加了额外延迟。重传和调度会影响总包数。这些计数来自本机模拟，真实跨机弱网尚未验证。

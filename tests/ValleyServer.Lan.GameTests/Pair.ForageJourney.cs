@@ -610,7 +610,7 @@ internal sealed partial class Pair
 
     public static void Spring(int port, bool resume) => Spring(port, resume, null);
 
-    private static void Spring(int port, bool resume, CoopVisit visit)
+    private static void Spring(int port, bool resume, FarmVisit visit)
     {
         using var a = new Pair(visit?.Address);
         using var b = new Pair(visit?.Address);
@@ -639,7 +639,7 @@ internal sealed partial class Pair
             b.Actor.Items[9].Quality == 1 && a.Actor.experiencePoints[2] == 14 && b.Actor.experiencePoints[2] == 14 &&
             !a.outside.Value.objects.ContainsKey(new Vector2(14, 37)) &&
             !b.outside.Value.objects.ContainsKey(new Vector2(14, 37)), "spring inventory and location");
-        string transport = visit == null ? "loopback" : "LAN " + visit.Step;
+        string transport = visit?.Address == null ? "loopback" : "LAN " + visit.Step;
         Console.WriteLine($"PASS {transport} fresh spring collection, four original actions and silver quality" +
             (resume ? " after restart and reverse login" : ""));
     }
@@ -649,7 +649,7 @@ internal sealed partial class Pair
 
     public static void ForageJourney(int port, string phase, int days) => ForageJourney(port, phase, days, null);
 
-    private static void ForageJourney(int port, string phase, int days, CoopVisit visit)
+    private static void ForageJourney(int port, string phase, int days, FarmVisit visit)
     {
         if (phase.StartsWith("coop-")) Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
         if (phase == "cart-funds") ForageWalk.CheckCartCatalog();
@@ -804,7 +804,7 @@ internal sealed partial class Pair
         else if (phase is "embark" or "sail-pair") walk.FirstSailing();
         else if (phase == "ferry-confirm") walk.VerifyReturn();
         else throw new ArgumentOutOfRangeException(nameof(phase));
-        string transport = visit == null ? "loopback " + phase : "LAN " + visit.Step;
+        string transport = visit?.Address == null ? "loopback " + phase : "LAN " + visit.Step;
         Console.WriteLine($"PASS {transport} day {a.host.Value.stats.DaysPlayed}");
     }
 }
