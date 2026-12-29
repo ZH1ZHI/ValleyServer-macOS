@@ -24,3 +24,14 @@ Two claims on slot 8 produced one winner. The host rejected an additional connec
 | Median RSS in the first and last thirds | 104.17 / 97.92 MiB |
 
 The sampled peak can miss brief allocations. The lower ending median does not rule out slow leaks. This run paced sleeps and reconnects. Do not extrapolate these values to eight people continuously exploring different maps.
+
+## Archived farm checkpoints
+
+Two separate copies of the same historical test world were used. Each source snapshot was identified by the shutdown revision and save ID, matched against the journey digest, and checked against the corresponding history prefix. Only the snapshot bytes and the matching prefix went into each scratch farm with a new manifest. The original history stayed untouched. No resources, progress flags or payments were injected.
+
+| Copied checkpoint | Start | After continuing on this build |
+| --- | --- | --- |
+| `market-1293` | Day 1349, revision 212124 | Day 1401, revision 214631. All six rooms restored and invitation present after restart. |
+| `parts-confirm` | Day 2498, revision 280848 | Day 2499, revision 281432. Dock repaired, ferry available the next morning, first paid trips, free returns and a final restart with 51,213g. |
+
+These are two recovery tests. The intervening days were not replayed on this build and neither run extends the fresh farm below.
