@@ -252,7 +252,9 @@ internal sealed partial class Pair : IDisposable
             "orchard" => Orchard,
             "woodlot" => Woodlot,
             "greenhouse" => Greenhouse,
-            "carpenter-menu" or "barn-menu" or "carpenter-separate" or
+            "well-menu-resume" => WellResume,
+            "well-layout" or "well-layout-resume" => (p, a, b) => WellLayout(p, a, b, scenario == "well-layout-resume"),
+            "well-menu" or "carpenter-menu" or "barn-menu" or "carpenter-separate" or
                 "upgrade-coop" or "upgrade-barn" or "deluxe-coop" or "deluxe-barn" =>
                 (p, a, b) => BuildMenu(p, a, b, scenario),
             "ranch-supplies" => RanchSupplies,

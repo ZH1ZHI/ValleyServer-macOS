@@ -26,11 +26,11 @@ P1_CASES = ("field", "cut-crops", "cut-full", "cut-rice", "cut-wheat", "cut-fibe
             "smelting", "preserves", "passive", "elevator", "combat", "sword", "pursuit", "mining")
 LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu-goat", "menu-sheep",
                    "menu-pig", "animal-separate", "animal-race")
-MENU_CASES = ("carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
+MENU_CASES = ("well-menu", "carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
               "deluxe-coop", "deluxe-barn", *LIVESTOCK_CASES)
-RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout", "breeding")
+RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout", "breeding", "well-layout")
 RANCH_CASES = ("ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", *RANCH_EXTRA)
-RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken")
+RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken", "well-menu")
 # These stages require the saved world from their base case. Only LAN
 # callers select them directly. Local runs schedule them automatically.
 RANCH_DAWN = "ranch-supplies-dawn"
@@ -486,6 +486,20 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               animal["Stall"] == int(chicken) and animal["Age"] == 0 and home["Level"] >= 1 and
               world["Wallet"]["Gold"] == {"1" if case == "animal-separate" else "0": 1900},
               "native animal owner, name, stall, age or balance")
+    elif case in ("well-layout", "well-layout-resume"):
+        check(not entities["Buildings"] and count("wood") == [10, 10] and count("stone") == [5, 5] and
+              all(bags[f"player:{n}"][3]["Instance"]["Charge"] == 0 for n in (1, 2)) and
+              not any(world["Wallet"]["Gold"].values()),
+              "well demolition, refund or stale water source")
+    elif case in ("well-menu", "well-menu-resume"):
+        well, = entities["Buildings"]
+        check(world["Calendar"]["DayId"] == 6 and well["Kind"] == 6 and well["Level"] == 1 and
+              well["Project"] is None and well["RoomId"] is None and not entities["Animals"] and
+              (well["Origin"]["X"], well["Origin"]["Y"]) == (60, 40) and
+              world["Wallet"]["Gold"] == {"0": 3100} and count("wood") == [10, 10] and count("stone") == [0, 5]
+              and bags["player:2"][3]["Instance"]["Charge"] == 40 and
+              len([f for f in world["ItemFlows"] if f["RuleReference"].startswith("build:")]) == 1,
+              "well completion, construction cost, room or refill mismatch")
     elif case in MENU_CASES:
         house, = entities["Buildings"]
         level = 1 if case.startswith("upgrade-") else 2 if case.startswith("deluxe-") else 0

@@ -53,6 +53,7 @@ if (args is ["--farm-tools"])
 {
     await CompoundTests.Run();
     await RefillTests.Run();
+    await RefillTests.Well();
     await ExpansionTests.Run();
     return;
 }
@@ -99,6 +100,7 @@ if (args is ["--menus"])
     await CarpenterTests.Run();
     await AnimalShopTests.Run();
     await RanchLayoutTests.Run();
+    await RefillTests.Well();
     return;
 }
 if (args is ["--p1"])
@@ -112,6 +114,7 @@ if (args is ["--p1"])
     await GreenhouseTests.Run();
     await SoilBatchTests.Run();
     await RanchBuildTests.Run();
+    await RefillTests.Well();
     await RanchLayoutTests.Run();
     await CarpenterTests.Run();
     await AnimalShopTests.Run();
@@ -232,6 +235,7 @@ await GiftTests.Run();
 await TaskBoardTests.Run();
 await ResidentInteractionTests.Run();
 await RefillTests.Run();
+await RefillTests.Well();
 await BlacksmithTests.Run();
 await MealTests.Run();
 await ShippingTests.Run();

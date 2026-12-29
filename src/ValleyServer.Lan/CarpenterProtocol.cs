@@ -60,15 +60,26 @@ internal sealed record ConstructionSite(NetVersion Clock, Guid Key, NetVersion C
             r.Byte() != 0 || !r.Match("StardewValley.Buildings.Building"u8) ||
             r.Take(16) is not { Length: 16 } id || r.Int16() != 0 || r.Boolean()) return null;
         int x = r.Int32(), y = r.Int32(), width = r.Int32(), height = r.Int32();
-        if (x is < 0 or > 255 || y is < 0 or > 255 || r.Int32() != 4 || r.Int32() != 0 ||
-            r.Int32() != 3 || r.Int32() != 0 || !r.Boolean()) return null;
+        int occupants = r.Int32(), current = r.Int32(), days = r.Int32();
+        if (x is < 0 or > 255 || y is < 0 or > 255 || current != 0 ||
+            r.Int32() != 0 || !r.Boolean()) return null;
         string name = r.String(4);
-        if (name is not ("Coop" or "Barn")) return null;
-        var kind = name == "Coop" ? BuildingKind.Coop : BuildingKind.LivestockBarn;
+        BuildingKind kind;
+        switch (name)
+        {
+            case "Coop": kind = BuildingKind.Coop; break;
+            case "Barn": kind = BuildingKind.LivestockBarn; break;
+            case "Well": kind = BuildingKind.Well; break;
+            default: return null;
+        }
+        bool well = kind == BuildingKind.Well;
         var plan = BuildingPlan.For(kind);
-        if (width != plan.Width || height != plan.Height ||
-            r.Int32() != 1 || r.Int32() != height - 1 || r.Int32() != (name == "Coop" ? 2 : 3) ||
-            r.Int32() != height - 1 || r.Boolean() || !r.Boolean() || r.Boolean() || r.Int64() != player ||
+        int doorY = well ? -1 : height - 1;
+        if (width != plan.Width || height != plan.Height || days != Ranch.Next(kind, 0)?.Nights ||
+            occupants != (well ? LobbyProtocol.WellOccupantsField : 4) ||
+            r.Int32() != (well ? -1 : 1) || r.Int32() != doorY ||
+            r.Int32() != (well ? -1 : name == "Coop" ? 2 : 3) || r.Int32() != doorY ||
+            r.Boolean() || !r.Boolean() || r.Boolean() || r.Int64() != player ||
             r.Int32() != 1000 || !LobbyProtocol.DefaultDecor(ref r) || r.Single() != 0 || r.Int32() != 0 ||
             !r.Boolean() || !r.Match("Farm"u8) || r.Boolean() || r.Boolean() || r.Int32() != 0) return null;
 

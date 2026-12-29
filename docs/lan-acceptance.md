@@ -228,7 +228,7 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --server "$trial/ValleyServer-La
 
 ### P1 分组回归
 
-在装有游戏的开发机上，可以先点名运行修改过的用例。下列命令从仓库根目录执行，`server` 指向解压目录内的启动脚本。第二、三条分别运行全部 14 个 P1 专项，每项使用独立测试档。
+在装有游戏的开发机上，可以先点名运行修改过的用例。下列命令从仓库根目录执行，`server` 指向解压目录内的启动脚本。第二、三条分别运行开发版的 28 个 P1 专项，每项使用独立测试档。
 
 ```sh
 runner=tests/ValleyServer.Lan.GameTests/run.py
@@ -240,31 +240,38 @@ python3 -B "$runner" --server "$server" --network-case p1 --impaired
 
 | 分组 | 用例 |
 | --- | --- |
-| 农场 | `field`、`orchard`、`woodlot`、`greenhouse` |
-| 牧场 | `ranch`、`buy-animal` |
+| 农场 | `field`、`orchard`、`woodlot`、`greenhouse` 和 9 个 `cut-` 开头的收割用例 |
+| 牧场 | `ranch`、`buy-animal`、`pasture`、`grass-starter`、`grass-bag`、`scythe` |
 | 加工 | `workshop`、`smelting`、`preserves`、`passive` |
-| 矿井 | `elevator`、`combat`、`sword`、`mining` |
+| 矿井 | `elevator`、`combat`、`sword`、`pursuit`、`mining` |
 
 `--network-case p1` 会去除重复选择。完整的 `--network` 也包含这些用例。另见[普通双人开荒](fresh-farm.md)，其中 `--forage-journey coop` 从第 1 天开始，不预置鸡舍或资金。
 
 ### 本机牧场回归
 
-`ranch-controls` 运行四个双人场景及相应的重连和过夜检查，共八次运行。它与 `p1` 共用前两个场景，两组可以一起选，重复的用例只跑一次。完整的 `--network` 包含这四个场景。
+开发版的 `ranch-controls` 运行 11 个双人场景、6 次重启和一次额外过夜。它与 `p1` 共用 6 个场景。两组可一起选，重复的用例只跑一次。完整的 `--network` 也会检查下方场景。
 
 | 场景 | 检查内容 | 后续运行 |
 | --- | --- | --- |
 | `ranch` | 原版动物门、干草、抚摸、两人争抢一枚鸡蛋及经验归属 | 反序重登 |
 | `buy-animal` | 用 `!animal` 买鸡、同步住户和共享余额 | 无 |
+| `pasture`、`grass-starter`、`grass-bag`、`scythe` | 放牧、铺草和镰刀 | 无 |
 | `barn-tools` | 奶桶、剪刀、三种品质和三笔唯一产物 | 反序重登 |
 | `ranch-supplies` | 罗宾和玛妮的原版菜单、建材分格、两人共用钱包、个人工具限购 | 反序重登，再过一夜 |
+| `layout` | 带动物搬迁、门口更新和确认拆除 | 反序重登 |
+| `breeding` | 动物信息页开关、出生、亲子关系和栏位 | 反序重登 |
+| `well-layout` | 搬井、确认拆除、拒绝旧井址的补水请求 | 反序重登 |
+
+水井下单另在 `menus` 组。`well-menu` 从罗宾柜台开始，核对金币和石头，两人一起过夜两次，检查施工期间不能取水、完工后第二名玩家的空壶补满并反序重登。只测水井可用下列第一条，末尾加 `--impaired` 可模拟弱网。
 
 ```sh
+python3 -B "$runner" --server "$server" --network-case well-menu --network-case well-layout
 python3 -B "$runner" --server "$server" --network-case ranch-controls
 python3 -B "$runner" --server "$server" --network-case ranch-controls --impaired
 python3 -B "$runner" --server "$server" --forage-journey coop --impaired
 ```
 
-前两条使用专用存档。最后一条从普通农场第 1 天开始。三条命令都在本机用临时端口运行，不会打开游戏窗口。游戏库只参与客户端测试。
+前三条使用专用存档。最后一条从普通农场第 1 天开始。四条命令都在本机用临时端口运行，不会打开游戏窗口。游戏库只参与客户端测试。
 
 ### 在另一台 Mac 上复测 P1 用例
 
@@ -288,7 +295,7 @@ printf '%s\n' "$trial/field"
 python3 -B tests/ValleyServer.Lan.GameTests/run.py --lan-p1 192.168.1.20:24761 --network-case field
 ```
 
-两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。对于已经跑完并停服保存的牧场用例，重开同一目录后可单独指定 `ranch-resume`、`barn-tools-resume` 或 `ranch-supplies-resume`。
+两端使用相同地址、端口和场景名。`--lan-p1` 只连接当前这一份测试档，要求明确指定私网 IPv4 地址、UDP 端口和上表中的单个用例。对于已经跑完并停服保存的牧场用例，重开同一目录后可单独指定 对应的 `-resume` 用例，例如 `ranch-resume`、`well-menu-resume` 或 `well-layout-resume`。
 
 要验证玛妮次日的工具限购，请依次运行 `ranch-supplies`、`ranch-supplies-resume`、`ranch-supplies-dawn`。每段结束后正常停服保存，再用**同一测试档**重新开服。最后一段推进到第 5 天，核对限购已清空、工具仍在、余额为 4,850g。本机 `--network-case ranch-supplies` 已自动串起这三段。
 

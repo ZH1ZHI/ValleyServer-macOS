@@ -165,6 +165,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("named livestock, invalid saves, final stall contention and restart", HusbandryTests.NamesAndCapacity),
     ("livestock feeding, maturity, tools, harvest, cooldown and replay", HusbandryTests.Products),
     ("ranch construction, multi-stack costs, upgrades and restart", RanchTests.Construction),
+    ("carpenter well, two nights, refill reach, relocation and demolition", RanchTests.Well),
     ("seasonal, forage, island and perennial seeds through harvest and restart", SpecialCropTests.Grow),
     ("foraging level, quality, recipe costs and replay", SpecialCropTests.WildSeeds),
     ("desert stock, festival date and spring or summer traveling sales", SpecialCropTests.Sources),

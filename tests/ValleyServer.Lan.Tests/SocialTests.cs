@@ -22,6 +22,8 @@ internal static class SocialTests
             "guide intercepted a message");
         Check(Guide("!help friends")!.Contains("!find Pierre") &&
             Guide("!help friends", "zh")!.Contains("!find 皮埃尔"), "resident guide");
+        Check(Guide("!help ranch")!.Contains("!build well X Y") &&
+            Guide("!help ranch", "zh")!.Contains("!build well X Y"), "well guide");
         string[] examples = ["!shops", "!harvest", "!animal", "!load", "!mine", "!buy", "!smith", "!quest", "!mail", "!friends"];
         string[] topics = ["day", "farm", "ranch", "machines", "mine", "shop", "smith", "tasks", "mail", "friends"];
         foreach (string language in new[] { "en", "zh", "ja" })

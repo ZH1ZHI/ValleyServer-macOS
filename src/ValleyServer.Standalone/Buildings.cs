@@ -3,14 +3,15 @@ using System.Text.Json.Serialization;
 
 namespace ValleyServer.Standalone;
 
-public enum BuildingKind { House, Barn, Stable, Pond, Coop, LivestockBarn }
+public enum BuildingKind { House, Barn, Stable, Pond, Coop, LivestockBarn, Well }
 public sealed record BuildingPlan(BuildingKind Kind, int Width, int Height, int Price, bool Interior)
 {
     public static readonly ImmutableArray<BuildingPlan> Plans =
     [
         new(BuildingKind.House, 3, 2, 200, true), new(BuildingKind.Barn, 3, 2, 180, true),
         new(BuildingKind.Stable, 2, 2, 120, false), new(BuildingKind.Pond, 2, 2, 100, false),
-        new(BuildingKind.Coop, 6, 3, 4000, true), new(BuildingKind.LivestockBarn, 7, 4, 6000, true)
+        new(BuildingKind.Coop, 6, 3, 4000, true), new(BuildingKind.LivestockBarn, 7, 4, 6000, true),
+        new(BuildingKind.Well, 3, 3, 1000, false)
     ];
     public static BuildingPlan For(BuildingKind kind) => Plans[(int)kind];
 }
@@ -23,6 +24,8 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
     public bool AnimalDoorOpen { get; init; }
     [JsonIgnore] public BuildingPlan Plan => BuildingPlan.For(Kind);
     [JsonIgnore] public bool IsRanch => Ranch.IsHouse(Kind);
+    [JsonIgnore] public int MaxLevel => IsRanch ? 3 : Kind == BuildingKind.Well ? 1 : 2;
+    [JsonIgnore] public bool SuppliesWater => Kind == BuildingKind.Well && Level == 1 && Project == null;
     [JsonIgnore] public int Capacity => IsRanch ? Level * 4 : Kind == BuildingKind.Barn ? Level * 2 : 0;
     public Position Entrance => new(Origin.X + (IsRanch ? 1 : Plan.Width / 2), Origin.Y + Plan.Height);
     public string? RoomId => Plan.Interior && Level > 0 ? RoomKey(Id) : null;
@@ -38,7 +41,7 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
     {
         for (int y = 0; y < Plan.Height; y++)
             for (int x = 0; x < Plan.Width; x++) yield return new(Origin.X + x, Origin.Y + y);
-        yield return Entrance;
+        if (Kind != BuildingKind.Well) yield return Entrance;
     }
     internal static bool Suitable(LocationDefinition farm, Position p) =>
         farm.Contains(p) && p.X == Math.Floor(p.X) && p.Y == Math.Floor(p.Y)
@@ -54,7 +57,7 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
         foreach (var b in buildings)
         {
             if (b == null || b.Id == Guid.Empty || !ids.Add(b.Id) || !Enum.IsDefined(b.Kind)
-                || b.Level < 0 || b.Level > (b.IsRanch ? 3 : 2) || b.Version < 0 || b.Version > world.Revision || b.ColorRgb is < 0 or > 0xFFFFFF
+                || b.Level < 0 || b.Level > b.MaxLevel || b.Version < 0 || b.Version > world.Revision || b.ColorRgb is < 0 or > 0xFFFFFF
                 || !locations.TryGetValue("Farm", out var farm)
                 || b.Site().Any(p => !Suitable(farm, p) || !occupied.Add(("Farm", p))))
                 throw new InvalidDataException("Invalid building site.");
@@ -65,7 +68,7 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
             {
                 var cost = Ranch.Next(b.Kind, b.Level);
                 int duration = cost?.Nights ?? (b.Level == 0 ? 2 : 1);
-                if (b.Level == (b.IsRanch ? 3 : 2) || project.Paid != (cost?.Gold ?? b.Plan.Price * (b.Level + 1))
+                if (b.Level == b.MaxLevel || project.Paid != (cost?.Gold ?? b.Plan.Price * (b.Level + 1))
                     || project.StartedDayId < 1 || project.StartedDayId > world.Calendar.DayId
                     || project.DaysLeft < 1 || project.StartedDayId + duration != world.Calendar.DayId + project.DaysLeft)
                     throw new InvalidDataException("Invalid construction deadline.");

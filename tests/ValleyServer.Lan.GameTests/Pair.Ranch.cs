@@ -267,6 +267,20 @@ internal sealed partial class Pair
             animal.wasPet.Value, "pet at animal cursor position");
     }
 
+    private void ConfirmDemolition(int x, int y)
+    {
+        string command = $"!ranch demolish {x} {y}";
+        Send(10, w => { w.Write(0L); w.Write((short)0); w.Write(command); });
+        string confirm = null;
+        Expect(10, -2, r =>
+        {
+            Require(r.ReadInt64() == id && r.ReadInt16() == 0, "private demolition confirmation");
+            string text = r.ReadString();
+            confirm = text.Substring(text.IndexOf(command + " ", StringComparison.Ordinal));
+        });
+        Board(confirm, "Demolished");
+    }
+
     private static string RanchLayout(int port, Pair a, Pair b, bool resume)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
@@ -290,15 +304,7 @@ internal sealed partial class Pair
                 client.ReceiveFarm();
                 client.ReceiveFarm();
             }
-            b.Send(10, w => { w.Write(0L); w.Write((short)0); w.Write("!ranch demolish 60 44"); });
-            string confirm = null;
-            b.Expect(10, -2, r =>
-            {
-                Require(r.ReadInt64() == 2 && r.ReadInt16() == 0, "private demolition confirmation");
-                string text = r.ReadString();
-                confirm = text.Substring(text.IndexOf("!ranch", StringComparison.Ordinal));
-            });
-            b.Board(confirm, "Demolished");
+            b.ConfirmDemolition(60, 44);
             a.ReceiveFarm();
             b.ReceiveFarm();
             a.Send(5, w => { w.Write((short)3); w.Write((short)8); w.Write(name); w.Write((byte)33); });

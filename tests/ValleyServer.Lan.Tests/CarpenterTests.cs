@@ -124,8 +124,32 @@ internal static class CarpenterTests
         InitialWorld.Validate(saved);
     }
 
+    private static void WellPayments()
+    {
+        var id = Guid.NewGuid();
+        var bill = new CarpenterTeam(new(1, 2), false, 1000, id);
+        var order = new LobbyServer.BuildOrder(0, 0, 0, 0, 1)
+        {
+            Team = bill,
+            Site = new(new(1, 1), Guid.NewGuid(), new(1, 1), id, BuildingKind.Well, new(60, 40)),
+            Materials = (0, 75)
+        };
+        Check(order.Matches(), "exact well recipe");
+        foreach (var counts in new[] { (0, 74), (0, 76), (1, 75), (75, 0) })
+        {
+            order.Materials = counts;
+            Check(!order.Matches(), "well accepted different materials");
+        }
+        order.Materials = (0, 75);
+        order.Team = bill with { Cost = 999 };
+        Check(!order.Matches(), "well accepted wrong price");
+        order.Team = bill with { ObjectId = Guid.NewGuid() };
+        Check(!order.Matches(), "well accepted a different building's payment");
+    }
+
     public static async Task Run()
     {
+        WellPayments();
         Check(CarpenterTeam.Read(Request(1, 1), 1, WalletMode.Shared, default) is { Request: true } &&
             CarpenterTeam.Read(Request(1, 1, 2), 1, WalletMode.Shared, default) == null &&
             CarpenterTeam.Read(Request(1, 0), 1, WalletMode.Shared, default) == null, "lock claimant or clock");

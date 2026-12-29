@@ -559,18 +559,27 @@ if (args[0] is "ranch-supplies" or "carpenter-menu")
         }
     };
 }
-if (args[0] is "barn-menu" or "carpenter-separate" or "upgrade-coop" or "upgrade-barn" or "deluxe-coop" or "deluxe-barn")
+if (args[0] is "well-menu" or "barn-menu" or "carpenter-separate" or "upgrade-coop" or "upgrade-barn" or "deluxe-coop" or "deluxe-barn")
 {
     var date = new Calendar(1, 0, 4, 900);
     int level = args[0].StartsWith("upgrade-") ? 1 : args[0].StartsWith("deluxe-") ? 2 : 0;
-    var kind = args[0].Contains("barn") ? BuildingKind.LivestockBarn : BuildingKind.Coop;
+    var kind = args[0] == "well-menu" ? BuildingKind.Well :
+        args[0].Contains("barn") ? BuildingKind.LivestockBarn : BuildingKind.Coop;
     var cost = Ranch.Next(kind, level)!;
     var house = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
         kind, new(60, 40), level, 1, null);
-    var (width, height) = Ranch.RoomSize(kind, level);
+    var (width, height) = level == 0 ? (0, 0) : Ranch.RoomSize(kind, level);
     var inventories = world.Entities!.Inventories;
     var bag = inventories.Single(i => i.Id == "player:1");
+    if (kind == BuildingKind.Well)
+    {
+        var user = inventories.Single(i => i.Id == "player:2");
+        var can = user.Slots[3]!;
+        inventories = inventories.Replace(user, user with { ActiveSlot = 3,
+            Slots = user.Slots.SetItem(3, can with { Instance = can.Instance! with { Charge = 0 } }) });
+    }
     var slots = new ItemStack?[bag.Slots.Length];
+    if (kind == BuildingKind.Well) slots[2] = bag.Slots[2];
     int slot = 0;
     foreach (var (material, amount) in new[] { ("wood", cost.Wood + 10), ("stone", cost.Stone) })
         for (int left = amount; left > 0; left -= 99) slots[slot++] = new(material, Math.Min(99, left));
@@ -589,6 +598,24 @@ if (args[0] is "barn-menu" or "carpenter-separate" or "upgrade-coop" or "upgrade
             Buildings = level > 0 ? [house] : [],
             Inventories = inventories.Replace(bag, bag with { Slots = slots.ToImmutableArray() })
         }
+    };
+}
+if (args[0] == "well-layout")
+{
+    var well = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
+        BuildingKind.Well, new(60, 40), 1, 1, null);
+    var bags = world.Entities!.Inventories.Select(b =>
+    {
+        if (!b.Id.StartsWith("player:", StringComparison.Ordinal)) return b;
+        var can = b.Slots[3]!;
+        return b with { ActiveSlot = 3, Slots = b.Slots.SetItem(3, can with { Instance = can.Instance! with { Charge = 0 } }) };
+    });
+    world = world with
+    {
+        Revision = 200,
+        Players = world.Players.Select(p => p with { ResumeLocationId = "Farm",
+            ResumePosition = new(p.Id == 1 ? 61 : 65, 43.25) }).ToImmutableArray(),
+        Entities = world.Entities with { Buildings = [well], Inventories = bags.ToImmutableArray() }
     };
 }
 if (args[0] == "breeding")
