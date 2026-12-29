@@ -357,44 +357,49 @@ internal static class Contracts
         Read("clock", 12, world.Read);
         for (int i = 0; i < 20; i++) world.TickTree();
         Check(((NetInt)typeof(NetWorldState).GetField("timeOfDay", Flags).GetValue(world.Value)).Value == 610, "clock");
-        var tools = new NetFarmerRoot(new Farmer());
-        using (var sink = new BinaryWriter(Stream.Null)) tools.CreateConnectionPacket(sink, 2L);
-        tools.MarkClean();
-        Read("upgraded-tools", 0, r =>
-        {
-            Check(r.ReadInt64() == 1, "private collection of upgraded tools");
-            tools.Read(r);
-        });
-        for (int i = 0; i < 20; i++) tools.TickTree();
-        tools.MarkClean();
-        tools.TickTree();
-        string[] metals = { "Copper", "Steel", "Gold", "Iridium" };
-        var buyer = new Farmer();
-        buyer.Items.Add(null);
         using var offers = new BinaryWriter(File.Create("data/smith-offers"));
-        for (int i = 0; i < 8; i++)
+        void CheckTools(string fixture, string first, string second, string replacements)
         {
-            var item = (Tool)tools.Value.Items[i];
-            var model = (Tool)ItemRegistry.Create("(T)" + metals[i % 4] + (i < 4 ? "Hoe" : "WateringCan"));
-            Check(item.GetType() == model.GetType() && item.QualifiedItemId == model.QualifiedItemId &&
-                item.UpgradeLevel == model.UpgradeLevel && item.Name == model.Name &&
-                item.InitialParentTileIndex == model.InitialParentTileIndex && item.IndexOfMenuItemView == model.IndexOfMenuItemView,
-                "upgraded tool identity " + model.ItemId + " got " + item.ItemId);
-            if (item is WateringCan received)
-                Check(received.WaterLeft == 7 && received.waterCanMax == ((WateringCan)model).waterCanMax,
-                    "upgraded watering can capacity " + item.ItemId);
-            var recipe = Game1.toolData[model.ItemId];
-            buyer.Items[0] = ItemRegistry.Create(recipe.ConventionalUpgradeFrom);
-            var price = StardewValley.Internal.ShopBuilder.GetToolUpgradeData(recipe, buyer);
-            Check(price != null, "missing smith price " + model.ItemId);
-            offers.Write(model.UpgradeLevel);
-            offers.Write(price.TradeItemId);
-            offers.Write(price.TradeItemAmount);
-            offers.Write(price.Price);
-            tools.Value.Items[i] = model;
+            var tools = new NetFarmerRoot(new Farmer());
+            using (var sink = new BinaryWriter(Stream.Null)) tools.CreateConnectionPacket(sink, 2L);
+            tools.MarkClean();
+            Read(fixture, 0, r =>
+            {
+                Check(r.ReadInt64() == 1, "private collection of upgraded tools");
+                tools.Read(r);
+            });
+            for (int i = 0; i < 20; i++) tools.TickTree();
+            tools.MarkClean();
+            tools.TickTree();
+            string[] metals = { "Copper", "Steel", "Gold", "Iridium" };
+            var buyer = new Farmer();
+            buyer.Items.Add(null);
+            for (int i = 0; i < 8; i++)
+            {
+                var item = (Tool)tools.Value.Items[i];
+                var model = (Tool)ItemRegistry.Create("(T)" + metals[i % 4] + (i < 4 ? first : second));
+                Check(item.GetType() == model.GetType() && item.QualifiedItemId == model.QualifiedItemId &&
+                    item.UpgradeLevel == model.UpgradeLevel && item.Name == model.Name &&
+                    item.InitialParentTileIndex == model.InitialParentTileIndex && item.IndexOfMenuItemView == model.IndexOfMenuItemView,
+                    "upgraded tool identity " + model.ItemId + " got " + item.ItemId);
+                if (item is WateringCan received)
+                    Check(received.WaterLeft == 7 && received.waterCanMax == ((WateringCan)model).waterCanMax,
+                        "upgraded watering can capacity " + item.ItemId);
+                var recipe = Game1.toolData[model.ItemId];
+                buyer.Items[0] = ItemRegistry.Create(recipe.ConventionalUpgradeFrom);
+                var price = StardewValley.Internal.ShopBuilder.GetToolUpgradeData(recipe, buyer);
+                Check(price != null, "missing smith price " + model.ItemId);
+                offers.Write(model.UpgradeLevel);
+                offers.Write(price.TradeItemId);
+                offers.Write(price.TradeItemAmount);
+                offers.Write(price.Price);
+                tools.Value.Items[i] = model;
+            }
+            using (var file = new BinaryWriter(File.Create("data/" + replacements))) tools.Write(file);
         }
-        using (var file = new BinaryWriter(File.Create("data/tool-replacements"))) tools.Write(file);
-        Console.WriteLine("PASS eight client tool grades, held sprites, names and water capacities");
+        CheckTools("upgraded-tools", "Hoe", "WateringCan", "tool-replacements");
+        CheckTools("upgraded-axes", "Axe", "Pickaxe", "axe-replacements");
+        Console.WriteLine("PASS sixteen client tool grades, held sprites, names and water capacities");
         var player = new NetFarmerRoot(Game1.player);
         using (var sink = new BinaryWriter(Stream.Null)) player.CreateConnectionPacket(sink, 2L);
         player.MarkClean();
@@ -935,6 +940,8 @@ internal static class Contracts
                     case "power-steel": Pair.PowerTools(port, 2); break;
                     case "power-gold": Pair.PowerTools(port, 3); break;
                     case "power-iridium": Pair.PowerTools(port, 4); break;
+                    case "smith-axes": Pair.Smith(port, false, true, axes: true); break;
+                    case "smith-axes-resume": Pair.Smith(port, true, true, axes: true); break;
                     case "smith-menu": Pair.Smith(port, false, true); break;
                     case "smith-separate": Pair.Smith(port, false, true, true); break;
                     case "smith-menu-resume": Pair.Smith(port, true, true); break;

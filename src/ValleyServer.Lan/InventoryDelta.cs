@@ -136,13 +136,12 @@ internal static partial class LobbyProtocol
         var grade = FarmToolProfile.Identify(type, id, name, length);
         string? definition = (type, id) switch
         {
-            _ when grade != null && category == -99 && quantity == 1 => grade.Definition,
+            _ when grade != null && category == -99 && quantity == 1 &&
+                (grade.Definition is not ("pickaxe" or "axe") || quality == 0) => grade.Definition,
             ("StardewValley.Tools.MeleeWeapon", "47") when length == 338 && category == -99 &&
                 name == "Scythe" && quantity == 1 && quality == 0 => "scythe",
             ("StardewValley.Tools.MeleeWeapon", "0") when length == 342 && category == -98 &&
                 name == "Rusty Sword" && quantity == 1 && quality == 0 => "rusty-sword",
-            ("StardewValley.Tools.Pickaxe", "Pickaxe") when length == 299 && category == -99 &&
-                name == "Pickaxe" && quantity == 1 && quality == 0 => "pickaxe",
             ("StardewValley.Tools.MilkPail", "MilkPail") when length == 302 && category == -99 &&
                 name == "Milk Pail" && quantity == 1 && quality == 0 => "milk-pail",
             ("StardewValley.Tools.Shears", "Shears") when length == 297 && category == -99 &&
@@ -162,7 +161,7 @@ internal static partial class LobbyProtocol
         };
         if (definition == null) return false;
         int upgrade = 0;
-        if (definition is "tool" or "pickaxe" or "rusty-sword" or "scythe" or "watering-can" or "fishing-rod")
+        if (definition is "tool" or "pickaxe" or "axe" or "rusty-sword" or "scythe" or "watering-can" or "fishing-rod")
         {
             item.Take(13);
             upgrade = item.Int32();

@@ -19,10 +19,10 @@ public sealed record ToolUpgradeOrder(Guid Id, ItemStack Tool, long StartDayId, 
         world.SchemaVersion >= 35 && Id != Guid.Empty && StartDayId >= 1 && StartDayId <= world.Calendar.DayId
         && Ready == (ReadyDayId <= world.Calendar.DayId) && TargetLevel is >= 1 and <= 10
         && Tool is { Instance: { } instance, Quantity: 1, DefinitionId: not null }
-        && Enum.IsDefined(Tool.Quality) && definitions.TryGetValue(Tool.DefinitionId, out var d) && Supports(d)
+        && Enum.IsDefined(Tool.Quality) && definitions.TryGetValue(Tool.DefinitionId, out var d)
+        && (AtBlacksmith ? SmithUpgrade.Supports(d) : Supports(d))
         && instance.UpgradeLevel == TargetLevel - (Ready ? 0 : 1)
-        && (!AtBlacksmith || world.SchemaVersion >= 56 && (d.Id == "tool" ||
-            d is { Id: "watering-can", WaterCapacity: SmithUpgrade.BaseWater }) &&
+        && (!AtBlacksmith || world.SchemaVersion >= 56 &&
             SmithUpgrade.At(TargetLevel)?.Paid(world, playerId, Id) == true);
 
     internal static WorldSnapshot Complete(WorldSnapshot world, Guid _) => world with

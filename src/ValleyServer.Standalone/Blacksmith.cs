@@ -14,6 +14,10 @@ public sealed record SmithUpgrade(int Tier, string Metal, string BarId, int Gold
         new(4, "iridium", "cc-337", 25000)
     ];
 
+    internal static bool Supports(ItemDefinition d) => d.IsInstance && d.Equipment == null && d.Food == null &&
+        (d is { Id: "tool" or "axe" or "pickaxe", WaterCapacity: null } or
+            { Id: "watering-can", WaterCapacity: BaseWater });
+
     public static SmithUpgrade? At(int tier) => tier is >= 1 and <= 4 ? Tiers[tier - 1] : null;
     public static int CanCapacity(int grade) => BaseWater + Math.Clamp(grade, 0, 4) * 15;
 

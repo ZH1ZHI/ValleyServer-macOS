@@ -38,7 +38,9 @@
 
 ### 铁匠铺升级农具
 
-1. 带上锄头或水壶和五个对应等级的金属锭。金属锭可分放多格。09:00 起、16:00 前到铁匠铺柜台 (3, 15)，选择「升级工具」，点击要升级的工具。原版菜单中其他工具暂未接入。
+在农场输入 `!axe` 领取斧头，在矿井大厅或铁匠铺输入 `!pickaxe` 领取十字镐。每个角色每种限领一次。旧档缺少斧头定义时，先停服备份，在副本上运行 `--extend-farm`。本次新增两种工具的领取与升级，树木砍伐和矿点产量没有变化。
+
+1. 带上锄头、水壶、斧头或十字镐，以及五个对应等级的金属锭。金属锭可分放多格。09:00 起、16:00 前到铁匠铺柜台 (3, 15)，选择「升级工具」，点击要升级的工具。原版菜单中其他工具暂未接入。
 2. 每人限一件在修。服务端同时收走原工具、金属锭和金币，按钱包模式从团队或本人扣费。用 `!smith` 可查取件日。
 3. 两晚后留一个空格，再和柜台互动取回。水壶保留送修前的水量。背包已满可腾出空间再取。
 4. 也可用聊天指令。新档锄头在第 3 格，水壶在第 4 格。`!smith 4` 免费查看报价，`!smith 4 copper` 确认升级成铜水壶，`!smith take` 到期后在柜台取回。两种操作共用一个订单。
@@ -206,7 +208,9 @@ Stand near the target or the open shop counter. Finish inventory or shop transac
 
 ### Upgrading farm tools
 
-1. Bring a hoe or watering can and five matching bars, split across stacks if needed. Visit the smith counter at (3, 15) from 09:00 to before 16:00. Choose **Upgrade Tools** and select the upgrade. Other tools shown by the client are still unsupported.
+Claim a starter axe with `!axe` on the farm and a pickaxe with `!pickaxe` at the mine entrance or the smith. Each is issued once per character. If an older farm lacks the axe definition, stop the server, back up the farm and use `--extend-farm` on a copy. These orders do not change tree chopping or ore yields.
+
+1. Bring a hoe, watering can, axe or pickaxe and five matching bars, split across stacks if needed. Visit the smith counter at (3, 15) from 09:00 to before 16:00. Choose **Upgrade Tools** and select the upgrade. Other tools shown by the client are still unsupported.
 2. The server holds the tool, consumes the bars and charges your shared or personal wallet together. Each player can have one pending order. Check the due day with `!smith`.
 3. After two nights, leave a slot free and interact with the counter to collect. A full bag leaves the tool at the shop. The can keeps its original water level.
 4. Chat works with the same order. A fresh bag has the hoe in slot 3 and the can in slot 4. Use `!smith 4` for a free quote, `!smith 4 copper` to confirm, and `!smith take` to collect at the counter.

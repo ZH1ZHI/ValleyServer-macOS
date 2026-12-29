@@ -73,6 +73,9 @@ public sealed partial class ServerEngine
     public Task<CommandResult> IssueSwordAsync(Guid sessionId, long epoch, int visibleSlots) =>
         IssueStarterTool(sessionId, epoch, visibleSlots, "rusty-sword", "mine:starter-sword");
 
+    public Task<CommandResult> IssueAxeAsync(Guid sessionId, long epoch, int visibleSlots) =>
+        IssueStarterTool(sessionId, epoch, visibleSlots, "axe", "farm:axe");
+
     public Task<CommandResult> IssueScytheAsync(Guid sessionId, long epoch, int visibleSlots) =>
         IssueStarterTool(sessionId, epoch, visibleSlots, "scythe", "farm:scythe");
 
@@ -81,14 +84,14 @@ public sealed partial class ServerEngine
     {
         var error = CheckActor(sessionId, epoch, out var actor);
         if (error != ErrorCode.None) return Reject(error);
-        bool available = item == "scythe" ? actor.LocationId == "Farm" :
+        bool available = item is "scythe" or "axe" ? actor.LocationId == "Farm" :
             actor.LocationId == "Mine" || MineSite.At(actor.LocationId) != null ||
             item == "pickaxe" && actor.LocationId == "Blacksmith";
         if (!available) return Reject(ErrorCode.InvalidLocation);
         if (!_itemDefinitions.TryGetValue(item, out var definition) || !definition.IsInstance || definition.Equipment != null)
             return Reject(ErrorCode.InvalidTool);
         var bag = _inventories[InventoryModel.BackpackId(actor.PlayerId)];
-        if (bag.Slots.Any(s => s?.DefinitionId == item) ||
+        if (_players[actor.PlayerId].Upgrade?.Tool.DefinitionId == item || bag.Slots.Any(s => s?.DefinitionId == item) ||
             _itemFlows.Any(f => f.RuleReference == source && f.Change.InventoryId == bag.Id)) return NoChange();
         var tool = new ItemStack(item, 1);
         int slot = FindReceiveSlot(bag, tool, visibleSlots);

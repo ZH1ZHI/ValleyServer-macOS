@@ -87,9 +87,17 @@ internal sealed partial class LobbyServer
             _ => (zh ? "升级未完成 " : "Upgrade declined ") + result.Error
         });
 
+        string Label(string kind) => kind switch
+        {
+            "tool" => zh ? "锄头" : "Hoe",
+            "pickaxe" => zh ? "十字镐" : "Pickaxe",
+            "axe" => zh ? "斧头" : "Axe",
+            _ => zh ? "水壶" : "Watering can"
+        };
+
         if (owner.Upgrade is { } order)
         {
-            string name = order.Tool.DefinitionId == "tool" ? zh ? "锄头" : "Hoe" : zh ? "水壶" : "Watering can";
+            string name = Label(order.Tool.DefinitionId);
             if (!order.Ready) return Reply(zh ? $"{name} 正在升级 · D{order.ReadyDayId} 可取" :
                 $"{name} in progress · ready D{order.ReadyDayId}");
             if (args is not ["!smith", "take"])
@@ -106,11 +114,11 @@ internal sealed partial class LobbyServer
 
         if (args.Length is < 2 or > 3 || !int.TryParse(args[1], out int slot) || slot < 1 || slot > limit)
             return Reply(help);
-        if (bag.Slots[slot - 1] is not { DefinitionId: "tool" or "watering-can", Instance: { } tool } item)
-            return Reply(zh ? "请指定锄头或水壶所在的背包格。" : "Choose the slot holding your hoe or watering can.");
+        if (bag.Slots[slot - 1] is not { DefinitionId: "tool" or "watering-can" or "axe" or "pickaxe", Instance: { } tool } item)
+            return Reply(zh ? "请指定锄头、水壶、斧头或十字镐所在的背包格。" : "Choose the slot holding your hoe, watering can, axe or pickaxe.");
         if (SmithUpgrade.At(tool.UpgradeLevel + 1) is not { } offer)
             return Reply(zh ? "农具已到最高等级。" : "Tool is already at its highest grade.");
-        string label = item.DefinitionId == "tool" ? zh ? "锄头" : "Hoe" : zh ? "水壶" : "Watering can";
+        string label = Label(item.DefinitionId);
         if (args.Length != 3 || args[2] != offer.Metal)
         {
             string required = zh ? offer.Tier switch { 1 => "铜锭", 2 => "铁锭", 3 => "金锭", _ => "铱锭" }

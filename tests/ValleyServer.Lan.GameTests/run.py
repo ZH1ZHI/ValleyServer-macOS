@@ -42,7 +42,7 @@ COOP_STEPS = (*CARPENTER_STEPS, "coop-build", "coop-ready", "coop-stock", "coop-
 WELL_STEPS = (*CARPENTER_STEPS, "well-build", "well-ready", "well-confirm")
 LAN_ROUTES = {"p1": LAN_CASES, "coop": COOP_STEPS, "well": WELL_STEPS}
 POWER = {"power-copper": (1, 3), "power-steel": (2, 5), "power-gold": (3, 9), "power-iridium": (4, 18)}
-NETWORK_CASES = ("pair", "smith", "smith-menu", "smith-separate", *POWER, "separate", "gift", "resident", "birthday", "tasks", "journal", "parcels", "mailbox", "mailbox-full", "four", "cabin", "craft", "barriers",
+NETWORK_CASES = ("pair", "smith", "smith-menu", "smith-axes", "smith-separate", *POWER, "separate", "gift", "resident", "birthday", "tasks", "journal", "parcels", "mailbox", "mailbox-full", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -178,7 +178,7 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "smith", "smith-menu", "craft", "resident", "birthday", "tasks", "journal", "parcels", "mailbox", "mailbox-full", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
+        if case not in ("pair", "smith", "smith-menu", "smith-axes", "craft", "resident", "birthday", "tasks", "journal", "parcels", "mailbox", "mailbox-full", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
@@ -245,7 +245,7 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
             timeout += 120
         if case == "construction":
             timeout += 900 if impaired else 300
-        if case in ("dock-repair", "embark", "coop-store", "coop-ready", "smith-resume", "smith-menu-resume"):
+        if case in ("dock-repair", "embark", "coop-store", "coop-ready", "smith-resume", "smith-menu-resume", "smith-axes-resume"):
             timeout += 180  # The shop opens at 09:00.
         if case in ("bus-trip", "desert-harvest"):
             timeout += 210  # Wait until 10:00 on an ordinary service day.
@@ -702,14 +702,15 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               players[2]["Vitals"]["Stamina"] == 270 - 2 * (grade + 1) and
               len(entities["Soil"]) == length and all(t["IsWet"] for t in entities["Soil"]),
               "charged tool area, level, water or drops")
-    elif case in ("smith", "smith-resume", "smith-menu", "smith-menu-resume", "smith-separate"):
+    elif case in ("smith", "smith-resume", "smith-menu", "smith-menu-resume", "smith-separate", "smith-axes", "smith-axes-resume"):
         pending = not case.endswith("-resume")
         check(world["Calendar"]["DayId"] == (1 if pending else 3) and
               not any(world["Wallet"]["Gold"].values()) and count("cc-334") == [0, 0],
               "smith date, money or bars")
         paid = [f for f in world["ItemFlows"] if f["RuleReference"].startswith("smith:")]
         check(len(paid) == 4 and sum(f["Item"]["Quantity"] for f in paid) == 10, "smith payment records")
-        for n, tool in ((1, "watering-can"), (2, "tool")):
+        expected = ("axe", "pickaxe") if case.startswith("smith-axes") else ("watering-can", "tool")
+        for n, tool in enumerate(expected, 1):
             order = players[n].get("Upgrade")
             kept = [s for s in bags[f"player:{n}"] if s and s["DefinitionId"] == tool]
             if pending:

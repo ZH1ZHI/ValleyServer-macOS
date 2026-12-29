@@ -21,7 +21,7 @@ internal sealed record SmithDelta(bool Replaced, ItemHint? Tool, int? Days)
 
     public (int Slot, int Row, SmithUpgrade Offer)? Deposit(InventoryState bag, InventoryDelta items)
     {
-        if (!Replaced || Days != 2 || Tool is not { Id: "tool" or "watering-can", Quantity: 1 } tool ||
+        if (!Replaced || Days != 2 || Tool is not { Id: "tool" or "watering-can" or "pickaxe" or "axe", Quantity: 1 } tool ||
             SmithUpgrade.At(tool.Upgrade) is not { } offer) return null;
         int limit = Math.Min(bag.Slots.Length, LobbyProtocol.SlotCount(bag));
         int source = -1, remaining = SmithUpgrade.BarCount;
@@ -53,15 +53,12 @@ internal sealed record SmithDelta(bool Replaced, ItemHint? Tool, int? Days)
             }
         }
         if (source < 0 || remaining != 0) return null;
-        // The stock key is a row number among available tools, independent
-        // of backpack order. An iridium hoe no longer has an upgrade row.
+        // Shop keys count visible upgradeable types, independent of backpack order.
+        string[] order = ["axe", "tool", "pickaxe", "watering-can"];
         int row = 1;
-        if (tool.Id == "watering-can")
-        {
-            var visible = bag.Slots.Take(limit);
-            if (visible.Any(s => s is { DefinitionId: "tool", Instance.UpgradeLevel: < 4 })) row++;
-            if (visible.Any(s => s?.DefinitionId == "pickaxe")) row++;
-        }
+        foreach (string kind in order.TakeWhile(id => id != tool.Id))
+            if (bag.Slots.Take(limit).Any(s => s?.DefinitionId == kind && s.Instance?.UpgradeLevel < 4))
+                row++;
         return (source, row, offer);
     }
 }
