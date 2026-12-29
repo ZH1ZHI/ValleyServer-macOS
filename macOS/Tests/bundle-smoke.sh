@@ -30,6 +30,12 @@ if find "$bundle" \( -type l -o -name '.lan.lock' -o -name 'current.json' -o -na
     echo 'Unexpected link, saved state or game asset in bundle.' >&2
     exit 1
 fi
+# A valid ZIP checksum and a successful --help on a developer machine cannot
+# detect Homebrew libraries. Check the exact payload before it is executed.
+if ! sh "$root/scripts/lan/check-native.sh" "$resources/Server"; then
+    echo 'Embedded LAN host is not portable. Rebuild without --reuse-lan.' >&2
+    exit 1
+fi
 trial=$(mktemp -d "${TMPDIR:-/tmp}/valley-smoke.XXXXXX")
 trap 'rm -rf "$trial"' EXIT
 # Run the same embedded apphost that the manager launches, with no SDK in PATH.

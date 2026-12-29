@@ -78,17 +78,20 @@
 ```sh
 ./macOS/build-app.sh
 ./macOS/Tests/bundle-smoke.sh
+./macOS/Tests/bundle-dependencies.sh
 VALLEY_SERVER_EXECUTABLE="$PWD/dist/ValleyManager.app/Contents/Resources/Server/ValleyServer.Lan" \
   swift test --package-path macOS
 ```
 
-仅修改 Swift 时可用 `./macOS/build-app.sh --reuse-lan` 复用已验证摘要且支持 `--status-json`、`--manager-input` 和 `--farm-report` 的 LAN 包。可用 Xcode 打开 `macOS/Package.swift`，未打包调试时在运行配置中指定同一环境变量。未提供变量时，Swift 测试会跳过真实服务端联测。
+仅修改 Swift 时可用 `./macOS/build-app.sh --reuse-lan` 复用已验证摘要且支持 `--status-json`、`--manager-input` 和 `--farm-report` 的 LAN 包。即使 ZIP 摘要正确，构建也会在替换应用前检查包内 ARM64 依赖。如果出现 Homebrew 等外部库路径，请去掉 `--reuse-lan` 重新构建。依赖回归测试只对临时副本加入测试库。可用 Xcode 打开 `macOS/Package.swift`，未打包调试时在运行配置中指定同一环境变量。未提供变量时，Swift 测试会跳过真实服务端联测。
 
 应用使用本地 ad hoc 签名，尚未公证。请在停服、退出后重新构建。安装包不包含游戏资源、SDK、用户配置或存档。远程管理仍待开发。
 
 ## English
 
 The optional SwiftUI manager can run multiple standalone LAN farms concurrently on Apple Silicon with macOS 13 or later. The preview UI is in Chinese. Build from the repository root using the commands above. The local ad hoc build is not notarized. The bundled host needs no separately installed .NET runtime or game.
+
+With `--reuse-lan`, the build verifies both the ZIP checksum and the embedded host’s ARM64 dependencies before replacing the app. If a dependency points to Homebrew, rebuild without this flag. The regression test adds a library only to a temporary copy.
 
 See the [Mac mini deployment and reconnect report](../docs/manager-deployment.md). Stop the farm, quit and back up the entire save directory before upgrading. The separate CLI package uses `./start.sh` and defaults to its own `lan-data/`. To reuse a stopped farm, pass its absolute path with `--data`. Both ad hoc builds failed the Gatekeeper distribution assessment. First launch after a browser download remains unverified.
 
