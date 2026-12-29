@@ -15,6 +15,9 @@ dotnet publish src/ValleyServer.Lan/ValleyServer.Lan.csproj -c Release -r osx-ar
 rm -f "$stage/app/ValleyServer.Standalone" "$stage/app/ValleyServer.Standalone.deps.json" \
     "$stage/app/ValleyServer.Standalone.runtimeconfig.json"
 cp docs/p1-gameplay.md docs/task-board.md docs/snapshot-history.md LICENSE "$stage/"
+# The linked bilingual guide ends before developer commands and historical reports.
+awk '/^<!-- end-packaged-guide -->$/ { found=1; exit } { print } END { if (!found) exit 1 }' \
+    docs/mine-combat.md > "$stage/mine-combat.md"
 sed 's|[.][.]/[.][.]/docs/||g' scripts/lan/README.md > "$stage/README.md"
 cp scripts/lan/start.command "$stage/启动独立服.command"
 cp scripts/lan/scenes.command "$stage/启动场景测试.command"
