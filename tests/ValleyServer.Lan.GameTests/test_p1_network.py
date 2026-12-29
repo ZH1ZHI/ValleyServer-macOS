@@ -2,10 +2,32 @@
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import run
+
+
+class HeadlessClientTests(unittest.TestCase):
+    def test_local_dependency_manifest_is_optional_and_stays_in_the_game_folder(self):
+        with TemporaryDirectory() as directory, patch.object(run.subprocess, "run"), \
+                patch.object(run.subprocess, "check_output", return_value="10.0.403 [/sdk]"):
+            game = Path(directory) / "game"
+            game.mkdir()
+            (game / "Stardew Valley.dll").touch()
+            (game / "Stardew Valley.runtimeconfig.json").touch()
+            manifest = game / "Stardew Valley.deps.json"
+            for present in (False, True):
+                work = Path(directory) / str(present)
+                work.mkdir()
+                if present:
+                    manifest.write_text("{}")
+                run.stage(game, work, None, windowed=False, lan_only=True)
+                link = work / "client.deps.json"
+                self.assertEqual(link.is_symlink(), present)
+                if present:
+                    self.assertTrue(link.samefile(manifest))
 
 
 class P1NetworkTests(unittest.TestCase):

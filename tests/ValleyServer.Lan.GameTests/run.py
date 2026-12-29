@@ -65,6 +65,10 @@ def stage(game, work, server, windowed, lan_only=False):
             (work / file.name).symlink_to(file)
     (work / "Content").symlink_to(game.parent / "Resources/Content", target_is_directory=True)
     (work / "client.runtimeconfig.json").symlink_to(game / "Stardew Valley.runtimeconfig.json")
+    # hostfxr looks for a companion manifest named after the test assembly.
+    manifest = game / "Stardew Valley.deps.json"
+    if not windowed and manifest.is_file():
+        (work / "client.deps.json").symlink_to(manifest)
     clang = Path("/Library/Developer/CommandLineTools/usr/bin/clang")
     sysroot = Path("/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk")
     flags = ["-isysroot", sysroot] if sysroot.exists() else []
