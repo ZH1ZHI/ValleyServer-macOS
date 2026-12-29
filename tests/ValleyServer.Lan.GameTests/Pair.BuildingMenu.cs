@@ -15,6 +15,7 @@ internal sealed partial class Pair
         walk.OrderBlueprint(scenario);
         if (scenario == "well-menu")
         {
+            walk.StartWell();
             walk.FinishWell();
             return "carpenter well, two shared mornings and a native watering can refill";
         }
@@ -82,13 +83,19 @@ internal sealed partial class Pair
         internal void OrderBlueprint(string scenario)
         {
             bool separate = scenario == "carpenter-separate";
-            string type = scenario == "well-menu" ? "Well" : scenario.Contains("barn") ? "Barn" : "Coop";
+            bool ordinary = scenario == "well-build";
+            string type = scenario == "well-menu" || ordinary ? "Well" : scenario.Contains("barn") ? "Barn" : "Coop";
             int level = scenario.StartsWith("upgrade-") ? 1 : scenario.StartsWith("deluxe-") ? 2 : 0;
             string blueprint = (level == 1 ? "Big " : level == 2 ? "Deluxe " : "") + type;
             if (scenario == "carpenter-menu")
             {
                 Buy(a, 0, "388", 10, 300);
                 Buy(a, 1, "390", 20, 95);
+            }
+            if (ordinary)
+            {
+                Require(Held(a, "(O)390") == 5 && a.team.Value.money.Value == 10290, "spring and summer earnings");
+                Buy(a, 1, "390", 20, 75);
             }
             Approach(a, 8, 20, 0);
             var rooms = new[] { a, b }.Select(p => level == 0 ? null :
@@ -97,7 +104,7 @@ internal sealed partial class Pair
             a.ReceiveTeam();
             a.ReceiveFarm();
             // Only consuming a held stack changes what the other player sees.
-            if (scenario is not ("carpenter-menu" or "well-menu")) b.PeerEdit(1);
+            if (scenario != "carpenter-menu" && type != "Well") b.PeerEdit(1);
             foreach (var viewer in new[] { a, b })
             {
                 viewer.ReceiveFarm();
@@ -110,38 +117,60 @@ internal sealed partial class Pair
                         ReferenceEquals(house.indoors.Value, rooms[viewer == a ? 0 : 1])),
                     "authoritative building or project");
                 Require(separate ? viewer.team.Value.individualMoney[viewer.id].Value == (viewer == a ? 3100 : 0) :
-                    viewer.team.Value.money.Value == 3100, "construction balance");
+                    viewer.team.Value.money.Value == (ordinary ? 7790 : 3100), "construction balance");
             }
-            Require(Held(a, "(O)388") == 10 && Held(a, "(O)390") == 0, "material charge");
+            Require(Held(a, "(O)388") == (ordinary ? 0 : 10) && Held(a, "(O)390") == (ordinary ? 5 : 0),
+                "material charge");
         }
 
-        internal void FinishWell()
+        internal void CheckWell(int left)
+        {
+            foreach (var viewer in new[] { a, b })
+            {
+                var well = viewer.Map.buildings.Single(h => h.buildingType.Value == "Well");
+                Require(well.daysOfConstructionLeft.Value == left && well.indoors.Value == null &&
+                    well.humanDoor.Value.X == -1 && well.animalDoor.Value.X == -1, "well timer or phantom door");
+                for (int x = 60; x < 63; x++)
+                    for (int y = 40; y < 43; y++)
+                        Require(viewer.Map.CanRefillWateringCanOnTile(x, y) == (left == 0), "well readiness");
+            }
+        }
+
+        internal void StartWell()
         {
             Go("Mountain");
             Go("Backwoods");
             Go("Farm");
             Go("Cabin");
-            for (int left = 2; left >= 0; left--)
+            CheckWell(2);
+            Rest(changes: 2);
+            CheckWell(1);
+        }
+
+        internal void FinishWell(bool ordinary = false)
+        {
+            CheckWell(1);
+            Rest(changes: 2);
+            CheckWell(0);
+            Go("Farm");
+            if (ordinary)
             {
-                if (left < 2) Rest(changes: 2);
-                foreach (var viewer in new[] { a, b })
+                Garden();
+                if (((StardewValley.Tools.WateringCan)b.Actor.Items[3]).WaterLeft == 40)
                 {
-                    var well = viewer.Map.buildings.Single(h => h.buildingType.Value == "Well");
-                    Require(well.daysOfConstructionLeft.Value == left && well.indoors.Value == null &&
-                        well.humanDoor.Value.X == -1 && well.animalDoor.Value.X == -1, "well timer or phantom door");
-                    for (int x = 60; x < 63; x++)
-                        for (int y = 40; y < 43; y++)
-                            Require(viewer.Map.CanRefillWateringCanOnTile(x, y) == (left == 0), "well readiness");
+                    // Rain wets freshly tilled soil. The well-menu fixture always starts empty.
+                    Console.WriteLine("CHECK wet soil, full can, verified well tiles only");
+                    return;
                 }
             }
-            Go("Farm");
             Approach(b, 61, 43, 0);
             b.Activate();
             Game1.currentLocation = b.Actor.currentLocation = b.Map;
             using var preview = Contracts.Preview(b.Map, b.Map, b.Actor);
             b.Actor.CurrentToolIndex = 3;
             var can = (StardewValley.Tools.WateringCan)b.Actor.CurrentTool;
-            Require(can.WaterLeft == 0, "expected an empty can");
+            Require(can.WaterLeft == (ordinary ? 38 : 0), "unexpected water before refill");
+            int before = can.WaterLeft;
             b.owner.MarkClean();
             b.owner.TickTree();
             can.DoFunction(b.Map, 61 * 64 + 32, 42 * 64 + 32, 0, b.Actor);
@@ -149,6 +178,7 @@ internal sealed partial class Pair
             b.SendBag();
             b.ReceiveBag();
             Require(((StardewValley.Tools.WateringCan)b.Actor.Items[3]).WaterLeft == 40, "server rejected refill");
+            Console.WriteLine($"CHECK well refill {before} -> 40");
         }
 
         private static IDisposable AtCounter(Pair who)

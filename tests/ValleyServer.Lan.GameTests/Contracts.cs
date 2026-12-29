@@ -859,6 +859,9 @@ internal static class Contracts
                     case "coop-stock":
                     case "coop-care":
                     case "coop-confirm":
+                    case "well-build":
+                    case "well-ready":
+                    case "well-confirm":
                     case "ranch-funds":
                     case "ranch-shop":
                     case "ranch-confirm":

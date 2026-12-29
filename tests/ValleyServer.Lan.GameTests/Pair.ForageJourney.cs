@@ -662,7 +662,8 @@ internal sealed partial class Pair
             "spring-rain" or "spring-intro" or "spring-wizard" or "income" or "vault-first" or "bus-trip" => null,
             "bus-confirm" or "spring-sow" => "BusStop",
             "coop-store" or "coop-ready" or "coop-care" or "coop-confirm" => null,
-            "coop-build" => "ScienceHouse",
+            "coop-build" or "well-build" => "ScienceHouse",
+            "well-ready" or "well-confirm" => null,
             "coop-stock" => "AnimalShop",
             "ranch-funds" or "ranch-shop" => null,
             "ranch-confirm" => "AnimalShop",
@@ -678,7 +679,7 @@ internal sealed partial class Pair
                 or "gold-shop" or "gold-harvest" or "desert-harvest" or "crafts-confirm" => null,
             _ => "Town"
         };
-        if (phase is "race-confirm" or "race-return" or "coop-confirm")
+        if (phase is "race-confirm" or "race-return" or "coop-confirm" or "well-confirm")
         {
             a.Join(port, 1, start);
             b.Join(port, 2, start);
@@ -762,6 +763,9 @@ internal sealed partial class Pair
         else if (phase == "crafts-confirm") walk.CheckCrafts();
         else if (phase is "rod-funds" or "ranch-funds") walk.CounterFunds();
         else if (phase.StartsWith("coop-")) walk.CoopJourney(phase);
+        else if (phase == "well-build") { walk.OrderBlueprint(phase); walk.StartWell(); }
+        else if (phase == "well-ready") walk.FinishWell(ordinary: true);
+        else if (phase == "well-confirm") walk.CheckWell(0);
         else if (phase == "ranch-shop") { walk.BuyHay(); walk.VerifyRanch(); }
         else if (phase == "ranch-confirm") walk.VerifyRanch();
         else if (phase == "rod-shop") walk.RodShop();

@@ -269,9 +269,14 @@ python3 -B "$runner" --server "$server" --network-case well-menu --network-case 
 python3 -B "$runner" --server "$server" --network-case ranch-controls
 python3 -B "$runner" --server "$server" --network-case ranch-controls --impaired
 python3 -B "$runner" --server "$server" --forage-journey coop --impaired
+python3 -B "$runner" --server "$server" --forage-journey well
 ```
 
-前三条使用专用存档。最后一条从普通农场第 1 天开始。四条命令都在本机用临时端口运行，不会打开游戏窗口。游戏库只参与客户端测试。
+前三条使用专用存档。最后两条各自从普通农场第 1 天开始。所有命令都在本机用临时端口运行，不会打开游戏窗口。游戏库只参与客户端测试。
+
+**普通新档建井**　两人采集并出货，在第 50 天带着 10,290g 到罗宾柜台。购买 75 个石头与原有 5 个合并，再通过水井蓝图支付 75 个石头和 1,000g。施工第一晚后停服重启，第二晚后核对井址、5 个余料和 7,790g。第 52 天两人开垦两格地并反序重连。查看 `well-ready/pair.log` 中的 `CHECK well refill 38 -> 40`。若新地已被雨水浇湿，日志会注明只检查了井的取水范围，另用 `well-menu` 确认空壶补满。
+
+**Fresh well run.** Use `--forage-journey well` to earn the money, buy stone and place a well through Robin’s menu. The server restarts halfway through construction and again on day 52. Verify 7,790g and five stones left in the buyer’s bag. Rain may leave the second player’s can full. The separate `well-menu` test always starts with an empty can.
 
 ### 在另一台 Mac 上复测 P1 用例
 
