@@ -779,13 +779,15 @@ internal static class Contracts
                 }
                 if (args.Length == 2 && args[1] == "restored-roster")
                 {
+                    // Restored farms can introduce occupied barns during the first map read.
+                    Game1.farmAnimalData ??= DataLoader.FarmAnimals(Game1.content);
                     using var plan = System.Text.Json.JsonDocument.Parse(Environment.GetEnvironmentVariable("RESTORED_ROSTER"));
                     var root = plan.RootElement;
                     var roles = root.GetProperty("roles");
                     Console.WriteLine("READY network client");
                     Pair.RunRoster(int.Parse(args[0]), root.GetProperty("day").GetInt32() - 1, true,
                         roles.GetArrayLength(), System.Net.IPAddress.Loopback, true,
-                        root.GetProperty("clock").GetInt32(), roles);
+                        root.GetProperty("clock").GetInt32(), root);
                     return 0;
                 }
                 if (args.Length == 3 && args[1] is "capacity" or "capacity-resume")

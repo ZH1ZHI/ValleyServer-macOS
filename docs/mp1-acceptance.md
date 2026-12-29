@@ -79,7 +79,7 @@ python3 -B tests/ValleyServer.Lan.GameTests/local_capacity.py \
 
 ### 旧档恢复与扩容
 
-用停服的独立服测试档演练恢复。角色应在农场或威利的船坞，人数为 2、4 或 8。下面的路径指向双人姜岛长档，将它换成自己的测试目录。命令只在本机回环地址运行。
+用停服的独立服测试档演练恢复。角色可以在农场、小屋、木匠店或威利的船坞，人数为 2、4 或 8。下面的路径指向双人姜岛长档，将它换成自己的测试目录。命令只在本机回环地址运行。
 
 ```sh
 python3 -B tests/ValleyServer.Lan.GameTests/local_migration.py \
@@ -88,6 +88,8 @@ python3 -B tests/ValleyServer.Lan.GameTests/local_migration.py \
 ```
 
 脚本先复制清单引用的快照并校验摘要。恢复、逐级扩容、开服和登录都使用新目录。它检查每级备份、原有角色和背包，再让所有角色逆序加入，逐人核对入场地图、位置、水壶和其他角色。满员后还要拒绝额外连接，并检查停服存档。去掉 `--impaired` 可使用正常网络。扩容不会自动更新旧水壶容量。
+
+开发分支还在每名玩家的农场地图上核对鸡舍与畜棚的住户数、水井位置、剩余工期和取水状态。可分别用 `well-menu/world/auto-backup` 和 `well-menu/world` 复测施工和完工，先用 `--snapshot-report` 确认自动备份仍是下单时的进度。小屋使用默认出生信息，其他玩家的视角仍需匹配存档位置。
 
 输出含存档副本和日志，仅保存在本机。可用 `--output` 指定一个不存在的目录，避免放在任何农场内。
 
@@ -145,4 +147,4 @@ Omit `--impaired` for direct UDP. With faults enabled, the relay records delays,
 
 ### Rehearse a restored farm
 
-Run the `local_migration.py` command above with a stopped 2, 4 or 8 player test farm. All roles must be on the farm or at the boat tunnel. The script copies only the referenced generations and checks their digests. It restores into a new folder, verifies a backup for each expansion step and reconnects the entire roster in reverse order on loopback. It compares each arrival, peer position and watering can with the saved roles, tests an extra connection and verifies the stopped farm. Omit `--impaired` for a regular run. Keep the output private. It includes copies of the farm.
+Run the `local_migration.py` command above with a stopped 2, 4 or 8 player test farm. Players can resume on the farm, in the cabin, at the carpenter’s shop or in the boat tunnel. The script copies only the referenced generations and checks their digests. It restores into a new folder, verifies a backup for each expansion step and reconnects the entire roster in reverse order on loopback. It checks each farm map for animal home rosters, well locations, remaining construction time and water availability. A cabin uses the default home spawn for the returning player. Peers must still see the saved position. It compares each arrival, peer position and watering can with the saved roles, tests an extra connection and verifies the stopped farm. Omit `--impaired` for a regular run. Keep the output private. It includes copies of the farm.

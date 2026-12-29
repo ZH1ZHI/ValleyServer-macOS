@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Restore a stopped test farm into a new directory and fill its roster on loopback."""
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -68,14 +69,26 @@ def roster_plan(world):
     for p in sorted(world["Players"], key=lambda role: role["Id"]):
         role = p["Id"]
         pos = p["ResumePosition"]
-        # Farm is the baseline. A second packet is required for other outdoor
-        # or indoor destinations. Limit this check to supported landing scenes.
-        check(p["ResumeLocationId"] in ("Farm", "BoatTunnel"), "Expected players on the farm or at the island dock")
+        # The farm packet includes the cabin. The shop and dock arrive separately.
+        check(p["ResumeLocationId"] in ("Farm", "Cabin", "ScienceHouse", "BoatTunnel"),
+              "Expected players on the farm, in the cabin, at Robin's counter or at the island dock")
         check(role == len(roles) + 1, "Nonstandard roster")
         water = [[i, obj["Instance"]["UpgradeLevel"], obj["Instance"]["Charge"]]
                  for i, obj in enumerate(bags[f"player:{role}"]) if obj and obj["DefinitionId"] == "watering-can"]
         roles.append(dict(map=p["ResumeLocationId"], x=pos["X"], y=pos["Y"], water=water))
-    return dict(day=world["Calendar"]["DayId"], clock=world["Calendar"]["TimeOfDay"], roles=roles)
+    # Count animals by their assigned home even while they are grazing outside.
+    entities = world["Entities"]
+    residents = Counter(a["HomeId"] for a in entities.get("Animals", []))
+    homes, wells = [], []
+    for building in entities.get("Buildings", []):
+        origin = building["Origin"]
+        x, y = int(origin["X"]), int(origin["Y"])
+        if building["Kind"] in (4, 5) and building["Level"] > 0:  # coop, livestock barn
+            homes.append([x, y, residents[building["Id"]]])
+        elif building["Kind"] == 6:  # well
+            wells.append([x, y, building["Project"]["DaysLeft"] if building["Project"] else 0])
+    return dict(day=world["Calendar"]["DayId"], clock=world["Calendar"]["TimeOfDay"],
+                roles=roles, homes=homes, wells=wells)
 
 
 def verify_join(before, after):

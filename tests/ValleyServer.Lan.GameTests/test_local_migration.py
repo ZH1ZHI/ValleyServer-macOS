@@ -71,8 +71,24 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             copy_pair(self.source, self.root / "outside")
 
+    def test_restored_clients_expect_occupied_homes_and_working_or_unfinished_wells(self):
+        self.farm["Entities"].update(
+            Buildings=[dict(Id="coop", Kind=4, Origin=dict(X=50, Y=40), Level=1),
+                       dict(Id="barn", Kind=5, Origin=dict(X=60, Y=40), Level=0),
+                       dict(Id="well", Kind=6, Origin=dict(X=70, Y=40), Level=1, Project=None),
+                       dict(Id="site", Kind=6, Origin=dict(X=75, Y=40), Level=0, Project=dict(DaysLeft=2))],
+            Animals=[dict(HomeId="coop"), dict(HomeId="coop")])
+        plan = roster_plan(self.farm)
+        self.assertEqual(plan["homes"], [[50, 40, 2]])
+        self.assertEqual(plan["wells"], [[70, 40, 0], [75, 40, 2]])
+
+    def test_roles_can_return_during_construction_or_after_a_night(self):
+        self.farm["Players"][0]["ResumeLocationId"] = "ScienceHouse"
+        self.farm["Players"][1]["ResumeLocationId"] = "Cabin"
+        self.assertEqual([p["map"] for p in roster_plan(self.farm)["roles"]], ["ScienceHouse", "Cabin"])
+
     def test_unsupported_landing_scene_is_rejected(self):
-        self.farm["Players"][0]["ResumeLocationId"] = "Cabin"
+        self.farm["Players"][0]["ResumeLocationId"] = "UnknownLocation"
         with self.assertRaises(RuntimeError):
             roster_plan(self.farm)
 

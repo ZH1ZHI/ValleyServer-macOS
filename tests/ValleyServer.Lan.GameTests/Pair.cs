@@ -776,7 +776,7 @@ internal sealed partial class Pair : IDisposable
             world.Value.farmhandData.Count() == count && peers.Count == count - 1 &&
             Enumerable.Range(1, count).All(n => world.Value.farmhandData.ContainsKey(n) &&
                 (n == id || peers.ContainsKey(n))), $"roster or peers on peer {id} day {day}");
-        if (restored is not { } roles)
+        if (restored is not { } plan)
         {
             Require(Actor.Items[0]?.Stack == 10 && Actor.craftingRecipes.Count() == 4 &&
                 Map.objects.Values.Count(o => o.IsSpawnedObject) == 4, $"inventory, recipes or sites on peer {id} day {day}");
@@ -785,28 +785,57 @@ internal sealed partial class Pair : IDisposable
 
         // On a restored world, compare each role to its saved state, including
         // players in other locations. No substitutions from a fresh farm.
+        var roles = plan.GetProperty("roles");
         foreach (var n in Enumerable.Range(1, count))
         {
             var role = roles[n - 1];
             var farmer = n == id ? Actor : peers[n].Value;
             var target = new Vector2(role.GetProperty("x").GetSingle(), role.GetProperty("y").GetSingle()) * 64;
-            // The windowless client has not performed its local spawn yet.
-            // Its own resume point lives in the offered profile. Other people
-            // arrive with actual positions in the peer introductions.
+            // A cabin uses the default home spawn, with no disconnect override.
+            // The other viewers still receive this player's exact saved position.
             var position = n == id ? farmer.disconnectPosition.Value : farmer.Position;
-            Require(farmer.UniqueMultiplayerID == n && position == target,
-                $"saved position of {n} on {id}: {position} expected {target}");
+            var expected = n == id && role.GetProperty("map").GetString() == "Cabin" ? Vector2.Zero : target;
+            Require(farmer.UniqueMultiplayerID == n && position == expected,
+                $"saved position of {n} on {id}: {position} expected {expected}");
         }
         var mine = roles[(int)id - 1];
         var map = mine.GetProperty("map").GetString();
-        Require((outside?.Value ?? Map).Name == map && Actor.disconnectDay.Value == day &&
-            Actor.disconnectLocation.Value == map, $"saved day and scene of {id}");
+        var landing = map == "Cabin" ? Home : outside?.Value ?? Map;
+        bool resumeMatches = map == "Cabin"
+            ? Actor.disconnectDay.Value == -1 && string.IsNullOrEmpty(Actor.disconnectLocation.Value)
+            : Actor.disconnectDay.Value == day && Actor.disconnectLocation.Value == map;
+        Require(landing.NameOrUniqueName == map && resumeMatches, $"saved day and scene of {id}");
         var water = mine.GetProperty("water");
         Require(Actor.Items.OfType<WateringCan>().Count() == water.GetArrayLength(), $"can count on {id}");
         foreach (var item in water.EnumerateArray())
             Require(Actor.Items[item[0].GetInt32()] is WateringCan can && can.UpgradeLevel == item[1].GetInt32()
                 && can.WaterLeft == item[2].GetInt32(), $"saved watering can on {id}");
+        CheckRestoredBuildings(plan);
         Console.WriteLine($"CHECK restored {id} at {map} with {count - 1} peers");
+    }
+
+    private void CheckRestoredBuildings(JsonElement plan)
+    {
+        var homes = plan.GetProperty("homes");
+        var wells = plan.GetProperty("wells");
+        Require(Map.buildings.Count(h => h.indoors.Value is AnimalHouse) == homes.GetArrayLength() &&
+            Map.buildings.Count(h => h.buildingType.Value == "Well") == wells.GetArrayLength(),
+            $"restored building count on peer {id}");
+        foreach (var home in homes.EnumerateArray())
+        {
+            int x = home[0].GetInt32(), y = home[1].GetInt32();
+            var house = Map.buildings.Single(h => h.tileX.Value == x && h.tileY.Value == y);
+            Require(house.indoors.Value is AnimalHouse room && room.animalsThatLiveHere.Count == home[2].GetInt32(),
+                $"restored animal roster at {x},{y} on peer {id}");
+        }
+        foreach (var well in wells.EnumerateArray())
+        {
+            int x = well[0].GetInt32(), y = well[1].GetInt32(), days = well[2].GetInt32();
+            var site = Map.buildings.Single(h => h.tileX.Value == x && h.tileY.Value == y);
+            Require(site.buildingType.Value == "Well" && site.daysOfConstructionLeft.Value == days &&
+                Map.CanRefillWateringCanOnTile(x, y) == (days == 0), $"restored well at {x},{y} on peer {id}");
+        }
+        Console.WriteLine($"CHECK peer {id} restored {homes.GetArrayLength()} animal houses and {wells.GetArrayLength()} wells");
     }
 
     public static void Four(int port, int days, bool resume, IPAddress server = null) =>
@@ -856,8 +885,8 @@ internal sealed partial class Pair : IDisposable
             else
             {
                 int role = resume ? count - i : i + 1;
-                string map = restored?[role - 1].GetProperty("map").GetString();
-                players[i].Join(port, role, map == "Farm" ? null : map);
+                string map = restored?.GetProperty("roles")[role - 1].GetProperty("map").GetString();
+                players[i].Join(port, role, map is "Farm" or "Cabin" ? null : map);
             }
             Introduce(i);
         }
