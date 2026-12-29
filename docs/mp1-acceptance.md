@@ -79,6 +79,10 @@ python3 -B tests/ValleyServer.Lan.GameTests/local_capacity.py \
 
 另跑 `--days 1 --abrupt` 可模拟满员时所有客户端进程意外退出。测试在一次正常停服重启后，仅终止持有全部模拟玩家套接字的测试子进程。必须先有满员心跳，再看到所有大厅关闭且在线归零，随后对同一个服务端逆序重连，核对角色、住处、交易和库存。此选项与 `--impaired` 分开运行。
 
+### 服务端资源采样
+
+加上 `--days 112 --pace-seconds 10` 可以让每个模拟夜晚之前留出 10 秒在线活动时间。每隔约 5 秒用 macOS 的 `ps` 读取本次服务端子进程的 RSS，`play/samples.jsonl` 每行依次是已运行秒数、常驻内存字节、最近一次心跳人数。停服后 `play/summary.json` 只对满员采样计算内存指标。样本至少 9 个时，比较头尾各三分之一的中位数。CPU 百分比取整个服务端进程的用户态与内核态用时之和除以墙钟时间，100% 表示占满一个核心。样本短或内存上升都不足以单独判断泄漏。
+
 ### 旧档恢复与扩容
 
 用停服的独立服测试档演练恢复。角色可以在农场、小屋、木匠店或威利的船坞，人数为 2、4 或 8。下面的路径指向双人姜岛长档，将它换成自己的测试目录。命令只在本机回环地址运行。
@@ -148,6 +152,8 @@ The runner creates a fresh farm, binds only to loopback, exercises slot contenti
 Omit `--impaired` for direct UDP. With faults enabled, the relay records delays, losses and duplicates by source port and direction in `network.json`. Up to eleven source ports cover eight players, a failed claim, a full-farm denial and a reconnect. Capacity remains eight. These accelerated checks leave graphical play, real networks and long-term memory use to separate tests.
 
 Run `--days 1 --abrupt` separately to terminate the disposable client process with the farm full. The runner checks a full heartbeat followed by closed lobbies and zero online players, then reconnects to the same running host. Introduction order may change after timeouts. Each expected player ID must occur exactly once and match the ID in its associated root.
+
+With `--pace-seconds 10`, each simulated night includes ten seconds of connected time. On macOS, `play/samples.jsonl` records elapsed seconds, resident bytes and the latest online count approximately every five seconds. The summary compares the first and last thirds of full-roster samples when at least nine exist. CPU uses the whole server process lifetime, with 100% equivalent to one core. No client or compiler usage is included.
 
 ### Rehearse a restored farm
 

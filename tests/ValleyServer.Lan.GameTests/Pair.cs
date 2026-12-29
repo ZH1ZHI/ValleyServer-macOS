@@ -944,8 +944,12 @@ internal sealed partial class Pair : IDisposable
             foreach (var p in players.Where(p => p != current)) p.PeerEdit(current.id);
             foreach (var p in players.Take(i)) current.PeerEdit(p.id);
         }
+        int pace = int.Parse(Environment.GetEnvironmentVariable("ROSTER_PACE_SECONDS") ?? "0");
+        Require(pace == 0 || (pace is >= 1 and <= 30 && testContention &&
+            server != null && IPAddress.IsLoopback(server)), "invalid roster pacing");
         for (int night = 1; night <= days; night++)
         {
+            if (pace > 0) Thread.Sleep(TimeSpan.FromSeconds(pace));
             for (int i = 0; i < players.Length; i++)
             {
                 var current = players[i];

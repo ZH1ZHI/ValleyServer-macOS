@@ -14,6 +14,7 @@ import time
 from types import SimpleNamespace
 
 from capacity import protocol
+from host_usage import measure, write_summary
 from farm_snapshot import check, read_snapshot
 from impair import impaired_link
 from run import DEFAULT_GAME, client_environment, stage, wait_for
@@ -117,7 +118,8 @@ def run_host(args, output, save, play, *, create=False):
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
     cmd = [args.server, "--bind", "127.0.0.1", "--port", port, "--data", save]
-    if getattr(args, "abrupt", False) and not create:
+    sampling = create and getattr(args, "pace_seconds", 0) > 0
+    if sampling or (getattr(args, "abrupt", False) and not create):
         cmd.append("--status-json")
     if create:
         cmd.extend(["--new-players", str(args.players)])
@@ -129,7 +131,8 @@ def run_host(args, output, save, play, *, create=False):
     try:
         wait_for(host, log, f"UDP 127.0.0.1:{port}", 30)
         link = impaired_link(port, output / "network.json", max_peers=args.players + 3)
-        with (link if args.impaired else nullcontext(port)) as client_port:
+        with (measure(host, output, start) if sampling else nullcontext(),
+              (link if args.impaired else nullcontext(port)) as client_port):
             play(client_port)
             # Let even a dropped disconnect time out naturally before stopping.
             limit = time.monotonic() + 35
@@ -138,6 +141,8 @@ def run_host(args, output, save, play, *, create=False):
                 time.sleep(0.1)
     finally:
         shutdown(host, output, start)
+    if sampling:
+        write_summary(output, args.players)
     world = read_snapshot(save)
     check(host.returncode == 0 and f"Shutdown saved revision {world['Revision']} (" in log.read_text(),
           f"Missing clean shutdown. See {log}")
@@ -151,7 +156,7 @@ def exercise(args, work, output, save, previous=None):
             clock = lose_clients(args, work, output, client_port, previous)
         protocol(SimpleNamespace(address="127.0.0.1", players=args.players, port=client_port,
                                  days=args.days, resume=previous is not None,
-                                 resume_time=clock),
+                                 resume_time=clock, pace_seconds=args.pace_seconds if not previous else 0),
                  work, output)
 
     world = run_host(args, output, save, play, create=previous is None)
@@ -165,12 +170,16 @@ def main():
     p.add_argument("--players", type=int, choices=(4, 8), default=8)
     p.add_argument("--days", type=int, default=1, help="1..112 nights")
     p.add_argument("--game", type=Path, default=DEFAULT_GAME)
+    p.add_argument("--pace-seconds", type=int, default=0,
+                   help="Pause 1..30 seconds each night and measure macOS host RSS every 5 seconds")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--impaired", action="store_true")
     mode.add_argument("--abrupt", action="store_true",
                       help="Drop every socket after restart, wait for timeout and rejoin the same host")
     p.add_argument("--output", type=Path, help="New directory for logs and an isolated test farm")
     args = p.parse_args()
+    if not 0 <= args.pace_seconds <= 30:
+        p.error("Expected --pace-seconds in 0..30")
     args.server = args.server.expanduser().resolve()
     if not args.server.is_file() or not os.access(args.server, os.X_OK) or not 1 <= args.days <= 112:
         p.error("Expected an executable local server and 1..112 nights")

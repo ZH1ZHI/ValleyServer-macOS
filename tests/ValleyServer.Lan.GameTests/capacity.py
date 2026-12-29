@@ -17,9 +17,13 @@ PRIVATE = tuple(ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0
 def protocol(args, work, output):
     env = dict(client_environment(work), TEST_SERVER=str(args.address), CAPACITY=str(args.players),
                ENTRY_CLOCK=str(args.resume_time or 600))
+    pace = getattr(args, "pace_seconds", 0)
+    if pace:
+        check(str(args.address) == "127.0.0.1" and 1 <= pace <= 30, "Invalid local pacing")
+        env["ROSTER_PACE_SECONDS"] = str(pace)
     case = "capacity-resume" if args.resume else "capacity"
     result = network_client(work, output / "protocol.log", env, args.port, [case, str(args.days)],
-                            90 + args.days * 30)
+                            90 + args.days * (30 + pace))
     label = "four" if args.players == 4 else "eight"
     check("extra connection denied" in result, "missing full-farm denial")
     if args.resume:
