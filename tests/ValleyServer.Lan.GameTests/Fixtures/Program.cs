@@ -625,7 +625,7 @@ if (args[0] == "well-layout")
         Entities = world.Entities with { Buildings = [well], Inventories = bags.ToImmutableArray() }
     };
 }
-if (args[0] == "breeding")
+if (args[0] is "breeding" or "calf-name")
 {
     var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
         BuildingKind.LivestockBarn, new(50, 40), 2, 10, null);
@@ -645,6 +645,12 @@ if (args[0] == "breeding")
             Buildings = [barn], Animals = [cow], Resources = LobbySnapshot.InitialForage(world.Locations, date, world.Revision)
         }
     };
+    if (args[0] == "calf-name")
+    {
+        var calf = new AnimalState(Guid.Parse("abbadada-0000-0000-0000-000000000112"), AnimalKind.WhiteCow,
+            barn.Id, date.DayId, date.DayId) { OwnerId = 1, Stall = 0, ParentId = cow.Id };
+        world = world with { Entities = world.Entities with { Animals = [cow with { Stall = 1 }, calf] } };
+    }
 }
 if (args[0] == "barn-tools")
 {

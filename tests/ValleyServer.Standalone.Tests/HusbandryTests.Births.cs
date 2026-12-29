@@ -58,9 +58,19 @@ internal static partial class HusbandryTests
         InitialWorld.Validate(day);
         await using var resumed = await ServerEngine.CreateAsync(store);
         Require((await Snapshot(resumed)).Entities!.Animals.Single(a => a.ParentId == mother.Id) == calf, "restart");
+        var remote = new NameOffspring(p, calf.Id, calf.Version, (await Actor(e, p)).MovementEpoch, "Blue");
+        await RejectWith(e, remote, ErrorCode.OutOfReach);
         await Visit(e, p, calf);
+        var naming = remote with { ExpectedMovementEpoch = (await Actor(e, p)).MovementEpoch };
+        await RejectWith(e, naming with { Name = new string('x', 25) }, ErrorCode.InvalidPayload);
         await RejectWith(e, await Toggle(p, calf, true), ErrorCode.InvalidPhase);
+        await Apply(e, naming);
+        await RejectWith(e, naming, ErrorCode.StaleEntity);
+        var named = (await Snapshot(e)).Entities!.Animals.Single(a => a.Id == calf.Id);
+        Require(named == (calf with { Version = calf.Version + 1, Name = "Blue" }), "unexpected calf mutation");
         await Visit(e, p, parent);
+        await RejectWith(e, new NameOffspring(p, parent.Id, parent.Version,
+            (await Actor(e, p)).MovementEpoch, "Mama"), ErrorCode.InvalidPhase);
         await Apply(e, await Toggle(p, parent, false));
         await Morning(e);
         Require((await Snapshot(e)).Entities!.Animals.Length == 2, "duplicate offspring");

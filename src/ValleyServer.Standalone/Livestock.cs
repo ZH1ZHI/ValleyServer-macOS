@@ -135,6 +135,8 @@ public sealed record ChangeAnimalHome(Guid SessionId, Guid AnimalId, long Expect
     long ExpectedHomeVersion) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
 public sealed record PetAnimal(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch)
     : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
+public sealed record NameOffspring(Guid SessionId, Guid AnimalId, long ExpectedVersion,
+    long ExpectedMovementEpoch, string Name) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
 public sealed record SetAnimalReproduction(Guid SessionId, Guid AnimalId, long ExpectedVersion,
     long ExpectedMovementEpoch, bool Allow) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
 public sealed record FeedAnimal(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch, int SourceSlot,

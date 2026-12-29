@@ -184,6 +184,17 @@ public sealed partial class ServerEngine
         ServerEvent fact;
         switch (c)
         {
+            case NameOffspring naming:
+                if (current.OwnerId != id) return Reject(ErrorCode.AccessDenied);
+                if (species == null || current.ParentId == null) return Reject(ErrorCode.InvalidPhase);
+                if (current.Name != null) return current.Name == naming.Name ? NoChange() : Reject(ErrorCode.InvalidPhase);
+                if (string.IsNullOrWhiteSpace(naming.Name) || !AnimalState.ValidName(naming.Name) ||
+                    _animals.Values.Any(a => string.Equals(a.Name, naming.Name, StringComparison.OrdinalIgnoreCase)))
+                    return Reject(ErrorCode.InvalidPayload);
+                next = next with { Name = naming.Name };
+                _revision++;
+                fact = new AnimalStateChanged(current, next, "name");
+                break;
             case SetAnimalReproduction toggle:
                 if (current.OwnerId != id) return Reject(ErrorCode.AccessDenied);
                 var barn = _buildings[current.HomeId];

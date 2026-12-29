@@ -72,6 +72,48 @@ internal sealed partial class Pair
         }
     }
 
+    private static string NameCalf(int port, Pair a, Pair b, bool resume)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        (resume ? b : a).Join(port, resume ? 2 : 1);
+        (resume ? a : b).Join(port, resume ? 1 : 2);
+        b.Peer(1);
+        a.Peer(2);
+        AnimalHouse Barn(Pair p) => (AnimalHouse)p.Map.buildings.Single(h => h.buildingType.Value == "Big Barn").indoors.Value;
+        if (!resume)
+        {
+            foreach (var visitor in new[] { b, a })
+            {
+                var observer = visitor == a ? b : a;
+                visitor.Send(5, w => { w.Write((short)7); w.Write((short)13); w.Write(Barn(visitor).NameOrUniqueName); w.Write((byte)33); });
+                observer.PeerEdit(visitor.id);
+                if (visitor == b) b.Board("!name abbadada NotMine", "AccessDenied");
+                else
+                {
+                    a.Board("!name abbadada daisy", "InvalidPayload");
+                    a.Board("!name abbadada [74]", "InvalidPayload");
+                    a.Board("!name abbadada Blue 小牛", "Blue 小牛");
+                    a.ReceiveFarm();
+                    b.ReceiveFarm();
+                    a.Board("!name abbadada Blue 小牛", "Already done");
+                    a.Board("!name abbadada Other", "InvalidPhase");
+                }
+                visitor.Send(5, w => { w.Write((short)51); w.Write((short)44); w.Write("Farm"); w.Write((byte)32); });
+                observer.PeerEdit(visitor.id);
+                visitor.PeerEdit(observer.id);
+            }
+        }
+        foreach (var viewer in new[] { a, b })
+        {
+            var animals = Barn(viewer).animals.Pairs.Select(pair => pair.Value).ToArray();
+            var mother = animals.Single(animal => animal.Name == "Daisy");
+            var baby = animals.Single(animal => animal.Name == "Blue 小牛");
+            Require(baby.ownerID.Value == 1 && baby.parentId.Value == mother.myID.Value && baby.age.Value == 0,
+                "named calf changed household or age");
+        }
+        return "owner-only newborn naming, both viewers and parent ID" + (resume ? " on rejoin" : "");
+    }
+
     private static string Birth(int port, Pair a, Pair b, bool resume)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);

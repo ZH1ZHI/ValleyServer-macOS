@@ -94,7 +94,7 @@
 
 **畜棚繁殖**　大型或豪华畜棚中的成年牛、山羊、绵羊和猪可以繁殖。靠近自己的动物，打开原版动物信息页，勾选允许繁殖。也可在舍内用 `!animals` 查编号和当前设置，再用 `!breed ID on` 或 `!breed ID off`。新购、出生及旧档未设置的动物默认关闭。
 
-独立服采用自己的概率规则。当天吃过饲料或牧草、已开启繁殖的成年动物才参与。每栋有空位且已完工的畜棚每晚有 5% 的机会迎来一只幼崽。同一晚重试存档不会改变结果。幼崽沿用母畜的品种和主人，自动使用空栏位，没有出生时的命名弹窗。暂未接入鸡舍孵化。
+独立服采用自己的概率规则。当天吃过饲料或牧草、已开启繁殖的成年动物才参与。每栋有空位且已完工的畜棚每晚有 5% 的机会迎来一只幼崽。同一晚重试存档不会改变结果。幼崽沿用母畜的品种和主人，自动使用空栏位，不弹出取名窗口。主人可在舍内用 `!animals` 找到编号，靠近尚未命名的后代后输入 `!name 编号 Blue 小牛`。每只只能命名一次，不区分大小写查重，最多 24 个字符。暂未接入鸡舍孵化。
 
 ### 3. 采矿、冶炼和加工
 
@@ -264,7 +264,7 @@ Animals head home at 17:00. Keep the door open until all residents return. A blo
 
 **Barn births.** The owner of an adult cow, goat, sheep or pig in a Big or Deluxe Barn can enable reproduction from the animal information menu. Stand close to the animal. Alternatively, check `!animals` inside its barn, then use `!breed ID on` or `!breed ID off`. Newly bought animals, newborns and older saves default to off.
 
-This host gives each eligible barn a 5% chance of one birth per night. The barn must have a free stall and no ongoing project. At least one opted-in adult must have eaten hay or grass that day. Retrying a save keeps the same outcome. The baby takes the mother's breed and owner and uses an empty stall automatically. Naming at birth and coop incubation are not implemented.
+This host gives each eligible barn a 5% chance of one birth per night. The barn must have a free stall and no ongoing project. At least one opted-in adult must have eaten hay or grass that day. Retrying a save keeps the same outcome. The baby takes the mother's breed and owner and uses an empty stall automatically. There is no naming prompt. The owner can check `!animals` inside the barn, stand near an unnamed offspring and use `!name ID Blue Bell` once. Names can contain spaces and must be unique ignoring case, up to 24 characters. Coop incubation is still pending.
 
 ### 3. Mining and processing
 
