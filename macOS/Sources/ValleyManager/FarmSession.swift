@@ -246,7 +246,7 @@ final class FarmSession: ObservableObject {
     func previewDiagnostics() {
         do {
             let snapshot = Diagnostics(host: selected, activeHosts: active.count)
-            diagnostics = DiagnosticExport(data: try snapshot.encoded())
+            diagnostics = try DiagnosticExport(snapshot)
         } catch { feedback = "无法生成诊断报告" }
     }
 

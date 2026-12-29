@@ -50,6 +50,7 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(try snapshot.encoded(), before)
         let failed = try object(Diagnostics(host: host, activeHosts: 0))
         XCTAssertNil(failed["live"])
+        XCTAssertTrue(try XCTUnwrap(Diagnostics(host: host, activeHosts: 0).guidance).contains("备份"))
         XCTAssertEqual(failed["problem"] as? String, "unexpectedExit")
     }
 
@@ -61,8 +62,38 @@ final class DiagnosticsTests: XCTestCase {
         try await wait(host, .failed)
         XCTAssertEqual(host.server.errorMessage, "private-error 秘密")
         let row = try object(Diagnostics(host: host, activeHosts: 0))
+        XCTAssertTrue(try XCTUnwrap(Diagnostics(host: host, activeHosts: 0).guidance).contains("完整解压"))
         XCTAssertEqual(row["problem"] as? String, "startupFailed")
         XCTAssertNil(row["live"])
+    }
+
+    func testGuidanceIsFrozenAndExcludedFromExport() throws {
+        let host = FarmInstance(Farm.fresh())
+        func preview() throws -> DiagnosticExport {
+            try DiagnosticExport(Diagnostics(host: host, activeHosts: 0))
+        }
+        XCTAssertNil(try preview().guidance)
+        host.problem = "private-error 秘密"
+        host.farm.bind = "private-address"
+        host.farm.port = "private-port"
+        let first = try preview()
+        host.farm.bind = "127.0.0.1"
+        let second = try preview()
+        host.farm.port = "24642"
+        host.farm.autosave = "-3"
+        let third = try preview()
+        XCTAssertTrue(try XCTUnwrap(first.guidance).contains("监听地址"))
+        XCTAssertTrue(try XCTUnwrap(second.guidance).contains("查找空闲端口"))
+        XCTAssertTrue(try XCTUnwrap(third.guidance).contains("自动保存间隔"))
+        for report in [first, second, third] {
+            let suggestion = try XCTUnwrap(report.guidance)
+            XCTAssertFalse(suggestion.contains("private"))
+            XCTAssertFalse(suggestion.contains("秘密"))
+            let text = String(decoding: report.data, as: UTF8.self)
+            XCTAssertFalse(text.contains(suggestion))
+            XCTAssertFalse(text.contains("guidance"))
+            XCTAssertFalse(text.contains("private"))
+        }
     }
 
     func testDraftDoesNotExposeInvalidInputsOrTouchFarm() throws {
@@ -84,18 +115,19 @@ final class DiagnosticsTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
         let host = FarmInstance(Farm.fresh())
-        let report = try Diagnostics(host: host, activeHosts: 0).encoded()
-        let output = try DiagnosticExport(data: report).write(in: folder)
+        let export = try DiagnosticExport(Diagnostics(host: host, activeHosts: 0))
+        let report = export.data
+        let output = try export.write(in: folder)
         XCTAssertEqual(try Data(contentsOf: output), report)
         XCTAssertEqual(output.lastPathComponent, "ValleyManager-Diagnostics.json")
         let existing = Data("keep".utf8)
         try existing.write(to: output)
-        let next = try DiagnosticExport(data: report).write(in: folder)
+        let next = try export.write(in: folder)
         XCTAssertNotEqual(output, next)
         XCTAssertEqual(try Data(contentsOf: output), existing)
         XCTAssertEqual(try Data(contentsOf: next), report)
         try existing.write(to: folder.appendingPathComponent("current.json"))
-        XCTAssertThrowsError(try DiagnosticExport(data: report).write(in: folder))
+        XCTAssertThrowsError(try export.write(in: folder))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 3)
     }
 
@@ -154,7 +186,7 @@ func testOnlyLiveAndValidCountsAreExported() throws {
         try original.write(to: victim)
         try files.createSymbolicLink(at: link, withDestinationURL: victim)
         let host = FarmInstance(Farm.fresh())
-        let export = DiagnosticExport(data: try Diagnostics(host: host, activeHosts: 0).encoded())
+        let export = try DiagnosticExport(Diagnostics(host: host, activeHosts: 0))
         let file = try export.write(in: folder)
         XCTAssertNotEqual(file, link)
         XCTAssertEqual(try Data(contentsOf: victim), original)

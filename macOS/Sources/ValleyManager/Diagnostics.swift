@@ -65,6 +65,31 @@ struct Diagnostics: Encodable {
         else { problem = nil }
     }
 
+    // Local guidance uses only the same typed snapshot shown in the preview.
+    // A computed property is never included in the schema-1 JSON.
+    var guidance: String? {
+        switch problem {
+        case .heartbeatTimeout:
+            return "服务端暂未响应。先检查最近日志和保存状态，避免强制退出或同时启动第二个进程。"
+        case .manualSaveFailed:
+            return "手动保存未确认。请检查磁盘空间和存档目录的写入权限，重试并等待保存回执后再停服。"
+        case .unexpectedExit:
+            return "服务端意外退出。确认进程已结束后，先备份整个存档目录，再检查最近日志和最后一次保存。"
+        case .startupFailed:
+            return "启动失败。请检查应用是否完整解压、端口是否可用，以及存档目录是否已由其他进程使用。"
+        case .configuration where configuredNetwork == .invalid:
+            return "监听地址无效。请选择本机或当前局域网接口的地址。"
+        case .configuration where configuredPort == .invalid:
+            return "端口无效。请在农场设置中选择「查找空闲端口」。"
+        case .configuration where autoSaveEnabled == nil:
+            return "自动保存间隔无效。请输入 0 到 86400 之间的整数秒，0 表示关闭自动保存。"
+        case .configuration:
+            return "请按农场设置中的提示检查配置，并确认同一存档和端口未被其他进程使用。"
+        case nil:
+            return nil
+        }
+    }
+
     func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -77,6 +102,12 @@ struct Diagnostics: Encodable {
 struct DiagnosticExport: Identifiable {
     let id = UUID()
     let data: Data
+    let guidance: String?
+
+    init(_ snapshot: Diagnostics) throws {
+        data = try snapshot.encoded()
+        guidance = snapshot.guidance
+    }
 
     func write(in directory: URL) throws -> URL {
         guard directory.isFileURL, !["current.json", ".lan.lock"].contains(where: {

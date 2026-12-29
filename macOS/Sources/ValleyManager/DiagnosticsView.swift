@@ -12,6 +12,11 @@ struct DiagnosticsView: View {
             Text("以下是打开此窗口时的完整报告。包含版本、受管进程数和所选农场的状态。")
             Text("不含名称、路径、IP、具体端口、原始日志或存档内容。仅保存到所选文件夹，不会自动发送。")
                 .foregroundStyle(.secondary)
+            if let guidance = report.guidance {
+                Label(guidance, systemImage: "info.circle")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("本机建议。" + guidance)
+            }
             ScrollView {
                 Text(verbatim: String(decoding: report.data, as: UTF8.self))
                     .font(.system(.callout, design: .monospaced))
