@@ -28,24 +28,47 @@ internal sealed record RanchItem(Guid Home, Guid Animal, Position Tile, ItemStac
 
 internal sealed record RanchItemDelta(RanchTarget Target, Position Tile, NetVersion Creation, NetEdit Edit)
 {
+    public ItemHint? Egg { get; init; }
+
     public static RanchItemDelta? Read(ReadOnlySpan<byte> data, long player)
     {
         if (!RanchTarget.ReadRoom(data, player, out var target, out var room, out var mask) ||
-            !mask.Has(16) || !mask.Only(16, 22) || !NetDictionary.Single(ref room, out var op) ||
-            op is not (NetEdit.Add or NetEdit.Remove)) return null;
+            !mask.Has(16) || !mask.Only(16, 22) || !NetDictionary.Single(ref room, out var op)) return null;
         var tile = new Position(room.Single(), room.Single());
         if (tile.X != Math.Truncate(tile.X) || tile.Y != Math.Truncate(tile.Y) ||
             tile.X is < 0 or >= 25 || tile.Y is < 0 or >= 15) return null;
         var creation = room.Version();
         if (!room.Valid || creation.Host > target.Clock.Host || creation.Client > target.Clock.Client) return null;
-        if (op == NetEdit.Add)
+        ItemHint? egg = null;
+        if (op == NetEdit.Update)
+        {
+            if (tile != IncubatingEgg.Tile || !ReadEgg(ref room, target.Clock, out egg)) return null;
+        }
+        else if (op == NetEdit.Add)
         {
             if (tile.Y != 3 || tile.X is < 6 or > 19 || creation.Client == 0 ||
                 !LobbyProtocol.ReadTrough(ref room, tile, creation)) return null;
         }
-        else if (room.Count(0) != 0) return null;
+        else if (op != NetEdit.Remove || room.Count(0) != 0) return null;
         if (mask.Has(22) && !LocationDelta.SkipAudio(ref room)) return null;
-        return room.End ? new(target, tile, creation, op) : null;
+        return room.End ? new(target, tile, creation, op) { Egg = egg } : null;
+    }
+
+    private static bool ReadEgg(ref NetReader room, NetVersion clock, out ItemHint? source)
+    {
+        source = null;
+        var entry = room.Block();
+        if (entry.Boolean()) return false;
+        var body = entry.Block();
+        var fields = body.Fields(42);
+        // The original input may contain a whole stack. The machine only holds one.
+        if (!entry.End || !fields.Only(30, 31, 32, 33) || !fields.Has(30) || !fields.Has(31) ||
+            !fields.Has(32) || !fields.Has(33) ||
+            !InventoryDelta.ReadRef(ref body, clock, out var held) || held is not { Quantity: 1 } ||
+            IncubatingEgg.Species(held.Id) == null || !InventoryDelta.ReadRef(ref body, clock, out source) ||
+            source == null || held != (source with { Quantity = 1 })) return false;
+        // Neither the timer nor any predicted item state is authoritative.
+        return body.Boolean() && body.Match("Default"u8) && body.Int32() > 0 && body.End;
     }
 }
 

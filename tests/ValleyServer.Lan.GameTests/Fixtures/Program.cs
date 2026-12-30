@@ -625,7 +625,7 @@ if (args[0] == "well-layout")
         Entities = world.Entities with { Buildings = [well], Inventories = bags.ToImmutableArray() }
     };
 }
-if (args[0] == "incubation")
+if (args[0] is "incubation" or "incubator-input")
 {
     var coop = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
         BuildingKind.Coop, new(50, 40), 2, 10, null);

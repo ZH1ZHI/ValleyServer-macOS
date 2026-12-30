@@ -84,7 +84,32 @@ internal sealed partial class Pair
         return "visitor hatch, owner-only name and empty incubator" + (rejoin ? " after restart" : "");
     }
 
-    private static string Incubation(int port, Pair a, Pair b, bool resume)
+    private static void DropEgg(Pair sender, bool inReach)
+    {
+        sender.Activate();
+        var room = PoultryRoom(sender);
+        Game1.currentLocation = sender.Actor.currentLocation = room;
+        ForageWalk.ApplyCalendar(sender);
+        sender.Actor.Position = (inReach ? new Vector2(2, 4.25f) : new Vector2(3, 8.25f)) * 64;
+        sender.Actor.CurrentToolIndex = 8;
+        using var preview = Contracts.Preview(sender.Map, room, sender.Actor);
+        sender.scene.MarkClean();
+        sender.scene.TickTree();
+        sender.owner.MarkClean();
+        sender.owner.TickTree();
+        var unit = Incubator(sender);
+        int before = sender.Actor.ActiveObject.Stack;
+        Require(unit.performObjectDropInAction(sender.Actor.ActiveObject, false, sender.Actor, false) &&
+            unit.heldObject.Value?.Stack == 1 && (sender.Actor.ActiveObject?.Stack ?? 0) == before - 1,
+            "native drop did not predict one egg");
+        // Deliver the inventory first. Its prediction alone cannot pay for a job.
+        sender.SendBag();
+        sender.ReceiveBag();
+        Require(sender.Actor.Items[8]?.Stack == before, "backpack prediction spent an egg");
+        sender.SendFarm();
+    }
+
+    private static string Incubation(int port, Pair a, Pair b, bool resume, bool direct = false)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
         (resume ? b : a).Join(port, resume ? 2 : 1);
@@ -98,11 +123,23 @@ internal sealed partial class Pair
                 Require(Incubator(viewer).heldObject.Value == null && Incubator(viewer).MinutesUntilReady == 0,
                     "new incubator not empty");
             b.Board("!incubate 9", "inside");
+            if (direct)
+            {
+                VisitMachine(b, a, true, stall: true);
+                DropEgg(b, inReach: false);
+                b.ReceiveFarm();
+                b.ReceiveFarm();
+                b.ReceiveBag();
+                Require(Incubator(b).heldObject.Value == null && b.Actor.Items[8]?.ItemId == "442",
+                    "out-of-reach prediction not restored");
+                VisitMachine(b, a, false);
+            }
             VisitMachine(a, b, true);
             a.Board("!incubate", "empty");
             a.Board("!incubate 0", "slot");
             a.Board("!incubate 10", "InvalidPayload");
-            a.Board("!incubate 9", "Incubating");
+            if (direct) DropEgg(a, inReach: true);
+            else a.Board("!incubate 9", "Incubating");
             foreach (var viewer in new[] { a, b })
             {
                 viewer.ReceiveFarm();
@@ -124,6 +161,7 @@ internal sealed partial class Pair
         }
         Require(a.Actor.Items[8].Stack == 1 && a.Actor.Items[8].Quality == 2 && b.Actor.Items[8].Stack == 1,
             "wrong payer or quantity");
-        return "one gold egg in the same coop for both clients" + (resume ? " on rejoin" : " after placement");
+        return (direct ? "native input and rollback, " : "") +
+            "one gold egg in the same coop for both clients" + (resume ? " on rejoin" : " after placement");
     }
 }

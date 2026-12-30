@@ -157,6 +157,49 @@ internal static class RanchInputTests
         Console.WriteLine("PASS native milk and shears, texture restriction and immutable product quality");
     }
 
+    private static void IncubatorShape(Guid home)
+    {
+        var tick = new NetVersion(5, 13);
+        var gold = new ItemStack("cc-182", 1, ItemQuality.Gold);
+        byte[] Drop(ItemStack? held = null, ItemStack? source = null, float x = 2, string rule = "Default",
+            int minutes = 9000, NetVersion created = default, int extra = 0) => Edit(home, tick, house =>
+        {
+            house.Fields(NetSchema.Building, 1);
+            house.Write(false);
+            house.Block(room =>
+            {
+                room.Fields(NetSchema.AnimalHouse, 16);
+                room.Edit(NetEdit.Update, created, k => { k.Write(x); k.Write(3f); }, entry =>
+                {
+                    entry.Write(false);
+                    entry.Block(obj =>
+                    {
+                        obj.Fields(42, 30, 31, 32, 33);
+                        obj.Write(true);
+                        obj.Block(w => LobbyProtocol.WriteItem(w, held ?? gold, tick));
+                        obj.Write(true);
+                        obj.Block(w => LobbyProtocol.WriteItem(w, source ?? gold with { Quantity = 2 }, tick));
+                        obj.Write(true);
+                        obj.Write(rule);
+                        obj.Write(minutes);
+                        if (extra != 0) obj.Write(extra);
+                    });
+                });
+            });
+        });
+        var valid = Drop();
+        Check(RanchItemDelta.Read(valid, 1) is { Edit: NetEdit.Update, Tile: { X: 2, Y: 3 } },
+            "gold egg stack into a fixed incubator");
+        for (int i = 0; i < valid.Length; i++)
+            Check(RanchItemDelta.Read(valid.AsSpan(0, i), 1) == null, "truncated egg placement");
+        var feather = new ItemStack("cc-444", 1);
+        foreach (var invalid in new[] { Drop(held: gold with { Quantity = 2 }), Drop(held: gold with { Quality = ItemQuality.Normal }),
+            Drop(source: new("cc-442", 1)), Drop(feather, feather), Drop(x: 3), Drop(rule: "Pickle"),
+            Drop(minutes: 0), Drop(created: new(6, 0)), Drop(extra: 1) })
+            Check(RanchItemDelta.Read(invalid, 1) == null, "incubator accepted a mismatched prediction");
+        Console.WriteLine("PASS fixed incubator checks input identity, quantity, tile, age and shape");
+    }
+
     private static void TroughShape(Guid home)
     {
         var tick = new NetVersion(1, 15);
@@ -294,6 +337,7 @@ internal static class RanchInputTests
         var coop = new BuildingState(Guid.NewGuid(), BuildingKind.Coop, new(60, 40), 1, 1, null);
         ToolShape(coop.Id);
         TroughShape(coop.Id);
+        IncubatorShape(coop.Id);
         await SharedPet(coop);
         await Breeding();
         await PastureCare(coop);

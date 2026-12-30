@@ -290,9 +290,12 @@ internal sealed partial class LobbyServer
                 if (AnimalPurchase.Read(packetData, actor.PlayerId) is { } animalOrder)
                     return await ApplyLivestockOrderAsync(connection, session, actor, animalOrder);
                 if (RanchItemDelta.Read(packetData, actor.PlayerId) is { } item)
-                    return item.Edit == NetEdit.Remove
-                        ? await ApplyRanchPickupAsync(connection, session, actor, item)
-                        : await ApplyTroughAsync(connection, session, actor, item);
+                    return item.Edit switch
+                    {
+                        NetEdit.Remove => await ApplyRanchPickupAsync(connection, session, actor, item),
+                        NetEdit.Update => await ApplyIncubatorAsync(connection, session, actor, item),
+                        _ => await ApplyTroughAsync(connection, session, actor, item)
+                    };
                 if (RanchCareDelta.Read(packetData, actor.PlayerId) is { } care)
                     return await ApplyAnimalCareAsync(connection, session, actor, care);
                 if (actor.LocationId == "CommunityCenter" && CenterLock.Read(packetData, actor.PlayerId) is { } action)

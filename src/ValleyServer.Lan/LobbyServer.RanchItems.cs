@@ -34,6 +34,35 @@ internal sealed partial class LobbyServer
         return maps != null && SyncRanches(source, session, maps);
     }
 
+    private async Task<bool> ApplyIncubatorAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
+        RanchItemDelta input)
+    {
+        var farm = session.Farm;
+        var target = input.Target;
+        if (!farm.Houses.TryGet(target.Home, out var home) || home.Creation != target.Creation ||
+            !farm.Clock.Accept(target.Clock.Client, target.Clock.Host)) return true;
+        session.CorrectPlayer = true;
+        var key = (target.Home, input.Tile);
+        if (!farm.RoomItems.TryGet(key, out var seen) || !seen.State.IsMachine ||
+            input.Creation != seen.Creation) return true;
+        if (home.State.RoomId == actor.LocationId && target.Clock.Host >= seen.LastSent && seen.State.Egg == null &&
+            input.Egg is { } egg && CanExchange(session) && session.Sale == null &&
+            await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is { Backpack: var bag } &&
+            FindInputSlot(bag, egg.Id, egg.Quality) is int slot && slot >= 0 && ItemHint.From(bag.Slots[slot]) == egg &&
+            (await engine.ExecuteAsync(new HatchAnimal(session.Id, target.Home, home.Revision, actor.MovementEpoch,
+                slot, bag.Version))).Kind == ResultKind.Applied)
+        {
+            checkpoints?.Request("coop egg");
+            return true;
+        }
+        // The sender has already animated a drop. Restore only the affected device.
+        if (!farm.Clock.Send(tick => Send(source, LobbyProtocol.RanchItemEdit(
+                target with { Clock = new(tick, target.Clock.Client) }, input.Tile, seen.Creation, null)))) return false;
+        farm.RoomItems.Forget(key, seen.Creation);
+        var maps = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
+        return maps != null && SyncRanches(source, session, maps);
+    }
+
     private async Task<bool> ApplyTroughAsync(NetConnection source, PeerSession session, OnlinePlayer actor,
         RanchItemDelta input)
     {

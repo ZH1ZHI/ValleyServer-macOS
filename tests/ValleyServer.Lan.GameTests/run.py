@@ -28,7 +28,7 @@ LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu
                    "menu-pig", "animal-separate", "animal-race")
 MENU_CASES = ("well-menu", "carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
               "deluxe-coop", "deluxe-barn", *LIVESTOCK_CASES)
-RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout", "breeding", "calf-name", "incubation", "well-layout")
+RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout", "breeding", "calf-name", "incubation", "incubator-input", "well-layout")
 RANCH_CASES = ("ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", *RANCH_EXTRA)
 RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken", "well-menu")
 # These stages require the saved world from their base case. Only LAN
@@ -589,7 +589,7 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and count("cc-178") == [1, 0] and world["Calendar"]["TimeOfDay"] >= 1710
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [5, 0],
               "outdoor grazing must preserve the egg and hay and award only one pet")
-    elif case in ("incubation", "incubation-resume"):
+    elif case in ("incubation", "incubation-resume", "incubator-input", "incubator-input-resume"):
         house, = entities["Buildings"]
         job = house["Incubator"]
         cost, = world["ItemFlows"]
