@@ -64,7 +64,7 @@ The two clients continued from day 366. They collected and donated six minerals,
 
 A network change interrupted one shipment run after the clean stop on day 449. We kept that incomplete run separately. The next run used a fresh directory with the original shutdown bytes from the last two verified stops. The partial segment contributed no nights or sales to the totals.
 
-The offline audit verified all 64 completed stops, including the original hashes, the same farm and assembly fingerprints, and all 756 nights in both logs. The audit checked 15 purchases, 90 shipping deposits and eight travel responses. Completing six rooms and the island trip on this farm is still pending.
+The offline audit verified all 64 completed stops, including the original hashes, the same farm and assembly fingerprints, and all 756 nights in both logs. The audit checked 15 purchases, 90 shipping deposits and eight travel responses.
 
 ### Recovering an interrupted test
 
@@ -79,3 +79,19 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --server "$HOST_EXECUTABLE" \
 Recovery requires a complete ledger and at least two compressed, checksummed shutdowns. It replays the recorded stages and builds a separate test farm from the original bytes of the last two verified stops. Incomplete play since that point stays in the original directory. A changed digest, missing archive, unsafe path or invalid stop aborts the copy. Never use this helper on a player's live farm.
 
 A second recovery of the day 449 stop left all 180 source files byte-identical. Two headless clients continued that copy through day 477. All 53 stops passed the offline replay including menu answers. The 28-night segment matched the main run's 30,500g balance, 1,346 item flows, donations and rooms. It adds no nights to the main run.
+
+
+## Community Center on the same farm
+
+After the wheat and hay purchases, both players completed their remaining donations through regular play. Day 1191 reached all 110 slots and all six rooms. After restarting in reverse order, the invitation was present, no repair materials had been granted and the ferry was still closed.
+
+| Day | Verified stop | Filled slots | Restored rooms | Wallet |
+| ---: | --- | ---: | ---: | ---: |
+| 901 | First market run | 78 | 2 | 105,183g |
+| 957 | Second market run | 91 | 2 | 93,038g |
+| 1013 | Third market run | 101 | 2 | 83,713g |
+| 1069 | Fourth market run | 105 | 4 | 80,628g |
+| 1125 | Fifth market run | 108 | 5 | 79,228g |
+| 1191 | All rooms after restart | 110 | 6 | 78,068g |
+
+Through revision 207357 the audit covered 78 stops, 1,190 nights, 2,882 item flows, 78 checkouts, 101 shipping deposits and 97 donation menu interactions. These totals include the earlier stops. The next stage checks the dock and ferry separately.
