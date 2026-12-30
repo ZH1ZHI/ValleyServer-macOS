@@ -25,8 +25,11 @@ internal static partial class LobbyProtocol
                 : "!today for weather, luck and birthdays · !tomorrow for the forecast · !shops or !shops tomorrow for hours · !me for personal stats",
             "farm" => (zh ? "农场 · 用 !where 查脚下坐标" : "Farm · !where shows your tile") +
                 " · !harvest X Y · !scythe · !plant oak X Y · !craft tapper · !tap X Y · !untap X Y",
-            "ranch" => (zh ? "先用 !ranch 查建筑，进屋用 !animals 查编号" : "Use !ranch for sites and !animals indoors for IDs") +
-                " · !build coop X Y · !build barn X Y · !build well X Y · !upgrade X Y · !animal chicken X Y · !door X Y open/close · !pet ID · !feed ID · !collect ID · !breed ID on/off · !help layout",
+            "ranch" => (zh ? "先用 !ranch 查建筑，进屋用 !animals 查编号" : "!ranch for sites · !animals indoors for IDs") +
+                " · !build coop X Y · !build barn X Y · !build well X Y · !upgrade X Y · !animal chicken X Y · !door X Y open/close · !pet ID · !feed ID · !collect ID · !breed ID on/off · !help coop · !help layout",
+            "coop" => zh
+                ? "大型或豪华鸡舍 · 手持鸡蛋或鸭蛋使用孵化器，或靠近后用 !incubate 1 投入背包第 1 格的蛋。!incubate 查时间。到期腾出空位再进门，投蛋者用 !animals 查编号，靠近幼崽后用 !name 编号 名字。"
+                : "Big or Deluxe Coop · Use a chicken or duck egg on the incubator or stand near it and type !incubate 1 for slot 1. Check !incubate for time. Re-enter with a free stall. The owner can use !animals then !name ID NAME near the chick.",
             "layout" => (zh ? "站在建筑旁，坐标取左上角，拆除需二次确认且不退款" :
                 "Stand nearby. Use top-left tiles. Demolition needs confirmation and has no refund") +
                 " · !ranch · !ranch move X Y NEW_X NEW_Y · !ranch demolish X Y",
@@ -48,7 +51,7 @@ internal static partial class LobbyProtocol
                 : "!find Pierre for the current spot and entrance · !friends for birthdays · !friends list for names · !friends Pierre for hearts and a gift idea. One gift a day, usually two a week.",
             _ => (zh ? "帮助 · !where 查坐标 · 输入 !help farm 或替换最后一词" :
                 "Guide · !where shows your tile · Try !help farm or pick a topic") +
-                " · day / farm / ranch / machines / mine / shop / smith / tasks / mail / friends"
+                " · day / farm / ranch / coop / machines / mine / shop / smith / tasks / mail / friends"
         };
     }
 }

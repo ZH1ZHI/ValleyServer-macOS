@@ -94,7 +94,14 @@
 
 **畜棚繁殖**　大型或豪华畜棚中的成年牛、山羊、绵羊和猪可以繁殖。靠近自己的动物，打开原版动物信息页，勾选允许繁殖。也可在舍内用 `!animals` 查编号和当前设置，再用 `!breed ID on` 或 `!breed ID off`。新购、出生及旧档未设置的动物默认关闭。
 
-独立服采用自己的概率规则。当天吃过饲料或牧草、已开启繁殖的成年动物才参与。每栋有空位且已完工的畜棚每晚有 5% 的机会迎来一只幼崽。同一晚重试存档不会改变结果。幼崽沿用母畜的品种和主人，自动使用空栏位，不弹出取名窗口。主人可在舍内用 `!animals` 找到编号，靠近尚未命名的后代后输入 `!name 编号 Blue 小牛`。每只只能命名一次，不区分大小写查重，最多 24 个字符。暂未接入鸡舍孵化。
+独立服采用自己的概率规则。当天吃过饲料或牧草、已开启繁殖的成年动物才参与。每栋有空位且已完工的畜棚每晚有 5% 的机会迎来一只幼崽。同一晚重试存档不会改变结果。幼崽沿用母畜的品种和主人，自动使用空栏位，不弹出取名窗口。主人可在舍内用 `!animals` 找到编号，靠近尚未命名的后代后输入 `!name 编号 Blue 小牛`。每只只能命名一次，不区分大小写查重，最多 24 个字符。
+
+**鸡舍孵化**　大型和豪华鸡舍各有一台孵化器，位于舍内的 (2, 3)。输入 `!help coop` 查看简明操作。
+
+1. 站在孵化器旁，手持白色或褐色鸡蛋、大鸡蛋或鸭蛋，直接对设备使用。也可以输入 `!incubate 9`，从背包第 9 格投入一枚。格号从 1 开始。每台一次只收一枚蛋。
+2. 在舍内输入 `!incubate` 查询剩余时间。孵化需要 9,000 游戏分钟，计入夜晚。停服时计时暂停，重启继续。蛋在设备中时不能拆掉鸡舍。
+3. 时间到了，任意玩家进入已完工且有空位的鸡舍即可让幼崽出壳。满员时蛋会保留，腾出位置后重新进门即可。幼崽归投蛋者。白蛋孵白鸡，褐蛋孵褐鸡，鸭蛋孵鸭。
+4. 主人输入 `!animals` 查编号，走到幼崽旁，输入 `!name 编号 金羽` 命名一次。使用实际编号替换“编号”。目前没有弹窗命名和职业加速。
 
 ### 3. 采矿、冶炼和加工
 
@@ -264,7 +271,14 @@ Animals head home at 17:00. Keep the door open until all residents return. A blo
 
 **Barn births.** The owner of an adult cow, goat, sheep or pig in a Big or Deluxe Barn can enable reproduction from the animal information menu. Stand close to the animal. Alternatively, check `!animals` inside its barn, then use `!breed ID on` or `!breed ID off`. Newly bought animals, newborns and older saves default to off.
 
-This host gives each eligible barn a 5% chance of one birth per night. The barn must have a free stall and no ongoing project. At least one opted-in adult must have eaten hay or grass that day. Retrying a save keeps the same outcome. The baby takes the mother's breed and owner and uses an empty stall automatically. There is no naming prompt. The owner can check `!animals` inside the barn, stand near an unnamed offspring and use `!name ID Blue Bell` once. Names can contain spaces and must be unique ignoring case, up to 24 characters. Coop incubation is still pending.
+This host gives each eligible barn a 5% chance of one birth per night. The barn must have a free stall and no ongoing project. At least one opted-in adult must have eaten hay or grass that day. Retrying a save keeps the same outcome. The baby takes the mother's breed and owner and uses an empty stall automatically. There is no naming prompt. The owner can check `!animals` inside the barn, stand near an unnamed offspring and use `!name ID Blue Bell` once. Names can contain spaces and must be unique ignoring case, up to 24 characters.
+
+**Coop incubation.** Each Big or Deluxe Coop has one incubator at indoor tile (2, 3). Type `!help coop` for the short guide.
+
+1. Stand next to the incubator and use a white or brown chicken egg, a large egg of either color, or a duck egg. Alternatively, type `!incubate 9` to use one egg from backpack slot 9. Slots start at 1. Each incubator holds one egg.
+2. Type `!incubate` inside the coop to check the timer. Incubation takes 9,000 in-game minutes including nights. The timer pauses when the host stops and resumes on restart. An occupied incubator blocks demolition.
+3. Once the timer ends, any player can trigger the hatch by entering the finished coop. A full coop keeps the egg until someone enters again with a stall free. The player who placed the egg owns the chick or duckling. Chicken colors follow the eggshell.
+4. The owner can use `!animals` to look up the ID, stand near the hatchling and type `!name ID Goldie` once. Replace ID with the actual identifier. Naming uses chat. Profession speed bonuses are pending.
 
 ### 3. Mining and processing
 
