@@ -24,8 +24,10 @@ internal static class SocialTests
             Guide("!help friends", "zh")!.Contains("!find 皮埃尔"), "resident guide");
         Check(Guide("!help ranch")!.Contains("!build well X Y") &&
             Guide("!help ranch", "zh")!.Contains("!build well X Y"), "well guide");
-        string[] examples = ["!shops", "!harvest", "!animal", "!load", "!mine", "!buy", "!smith", "!quest", "!mail", "!friends"];
-        string[] topics = ["day", "farm", "ranch", "machines", "mine", "shop", "smith", "tasks", "mail", "friends"];
+        Check(Guide("!help ranch")!.Contains("!help coop") && Guide("!help coop", "zh")!.Contains("孵化") &&
+            Guide("!help coop")!.Contains("!name") && Guide("!help coop", to: 2) == null, "coop and naming guide");
+        string[] examples = ["!shops", "!harvest", "!animal", "!incubate", "!load", "!mine", "!buy", "!smith", "!quest", "!mail", "!friends"];
+        string[] topics = ["day", "farm", "ranch", "coop", "machines", "mine", "shop", "smith", "tasks", "mail", "friends"];
         foreach (string language in new[] { "en", "zh", "ja" })
         {
             var menu = Guide("!HELP", language)!;
@@ -72,6 +74,7 @@ internal static class SocialTests
         lan.Send(1, Chat(1, 0, "!help"));
         Check((await RetailTests.Reply(lan, 1)).Contains("帮助"), "Chinese guide");
         Check((await RetailTests.Order(lan, 2, "!help ranch")).Contains("!animals"), "ranch guide");
+        Check((await RetailTests.Order(lan, 2, "!help coop")).Contains("!incubate"), "coop guide");
         lan.Send(1, Chat(1, 0, "!Today"));
         Check((await RetailTests.Reply(lan, 1)).Contains("第1年 春1日 周一"), "calendar language or date");
         Check((await RetailTests.Order(lan, 2, "!tomorrow")).Contains("Spring 2 Tue"), "tomorrow date");

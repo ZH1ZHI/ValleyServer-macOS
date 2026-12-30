@@ -38,7 +38,27 @@ internal sealed partial class LobbyServer
         }
         string success;
         CommandResult result;
-        if (verb is "!animal" or "!door")
+        if (verb == "!incubate")
+        {
+            var house = maps.Ranches.FirstOrDefault(h => h.RoomId == actor.LocationId);
+            if (house == null || !IncubatingEgg.HasMachine(house))
+                return Reply("Use !incubate inside a Big or Deluxe Coop. / 请进入大型或豪华鸡舍。");
+            if (args.Length == 1)
+            {
+                if (house.Incubator is not { } egg)
+                    return Reply("Incubator empty. Use !incubate SLOT near (2,3). / 靠近孵化器，输入 !incubate 背包格号。");
+                int left = egg.MinutesLeft(maps.State.Calendar);
+                if (left > 0) return Reply($"Incubating · {left} minutes / 剩余 {left} 游戏分钟");
+                if (maps.Herd.Count(a => a.HomeId == house.Id) >= house.Capacity)
+                    return Reply("Coop full. Free a stall and enter again. / 鸡舍已满，请腾出位置后重新进入。");
+                return Reply("Ready. Enter the finished coop again. / 已到孵化时间，请在完工后重新进入鸡舍。");
+            }
+            if (args.Length != 2 || !Number(args[1], out int slot) || slot < 1 || slot > slots)
+                return Reply($"Use !incubate with a backpack slot from 1 to {slots}.");
+            result = await engine.ExecuteAsync(new HatchAnimal(session.Id, house.Id, house.Version, epoch, slot - 1, bag.Version));
+            success = "Incubating / 已开始孵化。输入 !incubate 查看剩余时间。";
+        }
+        else if (verb is "!animal" or "!door")
         {
             int i = verb == "!animal" ? 2 : 1;
             if (args.Length != 4 || !Number(args[i], out int x) || !Number(args[i + 1], out int y))

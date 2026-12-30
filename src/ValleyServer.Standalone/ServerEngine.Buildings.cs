@@ -72,10 +72,10 @@ public sealed partial class ServerEngine
         return Applied();
     }
 
-    private ErrorCode CheckBuilding(OnlinePlayer actor, Guid id, long version, out BuildingState building, bool atCounter = false)
+    private ErrorCode CheckBuilding(OnlinePlayer actor, Guid id, long version, out BuildingState building, bool checkRanchSeparately)
     {
         if (!_buildings.TryGetValue(id, out building!) || building.Version != version) return ErrorCode.StaleEntity;
-        if (!(atCounter && building.IsRanch) && !NearBuilding(actor, building)) return ErrorCode.OutOfReach;
+        if (!(checkRanchSeparately && building.IsRanch) && !NearBuilding(actor, building)) return ErrorCode.OutOfReach;
         if (building.Project != null || (_locks.TryGetValue(BuildingLock(id), out var lease) && lease.SessionId != actor.SessionId))
             return ErrorCode.ResourceBusy;
         return ErrorCode.None;
@@ -85,7 +85,7 @@ public sealed partial class ServerEngine
     {
         var error = CheckActor(c.SessionId, c.ExpectedMovementEpoch, out var actor);
         if (error != ErrorCode.None) return Reject(error);
-        error = CheckBuilding(actor, c.BuildingId, c.ExpectedVersion, out var b, c is UpgradeBuilding or BuyAnimal);
+        error = CheckBuilding(actor, c.BuildingId, c.ExpectedVersion, out var b, c is UpgradeBuilding or BuyAnimal or HatchAnimal);
         if (error != ErrorCode.None) return Reject(error);
         long id = actor.PlayerId;
         var next = b with { Version = b.Version + 1 };
@@ -95,6 +95,8 @@ public sealed partial class ServerEngine
         {
             case PondCommand pond:
                 return ManagePond(id, b, pond);
+            case HatchAnimal egg when b.IsRanch:
+                return Incubate(actor, b, egg);
             case BuyAnimal or HatchAnimal:
                 return PopulateBarn(id, b, c);
             case SetAnimalDoor door:
@@ -137,7 +139,7 @@ public sealed partial class ServerEngine
                 fact = new BuildingMoved(id, new(b, next));
                 break;
             case DemolishBuilding:
-                if (b.Pond != null) return Reject(ErrorCode.ContainerNotEmpty);
+                if (b.Pond != null || b.Incubator != null) return Reject(ErrorCode.ContainerNotEmpty);
                 if (_players.Values.Any(p => p.Horse?.StableId == b.Id)) return Reject(ErrorCode.ResourceBusy);
                 if (_animals.Values.Any(a => a.HomeId == b.Id)) return Reject(ErrorCode.ResourceBusy);
                 if (_locks.ContainsKey(BuildingLock(b.Id))) return Reject(ErrorCode.ResourceBusy);

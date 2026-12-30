@@ -463,6 +463,7 @@ public sealed partial class ServerEngine : IAsyncDisposable
         EndFishing(player.PlayerId, "warp");
         if (location.Id != "Farm") ReleaseMount(player, "warp");
         Relocate(player, location, command.Position, command.Facing);
+        if (location.Id != player.LocationId && location.BuildingId is Guid home) HatchOnEntry(home);
         MoveHorse(_online[player.PlayerId]);
         return Applied();
     }

@@ -186,7 +186,7 @@ public sealed partial class ServerEngine
         {
             case NameOffspring naming:
                 if (current.OwnerId != id) return Reject(ErrorCode.AccessDenied);
-                if (species == null || current.ParentId == null) return Reject(ErrorCode.InvalidPhase);
+                if (species == null || (current.ParentId == null && current.HatchedFrom == null)) return Reject(ErrorCode.InvalidPhase);
                 if (current.Name != null) return current.Name == naming.Name ? NoChange() : Reject(ErrorCode.InvalidPhase);
                 if (string.IsNullOrWhiteSpace(naming.Name) || !AnimalState.ValidName(naming.Name) ||
                     _animals.Values.Any(a => string.Equals(a.Name, naming.Name, StringComparison.OrdinalIgnoreCase)))

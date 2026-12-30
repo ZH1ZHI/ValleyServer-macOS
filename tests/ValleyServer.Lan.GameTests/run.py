@@ -28,13 +28,14 @@ LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu
                    "menu-pig", "animal-separate", "animal-race")
 MENU_CASES = ("well-menu", "carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
               "deluxe-coop", "deluxe-barn", *LIVESTOCK_CASES)
-RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout", "breeding", "calf-name", "well-layout")
+RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout", "breeding", "calf-name", "incubation", "incubator-input", "well-layout")
 RANCH_CASES = ("ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", *RANCH_EXTRA)
 RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken", "well-menu")
 # These stages require the saved world from their base case. Only LAN
 # callers select them directly. Local runs schedule them automatically.
 RANCH_DAWN = "ranch-supplies-dawn"
-LAN_FOLLOWUPS = tuple(case + "-resume" for case in RANCH_RESTARTS) + (RANCH_DAWN,)
+HATCH_FOLLOWUPS = ("incubation-hatch", "incubation-rejoin")
+LAN_FOLLOWUPS = tuple(case + "-resume" for case in RANCH_RESTARTS) + (RANCH_DAWN, *HATCH_FOLLOWUPS)
 LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 # Separate from generated P1 fixtures. Each step continues the same ordinary farm.
 CARPENTER_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1", "coop-store")
@@ -80,7 +81,7 @@ def stage(game, work, server, windowed, lan_only=False):
     refs += [f"-r:{game / name}.dll" for name in ("Microsoft.CSharp", "Stardew Valley",
              "MonoGame.Framework", "StardewValley.GameData", "xTile", "mscorlib", "netstandard")]
     source = [HERE / "Client.cs", HERE / "Scenes.cs", HERE / "Client.Capacity.cs"] if windowed else [
-        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Smith.cs", HERE / "Pair.Tasks.cs", HERE / "Pair.Pasture.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
+        HERE / "Contracts.cs", HERE / "Pair.cs", HERE / "Pair.Farming.cs", HERE / "Pair.Ranch.cs", HERE / "Pair.Incubator.cs", HERE / "Pair.Smith.cs", HERE / "Pair.Tasks.cs", HERE / "Pair.Pasture.cs", HERE / "Pair.CoopJourney.cs", HERE / "Pair.BuildingMenu.cs", HERE / "Pair.AnimalMenu.cs", HERE / "Pair.Objects.cs",
         HERE / "Pair.ForageJourney.cs", HERE / "Pair.ForageRace.cs", HERE / "Pair.BusJourney.cs", HERE / "Pair.Pantry.cs",
         HERE / "Pair.SeasonalCrops.cs", HERE / "Pair.CraftMaterials.cs", HERE / "Pair.Angling.cs", HERE / "Pair.Cart.cs",
         HERE / "Pair.ShippingMenu.cs", HERE / "Pair.Minerals.cs", HERE / "Pair.Restoration.cs", HERE / "Pair.FerryJourney.cs"]
@@ -194,6 +195,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
             changed = sorted(key for key in before.keys() | after.keys()
                              if key not in before or key not in after or before[key] != after[key])
             check(not changed, f"{case} restart changed saved data: {changed}")
+        if case == "incubation":
+            for step in HATCH_FOLLOWUPS:
+                (output / step).mkdir()
+                result = network_pair(work, output / step, fixtures, server, env, step, saved, impaired=impaired)
+                check(result == created, "Hatch used a different farm")
         if case == "ranch-supplies":
             morning = output / RANCH_DAWN
             morning.mkdir()
@@ -241,7 +247,7 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
             timeout += 90
         if case == "cart-buy":
             timeout += 540
-        if case in ("woods", "finish-crafts"):
+        if case in ("woods", "finish-crafts", "incubation-hatch"):
             timeout += 120
         if case == "construction":
             timeout += 900 if impaired else 300
@@ -583,6 +589,23 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and count("cc-178") == [1, 0] and world["Calendar"]["TimeOfDay"] >= 1710
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [5, 0],
               "outdoor grazing must preserve the egg and hay and award only one pet")
+    elif case in ("incubation", "incubation-resume", "incubator-input", "incubator-input-resume"):
+        house, = entities["Buildings"]
+        job = house["Incubator"]
+        cost, = world["ItemFlows"]
+        check(job["OwnerId"] == 1 and job["ConsumptionId"] == cost["OperationId"] and job["Egg"] == cost["Item"]
+              and cost["Change"]["InventoryId"] == "player:1" and cost["Item"]["Quantity"] == 1
+              and cost["Item"]["DefinitionId"] == "cc-182" and cost["Item"]["Quality"] == 2
+              and not entities["Animals"] and count("cc-182") == [1, 0] and count("cc-442") == [0, 1],
+              "incubating egg payment or farm changed")
+    elif case in HATCH_FOLLOWUPS:
+        house, = entities["Buildings"]
+        chick, = entities["Animals"]
+        cost, = world["ItemFlows"]
+        check(not house.get("Incubator") and chick["HomeId"] == house["Id"] and chick["OwnerId"] == 1
+              and chick["HatchedFrom"] == cost["OperationId"] and chick["Name"] == "金羽"
+              and chick["BornDayId"] == world["Calendar"]["DayId"] == 8 and chick["Stall"] == 0
+              and count("cc-182") == [1, 0] and count("cc-442") == [0, 1], "hatch, charge or name changed")
     elif case in ("calf-name", "calf-name-resume"):
         parent, calf = sorted(entities["Animals"], key=lambda a: a["BornDayId"])
         check(calf["Name"] == "Blue 小牛" and calf["ParentId"] == parent["Id"] and parent["Name"] == "Daisy"

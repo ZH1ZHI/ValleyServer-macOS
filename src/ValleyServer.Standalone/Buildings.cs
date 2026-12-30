@@ -21,6 +21,7 @@ public sealed record BuildingState(Guid Id, BuildingKind Kind, Position Origin, 
     [property: JsonRequired] long Version, ConstructionOrder? Project, int? ColorRgb = null)
 {
     public FishPondState? Pond { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IncubatingEgg? Incubator { get; init; }
     public bool AnimalDoorOpen { get; init; }
     [JsonIgnore] public BuildingPlan Plan => BuildingPlan.For(Kind);
     [JsonIgnore] public bool IsRanch => Ranch.IsHouse(Kind);
