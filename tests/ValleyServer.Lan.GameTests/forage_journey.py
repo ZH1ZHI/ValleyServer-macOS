@@ -220,7 +220,12 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         previous_day = resume["Calendar"]["DayId"]
         previous_flows = len(resume["ItemFlows"])
         initial = dict(WorldId=resume["WorldId"], ItemFlows=resume["ItemFlows"][:4])
-        return extend(target, rows[-1]["case"], resume, stage_pair, rejoin)
+        checkpoint = rows[-1]["case"]
+        # Post-funding shipments advance the seasons to Fall 1. Resume the
+        # wheat preparation there without repeating a recorded confirmation.
+        if re.fullmatch(r"capital-\d+", checkpoint) and any(row["case"] == "capital-confirm" for row in rows):
+            checkpoint = "capital-confirm"
+        return extend(target, checkpoint, resume, stage_pair, rejoin)
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
