@@ -127,6 +127,23 @@ class EvidenceTests(unittest.TestCase):
             check_funds.assert_called_once_with(self.world)
             self.assertEqual(complete.call_args.args[:3], ("island", "capital-confirm", self.world))
 
+    def test_extra_ferry_funding_resumes_after_the_center_not_before_wheat(self):
+        import forage_journey as journey
+
+        self.world["Wallet"]["Gold"]["0"] = 39000
+        self.world["Restoration"]["RestoredRooms"] = list(range(6))
+        rows = self.history()
+        rows[-1]["case"] = "capital-1"
+        rows[1:1] = [dict(rows[0], case="capital-confirm", revision=50),
+                     dict(rows[0], case="center-confirm", revision=80)]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "journey.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            with patch.object(center, "complete") as complete:
+                journey.exercise(root, "island", lambda *_: self.fail("ran a stage before choosing the route"),
+                                 (self.world, None))
+            self.assertEqual(complete.call_args.args[:3], ("island", "center-confirm", self.world))
+
     def test_wallet_versions_and_totals(self):
         self.assertEqual(center.verify_ledger(self.world), (45000, 0))
         for wallet in (dict(Gold={"0": 0}, Version=9), dict(Gold={"0": 500}, Version=10)):

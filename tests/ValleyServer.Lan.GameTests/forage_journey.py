@@ -221,10 +221,11 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         previous_flows = len(resume["ItemFlows"])
         initial = dict(WorldId=resume["WorldId"], ItemFlows=resume["ItemFlows"][:4])
         checkpoint = rows[-1]["case"]
-        # Post-funding shipments advance the seasons to Fall 1. Resume the
-        # wheat preparation there without repeating a recorded confirmation.
-        if re.fullmatch(r"capital-\d+", checkpoint) and any(row["case"] == "capital-confirm" for row in rows):
-            checkpoint = "capital-confirm"
+        # A seasonal shipment can fund the first purchases, advance to
+        # fall for wheat, or top up the island budget after all six rooms.
+        if re.fullmatch(r"capital-\d+", checkpoint):
+            checkpoint = next((row["case"] for row in reversed(rows)
+                               if row["case"] in ("center-confirm", "capital-confirm")), checkpoint)
         return extend(target, checkpoint, resume, stage_pair, rejoin)
 
     initial = stage_pair("spring")
