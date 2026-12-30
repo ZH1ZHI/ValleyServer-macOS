@@ -54,3 +54,18 @@
 A vanilla 1.6.15 client joined the M4 Mac mini, disconnected, rejoined after a host restart and advanced the same farm. The server-side inventories and wallet matched. A separate instrumented shop test retained a purchase across 0.3.2 → 0.3.3 and saved another purchase after reconnecting. The standalone CLI reopened an unchanged three-slot farm.
 
 The Mac mini had Apple Command Line Tools installed. A second host and CLI run passed with access to the developer directories denied. Both ad hoc builds failed the Gatekeeper distribution assessment. A clean Mac without developer tools and a downloaded, Developer ID signed and notarized build still need first-launch verification.
+
+## 单机交易档升级演练 / Local upgrade rehearsal
+
+在有 .NET 10 SDK、编译工具和本机客户端的开发 Mac 上执行。给出两个可信版本中实际的服务端路径，以及新版 CLI 的启动脚本。只使用全新的临时目录和本机回环端口，禁止将个人存档作为输入。脚本会打印独立证据目录。
+
+```sh
+python3 -B tests/ValleyServer.Lan.GameTests/local_upgrade.py \
+  --old "/path/to/old.app/Contents/Resources/Server/ValleyServer.Lan" \
+  --new "/path/to/new.app/Contents/Resources/Server/ValleyServer.Lan" \
+  --cli "/path/to/ValleyServer-Lan-osx-arm64/start.sh"
+```
+
+旧端从两人共享档第一天开始，采集、出货、结算到 195g 后停服。新版和原版分别从该备份的独立副本继续，到第 4 天核对 585g、出货、背包和原有交易记录。回滚会回到升级前的进度。第三份副本故意损坏当前快照，检查默认拒绝恢复、指定上一代时逐字节恢复，并核对原备份没有变化。
+
+The older and newer hosts advance independent copies of a paid, stopped two-player farm. Rolling back uses the pre-upgrade backup. Progress earned after that backup stays in the upgraded copy. This test does not establish downgrade compatibility, GUI behavior or multi-device connectivity.
