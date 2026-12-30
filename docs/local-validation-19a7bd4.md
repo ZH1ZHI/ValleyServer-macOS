@@ -65,3 +65,17 @@ The two clients continued from day 366. They collected and donated six minerals,
 A network change interrupted one shipment run after the clean stop on day 449. We kept that incomplete run separately. The next run used a fresh directory with the original shutdown bytes from the last two verified stops. The partial segment contributed no nights or sales to the totals.
 
 The offline audit verified all 64 completed stops, including the original hashes, the same farm and assembly fingerprints, and all 756 nights in both logs. The audit checked 15 purchases, 90 shipping deposits and eight travel responses. Completing six rooms and the island trip on this farm is still pending.
+
+### Recovering an interrupted test
+
+Stop the journey first. If a partial stage changed the farm and the usual continuation refuses it, leave the source untouched. Use the following commands from the checkout that contains the evidence. Set `EVIDENCE` to the original test directory under `dist/lan-game-tests` and use the same published executable.
+
+```sh
+COPY=$(python3 tests/ValleyServer.Lan.GameTests/recover_journey.py "$EVIDENCE") &&
+python3 tests/ValleyServer.Lan.GameTests/run.py --server "$HOST_EXECUTABLE" \
+  --forage-journey island --continue-journey "$COPY"
+```
+
+Recovery requires a complete ledger and at least two compressed, checksummed shutdowns. It replays the recorded stages and builds a separate test farm from the original bytes of the last two verified stops. Incomplete play since that point stays in the original directory. A changed digest, missing archive, unsafe path or invalid stop aborts the copy. Never use this helper on a player's live farm.
+
+A second recovery of the day 449 stop left all 180 source files byte-identical. Two headless clients continued that copy through day 477. All 53 stops passed the offline replay including menu answers. The 28-night segment matched the main run's 30,500g balance, 1,346 item flows, donations and rooms. It adds no nights to the main run.
