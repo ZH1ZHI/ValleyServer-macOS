@@ -40,7 +40,7 @@ LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
 POWER = {"power-copper": (1, 3), "power-steel": (2, 5), "power-gold": (3, 9), "power-iridium": (4, 18)}
-NETWORK_CASES = ("pair", "smith", *POWER, "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
+NETWORK_CASES = ("pair", "smith", "smith-menu", "smith-separate", *POWER, "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -171,7 +171,7 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "smith", "craft", "resident", "birthday", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
+        if case not in ("pair", "smith", "smith-menu", "craft", "resident", "birthday", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
@@ -238,7 +238,7 @@ def network_pair(work, output, fixtures, executable, env, case="pair", world=Non
             timeout += 120
         if case == "construction":
             timeout += 900 if impaired else 300
-        if case in ("dock-repair", "embark", "coop-store", "coop-ready", "smith-resume"):
+        if case in ("dock-repair", "embark", "coop-store", "coop-ready", "smith-resume", "smith-menu-resume"):
             timeout += 180  # The shop opens at 09:00.
         if case in ("bus-trip", "desert-harvest"):
             timeout += 210  # Wait until 10:00 on an ordinary service day.
@@ -663,8 +663,8 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               players[2]["Vitals"]["Stamina"] == 270 - 2 * (grade + 1) and
               len(entities["Soil"]) == length and all(t["IsWet"] for t in entities["Soil"]),
               "charged tool area, level, water or drops")
-    elif case in ("smith", "smith-resume"):
-        pending = case == "smith"
+    elif case in ("smith", "smith-resume", "smith-menu", "smith-menu-resume", "smith-separate"):
+        pending = not case.endswith("-resume")
         check(world["Calendar"]["DayId"] == (1 if pending else 3) and
               not any(world["Wallet"]["Gold"].values()) and count("cc-334") == [0, 0],
               "smith date, money or bars")

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using StardewValley;
+using StardewValley.Menus;
 using StardewValley.TerrainFeatures;
 using StardewValley.Tools;
 
@@ -55,7 +56,7 @@ internal sealed partial class Pair
         Console.WriteLine("PASS loopback charged hoe and watering can " + tier);
     }
 
-    public static void Smith(int port, bool resume)
+    public static void Smith(int port, bool resume, bool native = false, bool separate = false)
     {
         using var a = new Pair();
         using var b = new Pair();
@@ -75,38 +76,88 @@ internal sealed partial class Pair
         {
             void Start(Pair who, int slot, int balance)
             {
-                who.Board("!smith " + slot, "2000g");
-                who.Board("!smith " + slot + " copper", "D3");
+                if (native) ForageWalk.OrderTool(who, slot);
+                else
+                {
+                    who.Board("!smith " + slot, "2000g");
+                    who.Board("!smith " + slot + " copper", "D3");
+                }
                 who.ReceiveBag();
+                Require(who.Actor.toolBeingUpgraded.Value?.UpgradeLevel == 1 &&
+                    who.Actor.daysLeftForToolUpgrade.Value == 2, "owner sees the pending tool and countdown");
                 Require(who.Actor.Items[slot-1] == null && who.Actor.Items[8] == null && who.Actor.Items[9] == null,
                     "physical deposit of the tool and two stacks of bars");
                 foreach (var peer in new[] { a, b })
                 {
-                    peer.ReceiveTeam();
-                    Require(peer.team.Value.money.Value == balance, "shared upgrade cost");
+                    if (!separate || peer == who) peer.ReceiveTeam();
+                    Require(separate ? peer.team.Value.individualMoney[peer.id].Value == (peer == b ? balance : 0) :
+                        peer.team.Value.money.Value == balance, "upgrade cost per wallet");
                 }
                 who.Board("!smith " + slot + " copper", "D3");
             }
             Start(a, 4, 2000);
             Start(b, 3, 0);
-            Console.WriteLine("PASS loopback two paid smith orders from four stacks and one shared wallet");
+            Console.WriteLine("PASS loopback two paid smith orders from four stacks and " +
+                (separate ? "separate wallets" : "one shared wallet"));
             return;
         }
+        foreach (var who in new[] { a, b })
+            Require(who.Actor.toolBeingUpgraded.Value?.ItemId == (who == a ? "CopperWateringCan" : "CopperHoe") &&
+                who.Actor.daysLeftForToolUpgrade.Value == 2 && who.peer.Value.toolBeingUpgraded.Value == null,
+                "pending upgrade restored only to its owner");
         a.Board("!smith take", "D3");
         b.Board("!smith", "D3");
-        new ForageWalk(a, b, a.outside.Value).CollectTools();
+        new ForageWalk(a, b, a.outside.Value).CollectTools(native);
         Console.WriteLine("PASS loopback reverse reconnect, two nights, individual tool collection and no duplicate");
     }
 
     private sealed partial class ForageWalk
     {
-        internal void CollectTools()
+        internal static void OrderTool(Pair who, int slot)
+        {
+            using var preview = AtCounter(who);
+            var shop = who.outside.Value;
+            who.Actor.FacingDirection = 0;
+            who.Actor.Position = new Microsoft.Xna.Framework.Vector2(2 + who.id, 15.25f) * 64;
+            Require(shop.checkAction(new xTile.Dimensions.Location(3, 14), Game1.viewport, who.Actor) &&
+                shop.lastQuestionKey == "Blacksmith", "open smith counter " + shop.lastQuestionKey + " " + Game1.activeClickableMenu?.GetType().Name);
+            var upgrade = ((DialogueBox)Game1.activeClickableMenu).responses.Single(r => r.responseKey == "Upgrade");
+            Game1.activeClickableMenu = null;
+            Require(shop.answerDialogue(upgrade), "open tool upgrade menu");
+            var menu = (ShopMenu)Game1.activeClickableMenu;
+            Game1.dialogueUp = false;
+            menu.update(new Microsoft.Xna.Framework.GameTime(TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(350)));
+            // The fixture has already placed the player at this counter.
+            who.owner.MarkClean();
+            who.owner.TickTree();
+            who.team.MarkClean();
+            who.team.TickTree();
+            string id = slot == 4 ? "CopperWateringCan" : "CopperHoe";
+            int index = menu.forSale.FindIndex(s => s.QualifiedItemId == "(T)" + id);
+            Require(index >= 0 && index < menu.forSaleButtons.Count, "available upgrade " + id);
+            var button = menu.forSaleButtons[index].bounds.Center;
+            int before = who.Actor.Money;
+            menu.receiveLeftClick(button.X, button.Y, false);
+            Require(who.Actor.toolBeingUpgraded.Value?.ItemId == id &&
+                who.Actor.daysLeftForToolUpgrade.Value == 2 && who.Actor.Money == before - 2000,
+                $"client predicted one upgrade {id} {who.Actor.toolBeingUpgraded.Value?.ItemId} {before} {who.Actor.Money}");
+            Game1.activeClickableMenu = null;
+            if (who.id == 1) who.SendBag();
+            who.SendTeam();
+            if (who.id == 2) who.SendBag();
+            who.ReceiveTeam();
+            Require(who.Actor.Money == before, "undo local debit once");
+        }
+
+        internal void CollectTools(bool native)
         {
             Go("Town");
             Go("BusStop");
             Go("Farm");
             Go("Cabin");
             Rest();
+            Require(a.Actor.daysLeftForToolUpgrade.Value == 1 && b.Actor.daysLeftForToolUpgrade.Value == 1,
+                "one day remaining");
             a.Board("!smith", "D3");
             Rest();
             b.Board("!smith take", "counter");
@@ -119,8 +170,21 @@ internal sealed partial class Pair
             foreach (var who in new[] { a, b })
             {
                 Approach(who, 2 + (int)who.id, 15, 0);
-                who.Board("!smith take", "collected");
+                Require(who.Actor.daysLeftForToolUpgrade.Value == 0 && who.Actor.toolBeingUpgraded.Value != null,
+                    "ready at the counter");
+                if (native)
+                {
+                    using var preview = AtCounter(who);
+                    who.Actor.FacingDirection = 0;
+                    who.owner.MarkClean();
+                    who.owner.TickTree();
+                    Require(who.outside.Value.checkAction(new xTile.Dimensions.Location(3, 14), Game1.viewport, who.Actor)
+                        && who.Actor.toolBeingUpgraded.Value == null, "client collected the tool");
+                    who.SendBag();
+                }
+                else who.Board("!smith take", "collected");
                 who.ReceiveBag();
+                Require(who.Actor.toolBeingUpgraded.Value == null, "escrow cleared");
                 who.Board("!smith take", "quote");
             }
             var can = a.Actor.Items.OfType<WateringCan>().Single();

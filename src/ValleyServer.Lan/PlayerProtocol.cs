@@ -56,6 +56,16 @@ internal static partial class LobbyProtocol
             changes.Add(101, w => w.Write((float)next.Vitals.Stamina));
         if (prior == null || SlotCount(prior.Backpack) != SlotCount(bag))
             changes.Add(102, w => w.Write(SlotCount(bag)));
+        // The client shows the target grade during the wait. The server keeps
+        // the original instance (including remaining water) in escrow.
+        var order = next.Upgrade is { AtBlacksmith: true } paid ? paid : null;
+        if (prior == null || prior.Upgrade != next.Upgrade || order != null && prior.DayId != next.DayId)
+        {
+            var tool = order == null ? null : order.Tool with
+                { Instance = order.Tool.Instance! with { UpgradeLevel = order.TargetLevel } };
+            changes.Add(104, w => ReplaceItem(w, tool, version));
+            changes.Add(105, w => w.Write(order == null ? 0 : (int)Math.Clamp(order.ReadyDayId - next.DayId, 0, 2)));
+        }
         if (prior?.Vitals.Exhausted != next.Vitals.Exhausted)
             changes.Add(106, w => w.Write(next.Vitals.Exhausted));
         if (prior?.DeepestMineFloor != next.DeepestMineFloor)

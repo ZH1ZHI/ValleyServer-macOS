@@ -10,7 +10,7 @@ if (args is ["validate-contracts", var input])
     return;
 }
 if (args.Length != 2 || Directory.Exists(args[1])) throw new ArgumentException("Expected CASE and a new data directory");
-var world = LobbySnapshot.NewFarm(args[0] is "separate" or "retail-separate" or "carpenter-separate" or "animal-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared, playerCount: 2);
+var world = LobbySnapshot.NewFarm(args[0] is "separate" or "smith-separate" or "retail-separate" or "carpenter-separate" or "animal-separate" or "passenger-bus-separate" ? WalletMode.Separate : WalletMode.Shared, playerCount: 2);
 // Farm starts dry, has rain on day 3, then wind. Town starts with rain.
 var id = Guid.Parse("00000000-0000-0000-0000-000000000140");
 world = world with
@@ -43,14 +43,15 @@ if (args[0] is "power-copper" or "power-steel" or "power-gold" or "power-iridium
         Entities = world.Entities with { Inventories = inventories.ToImmutableArray() }
     };
 }
-if (args[0] == "smith")
+if (args[0] is "smith" or "smith-menu" or "smith-separate")
 {
     var supplies = world.Entities!.Inventories.Select(b => b.Id.StartsWith("player:", StringComparison.Ordinal)
         ? b with { Slots = b.Slots.SetItem(8, new("cc-334", 3)).SetItem(9, new("cc-334", 2)) } : b);
     world = world with
     {
         Calendar = world.Calendar with { TimeOfDay = 930 }, Revision = 25,
-        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.Add(0, 4000) },
+        Wallet = world.Wallet with { Version = 1, Gold = args[0] == "smith-separate"
+            ? world.Wallet.Gold.Add(1, 2000).Add(2, 2000) : world.Wallet.Gold.Add(0, 4000) },
         Players = world.Players.Select(p => p with
             { ResumeLocationId = "Blacksmith", ResumePosition = new(2 + p.Id, 15.25) }).ToImmutableArray(),
         Entities = world.Entities with { Inventories = supplies.ToImmutableArray() }

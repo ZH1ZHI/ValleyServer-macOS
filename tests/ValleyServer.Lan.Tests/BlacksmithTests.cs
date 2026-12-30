@@ -182,8 +182,60 @@ internal static class BlacksmithTests
         Console.WriteLine("PASS all four tool upgrades, payment validation, two nights, occupied slots, duplicate order and claim");
     }
 
+    private static async Task NativeOrders()
+    {
+        var fresh = Counter(Supplies());
+        var can = Bag(fresh).Slots[3]!;
+        var target = can with { Instance = can.Instance! with { UpgradeLevel = 1, Charge = 55 } };
+        foreach (string test in new[] { "price", "buyer", "row", "materials", "tier", "days", "extra", "valid" })
+        {
+            await using var engine = await LobbySnapshot.OpenAsync(new Store(), fresh);
+            await using var lan = new LanFixture(engine);
+            await lan.Join(1, scenes: 2);
+            var slots = new Dictionary<int, ItemStack?> { [3] = null, [8] = null, [9] = null };
+            if (test == "materials") slots.Remove(9);
+            if (test == "extra") slots.Add(2, null);
+            var offer = test == "tier" ? target with { Instance = target.Instance! with { UpgradeLevel = 2 } } : target;
+            var order = BackpackProtocolTests.Layout(1, new(11, 1), slots, upgrade: offer, days: test == "days" ? 0 : 2);
+            var payment = LobbyProtocol.Frame(13, w => w.Root(new(0, 1), fields =>
+            {
+                fields.Fields(NetSchema.Team, 0, 35);
+                fields.Write(test == "price" ? -1999 : -2000);
+                fields.Fields(1, 0);
+                string stock = test switch
+                {
+                    "row" => "ClintUpgrade/1/ToolUpgrades",
+                    "buyer" => "ClintUpgrade/2/ToolUpgrades2",
+                    _ => "ClintUpgrade/1/ToolUpgrades2"
+                };
+                fields.Edit(NetEdit.Add, new(0, 1), k => k.Write(stock), value => value.Write(0));
+            }), 1);
+            lan.Send(1, order);
+            lan.Send(1, payment);
+            lan.Send(1, order);
+            lan.Send(1, payment);
+            await Order(lan, 1, "!smith");
+            var world = (await engine.InspectAsync()).World;
+            if (test != "valid")
+            {
+                Check(world.Players[0].Upgrade == null && world.Wallet == fresh.Wallet && Bag(world) == Bag(fresh) &&
+                    !world.ItemFlows!.Any(), "invalid smith menu changed world " + test);
+                continue;
+            }
+            Check(world.Players[0].Upgrade?.Tool == can && world.Wallet.Balance(1) == 0 &&
+                world.ItemFlows!.Count == 2 && Bag(world).Slots[3] == null, "duplicate or missing smith menu order");
+            lan.Send(1, BackpackProtocolTests.Layout(1, new(12, 2), new() { [3] = target }, days: 0));
+            await Order(lan, 1, "!smith");
+            var early = (await engine.InspectAsync()).World;
+            Check(Bag(early) == Bag(world) && early.Players[0].Upgrade == world.Players[0].Upgrade,
+                "client shortened the wait or changed the saved charge");
+        }
+        Console.WriteLine("PASS smith menu binds owner, row, grade, deadline, split bars and price without trusting charge or replay");
+    }
+
     public static async Task Run()
     {
+        await NativeOrders();
         await TierProgression();
         await Rejections();
         await WalletClaims();

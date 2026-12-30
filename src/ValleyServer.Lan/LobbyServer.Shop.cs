@@ -18,7 +18,8 @@ internal sealed partial class LobbyServer
         ShopStockDelta? Stock = null, bool Combined = false)
     {
         public bool Expired(OnlinePlayer player, PrivatePlayerState? state, long now) => player.MovementEpoch != Epoch ||
-            state?.Backpack.Version != BagVersion || now - Started > (Prediction < 0 ? 30_000 : 500);
+            state?.Backpack.Version != BagVersion || now - Started >
+                (Stock?.SmithRow != null ? 5000 : Prediction < 0 ? 30_000 : 500);
     }
 
     // Vanilla predicts a NetIntDelta when the shop puts an item on the cursor.
@@ -93,8 +94,9 @@ internal sealed partial class LobbyServer
 
     private static void CancelSale(PeerSession session)
     {
-        if (session.Sale?.Order != null || session.Sale?.Stock != null) session.CorrectPlayer = true;
+        if (session.Sale?.Order != null || session.Sale?.Stock != null || session.Smith != null) session.CorrectPlayer = true;
         session.Sale = null;
+        session.Smith = null;
         session.Livestock = null;
     }
 
@@ -107,7 +109,9 @@ internal sealed partial class LobbyServer
         // debits only. Opposite signs or two item requests are ambiguous.
         bool accumulate = pair.Prediction is < 0 && prediction is < 0 &&
             (long)pair.Prediction + prediction > int.MinValue;
-        if (pair.Expired(actor, state, now) || pair.Prediction.HasValue && prediction.HasValue && !accumulate ||
+        if (order != null && (session.Smith != null || pair.Stock?.SmithRow != null) ||
+            pair.Order != null && stock?.SmithRow != null ||
+            pair.Expired(actor, state, now) || pair.Prediction.HasValue && prediction.HasValue && !accumulate ||
             pair.Order != null && order != null ||
             stock != null && pair.Stock != null && stock.Key != pair.Stock.Key)
         {

@@ -9,7 +9,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
     string? Emote = null, int? RefillSlot = null, ItemHint? Meal = null,
     bool PersonalBinChanged = false, ShippingDelta? Shipment = null, CraftDelta? Craft = null, ResidentDelta? Resident = null,
     bool SawScroll = false, bool LearnedScript = false, RodDelta? Rod = null, FishRecordDelta? FishRecord = null,
-    bool InvalidItems = false, int? RefillCapacity = null)
+    bool InvalidItems = false, int? RefillCapacity = null, SmithDelta? Smith = null)
 {
     public static FarmerDelta? Read(ReadOnlySpan<byte> packet, long playerId)
         => ReadFrame(LobbyProtocol.Unpack(packet), playerId);
@@ -70,7 +70,7 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         if (r.Int64() != playerId) return null;
         var fields = r.Root(NetSchema.Farmer, out var clock);
         if (clock.Client > sent || !fields.Only(1, 2, 3, 4, 7, 25, 39, 40, 42, 43, 44, 45, 46, 47, 48, 49,
-                50, 51, 52, 58, 59, 61, 62, 63, 74, 76, 78, 81, 84, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 106, 107, 109, 114,
+                50, 51, 52, 58, 59, 61, 62, 63, 74, 76, 78, 81, 84, 85, 88, 89, 94, 95, 96, 97, 98, 99, 100, 101, 102, 104, 105, 106, 107, 109, 114,
                 124, 131, 132, 134, 137, 143, 150, 151, 152, 153, 154, 155)) return null;
         Position? tile = null;
         if (fields.Has(1))
@@ -198,6 +198,13 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
             if (i == 101) r.Single(); else r.Int32();
             check = true;
         }
+        SmithDelta? smith = null;
+        if (fields.Has(104) || fields.Has(105))
+        {
+            ItemHint? tool = null;
+            if (fields.Has(104) && !InventoryDelta.ReadRef(ref r, clock, out tool)) unsupported = true;
+            smith = new(fields.Has(104), tool, fields.Has(105) ? r.Int32() : null);
+        }
         if (fields.Has(106)) { r.Boolean(); check = true; }
         // A local depth prediction can share a frame with the first step.
         // Only a committed visit advances progress; reassert the owner's value.
@@ -231,11 +238,11 @@ internal sealed record FarmerDelta(uint Tick, Position? Tile, int? Facing, uint 
         for (int i = 152; i <= 154; i++) if (fields.Has(i)) r.Int32();
         if (fields.Has(155)) r.Boolean();
         return r.End && facing is not (< 0 or > 3) && slot is not (< -1 or >= 36) &&
-            (tile != null || facing != null || slot != null || check || bed != null || fields.Has(39) || !items.Empty || emote != null || scroll || learned)
+            (tile != null || facing != null || slot != null || check || bed != null || fields.Has(39) || !items.Empty || emote != null || scroll || learned || smith != null)
             ? new(clock.Host, tile, facing, clock.Client, unsupported ? null : slot, check, bed,
                 unsupported || items.Empty ? null : items, scene, emote,
                 unsupported ? null : items.RefillSlot, unsupported ? null : meal, personalBin, unsupported ? null : shipment,
                 unsupported ? null : craft, resident, scroll, learned, unsupported ? null : items.Rod,
-                fishRecord, unsupported, unsupported ? null : items.RefillCapacity) : null;
+                fishRecord, unsupported, unsupported ? null : items.RefillCapacity, smith) : null;
     }
 }

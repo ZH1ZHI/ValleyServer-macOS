@@ -38,11 +38,10 @@
 
 ### 铁匠铺升级农具
 
-支持锄头和水壶。用公共聊天指令送修，升级后的实体工具可以直接装备。当前未接入铁匠的原版升级菜单。
-
-1. 背包格从 1 开始数。输入 `!smith 4` 查看第 4 格农具的下一级报价。查看报价不扣款。新档的锄头在第 3 格，水壶在第 4 格。
-2. 09:00 至 16:00 前站到铁匠铺柜台 (3, 15)，关闭其他交易界面。带齐五个相应的金属锭，按报价中的指令确认。例如 `!smith 4 copper` 将第 4 格的普通水壶升级为铜水壶。金属锭可分放多格。
-3. 服务端同时收走原工具、金属锭和金币。共享钱包从团队扣款，独立钱包从个人扣款。每人限一件在修，可用 `!smith` 查询取件日。两晚后回到柜台输入 `!smith take` 取回。背包已满可腾出空间再取，工具保留原有水量。
+1. 带上锄头或水壶和五个对应等级的金属锭。金属锭可分放多格。09:00 起、16:00 前到铁匠铺柜台 (3, 15)，选择「升级工具」，点击要升级的工具。原版菜单中其他工具暂未接入。
+2. 每人限一件在修。服务端同时收走原工具、金属锭和金币，按钱包模式从团队或本人扣费。用 `!smith` 可查取件日。
+3. 两晚后留一个空格，再和柜台互动取回。水壶保留送修前的水量。背包已满可腾出空间再取。
+4. 也可用聊天指令。新档锄头在第 3 格，水壶在第 4 格。`!smith 4` 免费查看报价，`!smith 4 copper` 确认升级成铜水壶，`!smith take` 到期后在柜台取回。两种操作共用一个订单。
 
 | 确认用词 | 所需材料 | 费用 | 升级后的满水量 |
 | --- | --- | ---: | ---: |
@@ -195,11 +194,10 @@ Stand near the target or the open shop counter. Finish inventory or shop transac
 
 ### Upgrading farm tools
 
-Send hoes and watering cans to the smith through public chat. You can equip the upgraded tools directly. The vanilla upgrade menu is still pending.
-
-1. Slots start at 1. Use `!smith 4` for a free quote on slot 4. New farmers start with the hoe in slot 3 and the can in slot 4.
-2. Visit the smith counter at (3, 15) from 09:00 to before 16:00. Close other transactions. Carry five matching bars, split across stacks if needed. Confirm with the command shown in the quote. For example, `!smith 4 copper` orders a copper upgrade on a basic can in slot 4.
-3. The server holds the tool, consumes the bars and debits your shared or personal wallet together. Each player can have one pending order. Check the due day with `!smith`. After two nights, use `!smith take` at the counter. Make room and retry if your bag is full. The can keeps its remaining water.
+1. Bring a hoe or watering can and five matching bars, split across stacks if needed. Visit the smith counter at (3, 15) from 09:00 to before 16:00. Choose **Upgrade Tools** and select the upgrade. Other tools shown by the client are still unsupported.
+2. The server holds the tool, consumes the bars and charges your shared or personal wallet together. Each player can have one pending order. Check the due day with `!smith`.
+3. After two nights, leave a slot free and interact with the counter to collect. A full bag leaves the tool at the shop. The can keeps its original water level.
+4. Chat works with the same order. A fresh bag has the hoe in slot 3 and the can in slot 4. Use `!smith 4` for a free quote, `!smith 4 copper` to confirm, and `!smith take` to collect at the counter.
 
 | Confirmation word | Materials | Price | New can capacity |
 | --- | --- | ---: | ---: |
