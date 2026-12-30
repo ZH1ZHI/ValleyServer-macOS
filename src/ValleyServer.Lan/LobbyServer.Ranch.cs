@@ -204,7 +204,8 @@ internal sealed partial class LobbyServer
                 return false;
             if (added)
             {
-                if (RanchItem.Machine(house) is { } machine) farm.RoomItems.Remember(machine.Key, default, 1, machine);
+                if (RanchItem.Machine(house) is { } machine)
+                    farm.RoomItems.Remember(machine.Key, default, machine.Revision(maps.State.Calendar), machine);
                 foreach (var animal in maps.Herd.Where(a => a.HomeId == house.Id))
                 {
                     if (!maps.Pasture.ContainsKey(animal.Id)) farm.Herd.Remember(animal.Id, default, animal.Version, animal);

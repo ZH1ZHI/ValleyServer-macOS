@@ -8,6 +8,9 @@ internal sealed record RanchItem(Guid Home, Guid Animal, Position Tile, ItemStac
     public static readonly ItemStack Hay = new("cc-178", 1);
     private static readonly ItemStack Incubator = new("coop-incubator", 1);
     public bool IsMachine => Item == Incubator;
+    // Only the countdown changes within one egg's dictionary lifetime.
+    public long Revision(Calendar date) => Egg == null ? 1 :
+        1 + IncubatingEgg.DurationMinutes - Egg.MinutesLeft(date);
     public (Guid Home, Position Tile) Key => (Home, Tile);
 
     public static RanchItem? Machine(BuildingState house) => IncubatingEgg.HasMachine(house)
@@ -76,7 +79,7 @@ internal static partial class LobbyProtocol
 {
     private static readonly ObjectInfo IncubatorInfo = new(101, "Incubator", -9, 0, "Crafting");
 
-    private static void WriteRoomItem(BinaryWriter w, RanchItem item, Calendar date)
+    private static void WriteRoomItem(BinaryWriter w, RanchItem item, int minutes)
     {
         if (!item.IsMachine) { WriteRanchItem(w, item.Item, item.Tile); return; }
         var job = item.Egg;
@@ -85,7 +88,7 @@ internal static partial class LobbyProtocol
         WriteItem(w, job?.Egg, default);
         if (job == null) w.Write(false);
         else Text(w, "Default");
-        w.Write(job?.MinutesLeft(date) ?? 0);
+        w.Write(minutes);
         w.Write((int)item.Tile.X * 64); w.Write((int)item.Tile.Y * 64); w.Write(64); w.Write(64);
         Zeros(w, 8);
     }
@@ -124,7 +127,7 @@ internal static partial class LobbyProtocol
     }
 
     internal static byte[] RanchItemEdit(RanchTarget target, Position tile, NetVersion creation, RanchItem? item,
-        Calendar? date = null) =>
+        int minutes = 0, int? timerDelta = null) =>
         Frame(6, w =>
         {
             w.Write(false); w.Write("Farm");
@@ -141,11 +144,21 @@ internal static partial class LobbyProtocol
                         house.Block(room =>
                         {
                             room.Fields(NetSchema.AnimalHouse, 16);
-                            room.Edit(item == null ? NetEdit.Remove : NetEdit.Add, creation, k =>
+                            var edit = item == null ? NetEdit.Remove : timerDelta.HasValue ? NetEdit.Update : NetEdit.Add;
+                            room.Edit(edit, creation, k =>
                             {
                                 k.Write((float)tile.X);
                                 k.Write((float)tile.Y);
-                            }, value => WriteRoomItem(value, item!, date!));
+                            }, value =>
+                            {
+                                if (timerDelta is not int delta) { WriteRoomItem(value, item!, minutes); return; }
+                                value.Write(false);
+                                value.Block(body =>
+                                {
+                                    body.Fields(42, 33);
+                                    body.Write(delta);
+                                });
+                            });
                         });
                     });
                 });

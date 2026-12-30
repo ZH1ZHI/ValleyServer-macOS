@@ -46,9 +46,30 @@ internal sealed partial class Pair
         a.Peer(2);
         if (!rejoin)
         {
+            var devices = new[] { Incubator(a), Incubator(b) };
+            int clock = a.WorldField<Netcode.NetInt>("timeOfDay").Value;
+            int atSix = devices[0].MinutesUntilReady + (clock / 100 - 6) * 60 + clock % 100;
+            foreach (var viewer in new[] { a, b })
+            {
+                int before = Incubator(viewer).MinutesUntilReady;
+                viewer.ReceiveFarm(20000);
+                Require(Incubator(viewer) == devices[viewer.id - 1] &&
+                    Incubator(viewer).MinutesUntilReady == before - 10, "incubator clock tick");
+            }
             var walk = new ForageWalk(a, b, a.Map);
             walk.Go("Cabin");
-            for (int i = 0; i < 7; ++i) walk.Rest();
+            for (int i = 1; i <= 7; ++i)
+            {
+                walk.Rest(changes: 1);
+                int due = Math.Max(0, atSix - i * 1440);
+                foreach (var viewer in new[] { a, b })
+                {
+                    var machine = Incubator(viewer);
+                    Require(machine == devices[viewer.id - 1] && machine.MinutesUntilReady == due &&
+                        !machine.readyForHarvest.Value && machine.heldObject.Value?.Stack == 1,
+                        $"overnight incubator {i} expected {due}, saw {machine.MinutesUntilReady}");
+                }
+            }
             walk.Go("Farm");
             walk.ApproachCoop(b);
             Require(!PoultryRoom(b).animals.Pairs.Any() && Incubator(b).heldObject.Value?.ItemId == "182",

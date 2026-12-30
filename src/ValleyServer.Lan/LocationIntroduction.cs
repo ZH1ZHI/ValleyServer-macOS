@@ -77,7 +77,7 @@ internal static partial class LobbyProtocol
         {
             w.Write((float)machine.Tile.X); w.Write((float)machine.Tile.Y);
             w.Write((byte)0);
-            WriteRoomItem(w, machine, snapshot.State.Calendar);
+            WriteRoomItem(w, machine, machine.Egg?.MinutesLeft(snapshot.State.Calendar) ?? 0);
         }
         foreach (var item in roomItems)
         {

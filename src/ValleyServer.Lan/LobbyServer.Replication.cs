@@ -303,6 +303,7 @@ internal sealed partial class LobbyServer
         }
         if (weather && !SendWeather(connection, session, actor.LocationId, date)) return;
         if ((weather || timeChanged) && !SyncResident(connection, session, actor.LocationId)) return;
+        if (timeChanged && !checkRanches && !SyncIncubatorTimers(connection, session.Farm, session.Date)) return;
         if (luck && !SendLuck(connection, session)) return;
         if (checkRanches || checkOrchard || checkObjects || checkChests || checkShipping || checkForage || checkMineDrops)
         {
@@ -399,7 +400,7 @@ internal sealed partial class LobbyServer
             foreach (var patch in snapshot.Grass) Grass.Remember(patch.Position, default, patch.Version, patch);
             RoomItems.Reset();
             foreach (var item in RanchItem.All(snapshot))
-                RoomItems.Remember(item.Key, default, 1, item);
+                RoomItems.Remember(item.Key, default, item.Revision(snapshot.State.Calendar), item);
             foreach (var animal in snapshot.Herd) Herd.Remember(animal.Id, default, animal.Version, animal);
             foreach (var house in snapshot.Ranches) Houses.Remember(house.Id, default, house.Version, house);
             reserved.Clear();

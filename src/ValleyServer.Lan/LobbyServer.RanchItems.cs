@@ -105,11 +105,25 @@ internal sealed partial class LobbyServer
         return PublishRanchItem(source, farm, previous.State, session.Date);
     }
 
-    private bool PublishRanchItem(NetConnection target, FarmSync farm, RanchItem item, Calendar date) =>
-        farm.Houses.TryGet(item.Home, out var house) &&
-        farm.RoomItems.Publish(farm.Clock, item.Key, 1, item, (_, tick, creation) =>
+    private bool PublishRanchItem(NetConnection target, FarmSync farm, RanchItem item, Calendar date)
+    {
+        if (!farm.Houses.TryGet(item.Home, out var house)) return false;
+        // Field 33 is an absolute value on introduction and a signed delta on updates.
+        long revision = item.Revision(date);
+        int? delta = farm.RoomItems.TryGet(item.Key, out var old) ? checked((int)(old.Revision - revision)) : null;
+        return farm.RoomItems.Publish(farm.Clock, item.Key, revision, item, (_, tick, creation) =>
             Send(target, LobbyProtocol.RanchItemEdit(new(new(tick, farm.Clock.Received ?? 0), item.Home,
-                house.Creation), item.Tile, creation, item, date)));
+                house.Creation), item.Tile, creation, item, item.Egg?.MinutesLeft(date) ?? 0, delta)));
+    }
+
+    private bool SyncIncubatorTimers(NetConnection target, FarmSync farm, Calendar date)
+    {
+        // Use the visible eggs, without a full map query on every ten-minute tick.
+        foreach (var (id, house) in farm.Houses.Entries)
+            if (house.State.Incubator != null && farm.RoomItems.TryGet((id, IncubatingEgg.Tile), out var machine) &&
+                machine.State.Egg != null && !PublishRanchItem(target, farm, machine.State, date)) return false;
+        return true;
+    }
 
     private bool SyncRanchItems(NetConnection target, FarmSync farm, EntryMapSnapshot maps)
     {
