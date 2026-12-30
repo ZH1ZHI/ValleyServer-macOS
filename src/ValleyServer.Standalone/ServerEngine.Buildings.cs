@@ -106,7 +106,7 @@ public sealed partial class ServerEngine
                 break;
             case UpgradeBuilding upgrade:
                 if (upgrade.ExpectedWalletVersion != _wallet.Version) return Reject(ErrorCode.StaleEntity);
-                if (b.Level >= (b.IsRanch ? 3 : 2)) return Reject(ErrorCode.CapacityExceeded);
+                if (b.Level >= b.MaxLevel) return Reject(ErrorCode.CapacityExceeded);
                 var cost = Ranch.Next(b.Kind, b.Level);
                 int price = cost?.Gold ?? b.Plan.Price * (b.Level + 1);
                 error = _wallet.Plan(id, CurrencyKind.Gold, -price, out wallet);

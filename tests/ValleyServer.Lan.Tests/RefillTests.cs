@@ -56,6 +56,45 @@ internal static class RefillTests
         await CheckCapacity(FarmToolTests.LegacyCan(fresh), 6);
     }
 
+    public static async Task Well()
+    {
+        var sample = RetailTests.Farm(3000);
+        var bag = RetailTests.Bag(sample);
+        var can = bag.Slots[3]!;
+        sample = RetailTests.WithBag(sample, bag with { ActiveSlot = 3, Slots = bag.Slots.SetItem(3,
+            can with { Instance = can.Instance! with { Charge = 0 } }).SetItem(1, new("stone", 75)) });
+        await using (var engine = await LobbySnapshot.OpenAsync(new Store(), sample))
+        {
+            await using var lan = new LanFixture(engine);
+            await lan.Join(1);
+            await RetailTests.Enter(lan, 1, "ScienceHouse", 8, 20);
+            Check((await RetailTests.Order(lan, 1, "!build well 60 40")).Contains("Construction started"), "no well order");
+            Check((await RetailTests.Order(lan, 1, "!ranch")).Contains("Well (60,40)"), "well missing from list");
+            Check((await RetailTests.Order(lan, 1, "!build coop 61 41")).Contains("blocked"), "well overlap");
+            Check((await RetailTests.Order(lan, 1, "!upgrade 60 40")).Contains("InvalidObject"), "well upgrade");
+            var paid = (await engine.InspectAsync()).World;
+            Check(paid.Entities!.Buildings.Single() is { Kind: BuildingKind.Well, Project.DaysLeft: 2 } &&
+                paid.Wallet.Balance(1) == 2000 && RetailTests.Bag(paid).Slots[0] == RetailTests.Bag(sample).Slots[0] &&
+                RetailTests.Bag(paid).Slots[1] == null, "well cost");
+        }
+        foreach (bool ready in new[] { false, true })
+        {
+            var well = new BuildingState(Guid.NewGuid(), BuildingKind.Well, new(60, 40), ready ? 1 : 0, 1,
+                ready ? null : new(sample.Calendar.DayId, 1000, 2));
+            var initial = sample with { Entities = sample.Entities! with { Buildings = [well] } };
+            await using var engine = await LobbySnapshot.OpenAsync(new Store(), initial);
+            await using var lan = new LanFixture(engine);
+            await lan.Join(1);
+            await RetailTests.Enter(lan, 1, "Farm", 61, 43);
+            lan.Send(1, Refill(100, 1));
+            await lan.Expect(1, 0, -2, true);
+            var current = (await engine.InspectAsync()).World;
+            Check(RetailTests.Bag(current).Slots[3]!.Instance!.Charge == (ready ? 40 : 0), "well construction gate");
+            InitialWorld.Validate(current);
+        }
+        Console.WriteLine("PASS well order, exact debit, occupied site and construction-gated native refill");
+    }
+
     private static async Task CheckTier(WorldSnapshot world, int tier)
     {
         var pack = RetailTests.Bag(world);

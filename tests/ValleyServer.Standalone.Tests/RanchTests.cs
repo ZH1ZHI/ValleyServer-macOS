@@ -42,6 +42,73 @@ internal static class RanchTests
         await e.DrainOutboundAsync(p);
     }
 
+    public static async Task Well()
+    {
+        var seed = Seed();
+        var store = new MemoryStore();
+        await using var e = await ServerEngine.CreateAsync(store, initialWorld: seed);
+        var p = await JoinFarm(e);
+        await Credit(e, 1000);
+        await Travel(e, p, "ScienceHouse", 8, 20);
+        await Stock(e, "stone", 74);
+        async Task<StartBuildingConstruction> Build()
+        {
+            var w = await Snapshot(e);
+            return new(p, BuildingKind.Well, new(10, 10), (await Actor(e, p)).MovementEpoch, w.Wallet.Version)
+                { ExpectedBackpackVersion = Backpack(w).Version, VisibleSlots = 12 };
+        }
+        var before = await Snapshot(e);
+        await RejectWith(e, await Build(), ErrorCode.InsufficientItems);
+        Require((await Snapshot(e)).Wallet == before.Wallet && Backpack(await Snapshot(e)) == Backpack(before),
+            "partial materials consumed");
+        await Stock(e, "stone", 75);
+        var order = await Build();
+        await Apply(e, order);
+        await RejectWith(e, order, ErrorCode.StaleEntity);
+        var purchased = await Snapshot(e);
+        var project = purchased.Entities!.Buildings.Single();
+        Require(project is { Level: 0, RoomId: null, Project.DaysLeft: 2 } && project.Site().Count() == 9 &&
+            purchased.Wallet.Balance(1) == 0 && !Backpack(purchased).Slots.Any(s => s?.DefinitionId == "stone") &&
+            Backpack(purchased).Slots[0]!.Quantity == 10, "well footprint, cost or duration");
+        await Grant(e, 2, "watering-can");
+        await Apply(e, new SelectActiveItem(p, 2, Backpack(await Snapshot(e)).Version));
+        await Travel(e, p, "Farm", 11, 13);
+        async Task<RefillTool> Fill(int x, int y)
+        {
+            var actor = await Actor(e, p);
+            return new(p, new(x, y), Backpack(await Snapshot(e)).Version, actor.PowerVersion, actor.MovementEpoch);
+        }
+        await RejectWith(e, await Fill(11, 12), ErrorCode.InvalidWaterSource);
+        await Dawn(e, p, 2);
+        await Travel(e, p, "Farm", 11, 13);
+        var state = await Snapshot(e);
+        var house = state.Entities!.Buildings.Single();
+        Require(house is { Level: 1, RoomId: null, Project: null, Capacity: 0 } &&
+            state.Locations.All(location => location.BuildingId != house.Id), "well created an interior");
+        var epoch = (await Actor(e, p)).MovementEpoch;
+        await RejectWith(e, new UpgradeBuilding(p, house.Id, house.Version, epoch, state.Wallet.Version), ErrorCode.CapacityExceeded);
+        await RejectWith(e, new SetAnimalDoor(p, house.Id, house.Version, epoch, true), ErrorCode.InvalidObject);
+        await RejectWith(e, await Fill(11, 10), ErrorCode.OutOfReach);
+        await RejectWith(e, await Fill(11, 14), ErrorCode.InvalidWaterSource);
+        var action = await Fill(11, 12);
+        Require((await e.ExecuteAsync(action)).Kind == ResultKind.NoChange, "completed well rejected a full can");
+        await Apply(e, new UseTool(p, new(11, 14), Backpack(state).Version, state.Players.Single(v => v.Id == 1).Vitals!.Version,
+            (await Actor(e, p)).PowerVersion, epoch));
+        action = await Fill(10, 12);
+        await Apply(e, action);
+        await RejectWith(e, action, ErrorCode.StaleInventory);
+        Require(Backpack(await Snapshot(e)).Slots[2]!.Instance!.Charge == 6, "well did not refill the existing can");
+        action = await Fill(11, 12);
+        await Apply(e, new MoveBuilding(p, house.Id, house.Version, epoch, new(18, 10)));
+        await RejectWith(e, action, ErrorCode.InvalidWaterSource);
+        await Travel(e, p, "Farm", 19, 13);
+        Require((await e.ExecuteAsync(await Fill(19, 12))).Kind == ResultKind.NoChange, "new well position not usable");
+        await Apply(e, new DemolishBuilding(p, house.Id, house.Version + 1, (await Actor(e, p)).MovementEpoch));
+        await RejectWith(e, await Fill(19, 12), ErrorCode.InvalidWaterSource);
+        InitialWorld.Validate(await Snapshot(e));
+        Invalid(state with { Entities = state.Entities with { Buildings = [house with { Level = 2 }] } });
+    }
+
     public static async Task Construction()
     {
         foreach (var (kind, costs) in new[]

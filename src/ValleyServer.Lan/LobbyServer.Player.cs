@@ -64,11 +64,11 @@ internal sealed partial class LobbyServer
             (delta.Slot == null || delta.Slot == can) && can < pack.Slots.Length &&
             pack.Slots[can] is { DefinitionId: "watering-can", Instance: { UpgradeLevel: var tier } } &&
             delta.RefillCapacity == SmithUpgrade.CanCapacity(tier) &&
-            actor.LocationId is "Farm" or "Greenhouse" && session.Destinations[actor.LocationId].WaterSource is { } water)
+            actor.LocationId is "Farm" or "Greenhouse")
         {
             // RefillTool validates the server position, selected tool and bag version.
             // An old farm may still have a six-use can. The engine decides how much it holds.
-            await engine.ExecuteAsync(new RefillTool(session.Id, water, pack.Version, actor.PowerVersion, actor.MovementEpoch));
+            await engine.RefillNearbyAsync(session.Id, pack.Version, actor.PowerVersion, actor.MovementEpoch);
         }
     }
 

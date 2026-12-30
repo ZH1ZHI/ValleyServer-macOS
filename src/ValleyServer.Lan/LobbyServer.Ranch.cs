@@ -16,9 +16,10 @@ internal sealed partial class LobbyServer
         if (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId) is not { } maps) return true;
         if (verb == "!ranch" && args.Length == 1)
         {
-            if (maps.Ranches.Length == 0) return Reply("Visit the carpenter. !build coop X Y or !build barn X Y");
+            if (maps.Ranches.Length == 0) return Reply("Visit the carpenter. !build coop X Y · !build barn X Y · !build well X Y");
             foreach (var house in maps.Ranches)
-                Reply($"{house.Kind} ({house.Origin.X},{house.Origin.Y}) level {house.Level}, capacity {house.Capacity}" +
+                Reply($"{house.Kind} ({house.Origin.X},{house.Origin.Y})" +
+                    (house.IsRanch ? $" level {house.Level}, capacity {house.Capacity}" : house.SuppliesWater ? " · ready / 可取水" : "") +
                     (house.Project is { } p ? $", ready in {p.DaysLeft} night(s)" : ""));
             return true;
         }
@@ -28,10 +29,16 @@ internal sealed partial class LobbyServer
             return Reply("Finish your current transaction first.");
         if (verb == "!ranch") return Reply(await EditRanchAsync(session, actor, maps, args));
         if (args.Length != (verb == "!build" ? 4 : 3) || !Number(args[^2], out int x) || !Number(args[^1], out int y))
-            return Reply("Use !build coop X Y, !build barn X Y or !upgrade X Y at the carpenter.");
+            return Reply("Use !build coop X Y, !build barn X Y, !build well X Y or !upgrade X Y at the carpenter.");
         var origin = new Position(x, y);
-        if (verb == "!build" && args[1] is not ("coop" or "barn")) return Reply("Choose coop or barn.");
-        BuildingKind? kind = verb != "!build" ? null : args[1] == "coop" ? BuildingKind.Coop : BuildingKind.LivestockBarn;
+        BuildingKind? kind = verb == "!build" ? args[1] switch
+        {
+            "coop" => BuildingKind.Coop,
+            "barn" => BuildingKind.LivestockBarn,
+            "well" => BuildingKind.Well,
+            _ => null
+        } : null;
+        if (verb == "!build" && kind == null) return Reply("Choose coop, barn or well.");
         var result = await OrderConstructionAsync(session, actor, maps, owner, origin, kind);
         if (result.Error == ErrorCode.PositionBlocked) return Reply("That site is blocked.");
         if (result.Error == ErrorCode.InvalidLocation) return Reply("No building there. Use !ranch for coordinates.");
@@ -108,6 +115,7 @@ internal sealed partial class LobbyServer
         {
             var house = maps.Ranches.FirstOrDefault(b => b.Origin == origin);
             if (house == null) return new(ResultKind.Rejected, ErrorCode.InvalidLocation);
+            if (!house.IsRanch) return new(ResultKind.Rejected, ErrorCode.InvalidObject);
             order = new UpgradeBuilding(session.Id, house.Id, house.Version, actor.MovementEpoch, maps.WalletVersion)
                 { ExpectedBackpackVersion = owner.Backpack.Version, VisibleSlots = slots };
         }

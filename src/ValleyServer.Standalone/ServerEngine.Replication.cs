@@ -165,7 +165,7 @@ public sealed partial class ServerEngine
             Grass = _resources.Values.Where(n => n.LocationId == "Farm" && n.Kind == ResourceNodeKind.Grass &&
                     _options.InPasture(n.Position))
                 .OrderBy(n => n.Position.Y).ThenBy(n => n.Position.X).ToImmutableArray(),
-            Ranches = _buildings.Values.Where(b => b.IsRanch).OrderBy(b => b.Id).ToImmutableArray(),
+            Ranches = _buildings.Values.Where(b => b.IsRanch || b.Kind == BuildingKind.Well).OrderBy(b => b.Id).ToImmutableArray(),
             Members = _players.Values.OrderBy(p => p.Id).Select(p => new FarmMember(p.Id, p.Name, p.HomeLocationId))
                 .ToImmutableArray(),
             Shipping = _wallet.Mode == WalletMode.Shared ? _shipping : _shipping.ForOwner(playerId),

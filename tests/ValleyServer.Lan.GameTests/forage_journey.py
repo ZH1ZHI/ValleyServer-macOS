@@ -46,7 +46,8 @@ ROD = {"rod-shop", "rod-confirm", "rod-catch", "catch-confirm", "catch-stack", "
 RANCH = {"ranch-shop", "ranch-confirm"}
 RACE = {"race-start", "race-confirm", "race-refresh", "race-return"}
 COOP = {"coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm"}
-CASES = ({"spring", "spring-resume", "capital-confirm"} | COOP | MINERALS | CART | LAKE | ROD | RANCH | RACE |
+WELL = {"well-build", "well-ready", "well-confirm"}
+CASES = ({"spring", "spring-resume", "capital-confirm"} | COOP | WELL | MINERALS | CART | LAKE | ROD | RANCH | RACE |
          STORY | SEASONS | SALES | TRAVEL | PANTRY | CROPS | CRAFTS)
 
 
@@ -188,7 +189,8 @@ def exercise(output, scope, run_pair, resume=None, build=None):
                    ferry=state["FerryReady"], passengers=state["BoatPassengers"],
                    locations=[p["ResumeLocationId"] for p in world["Players"]],
                    positions=[[p["ResumePosition"]["X"], p["ResumePosition"]["Y"]] for p in world["Players"]],
-                   receipts=re.findall(r"^(?:BIN|SHIPPED|VAULT|BUS|PURCHASE|PLANT|HARVEST|CATCH|CART|COUNTER|CHECKOUT|NOTE|MENU|EVENT|"
+                   receipts=re.findall(r"^(?:BIN|SHIPPED|VAULT|BUS|PURCHASE|CARPENTER|CHECK well refill|CHECK wet soil,|"
+                                       r"PLANT|HARVEST|CATCH|CART|COUNTER|CHECKOUT|NOTE|MENU|EVENT|"
                                        r"RACE|DOCK|PROMPT|ANSWER|FERRY|REMAINING|CHECK player \d+ (?:donated|collected)) .*",
                                        client, re.M),
                    flows=len(world["ItemFlows"]), flags=sorted(world["TeamFlags"]))
@@ -222,7 +224,7 @@ def exercise(output, scope, run_pair, resume=None, build=None):
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
-    if scope == "coop":
+    if scope in ("coop", "well"):
         stage_pair("spring-market")
         stage_pair("ranch-funds")
         stage_pair("income", 0, days=25)
@@ -230,13 +232,16 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         check(earned["Calendar"]["DayId"] == 50 and earned["Wallet"]["Gold"] == {"0": 10290},
               "Expected 49 days of shared spring and summer sales")
         prior = earned
-        for phase in ("coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care"):
+        phases = ("well-build", "well-ready") if scope == "well" else ("coop-build", "coop-ready", "coop-stock", "coop-care")
+        for phase in ("coop-store", *phases):
             current = stage_pair(phase)
             count = len(prior["ItemFlows"])
             check(current["Restoration"] == prior["Restoration"] and current["ItemFlows"][:count] == prior["ItemFlows"],
                   "Ranch changed earlier progress")
             added = current["ItemFlows"][count:]
-            if phase == "coop-build":
+            if phase == "well-build":
+                check_well_cost(added, current["Entities"]["Buildings"][0]["Id"])
+            elif phase == "coop-build":
                 check_coop_cost(added, current["Entities"]["Buildings"][0]["Id"])
             elif phase == "coop-stock":
                 check(len(added) == 1 and added[0]["Item"]["DefinitionId"] == "cc-178" and
@@ -248,6 +253,10 @@ def exercise(output, scope, run_pair, resume=None, build=None):
             else:
                 check(not added, "Unexpected charge or item during storage or construction")
             prior = current
+        if scope == "well":
+            rejoin("well-confirm", prior)
+            print(f"PASS ordinary well, partial stone debit, two nights across restart and 7790g. Evidence {report}", flush=True)
+            return
         rejoin("coop-confirm", prior)
         print(f"PASS ordinary coop, three feeds by player 2, one egg shipped by player 1 and 390g after restart. Evidence {report}", flush=True)
         return
@@ -506,6 +515,18 @@ def validate_garden(case, world):
               "Unexpected additional bundle credit")
 
 
+def check_well_cost(flows, building):
+    check(len(flows) == 2 and all(f["Item"]["DefinitionId"] == "stone" and f["Item"]["Quantity"] == 75 and
+                                 f["Change"]["InventoryId"] == "player:1" for f in flows),
+          "Expected one stone purchase and one building payment")
+    buy, paid = flows
+    check(buy["Kind"] == 0 and buy["Retail"]["UnitPrice"] == 20 and
+          buy["Change"]["Slot"] == paid["Change"]["Slot"] and
+          (buy["Change"]["After"] or {}).get("Quantity") == 80 and
+          paid["Kind"] == 1 and paid["RuleReference"] == f"build:{building.replace('-', '')}:1" and
+          (paid["Change"]["After"] or {}).get("Quantity") == 5, "Incorrect well cost or remaining stone")
+
+
 def check_coop_cost(flows, building):
     # Five stones were in the first player's starting inventory. Both
     # purchases and construction span six backpack slots.
@@ -565,6 +586,26 @@ def validate_coop(case, world):
 
 def validate(case, world, days):
     entities = world["Entities"]
+    if case in WELL:
+        pending = case == "well-build"
+        well, = entities["Buildings"]
+        bags = {b["Id"]: b["Slots"] for b in entities["Inventories"]}
+        check(world["Calendar"]["DayId"] == (51 if pending else 52) and
+              world["Wallet"]["Gold"] == {"0": 7790} and world["Wallet"]["Version"] == 6 and
+              len(world["Players"]) == 2 and not entities["Animals"] and
+              all(p["ResumeLocationId"] == ("Cabin" if pending else "Farm") for p in world["Players"]) and
+              well["Kind"] == 6 and well["RoomId"] is None and (well["Origin"]["X"], well["Origin"]["Y"]) == (60, 40) and
+              (well["Level"] == 0 and well["Project"]["DaysLeft"] == 1 if pending
+               else well["Level"] == 1 and well["Project"] is None) and
+              all(sum(i["Quantity"] for i in bags[f"player:{n}"] if i and i["DefinitionId"] == "stone") == 5
+                  for n in (1, 2)) and bags["player:2"][3]["Instance"]["Charge"] == 40,
+              "Ordinary well day, cost, site, retained stone or water charge")
+        if not pending:
+            soil = entities["Soil"]
+            check(len(soil) == 2 and all(t["IsWet"] for t in soil) and
+                  {(t["Position"]["X"], t["Position"]["Y"]) for t in soil} == {(60, 18), (61, 18)},
+                  "Expected two wet tiles by the field after the well opened")
+        return
     if case in COOP:
         return validate_coop(case, world)
     if case in CRAFTS:

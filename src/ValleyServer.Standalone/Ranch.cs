@@ -10,6 +10,7 @@ public static partial class Ranch
         [new(4000, 300, 100, 3), new(10000, 400, 150, 2), new(20000, 500, 200, 2)];
     private static readonly ImmutableArray<RanchCost> Barns =
         [new(6000, 350, 150, 3), new(12000, 450, 200, 2), new(25000, 550, 300, 2)];
+    private static readonly RanchCost Well = new(BuildingPlan.For(BuildingKind.Well).Price, 0, 75, 2);
 
     public static bool IsRoom(string id) => id.Length == 37 && id.StartsWith("room-", StringComparison.Ordinal) &&
         Guid.TryParseExact(id.AsSpan(5), "N", out var room) && room != Guid.Empty && id == $"room-{room:N}";
@@ -22,6 +23,7 @@ public static partial class Ranch
     {
         BuildingKind.Coop => Coops[level],
         BuildingKind.LivestockBarn => Barns[level],
+        BuildingKind.Well when level == 0 => Well,
         _ => null
     };
 

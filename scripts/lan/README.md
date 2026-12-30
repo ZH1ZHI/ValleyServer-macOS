@@ -48,7 +48,7 @@
 
 1. 完整解压到可写目录。双击「启动独立服.command」或在终端运行 `./start.sh`。本地构建未经 Apple 公证。
 2. 看到 `UDP 127.0.0.1:24642` 后，在游戏中选择「合作 → 加入局域网游戏」，输入 `127.0.0.1`。默认只接受本机回环连接，新档默认提供四个角色。
-3. 新角色出生在农场东北区域。新档的基础水壶装满时可浇 40 格。在东侧池塘 (71, 28) 北岸补水。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
+3. 新角色出生在农场东北区域。新档的基础水壶装满时可浇 40 格。在东侧池塘 (71, 28) 北岸或已完工的水井旁补水。水井需 3×3 空地、1,000g 和 75 个石头，在罗宾柜台选水井蓝图或输入 `!build well X Y`，过两晚即可使用。出货箱在 (64, 18) 和 (65, 18)。小屋门口在 (42, 23)，每人有一张床。正常过夜需要所有在线玩家确认睡眠。凌晨两点会强制结算。
 4. 窗口中按 Ctrl+C 停服，看到 `Shutdown saved revision` 后再移动或备份文件。默认存档位于解压目录的 `lan-data`。升级前应停服并单独备份整个目录。
 
 任务日志显示进行中的个人任务和团队订单。队友寄来的物资次日到达，站在共享小屋旁 (44, 23) 面朝上方点击邮箱即可收取。背包满了可稍后再领。
@@ -116,7 +116,7 @@ New farms default to four playable slots. Use `./start.sh --new-players 8 --data
 
 The journal shows active personal and team tasks. To collect next-day supplies, stand at (44, 23) beside the cabin, face north and use the mailbox. If your bag is full, make space and try again.
 
-New farmers start with a full 40-charge watering can. Refill it on the north bank of the eastern pond at (71, 28). Use `!scythe` on the farm to claim a basic scythe once. Try `!smith 4` for a free quote on the tool in slot 4. Choose **Upgrade Tools** at the blacksmith to hand over your hoe or watering can. Return two nights later and use the counter or `!smith take`. See the [tool guide](../../docs/p1-gameplay.md#en) for prices and charged actions.
+New farmers start with a full 40-charge watering can. Refill it on the north bank of the eastern pond at (71, 28) or at a completed well. For a well, bring 1,000g and 75 stone to Robin, then choose the blueprint or type `!build well X Y`. Allow a 3×3 site and two nights. Use `!scythe` on the farm to claim a basic scythe once. Try `!smith 4` for a free quote on the tool in slot 4. Choose **Upgrade Tools** at the blacksmith to hand over your hoe or watering can. Return two nights later and use the counter or `!smith take`. See the [tool guide](../../docs/p1-gameplay.md#en) for prices and charged actions.
 
 Older farms retain their can capacity on startup, roster expansion and `--extend-maps`. After backing up, use `--extend-farm` on a copy to raise the old base capacity from 6 to 40. The remaining water stays the same until you refill.
 

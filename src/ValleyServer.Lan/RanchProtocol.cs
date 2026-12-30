@@ -55,8 +55,12 @@ internal static partial class LobbyProtocol
         });
     }, HostId);
 
+    // The vanilla Well carries this default on the wire. It has no animal stalls.
+    internal const int WellOccupantsField = 20;
+
     internal static string HouseName(BuildingKind kind, int level) =>
-        (level switch { 2 => "Big ", 3 => "Deluxe ", _ => "" }) + (kind == BuildingKind.Coop ? "Coop" : "Barn");
+        kind == BuildingKind.Well ? "Well" :
+            (level switch { 2 => "Big ", 3 => "Deluxe ", _ => "" }) + (kind == BuildingKind.Coop ? "Coop" : "Barn");
 
     private static void WriteRanch(BinaryWriter w, EntryMapSnapshot snapshot, BuildingState house)
     {
@@ -71,12 +75,13 @@ internal static partial class LobbyProtocol
         w.Write(false); // no separate interior
         w.Write((int)house.Origin.X); w.Write((int)house.Origin.Y);
         w.Write(house.Plan.Width); w.Write(house.Plan.Height);
-        w.Write(house.Capacity); w.Write(0);
+        bool well = house.Kind == BuildingKind.Well;
+        w.Write(well ? WellOccupantsField : house.Capacity); w.Write(0);
         w.Write(house.Level == 0 ? house.Project!.DaysLeft : 0);
         w.Write(house.Level > 0 ? house.Project?.DaysLeft ?? 0 : 0);
         Text(w, HouseName(house.Kind, house.Level));
-        w.Write(1); w.Write(house.Plan.Height - 1);
-        w.Write((int)(Ranch.AnimalExit(house).X - house.Origin.X)); w.Write(house.Plan.Height - 1);
+        w.Write(well ? -1 : 1); w.Write(well ? -1 : house.Plan.Height - 1);
+        w.Write(well ? -1 : (int)(Ranch.AnimalExit(house).X - house.Origin.X)); w.Write(well ? -1 : house.Plan.Height - 1);
         w.Write(false); w.Write(true); w.Write(house.AnimalDoorOpen); // magical, fade, animal door
         w.Write(0L); w.Write(0);
         WriteBuildingDecor(w);

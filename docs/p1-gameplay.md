@@ -29,7 +29,7 @@
 
 ### 1. 种植和树木
 
-- 新档每人有一把装满 40 份水的基础水壶。在农场东侧池塘 (71, 28) 的北岸补水，温室内也可在 (10, 7) 附近补水。普通浇水每格消耗一份。
+- 新档每人有一把装满 40 份水的基础水壶。在农场东侧池塘 (71, 28) 的北岸补水，温室内可在 (10, 7) 附近补水，也可在农场使用已完工的水井。普通浇水每格消耗一份。
 - 春季开垦、播种、浇水。新档防风草需要四个生长日，青豆需要十个，之后每三天再收。小麦、甘蓝、未碾米和种植的纤维可直接挥镰收割，也可站在作物旁输入 `!harvest X Y`。再生作物每轮重新计算施肥天数。
 - 50 种播种配置包含季节作物、四季野种、特殊种子和 1.6 新增种子。杂货店按季节与年份供货。另有沙漠绿洲、春 13 日镇上摊位、春夏旅行货车、姜岛兑换和 [采集点](#reference)。远古种子可由种子生产器低概率产出，咖啡豆可由灰尘精灵掉落。齐豆有种植数据，尚未开放获取它的任务。每次播种野种时，服务端从对应季节的采集物中选定产物，重登后保持不变。
 - 在杂货店买树苗，例如 `!buy 633 1` 买苹果树。用手中树苗在农场种下，周围八格保持空旷，两棵果树中心至少沿一个方向相隔三格。正常生长 28 晚后按季结果，最多挂三枚，摇树收取。支持樱桃、杏、橙、桃、石榴、苹果、香蕉和芒果。
@@ -56,11 +56,13 @@
 
 ### 2. 建造和照料
 
-**可在木匠柜台新建和升级鸡舍、畜棚。** 以下示例使用左上角为 (60, 40) 的空地。
+**在木匠柜台建造水井，或新建和升级鸡舍、畜棚。** 以下示例使用左上角为 (60, 40) 的空地。
 
 1. 除周二外，09:00 至 17:00 前到木匠店 (8, 19)。在罗宾的商店菜单买齐木材和石头。每格最多 99 个，服务端会把大额订单分到多格。背包放不下整笔订单时不扣款。也可用 `!buy 388 10` 或 `!buy 390 10`。
-2. 在柜台选择「建造农场建筑」，切换到鸡舍或畜棚蓝图并在农场预览中选址。升级时选择对应的大型或豪华蓝图，再点原建筑。当前仅支持这两类建筑的三个等级。服务端核对费用、材料和位置后才下单。可以用 `!ranch` 确认工期。也可在柜台使用 `!build coop 60 40`、`!build barn 60 40` 或 `!upgrade 60 40`。
-3. 完工后，周三至周日 09:00 至 16:00 前到牧场 (12, 15)。选择购买动物，在农场预览中点有空位的鸡舍或畜棚，填入本场未用的名字，再确认。名字最多 24 个字符，可用中文、字母、数字、空格和常用连接符。买鸡和牛时毛色由客户端决定。用 `!animals` 在舍内确认登记结果，也可在牧场柜台用 `!animal chicken 60 40` 买白鸡。在玛妮的物资菜单买干草（50g）、奶桶或剪刀（各 1,000g）。两种工具每人每天各限购一件，重登不重置。也可用 `!buy 178 5`、`!buy pail 1`、`!buy shears 1`。
+2. 在柜台选择「建造农场建筑」，切换到水井、鸡舍或畜棚蓝图并在农场预览中选址。升级时选择对应的大型或豪华蓝图，再点原建筑。只有鸡舍和畜棚可以升级。服务端核对费用、材料和位置后才下单。可以用 `!ranch` 确认工期。也可在柜台使用 `!build coop 60 40`、`!build barn 60 40` 或 `!upgrade 60 40`。
+3. 鸡舍或畜棚完工后，周三至周日 09:00 至 16:00 前到牧场 (12, 15)。选择购买动物，在农场预览中点有空位的鸡舍或畜棚，填入本场未用的名字，再确认。名字最多 24 个字符，可用中文、字母、数字、空格和常用连接符。买鸡和牛时毛色由客户端决定。用 `!animals` 在舍内确认登记结果，也可在牧场柜台用 `!animal chicken 60 40` 买白鸡。在玛妮的物资菜单买干草（50g）、奶桶或剪刀（各 1,000g）。两种工具每人每天各限购一件，重登不重置。也可用 `!buy 178 5`、`!buy pail 1`、`!buy shears 1`。
+
+**水井**　留出 3×3 格空地，准备 1,000g 和 75 个石头。可用上面的蓝图或在柜台输入 `!build well 60 40`，两种方式选一种即可。过两晚后，任何玩家都能站到井边，选中水壶，朝井使用工具补满。施工期间无法取水。搬迁后只能在新井址取水，拆除后该水源消失。
 
 **搬迁和拆除**　用 `!ranch` 查看建筑左上角坐标，站到建筑旁，在公共聊天输入 `!ranch move 60 40 59 40` 可把建筑向左移一格。室内的动物、未拾的蛋和食槽随建筑一起保留。施工中、有人在屋里、动物尚在室外或目标地块被占用时不能搬迁。
 
@@ -122,6 +124,8 @@
 | 岛上物资 / Island supplies | (24, 27) dragon tooth · (18, 27) mussel · (19, 29) bone fragment · (22, 29) magma cap |
 
 ### 牧场 / Ranch
+
+水井 / Well · 3×3 · 1,000g + 75 石 / stone · 2 晚 / nights · `!build well X Y`
 
 | 建筑 / Building | 普通 / Basic | 大型 / Big | 豪华 / Deluxe |
 | --- | --- | --- | --- |
@@ -193,7 +197,7 @@ Stand near the target or the open shop counter. Finish inventory or shop transac
 
 ### 1. Crops, fruit and tappers
 
-- Each player on a new farm starts with a full 40-use watering can. Refill on the north bank of the eastern pond at (71, 28), or by the water at (10, 7) inside the greenhouse. Regular watering uses one unit per tile.
+- Each player on a new farm starts with a full 40-use watering can. Refill at a completed farm well, on the north bank of the eastern pond at (71, 28) or by the water at (10, 7) in the greenhouse. Regular watering uses one unit per tile.
 - Till, plant and water in spring. A new farm needs four growing days for parsnips and ten for beans, then three per bean regrowth. Use the scythe on wheat, kale, unmilled rice and planted fiber. You can also stand next to a crop and enter `!harvest X Y`. Fertilizer coverage starts over for each regrowth cycle.
 - The 50 planting profiles include wild seeds, specialist crops and the four seasonal additions from 1.6. Shop availability depends on the season and year. Other sources include the Oasis, the spring 13 stall, the traveling cart, island trades and ground pickups. The seed maker can occasionally produce an ancient seed. Dust sprites can drop coffee beans. Qi beans have planting data but no quest source yet. The host chooses a seasonal forage item when you sow each wild seed. Reconnecting preserves that choice.
 - Buy a sapling at the general store, for example `!buy 633 1` for apple. Plant on the farm and leave the eight surrounding tiles clear. Space fruit trees at least three tiles apart on one axis. After 28 unobstructed nights, trees bear fruit in season and hold up to three fruit each. Shake to collect. Cherry, apricot, orange, peach, pomegranate, apple, banana and mango are supported.
@@ -220,11 +224,13 @@ The server receives changed tiles. If any extend beyond ordinary reach, all must
 
 ### 2. Buildings and animals
 
-**Build and upgrade coops and barns at the carpenter’s counter.** The example uses a clear site with its upper-left corner at (60, 40).
+**Build wells or build and upgrade coops and barns at the carpenter’s counter.** The example uses a clear site with its upper-left corner at (60, 40).
 
 1. Visit Robin at (8, 19) from 09:00 until 17:00, except Tuesdays. Buy wood and stone from the shop menu. The host splits large orders into stacks of up to 99 and declines the whole order without charging if it will not fit. Chat alternatives include `!buy 388 10` and `!buy 390 10`.
-2. Choose **Construct Farm Buildings**, select a coop or barn and pick a clear site on the farm preview. To upgrade, choose the matching Big or Deluxe blueprint and click the existing building. Only these two building types and their three tiers are supported. The host checks the price, materials and site before accepting the order. Use `!ranch` to check progress. The counter also accepts `!build coop 60 40`, `!build barn 60 40` and `!upgrade 60 40`.
-3. Once construction finishes, visit Marnie at (12, 15) Wednesday through Sunday from 09:00 until 16:00. Select **Purchase Animals**, choose a suitable building with space, then enter a unique name. Names can contain up to 24 characters, including Chinese characters, letters, numbers, spaces and common separators. The client selects the color of chickens and cows. Use `!animals` inside the building to check the roster. The ranch counter also accepts `!animal chicken 60 40` for a white chicken. Open Supplies for hay (50g), a Milk Pail or Shears (1,000g each). Each player can buy one of each tool per day. Reconnecting preserves that limit. The commands `!buy 178 5`, `!buy pail 1` and `!buy shears 1` also work.
+2. Choose **Construct Farm Buildings**, select a well, coop or barn and pick a clear site on the farm preview. To upgrade, choose the matching Big or Deluxe blueprint and click the existing building. Only coops and barns can be upgraded. The host checks the price, materials and site before accepting the order. Use `!ranch` to check progress. The counter also accepts `!build coop 60 40`, `!build barn 60 40` and `!upgrade 60 40`.
+3. Once the coop or barn is complete, visit Marnie at (12, 15) Wednesday through Sunday from 09:00 until 16:00. Select **Purchase Animals**, choose a suitable building with space, then enter a unique name. Names can contain up to 24 characters, including Chinese characters, letters, numbers, spaces and common separators. The client selects the color of chickens and cows. Use `!animals` inside the building to check the roster. The ranch counter also accepts `!animal chicken 60 40` for a white chicken. Open Supplies for hay (50g), a Milk Pail or Shears (1,000g each). Each player can buy one of each tool per day. Reconnecting preserves that limit. The commands `!buy 178 5`, `!buy pail 1` and `!buy shears 1` also work.
+
+**Well.** Reserve a clear 3×3 site and bring 1,000g and 75 stone. Order through the blueprint or enter `!build well 60 40` at the counter. Wait two nights for construction to finish. Any player can then stand beside the well and use a watering can on it to refill. Moving the well moves the water source. Demolition removes it.
 
 **Move or remove a building.** Read its top-left coordinates with `!ranch` and stand beside it. In public chat, `!ranch move 60 40 59 40` moves the building one tile left. Indoor animals, uncollected eggs and trough contents move with it. Wait until construction has finished, all players are out, the animals have returned and the destination is clear.
 

@@ -10,6 +10,8 @@ The Alpha 1 archive predates this change. Enemies follow connected steps within 
 
 Server collisions and client hurt cues share reach and cooldown checks. A hit costs 1–6 HP. On depletion only the injured player returns to bed at 1 HP. The current wallet pays 10% rounded down, capped at 100g. Items and the day are unchanged. Use `!me` for server health. The local HUD and animation still need a graphical playtest.
 
+<!-- end-packaged-guide -->
+
 ### 本机复验 / Local regression
 
 ```sh

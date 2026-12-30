@@ -210,6 +210,25 @@ class EvidenceTests(unittest.TestCase):
 
 
 class CoopEvidenceTests(unittest.TestCase):
+    def test_well_keeps_the_starting_stone_after_paying_from_a_partial_stack(self):
+        from forage_journey import check_well_cost
+
+        flows = [dict(Kind=0, Item=dict(DefinitionId="stone", Quantity=75), Retail=dict(UnitPrice=20),
+                      Change=dict(InventoryId="player:1", Slot=1, After=dict(Quantity=80))),
+                 dict(Kind=1, Item=dict(DefinitionId="stone", Quantity=75), RuleReference="build:abcd:1",
+                      Change=dict(InventoryId="player:1", Slot=1, After=dict(Quantity=5)))]
+        check_well_cost(flows, "ab-cd")
+        for index, key, value in [(0, "Retail", dict(UnitPrice=10)), (1, "RuleReference", "build:abcd:2"),
+                                  (1, "Item", dict(DefinitionId="stone", Quantity=74)),
+                                  (1, "Change", dict(InventoryId="player:2", Slot=1, After=dict(Quantity=5))),
+                                  (1, "Change", dict(InventoryId="player:1", Slot=1, After=None))]:
+            changed = deepcopy(flows)
+            changed[index][key] = value
+            with self.subTest(changed=changed), self.assertRaises(RuntimeError):
+                check_well_cost(changed, "ab-cd")
+        with self.assertRaises(RuntimeError):
+            check_well_cost(flows + flows, "ab-cd")
+
     def test_hatchling_has_no_production_date_and_daily_care_resets(self):
         from forage_journey import validate_coop
 

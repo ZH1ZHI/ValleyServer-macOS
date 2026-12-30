@@ -121,7 +121,9 @@ internal sealed partial class LobbyServer
             else if (stack.DefinitionId == "stone") stone += stack.Quantity - left;
             else return null;
         }
-        return wood > 0 && stone > 0 ? (wood, stone) : null;
+        // A well uses only stone. The assembled order must still match the exact recipe.
+        return stone > 0 && (wood > 0 || stone == Ranch.Next(BuildingKind.Well, 0)?.Stone)
+            ? (wood, stone) : null;
     }
 
     private async Task<bool> ApplyBuildItemsAsync(PeerSession session, OnlinePlayer actor, FarmerDelta delta)

@@ -85,6 +85,22 @@ public sealed partial class ServerEngine
         return changed;
     }
 
+    // Vanilla predicts a full can without identifying the source tile. Resolve
+    // it against the live farm, including wells moved since the previous tick.
+    public Task<CommandResult> RefillNearbyAsync(Guid session, long bagVersion, long powerVersion, long epoch) =>
+        InvokeAsync(() =>
+        {
+            if (!TryPlayer(session, out var actor)) return Reject(ErrorCode.InvalidSession);
+            if (_locations[actor.LocationId].WaterSource is { } water && CanReachPosition(actor, water))
+                return Dispatch(new RefillTool(session, water, bagVersion, powerVersion, epoch));
+            if (actor.LocationId == "Farm")
+                foreach (var well in _buildings.Values.Where(b => b.SuppliesWater))
+                    foreach (var tile in well.Site())
+                        if (CanReachPosition(actor, tile))
+                            return Dispatch(new RefillTool(session, tile, bagVersion, powerVersion, epoch));
+            return Reject(ErrorCode.InvalidWaterSource);
+        });
+
     private CommandResult Refill(RefillTool command)
     {
         var error = CheckTool(command.SessionId, command.ExpectedBackpackVersion, command.ExpectedPowerVersion,
@@ -95,7 +111,9 @@ public sealed partial class ServerEngine
         if (online.Power is not null) return Reject(ErrorCode.InvalidPhase);
         var targetError = CheckTargetTile(online, command.Source);
         if (targetError != ErrorCode.None) return Reject(targetError);
-        if (_locations[online.LocationId].WaterSource != command.Source) return Reject(ErrorCode.InvalidWaterSource);
+        if (_locations[online.LocationId].WaterSource != command.Source &&
+            !(online.LocationId == "Farm" && _buildings.Values.Any(b => b.SuppliesWater && b.Site().Contains(command.Source))))
+            return Reject(ErrorCode.InvalidWaterSource);
         if (tool.Instance!.Charge == capacity) return NoChange();
         if (bag.Version == long.MaxValue || _revision == long.MaxValue) return Reject(ErrorCode.InvalidPhase);
 
