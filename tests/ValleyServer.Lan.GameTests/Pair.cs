@@ -260,6 +260,7 @@ internal sealed partial class Pair : IDisposable
             "ranch-supplies-dawn" => RanchSuppliesDawn,
             "barn-tools" => BarnTools,
             "barn-tools-resume" => BarnToolsResume,
+            "layout" or "layout-resume" => (p, a, b) => RanchLayout(p, a, b, scenario == "layout-resume"),
             "ranch" => Ranch,
             "pasture" => Pasture,
             "scythe" => Scythe,

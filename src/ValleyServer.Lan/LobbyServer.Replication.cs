@@ -37,6 +37,7 @@ internal sealed partial class LobbyServer
         public LivestockOrder? Livestock { get; set; }
         public SmithOrder? Smith { get; set; }
         public BuildOrder? Construction { get; set; }
+        public Demolition? PendingRemoval { get; set; }
         public SalePair? Sale { get; set; }
         public Guid WorldId { get; set; }
         public ShopStockBook Stock { get; } = new();
