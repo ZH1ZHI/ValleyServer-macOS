@@ -5,7 +5,11 @@
 <a id="zh"></a>
 ## 中文
 
-加入独立服后按回车，在普通聊天框输入 `!quest` 查看个人任务，或输入 `!order` 查看团队订单。服务端只把回复发给你。同一农场的其他人可以查看团队订单的进度。原版任务日志暂不展示这些任务，客户端无需安装模组。
+加入独立服后按回车，在普通聊天框输入 `!quest` 查看个人任务，或输入 `!order` 查看团队订单。服务端只把回复发给你。同一农场的其他人可以查看团队订单的进度。客户端无需安装模组。
+
+接取后打开原版任务日志。标题中的 `Personal` 表示自己的任务，`Farm` 表示农场共享订单。条目显示数量、期限和操作提示，其他玩家看不到你的个人任务。进度变更后可重新打开日志查看。
+
+任务完成、取消或过期后从日志移除。收获、钓鱼和战斗完成时会收到私人领奖提示，木材交付成功后提示在提交回复里。用 `!quest` 或 `!order` 查看仍可领取的 `ready` 奖励。接取、交付、领奖和取消仍使用聊天指令。
 
 ### 先试一次木材任务
 
@@ -43,7 +47,11 @@
 <a id="en"></a>
 ## English
 
-Press Enter in the vanilla client. Type `!quest` for your personal board or `!order` for work shared by the farm. The server sends each reply only to the requester. These tasks use chat and do not appear in the vanilla quest log. No mod is required.
+Press Enter in the vanilla client. Type `!quest` for your personal board or `!order` for work shared by the farm. The server sends each reply only to the requester. No mod is required.
+
+Open the vanilla journal after accepting a task. A `Personal` entry belongs to your farmer. A `Farm` entry tracks a shared order. Reopen the journal to see updated counts, deadlines and the next command. Other farmers cannot see your personal tasks.
+
+Completion, cancellation and expiry remove the active entry. Harvests, catches and combat send a private claim hint on completion. The wood submission reply includes the hint. Use `!quest` or `!order` to find unclaimed `ready` rewards. Accept, submit, claim and cancel through chat.
 
 ### Try a delivery
 

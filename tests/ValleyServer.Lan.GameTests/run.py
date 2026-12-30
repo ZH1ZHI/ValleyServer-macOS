@@ -40,7 +40,7 @@ LAN_CASES = frozenset((*P1_CASES, *RANCH_CASES, *LAN_FOLLOWUPS, *MENU_CASES))
 COOP_STEPS = ("spring", "spring-resume", "spring-market", "ranch-funds", "income-0", "income-1",
               "coop-store", "coop-build", "coop-ready", "coop-stock", "coop-care", "coop-confirm")
 POWER = {"power-copper": (1, 3), "power-steel": (2, 5), "power-gold": (3, 9), "power-iridium": (4, 18)}
-NETWORK_CASES = ("pair", "smith", "smith-menu", "smith-separate", *POWER, "separate", "gift", "resident", "birthday", "tasks", "parcels", "four", "cabin", "craft", "barriers",
+NETWORK_CASES = ("pair", "smith", "smith-menu", "smith-separate", *POWER, "separate", "gift", "resident", "birthday", "tasks", "journal", "parcels", "four", "cabin", "craft", "barriers",
                  "rows", "forage", "storage", "legacy", "sign", *P1_CASES, *RANCH_EXTRA, *MENU_CASES, "rebase", "outdoors",
                  "spring", "woods", "dock-pair", "sail-pair")
 LOCKED = {"locked-center": "Town", "locked-desert": "BusStop", "locked-island": "Beach"}
@@ -171,11 +171,11 @@ def contracts(work, output, network, server, selected=None, days=1, impaired=Fal
         folder = output if case == "pair" else output / case
         folder.mkdir(exist_ok=True)
         created = network_pair(work, folder, fixtures, server, env, case, days=days, impaired=impaired)
-        if case not in ("pair", "smith", "smith-menu", "craft", "resident", "birthday", "tasks", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
+        if case not in ("pair", "smith", "smith-menu", "craft", "resident", "birthday", "tasks", "journal", "parcels", "four", "sign", "outdoors", "spring", "woods", *RANCH_RESTARTS):
             continue
         resume = "resume" if case == "pair" else case + "-resume"
         saved = folder / "world"
-        before = read_snapshot(saved) if case in ("four", "spring", "woods", "tasks", "parcels", "birthday", *RANCH_RESTARTS) else None
+        before = read_snapshot(saved) if case in ("four", "spring", "woods", "tasks", "journal", "parcels", "birthday", *RANCH_RESTARTS) else None
         (output / resume).mkdir()
         restored = network_pair(work, output / resume, fixtures, server, env, resume, saved, days, impaired=impaired)
         check(created == restored, f"Restart changed the {case} world")
@@ -686,6 +686,10 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and mail[0]["Parcel"]["Sender"] == 1 and mail[0]["Receipt"]["PlayerId"] == 2
               and count("wood") == [7, 13] and len(world["ItemFlows"]) == 2,
               "parcel timing, payee, source or duplicated item")
+    elif case in ("journal", "journal-resume"):
+        check(len(players[1]["Quests"]) == 4 and not players[2]["Quests"] and len(world["Orders"]) == 4
+              and not world["ItemFlows"] and all(not q.get("Reward") for q in players[1]["Quests"] + world["Orders"]),
+              "journal visibility, task count or unearned reward")
     elif case in ("tasks", "tasks-resume"):
         check(count("wood") == [7, 4] and count("berry") == [1, 0] and count("ore") == [0, 2]
               and len(players[1]["Quests"]) == 2 and not players[2]["Quests"] and len(world["Orders"]) == 1

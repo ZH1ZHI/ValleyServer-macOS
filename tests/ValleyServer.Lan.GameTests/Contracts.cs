@@ -8,6 +8,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Netcode;
 using StardewValley;
+using StardewValley.Menus;
 using StardewValley.Network;
 using StardewValley.TerrainFeatures;
 using StardewValley.Tools;
@@ -139,6 +140,13 @@ internal static class Contracts
     }
 
     internal static void UsePlayer(Farmer player) => Set("_player", player);
+
+    internal static IList<StardewValley.Quests.IQuest> OpenJournal()
+    {
+        Set("dayTimeMoneyBox", Blank<DayTimeMoneyBox>());
+        var log = new QuestLog();
+        return (IList<StardewValley.Quests.IQuest>)typeof(QuestLog).GetMethod("GetAllQuests", Flags).Invoke(log, null);
+    }
 
     // The windowless harness doesn't run the normal local map loader. The
     // ranch action checks for pets in the host's house before listing supplies.
@@ -920,6 +928,8 @@ internal static class Contracts
                     case "parcels": Pair.Parcels(port, false); break;
                     case "parcels-resume": Pair.Parcels(port, true); break;
                     case "tasks": Pair.Tasks(port, false); break;
+                    case "journal": Pair.JournalCapacity(port, false); break;
+                    case "journal-resume": Pair.JournalCapacity(port, true); break;
                     case "tasks-resume": Pair.Tasks(port, true); break;
                     case "resident": Pair.Resident(port, false); break;
                     case "resident-resume": Pair.Resident(port, true); break;

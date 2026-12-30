@@ -7,7 +7,8 @@ internal static partial class LobbyProtocol
     // Playable roster IDs are positive. This host is a transport identity only.
     internal const long HostId = -2;
 
-    public static byte[] IntroduceServer(EntryMapSnapshot snapshot, int worldMineDepth = 0) => Frame(1, w =>
+    public static byte[] IntroduceServer(EntryMapSnapshot snapshot, int worldMineDepth = 0,
+        PrivatePlayerState? owner = null) => Frame(1, w =>
     {
         // Three consecutive full roots, without per-root length prefixes.
         RootHeader(w);
@@ -15,7 +16,7 @@ internal static partial class LobbyProtocol
             centerIntroduced: snapshot.State.CenterIntroduced, hostProgress: snapshot.State.Restoration);
         RootHeader(w);
         Reference(w, "StardewValley.FarmerTeam");
-        WriteTeam(w, snapshot.State);
+        WriteTeam(w, snapshot.State, owner);
         RootHeader(w);
         Reference(w, "StardewValley.Network.NetWorldState");
         WriteWorld(w, snapshot.WorldId, snapshot.State, Region(snapshot.ResumeLocationId), snapshot.Members,
@@ -28,7 +29,7 @@ internal static partial class LobbyProtocol
         new NetVersion(hostTick, 0).Write(w, root: true);
     }
 
-    private static void WriteTeam(BinaryWriter w, EntryWorldState state)
+    private static void WriteTeam(BinaryWriter w, EntryWorldState state, PrivatePlayerState? owner)
     {
         bool separate = state.WalletMode == WalletMode.Separate;
         int gold = (int)Math.Min(int.MaxValue, state.Gold);
@@ -65,11 +66,10 @@ internal static partial class LobbyProtocol
             w.Write(item.Remaining);
         }
         Zeros(w, 4 * 4 + 2); // four status lists and building permission
-        const string order = "StardewValley.SpecialOrders.SpecialOrder";
-        ObjectList(w, order);
+        WriteJournal(w, state.PlayerId, owner);
         w.Write(0); w.Write(-1L); w.Write(-1L); // donations and locks
         w.Write(0); // limited drops
-        ObjectList(w, order);
+        ObjectList(w, OrderType);
         w.Write(0); w.Write(-1L); w.Write(-1L); // order types and locks
         Zeros(w, 3 * 4); // completed orders, Leo event and nut tracker
         StringList(w); StringList(w);

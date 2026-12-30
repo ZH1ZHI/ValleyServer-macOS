@@ -359,8 +359,16 @@ internal sealed partial class Pair
         a.PeerEdit(2);
         b.PeerEdit(1);
         a.Board("!quest take harvest", "harvest 0/2 active");
+        a.ReceiveTeam();
         b.Board("!order take harvest", "harvest 0/4 active");
+        a.ReceiveTeam();
+        b.ReceiveTeam();
+        a.Journal("Personal Harvest 0/2", "Farm Harvest 0/4");
         Submit(a, (soil, _) => soil.crop = null);
+        a.ReceiveTeam();
+        a.ReadyNotice("!quest claim harvest");
+        b.ReceiveTeam();
+        foreach (var who in players) who.Journal("Farm Harvest 3/4");
         Require(players.All(p => row.All(t => Soil(p, t).crop == null)) &&
             a.Actor.Items.Single(i => i?.QualifiedItemId == "(O)24").Stack == 3 &&
             a.Actor.experiencePoints[0] == 24 && b.Actor.experiencePoints[0] == 0, "shared harvest");

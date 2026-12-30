@@ -467,7 +467,8 @@ internal sealed partial class LobbyServer
         var viewer = baseline?.OnlinePlayers.SingleOrDefault(p => p.PlayerId == player.Id);
         if (baseline?.World.ViewerId != player.Id || viewer == null) return false;
         session.WorldMineDepth = baseline.World.Players.Max(p => p.Mine.ConnectedDepth);
-        var introduction = LobbyProtocol.IntroduceServer(snapshot, session.WorldMineDepth);
+        var owner = PrivatePlayerState.FromBaseline(baseline);
+        var introduction = LobbyProtocol.IntroduceServer(snapshot, session.WorldMineDepth, owner);
         foreach (var frame in scenes.Append(introduction))
             if (!Send(connection, frame)) return false;
         session.Actor = viewer;
@@ -484,7 +485,7 @@ internal sealed partial class LobbyServer
             session.Outdoors.Add(viewer.LocationId, outside);
             if (viewer.LocationId != "CommunityCenter") BindOutdoorRoot(session, snapshot);
         }
-        if (!SyncPrivate(connection, session, PrivatePlayerState.FromBaseline(baseline), refresh: true)) return false;
+        if (!SyncPrivate(connection, session, owner, refresh: true)) return false;
         // A role can be released by the engine before the transport notices a ban.
         // Remove the old root before introducing the same ID from a new session.
         foreach (var (target, other) in sessions.ToArray())

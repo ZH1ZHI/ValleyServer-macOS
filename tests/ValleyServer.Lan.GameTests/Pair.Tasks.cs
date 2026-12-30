@@ -1,8 +1,68 @@
 using System;
+using System.Linq;
 using StardewValley;
 
 internal sealed partial class Pair
 {
+    private void Journal(params string[] rows)
+    {
+        Activate();
+        ForageWalk.ApplyCalendar(this);
+        Game1.currentLocation = Actor.currentLocation = outside?.Value ?? Map;
+        using var preview = Contracts.Preview(Map, Game1.currentLocation, Actor);
+        var entries = Contracts.OpenJournal();
+        Require(entries.Count == rows.Length, $"journal size {entries.Count}, expected {rows.Length}");
+        foreach (var title in rows)
+        {
+            var entry = entries.Single(q => q.GetName().Contains(title, StringComparison.Ordinal));
+            var order = (StardewValley.SpecialOrders.SpecialOrder)entry;
+            order.Update();
+            order.MarkAsViewed();
+            Require(!order.HasReward() && !order.CanBeCancelled() && !order.IsHidden() &&
+                order.GetDaysLeft() == (title.StartsWith("Farm") ? 3 : 2) &&
+                order.GetDescription().Contains(title.StartsWith("Farm") ? "!order" : "!quest") &&
+                order.participants.Count() == 1 && order.participants.ContainsKey(id) &&
+                !order.OnLeaveQuestPage(), "read-only journal " + title);
+        }
+        Console.WriteLine($"CHECK journal {id} " + string.Join(", ", entries.Select(q => q.GetName())));
+    }
+
+    public static void JournalCapacity(int port, bool resume)
+    {
+        using var a = new Pair();
+        using var b = new Pair();
+        var first = resume ? b : a;
+        var second = resume ? a : b;
+        first.Join(port, resume ? 2 : 1);
+        second.Join(port, resume ? 1 : 2);
+        second.Peer(first.id);
+        first.Peer(second.id);
+        string[] shared = { "Farm Wood 0/6", "Farm Harvest 0/4", "Farm Fish 0/4", "Farm Hunt 0/2" };
+        string[] own = { "Personal Wood 0/3", "Personal Harvest 0/2", "Personal Fish 0/2", "Personal Hunt 0/1" };
+        if (!resume)
+        {
+            foreach (var kind in new[] { "hunt", "wood", "fish", "harvest" })
+            {
+                b.Board("!order take " + kind, " active");
+                a.ReceiveTeam();
+                b.ReceiveTeam();
+                a.Board("!quest take " + kind, " active");
+                a.ReceiveTeam();
+            }
+            a.Journal(shared.Concat(own).ToArray());
+            a.Board("!quest cancel fish", "cancelled");
+            a.ReceiveTeam();
+        }
+        a.Journal(shared.Concat(own.Where(name => !name.Contains("Fish"))).ToArray());
+        b.Journal(shared);
+        Console.WriteLine("PASS loopback journal capacity, cancellation, viewer isolation and countdown" +
+            (resume ? " on reconnect" : ""));
+    }
+
+    private void ReadyNotice(string command) => Expect(10, -2, r =>
+        Require(r.ReadInt64() == id && r.ReadInt16() == 0 && r.ReadString().Contains(command),
+            "private completion notice " + command));
+
     private void Board(string command, string expected, short language = 0)
     {
         Send(10, w => { w.Write(0L); w.Write(language); w.Write(command); });
@@ -87,22 +147,37 @@ internal sealed partial class Pair
             first.Walk(60, 17.75f, second);
             first.Board("!where", $"Farm · {(int)first.Actor.Tile.X} {(int)first.Actor.Tile.Y} ·");
             a.Board("!quest take wood", "wood 0/3 active");
+            a.ReceiveTeam();
+            a.Journal("Personal Wood 0/3");
+            b.Journal();
             b.Board("!quest", "wood 0/3 open");
             b.Board("!quest submit wood", "InvalidPhase");
             a.Board("!quest submit wood", "wood 3/3 ready");
             a.ReceiveBag();
+            a.ReceiveTeam();
+            a.Journal();
             a.Board("!quest claim wood", "Salmonberry");
             a.ReceiveBag();
             b.Board("!order take wood", "wood 0/6 active");
+            foreach (var who in new[] { a, b })
+            {
+                who.ReceiveTeam();
+                who.Journal("Farm Wood 0/6");
+            }
             a.Board("!order", "wood 0/6 active");
             b.Board("!order submit wood", "wood 6/6 ready");
             b.ReceiveBag();
+            b.ReceiveTeam();
+            a.ReceiveTeam();
             // The personal prize took farmer one's only empty slot.
             a.Board("!order claim wood", "InventoryFull");
             b.Board("!order claim wood", "Copper Ore");
             b.ReceiveBag();
             a.Board("!quest take hunt", "hunt 0/1 active");
+            a.ReceiveTeam();
         }
+        a.Journal("Personal Hunt 0/1");
+        b.Journal();
         a.Board("!quest", "hunt 0/1 active");
         b.Board("!quest", "hunt 0/1 open");
         a.Board("!quest claim wood", "InvalidPhase");

@@ -51,6 +51,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
 {
     public long WalletRevision { get; init; }
     public ToolUpgradeOrder? Upgrade { get; init; }
+    public ImmutableArray<JournalEntry> Journal { get; init; } = [];
     public ImmutableArray<CartSelection> Cart { get; init; } = [];
     public ImmutableArray<string> PurchasedRanchTools { get; init; } = [];
     public ImmutableArray<ResidentFriendship> Friendships { get; init; } = [];
@@ -71,6 +72,7 @@ public sealed record PrivatePlayerState(long PlayerId, InventoryState Backpack, 
         var bag = world.Entities!.Inventories.Single(b => b.Id == InventoryModel.BackpackId(player.Id));
         return Project(player, bag, world.Wallet, world.Shipping, world.Bonds, world.Calendar.DayId) with
         {
+            Journal = JournalEntry.For(player, world.Orders),
             Restoration = world.Restoration, Cart = TravelingCart.Sold(world.WorldId, world.Shop),
             PurchasedRanchTools = world.Shop.RanchToolsFor(player.Id)
         };
@@ -98,6 +100,7 @@ public sealed partial class ServerEngine
             ? PrivatePlayerState.Project(_players[playerId], _inventories[InventoryModel.BackpackId(playerId)], _wallet,
                 _shipping, _bonds, _calendar.DayId) with
                 {
+                    Journal = JournalEntry.For(_players[playerId], _orders),
                     Restoration = _restoration.For(playerId), Cart = TravelingCart.Sold(_worldId, _shop),
                     PurchasedRanchTools = _shop.RanchToolsFor(playerId)
                 }

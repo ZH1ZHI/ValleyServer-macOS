@@ -299,7 +299,7 @@ internal sealed partial class Pair
                     !p.Actor.mailReceived.Contains("canReadJunimoText"), "individual invitation");
         }
 
-        private static int ApplyCalendar(Pair who)
+        internal static int ApplyCalendar(Pair who)
         {
             // In the headless pair, the renderer does not run the usual
             // world-to-local clock update. Use only the received farm state.
