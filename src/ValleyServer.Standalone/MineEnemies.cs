@@ -1,6 +1,6 @@
 namespace ValleyServer.Standalone;
 
-// Independent host balance. Each shared room has one stationary encounter.
+// Independent host balance. Each shared room has one shared encounter.
 // Armor keeps starter hoe and sword impact predictions at one point.
 public sealed record MineEnemy(string Name, int Health, int Damage, int Experience, ItemStack Drop);
 

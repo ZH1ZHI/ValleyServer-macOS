@@ -8,11 +8,11 @@ internal static partial class LobbyProtocol
         new("Pam", 21, 10, new("4b24cca8-2c56-4776-8615-d71083dcdec5"), Female: true);
 
     internal static void WriteSceneNpcs(BinaryWriter w, string location, Calendar date, DailyConditions conditions,
-        int mineHealth = 0, bool busReady = false)
+        int mineHealth = 0, bool busReady = false, Position? minePosition = null)
     {
         if (mineHealth > 0 && (location == "Mine" || MineSite.At(location) != null))
         {
-            WriteEncounterTarget(w, mineHealth, MineSite.At(location));
+            WriteEncounterTarget(w, mineHealth, MineSite.At(location), minePosition);
             return;
         }
         var residents = location == "BusStop" && busReady && PassengerRoute.PamOnDuty(date)
@@ -45,19 +45,23 @@ internal static partial class LobbyProtocol
     // The collection key and entry version come from the scene baseline. Update
     // only the position field, leaving active dialogue and client references intact.
     internal static byte[] ResidentMove(string location, StationaryCharacter resident, uint tick) =>
+        CharacterMove(location, resident, new(tick, 0), location is "SeedShop" or "FishShop" ? 46 : 44, 55);
+
+    private static byte[] CharacterMove(string location, StationaryCharacter resident, NetVersion clock,
+        int sceneFields, int characterFields) =>
         Frame(6, w =>
         {
             w.Write(false);
             w.Write(location);
-            w.Root(new(tick, 0), fields =>
+            w.Root(clock, fields =>
             {
-                fields.Fields(location is "SeedShop" or "FishShop" ? 46 : 44, 20);
+                fields.Fields(sceneFields, 20);
                 fields.Edit(NetEdit.Update, default, key => key.Write(resident.Key.ToByteArray()), entry =>
                 {
                     entry.Write(false);
                     entry.Block(value =>
                     {
-                        value.Fields(55, 1); // NPC.position
+                        value.Fields(characterFields, 1); // Character.position
                         value.Fields(NetSchema.Position, 0);
                         value.Write(resident.X * 64f);
                         value.Write(resident.Y * 64f);

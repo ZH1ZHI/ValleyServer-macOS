@@ -433,7 +433,7 @@ if (args[0] == "mining")
         }
     };
 }
-if (args[0] is "combat" or "sword")
+if (args[0] is "combat" or "sword" or "pursuit")
 {
     world = world with
     {
@@ -443,6 +443,15 @@ if (args[0] is "combat" or "sword")
             ResumeLocationId = "UndergroundMine101", ResumePosition = new(7, 7.25),
             Mine = p.Mine with { ShaftDepth = 101, Version = 1 }
         }).ToImmutableArray()
+    };
+}
+if (args[0] == "pursuit")
+{
+    var injured = world.Players[0];
+    world = world with
+    {
+        Wallet = world.Wallet with { Version = 1, Gold = world.Wallet.Gold.SetItem(0, 100) },
+        Players = world.Players.SetItem(0, injured with { Vitals = injured.Vitals! with { Health = 2, Version = 1 } })
     };
 }
 if (args[0] == "elevator")

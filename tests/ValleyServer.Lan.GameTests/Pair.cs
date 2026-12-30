@@ -280,6 +280,7 @@ internal sealed partial class Pair : IDisposable
             "elevator" => Elevator,
             "combat" => Combat,
             "sword" => Sword,
+            "pursuit" => Pursuit,
             "mining" => Mining,
             _ => throw new ArgumentException("Unrecognized case " + scenario)
         };

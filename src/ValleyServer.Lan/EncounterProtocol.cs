@@ -14,14 +14,14 @@ internal static partial class LobbyProtocol
         _ => new(site.Floor, 0x13c5, 0x482d, 0x95, 0x1c, 0xa2, 0x62, 0xf3, 0x50, 0x1b, 0x53)
     };
 
-    private static StationaryCharacter TargetFor(MineSite site) => MineTarget with
+    private static StationaryCharacter TargetFor(MineSite site, Position? current) => MineTarget with
     {
-        Name = site.Enemy!.Name, X = (int)site.Target.X, Y = (int)site.Target.Y, Key = MineKey(site)
+        Name = site.Enemy!.Name, X = (int)(current ?? site.Target).X, Y = (int)(current ?? site.Target).Y, Key = MineKey(site)
     };
 
-    private static void WriteEncounterTarget(BinaryWriter w, int health, MineSite? site)
+    private static void WriteEncounterTarget(BinaryWriter w, int health, MineSite? site, Position? current)
     {
-        var target = site == null ? MineTarget : TargetFor(site);
+        var target = site == null ? MineTarget : TargetFor(site, current);
         w.Write(1);
         w.Write(target.Key.ToByteArray());
         w.Write((byte)0);
@@ -43,7 +43,11 @@ internal static partial class LobbyProtocol
         Zeros(w, 2 + 4 + 1 + 4 + 1 + 4); // focus, wilderness, death event, LOS, rotation, mode, stun
     }
 
-    internal static byte[] MineImpact(MineSite site, NetVersion clock, int hp, bool restore, int healthDelta)
+    internal static byte[] MineMove(MineSite site, NetVersion clock, Position current) =>
+        CharacterMove(site.LocationId, TargetFor(site, current), clock, 66, 77);
+
+    internal static byte[] MineImpact(MineSite site, NetVersion clock, int hp, bool restore, int healthDelta,
+        Position? current = null)
         => Frame(6, w =>
     {
         w.Write(false);
@@ -57,7 +61,7 @@ internal static partial class LobbyProtocol
             {
                 if (restore)
                 {
-                    WriteTarget(entry, site, TargetFor(site), hp);
+                    WriteTarget(entry, site, TargetFor(site, current), hp);
                     return;
                 }
                 entry.Write(false);

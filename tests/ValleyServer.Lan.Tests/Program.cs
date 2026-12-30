@@ -86,7 +86,7 @@ static async Task RunMines()
 {
     await ShaftTests.Run();
     await EncounterTests.Run();
-    MineAttackTests.Run();
+    await MineAttackTests.Run();
     await MineDropTests.Run();
 }
 if (args is ["--mines"])
@@ -215,7 +215,7 @@ await WorldProtocolTests.Conditions();
 await NpcProtocolTests.Run();
 await ShopProtocolTests.Run();
 await RetailTests.Run();
-MineAttackTests.Run();
+await MineAttackTests.Run();
 await EncounterTests.Run();
 await FarmObjectTests.Run();
 await SignTests.Run();

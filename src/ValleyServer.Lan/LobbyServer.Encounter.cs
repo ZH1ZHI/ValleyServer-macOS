@@ -64,9 +64,10 @@ internal sealed partial class LobbyServer
             bool miss = attack && !await StrikeAsync(session, actor, site, null);
             var info = await engine.GetActiveMapsAsync(session.Id, actor.PlayerId);
             if (info?.State.MineTargetHealth is not int hp) return true;
+            var target = info.State.MineTargetPosition ?? site.Target;
             string status = hp == 0
                 ? site.HasNext ? $"Ladder / 下行梯 ({site.Ladder.X},{site.Ladder.Y})" : "Bottom / 已到底层"
-                : $"{site.Enemy!.Name} ({site.Target.X},{site.Target.Y}) HP {hp}/{site.StartingHealth}";
+                : $"{site.Enemy!.Name} ({target.X},{target.Y}) HP {hp}/{site.StartingHealth}";
             if (!attack)
                 foreach (var vein in info.Forage.Where(f => f.Vein != null))
                     status += $" · !mine {vein.Node.Position.X} {vein.Node.Position.Y}";

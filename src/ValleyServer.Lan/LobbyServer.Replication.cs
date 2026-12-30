@@ -52,6 +52,8 @@ internal sealed partial class LobbyServer
         public FarmerDelta? WakeLocation { get; set; }
         public bool AwaitingMineLanding { get; set; }
         public PendingContact? Contact { get; set; }
+        public Position? MineTarget { get; set; }
+        public long CollisionAt { get; set; }
         public int EncounterHealth { get; set; }
         public ReplicaClock MineClock { get; set; } = new();
         public ReplicaMap<Guid, WorldDropState> MineDrops { get; } = new();
@@ -221,6 +223,14 @@ internal sealed partial class LobbyServer
                 case MineProgressChanged progress:
                     worldMineDepth = Math.Max(worldMineDepth, progress.After.ConnectedDepth);
                     break;
+                case MineTargetMoved motion when motion.LocationId == actor.LocationId && session.MineTarget != null &&
+                    MineSite.At(actor.LocationId) is { } mine:
+                    var mineClock = session.MineClock;
+                    if (!mineClock.Send(tick => Send(connection, LobbyProtocol.MineMove(mine,
+                        new(tick, mineClock.Received ?? 0), motion.Position)))) return;
+                    session.MineTarget = motion.Position;
+                    session.CollisionAt = Environment.TickCount64 + 400;
+                    break;
                 case GameTimeAdvanced time:
                     timeChanged = true;
                     session.Date = time.Current;
@@ -309,6 +319,7 @@ internal sealed partial class LobbyServer
         }
 
         if (restorePeers) RestorePeers(connection, session, force: true);
+        if (!await CheckMineCollisionAsync(connection, session, actor)) connection.Disconnect("Mine synchronization failed");
 
         void UpdateWeather(WeatherRegion region, WeatherReading reading, bool forecast)
         {
@@ -428,6 +439,9 @@ internal sealed partial class LobbyServer
         if (maps.ResumeLocationId == "CommunityCenter") session.Note = new() { Clock = clock };
         if (maps.ResumeLocationId == "Mine") session.EncounterHealth = encounter.Health;
         session.MineClock = clock;
+        session.MineTarget = maps.State.MineTargetHealth > 0 ? maps.State.MineTargetPosition : null;
+        session.CollisionAt = session.MineTarget != null && session.MineTarget != MineSite.At(maps.ResumeLocationId)?.Target
+            ? Environment.TickCount64 + 1200 : 0;
         ResetMineDrops(session, maps);
     }
 

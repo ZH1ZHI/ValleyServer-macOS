@@ -136,6 +136,31 @@ internal sealed partial class Pair
         return "starter sword, native attacks, shared health, task credit and ladder";
     }
 
+    private static string Pursuit(int port, Pair a, Pair b)
+    {
+        const string map = "UndergroundMine101";
+        a.Join(port, 1, map);
+        b.Join(port, 2, map);
+        a.Peer(2);
+        b.Peer(1);
+        a.Activate();
+        a.Walk(6, 8.25f, b);
+        foreach (var p in new[] { a, b })
+        {
+            p.ReceiveLocation(p.outside);
+            var enemy = (StardewValley.Monsters.Monster)p.outside.Value.characters.Single();
+            Require(enemy.Position == new Vector2(6, 8) * 64 && enemy.Health == 4, "pursuit position " + enemy.Position);
+        }
+        a.scene = a.ReceiveMap(true);
+        a.ReceiveBag();
+        a.Expect(10, -2, r => Require(r.ReadInt64() == 1 && r.ReadInt16() == 0 &&
+            r.ReadString().Contains("10g"), "rescue receipt"));
+        b.PeerEdit(1);
+        Require(a.Actor.Position == b.peer.Value.Position &&
+            a.Actor.Position != new Vector2(6, 8.25f) * 64, "rescue position mismatch");
+        return "shared enemy movement, contact without a client hint, rescue location and single charge";
+    }
+
     private static string Combat(int port, Pair a, Pair b)
     {
         const string map = "UndergroundMine101";
