@@ -72,6 +72,60 @@ internal sealed partial class Pair
         }
     }
 
+    private static string Birth(int port, Pair a, Pair b, bool resume)
+    {
+        Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);
+        (resume ? b : a).Join(port, resume ? 2 : 1);
+        (resume ? a : b).Join(port, resume ? 1 : 2);
+        b.Peer(1);
+        a.Peer(2);
+        AnimalHouse Barn(Pair viewer) => (AnimalHouse)viewer.Map.buildings.Single(h => h.buildingType.Value == "Big Barn").indoors.Value;
+        FarmAnimal Mother(Pair viewer) => Barn(viewer).animals.Pairs.Single(kv => kv.Value.Name == "Daisy").Value;
+        if (!resume)
+        {
+            var room = Barn(a);
+            a.Send(5, w => { w.Write((short)7); w.Write((short)13); w.Write(room.NameOrUniqueName); w.Write((byte)33); });
+            b.PeerEdit(1);
+            a.Activate();
+            Game1.currentLocation = a.Actor.currentLocation = room;
+            ForageWalk.ApplyCalendar(a);
+            a.Actor.Position = new Vector2(7, 13.25f) * 64;
+            using (var preview = Contracts.Preview(a.Map, room, a.Actor))
+            {
+                var cow = Mother(a);
+                cow.currentLocation = room;
+                Require(!cow.allowReproduction.Value && !Mother(b).allowReproduction.Value, "old save should not opt in");
+                var menu = new StardewValley.Menus.AnimalQueryMenu(cow);
+                var button = menu.allowReproductionButton.bounds.Center;
+                a.scene.MarkClean();
+                a.scene.TickTree();
+                menu.receiveLeftClick(button.X, button.Y, false);
+                Require(cow.allowReproduction.Value, "reproduction checkbox did not toggle");
+                a.SendFarm();
+                a.ReceiveFarm();
+                b.ReceiveFarm();
+            }
+            Require(Mother(a).allowReproduction.Value && Mother(b).allowReproduction.Value, "owner reproduction replication");
+            a.Send(5, w => { w.Write((short)51); w.Write((short)44); w.Write("Farm"); w.Write((byte)32); });
+            b.PeerEdit(1);
+            a.PeerEdit(2);
+            var walk = new ForageWalk(a, b, a.Map);
+            walk.Go("Cabin");
+            walk.Rest(changes: 2);
+        }
+        foreach (var viewer in new[] { a, b })
+        {
+            var room = Barn(viewer);
+            var mother = Mother(viewer);
+            var baby = room.animals.Pairs.Single(kv => kv.Key != mother.myID.Value);
+            Require(mother.allowReproduction.Value && mother.currentProduce.Value == "184" &&
+                baby.Value.ownerID.Value == 1 && baby.Value.age.Value == 0 && !baby.Value.allowReproduction.Value &&
+                baby.Value.parentId.Value == mother.myID.Value && room.animalsThatLiveHere.Count == 2 &&
+                room.animalsThatLiveHere.Contains(baby.Key), "parent, calf, owner, milk or home roster");
+        }
+        return "original reproduction checkbox, one calf and parent link" + (resume ? " on rejoin" : " at dawn");
+    }
+
     private static string BarnTools(int port, Pair a, Pair b)
     {
         Game1.farmAnimalData = DataLoader.FarmAnimals(Game1.content);

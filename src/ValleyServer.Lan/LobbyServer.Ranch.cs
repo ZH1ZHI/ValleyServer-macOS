@@ -10,7 +10,7 @@ internal sealed partial class LobbyServer
         if (chat.Recipient != 0 || !chat.Text.StartsWith('!')) return false;
         string[] args = chat.Text.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string verb = args[0];
-        if (verb is "!animals" or "!animal" or "!pet" or "!feed" or "!collect" or "!door")
+        if (verb is "!animals" or "!animal" or "!pet" or "!feed" or "!collect" or "!door" or "!breed")
             return await ApplyHerdChatAsync(connection, session, actor, args);
         if (verb is not ("!build" or "!upgrade" or "!ranch")) return false;
         if (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId) is not { } maps) return true;

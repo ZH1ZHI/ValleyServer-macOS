@@ -54,7 +54,7 @@ internal sealed record RanchDoorDelta(RanchTarget Target, bool Open)
 }
 
 internal sealed record RanchCareDelta(RanchTarget Target, long Resident, NetVersion Creation, bool Collect = false,
-    bool Sheared = false)
+    bool Sheared = false, bool? Reproduction = null)
 {
     public bool Outside => Target.Home == Guid.Empty;
 
@@ -78,6 +78,12 @@ internal sealed record RanchCareDelta(RanchTarget Target, long Resident, NetVers
         if (!room.End || creation.Host > target.Clock.Host || creation.Client != 0 || member.Boolean()) return null;
         var animal = member.Block();
         var changes = animal.Fields(NetSchema.FarmAnimal);
+        if (changes.Has(31))
+        {
+            if (!member.End || !changes.Only(31)) return null;
+            bool allow = animal.Boolean();
+            return animal.End ? new(target, id, creation, Reproduction: allow) : null;
+        }
         bool collect = changes.Has(21);
         if (!member.End || collect == changes.Has(29) || !changes.Only(0, 7, 21, 22, 27, 29)) return null;
         // Shears also predict the sheep's appearance. Do not allow other

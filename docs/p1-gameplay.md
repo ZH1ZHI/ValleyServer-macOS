@@ -86,7 +86,11 @@
 
 **放牧**　在非冬季的晴天或有风天气打开动物门。08:00 至 17:00 前，未施工的鸡舍和畜棚会依次放出动物。每过十个游戏分钟，动物在门前六格范围内走一步，绕开建筑、玩家、作物和障碍物，寻找可达的牧草。吃掉一格即算当天已进食，已吃过干草的动物不再消耗牧草。站在舍内输入 `!animals` 可查室外位置。室外可以抚摸，产蛋和食槽仍留在舍内。
 
-17:00 开始回舍。动物仍在外时不能关门。若回程被堵，19:00 将其送回栏位。换天或重启同样回舍，保存的进食和地块状态照常生效。当前未覆盖繁殖、全图漫游或连续行走动画。
+17:00 开始回舍。动物仍在外时不能关门。若回程被堵，19:00 将其送回栏位。换天或重启同样回舍，保存的进食和地块状态照常生效。尚未覆盖全图漫游或连续行走动画。
+
+**畜棚繁殖**　大型或豪华畜棚中的成年牛、山羊、绵羊和猪可以繁殖。靠近自己的动物，打开原版动物信息页，勾选允许繁殖。也可在舍内用 `!animals` 查编号和当前设置，再用 `!breed ID on` 或 `!breed ID off`。新购、出生及旧档未设置的动物默认关闭。
+
+独立服采用自己的概率规则。当天吃过饲料或牧草、已开启繁殖的成年动物才参与。每栋有空位且已完工的畜棚每晚有 5% 的机会迎来一只幼崽。同一晚重试存档不会改变结果。幼崽沿用母畜的品种和主人，自动使用空栏位，没有出生时的命名弹窗。暂未接入鸡舍孵化。
 
 ### 3. 采矿、冶炼和加工
 
@@ -246,7 +250,11 @@ Each portion feeds one unfed animal in that room. The trough slot stays occupied
 
 **Grazing**　Open the animal door on a sunny or windy day outside winter. From 08:00 until 17:00, animals can leave a completed coop or barn one at a time. Each ten-minute game tick moves them one tile within six tiles of the door. They avoid players, crops, buildings and obstacles and seek reachable grass. One patch feeds one animal for the day. A hay meal prevents a second meal. Use `!animals` inside to see outdoor positions. Pet animals outside and collect eggs or refill troughs inside.
 
-Animals head home at 17:00. Keep the door open until all residents return. A blocked route sends stragglers back at 19:00. On restart or a new day, positions reset to stalls. Saved meals and consumed grass still count. This version does not implement breeding, map-wide roaming or continuous walking animations.
+Animals head home at 17:00. Keep the door open until all residents return. A blocked route sends stragglers back at 19:00. On restart or a new day, positions reset to stalls. Saved meals and consumed grass still count. Map-wide roaming and continuous walking animations remain open.
+
+**Barn births.** The owner of an adult cow, goat, sheep or pig in a Big or Deluxe Barn can enable reproduction from the animal information menu. Stand close to the animal. Alternatively, check `!animals` inside its barn, then use `!breed ID on` or `!breed ID off`. Newly bought animals, newborns and older saves default to off.
+
+This host gives each eligible barn a 5% chance of one birth per night. The barn must have a free stall and no ongoing project. At least one opted-in adult must have eaten hay or grass that day. Retrying a save keeps the same outcome. The baby takes the mother's breed and owner and uses an empty stall automatically. Naming at birth and coop incubation are not implemented.
 
 ### 3. Mining and processing
 

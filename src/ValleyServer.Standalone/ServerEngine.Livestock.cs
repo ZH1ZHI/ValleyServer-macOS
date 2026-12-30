@@ -184,6 +184,16 @@ public sealed partial class ServerEngine
         ServerEvent fact;
         switch (c)
         {
+            case SetAnimalReproduction toggle:
+                if (current.OwnerId != id) return Reject(ErrorCode.AccessDenied);
+                var barn = _buildings[current.HomeId];
+                if (toggle.Allow && (!Ranch.CanBreed(current, barn) || barn.Project != null))
+                    return Reject(ErrorCode.InvalidPhase);
+                if (toggle.Allow == current.AllowReproduction) return NoChange();
+                next = next with { AllowReproduction = toggle.Allow };
+                _revision++;
+                fact = new AnimalStateChanged(current, next, "reproduction");
+                break;
             case FeedAnimal feed:
                 if (current.Fed) return Reject(ErrorCode.InvalidPhase);
                 var consumed = ConsumeResource(id, feed.SourceSlot, feed.ExpectedBackpackVersion,
@@ -226,7 +236,8 @@ public sealed partial class ServerEngine
                     return Reject(ErrorCode.InvalidObject);
                 if (home.Project != null || _locks.ContainsKey(BuildingLock(home.Id))) return Reject(ErrorCode.ResourceBusy);
                 if (BarnFull(home)) return Reject(ErrorCode.CapacityExceeded);
-                next = next with { HomeId = home.Id, Stall = FreeStall(home), TroughSlot = null };
+                next = next with { HomeId = home.Id, Stall = FreeStall(home), TroughSlot = null,
+                    AllowReproduction = current.AllowReproduction && Ranch.CanBreed(current, home) };
                 _revision++;
                 fact = new AnimalHomeChanged(id, current, next);
                 break;
@@ -258,7 +269,11 @@ public sealed partial class ServerEngine
     {
         foreach (var next in draft.Entities!.Animals)
         {
-            var before = _animals[next.Id];
+            if (!_animals.TryGetValue(next.Id, out var before))
+            {
+                AddAnimal(next, new AnimalBorn(next.ParentId!.Value, next));
+                continue;
+            }
             _animals[next.Id] = next;
             Broadcast(Emit(new AnimalStateChanged(before, next, "overnight")));
             if (before.Produce == null && next.Produce is { } product)

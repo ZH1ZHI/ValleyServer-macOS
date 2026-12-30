@@ -16,6 +16,8 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? TroughSlot { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? LastProducedDayId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? OwnerId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool AllowReproduction { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? ParentId { get; init; }
     // User names also appear in chat. Keep common punctuation, spaces,
     // non-Latin letters and combining marks, without chat or item markup.
     public static bool ValidName(string name) => name.Length is > 0 and <= 24 && PlayerRoster.ValidName(name) &&
@@ -46,7 +48,7 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
         if (animals.IsDefault || (world.SchemaVersion < 40 && !animals.IsEmpty)
             || world.Entities.Buildings.Any(b => b.AnimalDoorOpen && (world.SchemaVersion < 40 || !barns.ContainsKey(b.Id))))
             throw new InvalidDataException("Invalid livestock or barn door.");
-        var ids = new HashSet<Guid>();
+        var ids = new Dictionary<Guid, AnimalState>();
         var counts = new Dictionary<Guid, int>();
         var stalls = new HashSet<(Guid, int)>();
         var troughs = new HashSet<(Guid, int)>();
@@ -54,7 +56,7 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
         var network = new HashSet<long> { 0 };
         foreach (var a in animals)
         {
-            if (a == null || a.Id == Guid.Empty || !ids.Add(a.Id) || !Available(a.Kind, definitions)
+            if (a == null || a.Id == Guid.Empty || !ids.TryAdd(a.Id, a) || !Available(a.Kind, definitions)
                 || a.Name is { } name && (!Ranch.Kinds.ContainsKey(a.Kind) || !ValidName(name) || !names.Add(name))
                 || !barns.TryGetValue(a.HomeId, out var barn) || a.BornDayId < 1 || a.DayId != world.Calendar.DayId
                 || a.TroughSlot is int trough && (!a.Fed || !barn.IsRanch || trough < 0 || trough >= barn.Capacity ||
@@ -66,6 +68,10 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
                 throw new InvalidDataException("Invalid farm animal.");
             if (Ranch.Kinds.TryGetValue(a.Kind, out var species))
             {
+                if (a.AllowReproduction && !Ranch.CanBreed(a, barn) ||
+                    a.ParentId is Guid parent && (species.House != BuildingKind.LivestockBarn ||
+                        Ranch.NetworkId(parent) == 0 || a.BornDayId <= species.Maturity + 1))
+                    throw new InvalidDataException("Invalid breeding state.");
                 if (!species.Accepts(barn) || a.Stall is not int slot || slot < 0 || slot >= barn.Capacity ||
                     !stalls.Add((barn.Id, slot)) || !network.Add(Ranch.NetworkId(a.Id)) ||
                     a.OwnerId is not long owner || !world.WasPlayer(owner) ||
@@ -74,12 +80,19 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
                     throw new InvalidDataException("Invalid animal stall, tier, owner or production.");
             }
             else if (barn.IsRanch || a.Stall != null || a.OwnerId != null || a.LastProducedDayId != null ||
+                a.AllowReproduction || a.ParentId.HasValue ||
                 a.Produce is { } old && (old.DayId < a.BornDayId + 2 ||
                     old.Item.Quality is not (ItemQuality.Normal or ItemQuality.Gold) || old.Item.DefinitionId != Product(a.Kind)))
                 throw new InvalidDataException("Invalid legacy animal.");
             int count = counts[a.HomeId] = counts.GetValueOrDefault(a.HomeId) + 1;
             if (count > barn.Capacity) throw new InvalidDataException("Overcrowded barn.");
         }
+        // A sold parent can leave the farm. A resident parent must have
+        // been an adult of the same species on the previous evening.
+        foreach (var a in animals)
+            if (a.ParentId is Guid parent && ids.TryGetValue(parent, out var mother) &&
+                (mother.Kind != a.Kind || a.BornDayId - mother.BornDayId <= Ranch.Kinds[a.Kind].Maturity))
+                throw new InvalidDataException("Invalid animal parent.");
     }
 
     private AnimalState Advance(long day)
@@ -98,7 +111,7 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
         var animals = world.Entities.Animals.Select(a => Ranch.Kinds.TryGetValue(a.Kind, out var species)
             ? Ranch.Advance(a, species, houses[a.HomeId], world)
             : a.Advance(world.Calendar.DayId)).ToImmutableArray();
-        return world with { Entities = world.Entities with { Animals = animals } };
+        return world with { Entities = world.Entities with { Animals = animals.AddRange(Ranch.Births(world, houses)) } };
     }
 }
 
@@ -122,6 +135,8 @@ public sealed record ChangeAnimalHome(Guid SessionId, Guid AnimalId, long Expect
     long ExpectedHomeVersion) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
 public sealed record PetAnimal(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch)
     : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
+public sealed record SetAnimalReproduction(Guid SessionId, Guid AnimalId, long ExpectedVersion,
+    long ExpectedMovementEpoch, bool Allow) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch);
 public sealed record FeedAnimal(Guid SessionId, Guid AnimalId, long ExpectedVersion, long ExpectedMovementEpoch, int SourceSlot,
     long ExpectedBackpackVersion) : AnimalCommand(SessionId, AnimalId, ExpectedVersion, ExpectedMovementEpoch)
 {

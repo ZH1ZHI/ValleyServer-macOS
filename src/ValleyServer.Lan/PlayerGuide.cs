@@ -26,7 +26,7 @@ internal static partial class LobbyProtocol
             "farm" => (zh ? "农场 · 用 !where 查脚下坐标" : "Farm · !where shows your tile") +
                 " · !harvest X Y · !scythe · !plant oak X Y · !craft tapper · !tap X Y · !untap X Y",
             "ranch" => (zh ? "先用 !ranch 查建筑，进屋用 !animals 查编号" : "Use !ranch for sites and !animals indoors for IDs") +
-                " · !build coop X Y · !upgrade X Y · !animal chicken X Y · !door X Y open/close · !pet ID · !feed ID · !collect ID · !help layout",
+                " · !build coop X Y · !upgrade X Y · !animal chicken X Y · !door X Y open/close · !pet ID · !feed ID · !collect ID · !breed ID on/off · !help layout",
             "layout" => (zh ? "站在建筑旁，坐标取左上角，拆除需二次确认且不退款" :
                 "Stand nearby. Use top-left tiles. Demolition needs confirmation and has no refund") +
                 " · !ranch · !ranch move X Y NEW_X NEW_Y · !ranch demolish X Y",

@@ -232,12 +232,70 @@ internal static class RanchInputTests
         Console.WriteLine("PASS two native pet requests, replay and one daily friendship and experience reward");
     }
 
+    private static async Task Breeding()
+    {
+        var home = new BuildingState(Guid.NewGuid(), BuildingKind.LivestockBarn, new(60, 40), 2, 1, null);
+        var seed = HerdTests.Setup(home);
+        var room = seed.Locations.Single(l => l.Id == home.RoomId);
+        var date = seed.Calendar with { Day = 10 };
+        var cow = new AnimalState(Guid.NewGuid(), AnimalKind.WhiteCow, home.Id, 1, date.DayId, 9)
+            { OwnerId = 1, Stall = 0 };
+        var world = seed with
+        {
+            Revision = 20, Calendar = date, Conditions = DailyConditions.Create(seed.WorldId, date.DayId),
+            Shop = ShopState.Fresh(date.DayId),
+            Locations = seed.Locations.Replace(room, room with { Width = 22, Height = 15 }),
+            Entities = seed.Entities! with { Animals = [cow], Resources = LobbySnapshot.InitialForage(seed.Locations, date, 1) }
+        };
+        byte[] Set(long who, NetVersion version, bool enable, int extra = 31) =>
+            Animal(home.Id, Ranch.NetworkId(cow.Id), who, version, data =>
+            {
+                data.Fields(NetSchema.FarmAnimal, extra == 31 ? [31] : [extra, 31]);
+                if (extra != 31) data.Write(true);
+                data.Write(enable);
+            });
+        var first = Set(1, new(1, 1), true);
+        Check(RanchCareDelta.Read(first, 1) is { Reproduction: true, Collect: false } &&
+            RanchCareDelta.Read(Set(1, new(1, 1), false), 1) is { Reproduction: false } &&
+            RanchCareDelta.Read(Set(1, new(1, 1), true, 29), 1) == null &&
+            RanchCareDelta.Read(Set(1, new(1, 1), true, 30), 1) == null &&
+            RanchCareDelta.Read(first, 2) == null, "only a single owner setting");
+        for (int i = 0; i < first.Length; i++)
+            Check(RanchCareDelta.Read(first.AsSpan(0, i), 1) == null, "truncated breeding toggle");
+        await using var e = await LobbySnapshot.OpenAsync(new Store(), world);
+        await using var lan = new LanFixture(e);
+        await lan.Join(1);
+        await lan.Join(2);
+        foreach (long player in new[] { 1L, 2L })
+        {
+            await RetailTests.Enter(lan, player, "Farm", 61, 44);
+            lan.Send(player, WorldProtocolTests.Warp(player, home.RoomId!, 7, 13, 33));
+            await Until(async () => (await e.InspectAsync()).OnlinePlayers.Any(p =>
+                p.PlayerId == player && p.LocationId == home.RoomId));
+        }
+        lan.Send(2, Set(2, new(1, 1), true));
+        Check((await RetailTests.Order(lan, 2, "!animals")).Contains("breeding off"), "unauthorized birth");
+        lan.Send(1, first);
+        lan.Send(1, first);
+        Check((await RetailTests.Order(lan, 1, "!animals")).Contains("breeding on"), "missing setting");
+        string token = cow.Id.ToString("N")[..8];
+        Check((await RetailTests.Order(lan, 2, $"!breed {token} off")).Contains("AccessDenied") &&
+            (await RetailTests.Order(lan, 1, $"!breed {token} off")).Contains("disabled"), "toggle authority");
+        lan.Send(1, Set(1, new(1, 2), true));
+        await RetailTests.Order(lan, 1, "!animals");
+        var saved = (await e.InspectAsync()).World;
+        Check(saved.Entities!.Animals.Single() == cow with { Version = 11 } &&
+            saved.Players.All(p => p.Skills[SkillKind.Farming].Experience == 0), "replay, extra XP or extra animal");
+        Console.WriteLine("PASS native reproduction toggle, invalid edits, owner check, command fallback and stale replay");
+    }
+
     public static async Task Run()
     {
         var coop = new BuildingState(Guid.NewGuid(), BuildingKind.Coop, new(60, 40), 1, 1, null);
         ToolShape(coop.Id);
         TroughShape(coop.Id);
         await SharedPet(coop);
+        await Breeding();
         await PastureCare(coop);
         var home = coop.Id;
         var first = Door(home, new(0, 1), true);
