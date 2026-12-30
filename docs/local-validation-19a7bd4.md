@@ -1,6 +1,6 @@
 # Local verification of build 19a7bd4
 
-Run on 2026-12-29 on Apple Silicon with the extracted CLI from #28 and the local 1.6.15.24356 game assemblies. The test clients are headless and use loopback UDP. These measurements predate the later gameplay branches. They do not cover a second device, FRP, GUI play or an unattended day of real time.
+Run on 2026-12-29 and 2026-12-30 on Apple Silicon with the extracted CLI from #28 and the local 1.6.15.24356 game assemblies. The test clients are headless and use loopback UDP. These measurements predate the later gameplay branches. They do not cover a second device, FRP, GUI play or an unattended day of real time.
 
 ## Eight slots and 112 nights
 
@@ -49,7 +49,7 @@ Two local readers started in spring on day 1. The normal journey completed 365 n
 | Second desert visit and donations | 346 | 52150 | 154 |
 | Crafts Room rechecked | 366 | 57069 | 154 |
 
-The final save contains 902 item flows and two restored rooms. The complete six-room and island journey from this new farm remains open. Preserve the whole evidence directory including the ledger, shutdown images and live test farm. Continue from a separate copy with the same host and client assemblies.
+The day 366 save contains 902 item flows and two restored rooms. Preserve the whole evidence directory including the ledger, shutdown images and live test farm. Continue from a separate copy with the same host and client assemblies.
 
 ```sh
 python3 tests/ValleyServer.Lan.GameTests/run.py --server "$HOST_EXECUTABLE" \
@@ -57,3 +57,11 @@ python3 tests/ValleyServer.Lan.GameTests/run.py --server "$HOST_EXECUTABLE" \
 ```
 
 Do not splice the archived runs into the new farm's ledger. A complete island audit requires the final ferry confirmation on the same farm.
+
+## Mine donations and shared earnings on the same farm
+
+The two clients continued from day 366. They collected and donated six minerals, then shipped seasonal forage until their shared wallet reached 105,092g on day 757. A reverse-order restart preserved 2,419 item flows and 49 donations across two restored rooms at revision 159967.
+
+A network change interrupted one shipment run after the clean stop on day 449. We kept that incomplete run separately. The next run used a fresh directory with the original shutdown bytes from the last two verified stops. The partial segment contributed no nights or sales to the totals.
+
+The offline audit verified all 64 completed stops, including the original hashes, the same farm and assembly fingerprints, and all 756 nights in both logs. The audit checked 15 purchases, 90 shipping deposits and eight travel responses. Completing six rooms and the island trip on this farm is still pending.
