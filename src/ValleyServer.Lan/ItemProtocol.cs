@@ -152,7 +152,7 @@ internal static partial class LobbyProtocol
 
     internal static bool Mapped(ItemStack? item) => item != null &&
         (Objects.ContainsKey(item.DefinitionId) || item.DefinitionId is "tool" or "watering-can" or "fishing-rod"
-            or "pickaxe" or "rusty-sword" or "scythe" or "milk-pail" or "shears" or "hat" or "boots" or "ring");
+            or "pickaxe" or "axe" or "rusty-sword" or "scythe" or "milk-pail" or "shears" or "hat" or "boots" or "ring");
 
     // 1.6.15 toolbar rows contain 12 items. Leave any excess standalone slots intact on
     // the server. A smaller bag is padded with non-selectable empty cells on the client.
@@ -190,6 +190,8 @@ internal static partial class LobbyProtocol
         switch (item.DefinitionId)
         {
             case "tool":
+            case "axe":
+            case "pickaxe":
             case "watering-can":
                 var grade = FarmToolProfile.For(item);
                 Tool(w, item, grade.Type, grade.Name, grade.Sprite, grade.Icon, grade.ItemId);
@@ -198,6 +200,7 @@ internal static partial class LobbyProtocol
                     w.Write(false);
                     w.Write(item.Instance?.Charge ?? 0);
                 }
+                else if (item.DefinitionId is "pickaxe" or "axe") w.Write(0);
                 break;
             case "scythe":
             case "rusty-sword":
@@ -208,10 +211,6 @@ internal static partial class LobbyProtocol
                 Zeros(w, 16);
                 w.Write(1f); w.Write(0.02f); w.Write(3f);
                 w.Write(false); Zeros(w, 8);
-                break;
-            case "pickaxe":
-                Tool(w, item, "Pickaxe", "Pickaxe", 105, 131);
-                w.Write(0);
                 break;
             case "milk-pail":
                 Tool(w, item, "MilkPail", "Milk Pail", 6, 6);

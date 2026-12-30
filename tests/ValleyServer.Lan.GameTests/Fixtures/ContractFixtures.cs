@@ -82,14 +82,20 @@ internal static class ContractFixtures
         var version = new NetVersion(0, 1);
         state = state with { DeepestMineFloor = 1 };
         Write("bag", LobbyProtocol.PrivateUpdate(1, version, LobbyProtocol.PlayerChanges(null, state, version)));
-        var tools = state.Backpack.Slots.ToBuilder();
-        for (int i = 0; i < 4; i++)
+        void UpgradedTools(string fixture, string first, string second)
         {
-            tools[i] = new("tool", 1, Instance: new(Guid.NewGuid(), i + 1));
-            tools[i + 4] = new("watering-can", 1, Instance: new(Guid.NewGuid(), i + 1, Charge: 7));
+            var tools = state.Backpack.Slots.ToBuilder();
+            for (int i = 0; i < 4; i++)
+            {
+                tools[i] = new(first, 1, Instance: new(Guid.NewGuid(), i + 1));
+                tools[i + 4] = new(second, 1, Instance: new(Guid.NewGuid(), i + 1,
+                    Charge: second == "watering-can" ? 7 : null));
+            }
+            var graded = state with { Backpack = state.Backpack with { Slots = tools.ToImmutable() } };
+            Write(fixture, LobbyProtocol.PrivateUpdate(1, version, LobbyProtocol.PlayerChanges(null, graded, version)));
         }
-        var graded = state with { Backpack = state.Backpack with { Slots = tools.ToImmutable() } };
-        Write("upgraded-tools", LobbyProtocol.PrivateUpdate(1, version, LobbyProtocol.PlayerChanges(null, graded, version)));
+        UpgradedTools("upgraded-tools", "tool", "watering-can");
+        UpgradedTools("upgraded-axes", "axe", "pickaxe");
         Write("owner-depth", LobbyProtocol.PrivateUpdate(1, new(0, 2),
             LobbyProtocol.PlayerChanges(state, state with { DeepestMineFloor = 2 }, new(0, 2))));
         var tile = new SoilTile("Farm", new(60, 18), 1, false, 1);
@@ -153,23 +159,26 @@ internal static class ContractFixtures
         }
         using (var checks = new BinaryReader(new MemoryStream(Read("smith-offers"))))
         {
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 16; i++)
             {
                 var plan = SmithUpgrade.At(checks.ReadInt32());
                 if (plan == null || plan.BarId != "cc-" + checks.ReadString() ||
                     SmithUpgrade.BarCount != checks.ReadInt32() || plan.Gold != checks.ReadInt32())
                     throw new InvalidDataException("Tool upgrade price or material mismatch");
             }
-            Console.WriteLine("PASS eight smith prices and materials from the installed shop");
+            Console.WriteLine("PASS sixteen smith prices and materials from the installed shop");
         }
         var graded = Inventory("tool-replacements");
+        var axes = Inventory("axe-replacements");
         for (int i = 0; i < 4; i++)
         {
-            if (graded?.Replaced.GetValueOrDefault(i) != new ItemHint("tool", ItemQuality.Normal, 1, i + 1) ||
+            if (axes?.Replaced.GetValueOrDefault(i) != new ItemHint("axe", ItemQuality.Normal, 1, i + 1) ||
+                axes.Replaced.GetValueOrDefault(i + 4) != new ItemHint("pickaxe", ItemQuality.Normal, 1, i + 1) ||
+                graded?.Replaced.GetValueOrDefault(i) != new ItemHint("tool", ItemQuality.Normal, 1, i + 1) ||
                 graded.Replaced.GetValueOrDefault(i + 4) != new ItemHint("watering-can", ItemQuality.Normal, 1,
                     i + 1, 55 + 15 * i)) throw new InvalidDataException("Tool grade " + (i + 1));
         }
-        Console.WriteLine("PASS original client item identities for eight upgraded farm tools");
+        Console.WriteLine("PASS original client item identities for sixteen upgraded tools");
         var purchase = Inventory("retail-items");
         if (purchase?.Replaced.GetValueOrDefault(9) is not { Id: "ore", Quantity: 2 } ||
             purchase.Replaced.GetValueOrDefault(11) is not { Id: "bait", Quantity: 3 })

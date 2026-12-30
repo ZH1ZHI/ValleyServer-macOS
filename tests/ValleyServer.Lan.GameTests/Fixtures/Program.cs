@@ -43,10 +43,17 @@ if (args[0] is "power-copper" or "power-steel" or "power-gold" or "power-iridium
         Entities = world.Entities with { Inventories = inventories.ToImmutableArray() }
     };
 }
-if (args[0] is "smith" or "smith-menu" or "smith-separate")
+if (args[0] is "smith" or "smith-menu" or "smith-separate" or "smith-axes")
 {
-    var supplies = world.Entities!.Inventories.Select(b => b.Id.StartsWith("player:", StringComparison.Ordinal)
-        ? b with { Slots = b.Slots.SetItem(8, new("cc-334", 3)).SetItem(9, new("cc-334", 2)) } : b);
+    var supplies = world.Entities!.Inventories.Select(b =>
+    {
+        if (!b.Id.StartsWith("player:", StringComparison.Ordinal)) return b;
+        var slots = b.Slots.SetItem(8, new("cc-334", 3)).SetItem(9, new("cc-334", 2));
+        if (args[0] == "smith-axes")
+            slots = slots.SetItem(6, new("axe", 1, Instance: new(Guid.NewGuid())))
+                .SetItem(7, new("pickaxe", 1, Instance: new(Guid.NewGuid())));
+        return b with { Slots = slots };
+    });
     world = world with
     {
         Calendar = world.Calendar with { TimeOfDay = 930 }, Revision = 25,

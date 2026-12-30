@@ -56,7 +56,7 @@ internal sealed partial class Pair
         Console.WriteLine("PASS loopback charged hoe and watering can " + tier);
     }
 
-    public static void Smith(int port, bool resume, bool native = false, bool separate = false)
+    public static void Smith(int port, bool resume, bool native = false, bool separate = false, bool axes = false)
     {
         using var a = new Pair();
         using var b = new Pair();
@@ -95,19 +95,20 @@ internal sealed partial class Pair
                 }
                 who.Board("!smith " + slot + " copper", "D3");
             }
-            Start(a, 4, 2000);
-            Start(b, 3, 0);
+            Start(a, axes ? 7 : 4, 2000);
+            Start(b, axes ? 8 : 3, 0);
             Console.WriteLine("PASS loopback two paid smith orders from four stacks and " +
                 (separate ? "separate wallets" : "one shared wallet"));
             return;
         }
         foreach (var who in new[] { a, b })
-            Require(who.Actor.toolBeingUpgraded.Value?.ItemId == (who == a ? "CopperWateringCan" : "CopperHoe") &&
+            Require(who.Actor.toolBeingUpgraded.Value?.ItemId ==
+                (axes ? who == a ? "CopperAxe" : "CopperPickaxe" : who == a ? "CopperWateringCan" : "CopperHoe") &&
                 who.Actor.daysLeftForToolUpgrade.Value == 2 && who.peer.Value.toolBeingUpgraded.Value == null,
                 "pending upgrade restored only to its owner");
         a.Board("!smith take", "D3");
         b.Board("!smith", "D3");
-        new ForageWalk(a, b, a.outside.Value).CollectTools(native);
+        new ForageWalk(a, b, a.outside.Value).CollectTools(native, axes);
         Console.WriteLine("PASS loopback reverse reconnect, two nights, individual tool collection and no duplicate");
     }
 
@@ -132,7 +133,8 @@ internal sealed partial class Pair
             who.owner.TickTree();
             who.team.MarkClean();
             who.team.TickTree();
-            string id = slot == 4 ? "CopperWateringCan" : "CopperHoe";
+            string id = "Copper" + who.Actor.Items[slot - 1].ItemId;
+            Console.WriteLine("CHECK smith rows " + string.Join(" ", menu.forSale.Select(s => s.QualifiedItemId)));
             int index = menu.forSale.FindIndex(s => s.QualifiedItemId == "(T)" + id);
             Require(index >= 0 && index < menu.forSaleButtons.Count, "available upgrade " + id);
             var button = menu.forSaleButtons[index].bounds.Center;
@@ -149,7 +151,7 @@ internal sealed partial class Pair
             Require(who.Actor.Money == before, "undo local debit once");
         }
 
-        internal void CollectTools(bool native)
+        internal void CollectTools(bool native, bool axes)
         {
             Go("Town");
             Go("BusStop");
@@ -186,6 +188,16 @@ internal sealed partial class Pair
                 who.ReceiveBag();
                 Require(who.Actor.toolBeingUpgraded.Value == null, "escrow cleared");
                 who.Board("!smith take", "quote");
+            }
+            if (axes)
+            {
+                var axe = a.Actor.Items.OfType<Axe>().Single();
+                var pick = b.Actor.Items.OfType<Pickaxe>().Single();
+                Require(axe.QualifiedItemId == "(T)CopperAxe" && axe.UpgradeLevel == 1 &&
+                    pick.QualifiedItemId == "(T)CopperPickaxe" && pick.UpgradeLevel == 1 &&
+                    a.Actor.Items.OfType<Pickaxe>().Single().UpgradeLevel == 0 &&
+                    b.Actor.Items.OfType<Axe>().Single().UpgradeLevel == 0, "incorrect axe or pickaxe collection");
+                return;
             }
             var can = a.Actor.Items.OfType<WateringCan>().Single();
             var hoe = b.Actor.Items.OfType<Hoe>().Single();

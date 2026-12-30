@@ -11,8 +11,10 @@ public sealed partial class ServerEngine
         if (command.ExpectedWalletVersion != _wallet.Version) return Reject(ErrorCode.StaleEntity);
         int slot = command.SourceSlot;
         if (slot < 0 || slot >= bag.Slots.Length) return Reject(ErrorCode.InvalidSlot);
-        if (bag.Slots[slot] is not { Instance: { UpgradeLevel: < 10 } instance } tool
-            || !ToolUpgradeOrder.Supports(_itemDefinitions[tool.DefinitionId])) return Reject(ErrorCode.InvalidTool);
+        if (bag.Slots[slot] is not { Instance: { UpgradeLevel: < 10 } instance } tool) return Reject(ErrorCode.InvalidTool);
+        var definition = _itemDefinitions[tool.DefinitionId];
+        if (!(command.SmithTier.HasValue ? SmithUpgrade.Supports(definition) : ToolUpgradeOrder.Supports(definition)))
+            return Reject(ErrorCode.InvalidTool);
         var order = new ToolUpgradeOrder(Guid.NewGuid(), tool, _calendar.DayId, instance.UpgradeLevel + 1, false)
         {
             AtBlacksmith = command.SmithTier.HasValue
@@ -20,9 +22,8 @@ public sealed partial class ServerEngine
         List<ItemFlowPlan> plans = [];
         if (command.SmithTier is int tier)
         {
-            if (tier != order.TargetLevel || SmithUpgrade.At(tier) is not { } recipe ||
-                tool.DefinitionId != "tool" && _itemDefinitions[tool.DefinitionId] is not
-                    { Id: "watering-can", WaterCapacity: SmithUpgrade.BaseWater }) return Reject(ErrorCode.InvalidTool);
+            if (tier != order.TargetLevel || SmithUpgrade.At(tier) is not { } recipe)
+                return Reject(ErrorCode.InvalidTool);
             if (slot >= command.VisibleSlots) return Reject(ErrorCode.InvalidSlot);
             var materials = PlanMaterials(id, bag.Version, command.VisibleSlots, SmithUpgrade.MaterialKey(order.Id),
                 [new(recipe.BarId, SmithUpgrade.BarCount)], out plans);

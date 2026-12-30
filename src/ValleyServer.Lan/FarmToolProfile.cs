@@ -21,6 +21,10 @@ internal sealed record FarmToolProfile(string Definition, string Type, int Level
             int offset = offsets[level];
             yield return new("tool", "Hoe", level, prefix + "Hoe", adjective + "Hoe",
                 21 + offset, 47 + offset, 287 + extra);
+            yield return new("pickaxe", "Pickaxe", level, prefix + "Pickaxe", adjective + "Pickaxe",
+                105 + offset, 131 + offset, 299 + extra);
+            yield return new("axe", "Axe", level, prefix + "Axe", adjective + "Axe",
+                189 + offset, 215 + offset, 291 + extra);
             yield return new("watering-can", "WateringCan", level, prefix + "WateringCan", adjective + "Watering Can",
                 273 + offset, 296 + offset, 309 + extra);
         }
@@ -31,7 +35,8 @@ internal sealed record FarmToolProfile(string Definition, string Type, int Level
 
     public static FarmToolProfile? Identify(string wireType, string id, string name, int length)
     {
-        if (wireType is not ("StardewValley.Tools.Hoe" or "StardewValley.Tools.WateringCan")) return null;
+        if (wireType is not ("StardewValley.Tools.Hoe" or "StardewValley.Tools.WateringCan" or
+            "StardewValley.Tools.Pickaxe" or "StardewValley.Tools.Axe")) return null;
         return Profiles.FirstOrDefault(x => x.ItemId == id && x.Name == name &&
             x.WireLength == length && wireType == "StardewValley.Tools." + x.Type);
     }

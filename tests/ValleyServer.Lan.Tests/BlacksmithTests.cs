@@ -115,9 +115,25 @@ internal static class BlacksmithTests
     private static async Task TierProgression()
     {
         long[] fees = [2000, 5000, 10000, 25000];
+        foreach (string kind in new[] { "watering-can", "pickaxe", "axe" })
         for (int tier = 1; tier <= fees.Length; tier++)
         {
             var farm = Counter(Supplies(fees[tier - 1], tier: tier));
+            if (kind != "watering-can")
+            {
+                var bag = Bag(farm);
+                farm = WithBag(farm, bag with { Slots = bag.Slots.SetItem(3,
+                    new(kind, 1, Instance: new(Guid.NewGuid(), tier - 1, Durability: 71))) });
+            }
+            if (kind != "watering-can" && tier == 1)
+            {
+                var town = farm with { Players = farm.Players.SetItem(0, farm.Players[0] with
+                    { ResumeLocationId = "Town", ResumePosition = new(2, 2) }) };
+                await using var demo = await LobbySnapshot.OpenAsync(new Store(), town);
+                var request = await OrderFor(demo, tier);
+                Check((await demo.ExecuteAsync(request with { SmithTier = null })).Error == ErrorCode.InvalidTool,
+                    "new tools must not use the inexpensive demonstration path");
+            }
             var tool = Bag(farm).Slots[3]!;
             WorldSnapshot paid;
             await using (var e = await LobbySnapshot.OpenAsync(new Store(), farm))
@@ -179,7 +195,7 @@ internal static class BlacksmithTests
                 final.Players[0].Upgrade == null && final.ItemFlows!.Count == 2, "identity, charge or materials");
             InitialWorld.Validate(final);
         }
-        Console.WriteLine("PASS all four tool upgrades, payment validation, two nights, occupied slots, duplicate order and claim");
+        Console.WriteLine("PASS all four tiers for watering can, pickaxe and axe, payment validation, two nights, occupied slots, duplicate order and claim");
     }
 
     private static async Task NativeOrders()
@@ -233,8 +249,38 @@ internal static class BlacksmithTests
         Console.WriteLine("PASS smith menu binds owner, row, grade, deadline, split bars and price without trusting charge or replay");
     }
 
+    private static async Task StarterAxe()
+    {
+        var world = Farm(2000);
+        var definitions = world.Entities!.ItemDefinitions;
+        var legacy = world with { Entities = world.Entities with
+            { ItemDefinitions = definitions.Remove(definitions.Single(d => d.Id == "axe")) } };
+        InitialWorld.Validate(legacy);
+        var updated = StandardBundles.WithDefinitions(legacy);
+        Check(ReferenceEquals(updated, StandardBundles.WithDefinitions(updated)) &&
+            updated.Entities!.ItemDefinitions.Count(d => d.Id == "axe") == 1 &&
+            Bag(updated) == Bag(legacy), "old farm definitions are additive and idempotent");
+        await using var server = await LobbySnapshot.OpenAsync(new Store(), updated);
+        await using var lan = new LanFixture(server);
+        await lan.Join(1);
+        Check((await Order(lan, 1, "!axe")).Contains("Issued axe"), "starter axe at farm");
+        Check((await Order(lan, 1, "!axe")).Contains("Already issued"), "duplicate axe");
+        var issued = (await server.InspectAsync()).World;
+        var tool = Bag(issued).Slots.Single(t => t?.DefinitionId == "axe");
+        Check(tool?.Instance is { UpgradeLevel: 0, Charge: null } &&
+            issued.ItemFlows!.Count(f => f.RuleReference == "farm:axe") == 1, "one grade-zero instance");
+        InitialWorld.Validate(issued);
+        await using var reopened = await LobbySnapshot.OpenAsync(new Store(), issued);
+        await using var retry = new LanFixture(reopened);
+        await retry.Join(1);
+        Check((await Order(retry, 1, "!axe")).Contains("Already issued") &&
+            (await reopened.InspectAsync()).World.ItemFlows!.Count == 1, "axe replay after restart");
+        Console.WriteLine("PASS starter axe, migration, duplicate request and rejoin");
+    }
+
     public static async Task Run()
     {
+        await StarterAxe();
         await NativeOrders();
         await TierProgression();
         await Rejections();
