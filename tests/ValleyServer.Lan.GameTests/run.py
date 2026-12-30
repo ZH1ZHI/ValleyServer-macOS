@@ -28,7 +28,7 @@ LIVESTOCK_CASES = ("menu-chicken", "menu-duck", "menu-rabbit", "menu-cow", "menu
                    "menu-pig", "animal-separate", "animal-race")
 MENU_CASES = ("well-menu", "carpenter-menu", "barn-menu", "carpenter-separate", "upgrade-coop", "upgrade-barn",
               "deluxe-coop", "deluxe-barn", *LIVESTOCK_CASES)
-RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout", "breeding", "well-layout")
+RANCH_EXTRA = ("barn-tools", "ranch-supplies", "layout", "breeding", "calf-name", "well-layout")
 RANCH_CASES = ("ranch", "buy-animal", "pasture", "grass-starter", "grass-bag", "scythe", *RANCH_EXTRA)
 RANCH_RESTARTS = ("ranch", *RANCH_EXTRA, "menu-chicken", "well-menu")
 # These stages require the saved world from their base case. Only LAN
@@ -583,6 +583,11 @@ def validate_world(case, save, logs, initial=None, *, days=1):
               and count("cc-178") == [1, 0] and world["Calendar"]["TimeOfDay"] >= 1710
               and [players[i]["Skills"]["Farming"]["Experience"] for i in (1, 2)] == [5, 0],
               "outdoor grazing must preserve the egg and hay and award only one pet")
+    elif case in ("calf-name", "calf-name-resume"):
+        parent, calf = sorted(entities["Animals"], key=lambda a: a["BornDayId"])
+        check(calf["Name"] == "Blue 小牛" and calf["ParentId"] == parent["Id"] and parent["Name"] == "Daisy"
+              and calf["OwnerId"] == 1 and calf["Version"] == 1 and not world["ItemFlows"],
+              "name, parent, owner or replay changed across restart")
     elif case in ("breeding", "breeding-resume"):
         parent, baby = sorted(entities["Animals"], key=lambda a: a["BornDayId"])
         check(world["Calendar"]["DayId"] == 62 and parent["AllowReproduction"] and not parent["Fed"]

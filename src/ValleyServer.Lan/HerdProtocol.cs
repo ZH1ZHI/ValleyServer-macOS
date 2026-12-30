@@ -145,9 +145,11 @@ internal static partial class LobbyProtocol
             member.Write(false);
             member.Block(animal =>
             {
+                bool named = a.ParentId.HasValue && a.Name != null;
+                int[] nameField = named ? [5] : [];
                 animal.Fields(NetSchema.FarmAnimal, !care ? [1] :
-                    tile.HasValue ? [0, 1, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 44] :
-                    [0, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 44]);
+                    tile.HasValue ? [0, 1, ..nameField, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 44] :
+                    [0, ..nameField, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 44]);
                 if (care)
                 {
                     animal.Write(false);
@@ -160,6 +162,7 @@ internal static partial class LobbyProtocol
                     animal.Write((float)point.Y * 64);
                 }
                 if (!care) return;
+                if (named) Text(animal, a.Name!);
                 WriteCare(animal, a);
                 animal.Write(a.AllowReproduction);
                 animal.Write((int)Math.Min(int.MaxValue, a.Age));

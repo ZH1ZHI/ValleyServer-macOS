@@ -63,12 +63,19 @@ internal sealed partial class LobbyServer
         {
             if (verb == "!breed" && (args.Length != 3 || args[2] is not ("on" or "off")))
                 return Reply("Use !breed ID on/off after !animals.");
-            if (args.Length != (verb == "!breed" ? 3 : 2) || args[1].Length is not (8 or 32))
+            if (verb == "!name" && args.Length != 3)
+                return Reply("Use !name ID NAME after !animals.");
+            if (args.Length != (verb is "!breed" or "!name" ? 3 : 2) || args[1].Length is not (8 or 32))
                 return Reply("Check the ID with !animals.");
             var found = maps.Herd.Where(a => a.Id.ToString("N").StartsWith(args[1], StringComparison.Ordinal)).ToArray();
             if (found.Length != 1) return Reply("Check the ID with !animals.");
             var a = found[0];
-            if (verb == "!breed")
+            if (verb == "!name")
+            {
+                result = await engine.ExecuteAsync(new NameOffspring(session.Id, a.Id, a.Version, epoch, args[2]));
+                success = $"Named / 已命名 · {args[2]}";
+            }
+            else if (verb == "!breed")
             {
                 result = await engine.ExecuteAsync(new SetAnimalReproduction(session.Id, a.Id, a.Version, epoch, args[2] == "on"));
                 success = args[2] == "on" ? "Breeding enabled / 已允许繁殖" : "Breeding disabled / 已关闭繁殖";

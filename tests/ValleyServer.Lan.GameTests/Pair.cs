@@ -271,6 +271,7 @@ internal sealed partial class Pair : IDisposable
             "barn-tools" => BarnTools,
             "barn-tools-resume" => BarnToolsResume,
             "layout" or "layout-resume" => (p, a, b) => RanchLayout(p, a, b, scenario == "layout-resume"),
+            "calf-name" or "calf-name-resume" => (p, a, b) => NameCalf(p, a, b, scenario == "calf-name-resume"),
             "breeding" or "breeding-resume" => (p, a, b) => Birth(p, a, b, scenario == "breeding-resume"),
             "ranch" => Ranch,
             "pasture" => Pasture,
