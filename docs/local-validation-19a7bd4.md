@@ -92,6 +92,34 @@ After the wheat and hay purchases, both players completed their remaining donati
 | 1013 | Third market run | 101 | 2 | 83,713g |
 | 1069 | Fourth market run | 105 | 4 | 80,628g |
 | 1125 | Fifth market run | 108 | 5 | 79,228g |
+| 1181 | Sixth market run | 109 | 5 | 78,628g |
 | 1191 | All rooms after restart | 110 | 6 | 78,068g |
 
-Through revision 207357 the audit covered 78 stops, 1,190 nights, 2,882 item flows, 78 checkouts, 101 shipping deposits and 97 donation menu interactions. These totals include the earlier stops. The next stage checks the dock and ferry separately.
+Through revision 207357 the audit covered 78 stops, 1,190 nights, 2,882 item flows, 78 checkouts, 101 shipping deposits and 97 donation menu interactions. These totals include the earlier stops.
+
+## Dock repairs and the first two trips to Ginger Island
+
+同一新档从第 1 天跑到第 1745 天。两名测试角色通过正常交易和采集备齐修船材料，交付当日渡轮仍关闭。次日每人付 1,000g 登岛，免费返回。逆序重连后，余额、修复状态和两人的返回位置保持一致。以上均为本机无窗口测试。
+
+The two clients collected 200 hardwood in the Woods and bought five iridium bars and five battery packs from the Forest trader. Their purchases after the Community Center cost 33,500g. The server debited the three stacks exactly once at the ticket machine, hull and anchor. The boat remained closed that day and opened after one overnight settlement.
+
+| Stop | Day | Game time | Revision | Wallet |
+| --- | ---: | ---: | ---: | ---: |
+| Parts confirmed after restart | 1744 | 06:00 | 251163 | 44,568g |
+| All three repairs paid | 1744 | 09:00 | 251361 | 44,568g |
+| Ferry available | 1745 | 06:00 | 251542 | 44,568g |
+| Two fares, island arrival and free returns | 1745 | 09:00 | 251743 | 42,568g |
+| Reverse-order reconnect | 1745 | 09:00 | 251747 | 42,568g |
+
+Both passengers reached `IslandSouth` and returned to `BoatTunnel`. Reconnecting changed only the revision. Across the entire run, 177,428g in income paid for 88,360g in purchases, 42,500g in Vault contributions, 2,000g for bus tickets and 2,000g for the ferry. The remaining 42,568g matched the shared wallet.
+
+The final audit checked 103 stops, 1,744 nights and 2,991 item flows on one farm and one host build. It matched 97 note menus, 84 checkouts, 101 shipping deposits and all 15 travel and repair prompts with their responses. The material report traces 106 bundle contributions and three dock deliveries. Four Vault payments account for the rest of the 110 Community Center slots.
+
+To recheck a completed local evidence directory, run the following from the repository root. Neither command opens the game or starts a server.
+
+```sh
+python3 tests/ValleyServer.Lan.GameTests/audit_journey.py "$EVIDENCE" --require-answers
+python3 tests/ValleyServer.Lan.GameTests/audit_journey.py "$EVIDENCE" --require-answers --materials > materials.csv
+```
+
+The day counts describe this seed and test route. The audit does not cover graphics, live human input or cross-machine play.
