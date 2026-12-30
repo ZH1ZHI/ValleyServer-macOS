@@ -409,6 +409,7 @@ public static class InventoryModel
         BuildingState.Validate(world, locations, tiles);
         FixtureState.Validate(world, locations, definitions);
         AnimalState.Validate(world, definitions);
+        IncubatingEgg.Validate(world, definitions);
         Companions.Validate(world, locations);
         FishPondState.Validate(world, definitions);
         Fishing.Validate(world, locations, definitions);

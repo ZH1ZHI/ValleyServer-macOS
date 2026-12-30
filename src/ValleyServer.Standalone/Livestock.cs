@@ -18,6 +18,7 @@ public sealed record AnimalState(Guid Id, AnimalKind Kind, Guid HomeId, long Bor
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? OwnerId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool AllowReproduction { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? ParentId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? HatchedFrom { get; init; }
     // User names also appear in chat. Keep common punctuation, spaces,
     // non-Latin letters and combining marks, without chat or item markup.
     public static bool ValidName(string name) => name.Length is > 0 and <= 24 && PlayerRoster.ValidName(name) &&

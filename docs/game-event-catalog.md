@@ -15,7 +15,7 @@
 - `...Changed` 不代表每帧都广播或存盘；只在有业务意义的变化或规定的同步节拍产生。
 
 
-共 28 类、324 个候选事件，324 个均有独立原型实现。客户端本地行为另列。
+共 28 类、325 个候选事件，325 个均有独立原型实现。客户端本地行为另列。
 
 
 ## 1. 服务端与世界生命周期
@@ -268,6 +268,7 @@
 | --- | --- | --- | --- |
 | `AnimalPurchased` | 购买并登记农场动物 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalBorn` | 动物出生 | 已实现 | [S6](implementation-roadmap.md#s6) |
+| `IncubationStarted` | 鸡舍收下一枚蛋并开始计时 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalHatched` | 孵化动物 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalHomeChanged` | 动物住所改变 | 已实现 | [S6](implementation-roadmap.md#s6) |
 | `AnimalFed` | 动物进食或喂养结果成立 | 已实现 | [S6](implementation-roadmap.md#s6) |
