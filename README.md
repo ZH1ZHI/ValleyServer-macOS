@@ -31,7 +31,7 @@
 
 游戏里在公共聊天输入 `!help` 查看指令分类，用 `!help ranch` 查看牧场用法，用 `!where` 确认脚下的地图格坐标。`!today` 和 `!tomorrow` 查天气与日程，`!shops` 查营业时间，`!find 皮埃尔` 查居民位置和店门坐标，`!me` 查个人状态。回复只发给自己。
 
-**任务与订单（测试中）**　原版任务日志可查看进行中的任务和团队进度。聊天框输入 `!quest` 查看个人任务，`!order` 查看团队订单。支持木材交付、作物收获、钓鱼和矿井战斗。可用 `!mail` 收取队友寄来的物资，次日送达。限时、领奖和寄件规则见[任务指南](docs/task-board.md#zh)。
+**任务与订单（测试中）**　原版任务日志可查看进行中的任务和团队进度。聊天框输入 `!quest` 查看个人任务，`!order` 查看团队订单。支持木材交付、作物收获、钓鱼和矿井战斗。队友寄来的物资次日送达，可点击小屋右侧的邮箱或使用 `!mail` 收取。限时、领奖和寄件规则见[任务指南](docs/task-board.md#zh)。
 
 **客户端模组（实验性）**　已实测四个原版窗口与四个 SMAPI 4.5.2 窗口同时加入独立服。仅限不改变联机数据的本地功能。服务端不加载模组，也不转发模组消息。见[混合联机测试和限制](docs/smapi-client.md)。
 
@@ -130,7 +130,7 @@ New worlds have 31 year-round and 21 [seasonal forage sites](docs/fresh-farm.md)
 
 Type `!help` in game chat to see the command topics, `!help ranch` for ranch examples and `!where` for your current map tile. Check weather and events with `!today` or `!tomorrow`, counter hours with `!shops`, resident locations and entrances with `!find Pierre`, and personal stats with `!me`. Only you receive the replies.
 
-**Quests and orders (experimental)** — Track active tasks in the vanilla journal. Use `!quest` for personal work or `!order` for team deliveries, harvesting, fishing and mine combat. Use `!mail` for next-day supplies from farmhands. See the [task guide](docs/task-board.md#en) for deadlines, rewards and mailing instructions.
+**Quests and orders (experimental)** — Track active tasks in the vanilla journal. Use `!quest` for personal work or `!order` for team deliveries, harvesting, fishing and mine combat. Collect next-day parcels at the cabin mailbox or with `!mail`. See the [task guide](docs/task-board.md#en) for deadlines, rewards and mailing instructions.
 
 **Client mods (experimental)** — Four vanilla and four SMAPI 4.5.2 windows joined the same standalone farm in testing. Support is limited to client-only changes that preserve the vanilla protocol. The host does not load mods or relay their messages. See [tested combinations and limits](docs/smapi-client.md#english).
 

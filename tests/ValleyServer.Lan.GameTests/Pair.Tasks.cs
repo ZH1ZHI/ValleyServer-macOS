@@ -59,9 +59,9 @@ internal sealed partial class Pair
             (resume ? " on reconnect" : ""));
     }
 
-    private void ReadyNotice(string command) => Expect(10, -2, r =>
+    private void PrivateNotice(string command) => Expect(10, -2, r =>
         Require(r.ReadInt64() == id && r.ReadInt16() == 0 && r.ReadString().Contains(command),
-            "private completion notice " + command));
+            "private notice " + command));
 
     private void Board(string command, string expected, short language = 0)
     {
@@ -74,7 +74,38 @@ internal sealed partial class Pair
         });
     }
 
-    public static void Parcels(int port, bool resume)
+    private sealed partial class ForageWalk
+    {
+        internal void CollectParcel(bool full = false, bool retry = false)
+        {
+            if (!retry)
+            {
+                Go("Farm");
+                Approach(b, 44, 23, 0);
+            }
+            else b.Actor.Position = a.peer.Value.Position;
+            b.Activate();
+            Game1.currentLocation = b.Actor.currentLocation = b.Map;
+            ApplyCalendar(b);
+            using var preview = Contracts.Preview(b.Map, b.Map, b.Actor);
+            var box = b.Map.buildings.Single(x => x.buildingType.Value == "Cabin").getMailboxPosition();
+            Require(box.X == 44 && box.Y == 22 && b.Actor.getMailboxPosition() == box &&
+                b.Actor.Tile.X == 44 && b.Actor.Tile.Y == 23, "cabin mailbox position");
+            string key = b.Actor.mailbox.Single();
+            b.Actor.FacingDirection = 0;
+            b.owner.MarkClean();
+            b.owner.TickTree();
+            var used = b.Map.checkAction(new xTile.Dimensions.Location(box.X, box.Y), Game1.viewport, b.Actor);
+            Require(used && b.Actor.mailbox.Count == 0, "original cabin mailbox action");
+            b.SendBag();
+            b.PrivateNotice(full ? "InventoryFull" : "3 wood");
+            b.ReceiveBag();
+            Require(!b.Actor.mailReceived.Contains(key) && b.Actor.mailbox.Count == (full ? 1 : 0),
+                "clean up the local marker and restore deferred mail");
+        }
+    }
+
+    public static void Parcels(int port, bool resume, bool native = false, bool full = false)
     {
         using var a = new Pair();
         using var b = new Pair();
@@ -92,8 +123,9 @@ internal sealed partial class Pair
             a.Peer(2);
             b.Peer(1);
             b.Board("!mail", "empty");
+            Require(a.Actor.mailbox.Count == 0 && b.Actor.mailbox.Count == 0, "no premature mailbox marker");
             b.Board("!mail read 1", "No letter");
-            Require(a.Actor.Items[0].Stack == 7 && b.Actor.Items[0].Stack == 10, "premature mail");
+            Require(a.Actor.Items[0].Stack == 7 && b.Actor.Items[0].Stack == (full ? 99 : 10), "premature mail");
             MeetIndoors(a, b);
             a.Walk(5, 7.25f, b);
             b.Walk(6, 8, a);
@@ -104,9 +136,23 @@ internal sealed partial class Pair
             b.Board("!help mail", "!mail players");
             b.Board("!mail", "#1");
             b.Board("!mail claim 1", "read");
-            b.Board("!mail read 1", "3 wood");
-            b.Board("!mail claim 1", "Claimed");
-            b.ReceiveBag();
+            Require(b.Actor.mailbox.Count == 1 && a.Actor.mailbox.Count == 0 && a.peer.Value.mailbox.Count == 0,
+                "mailbox appears only for the recipient at dawn");
+            if (full)
+            {
+                new ForageWalk(a, b, a.Home).CollectParcel(full: true);
+                b.Board("!mail", "Read");
+                Require(b.Actor.Items[0].Stack == 99, "no credit with full pack");
+                Console.WriteLine("PASS loopback full bag keeps the original attachment and marker");
+                return;
+            }
+            if (native) new ForageWalk(a, b, a.Home).CollectParcel();
+            else
+            {
+                b.Board("!mail read 1", "3 wood");
+                b.Board("!mail claim 1", "Claimed");
+                b.ReceiveBag();
+            }
         }
         else
         {
@@ -114,14 +160,23 @@ internal sealed partial class Pair
             a.Join(port, 1);
             a.Peer(2);
             b.Peer(1);
+            if (full)
+            {
+                Require(b.Actor.mailbox.Count == 1 && b.Actor.Items[0].Stack == 99, "deferred mail on reconnect");
+                b.Board("!mail send 1 wood 3", "D3");
+                b.ReceiveBag();
+                Require(b.Actor.Items[0].Stack == 96, "made room");
+                new ForageWalk(a, b, b.Map).CollectParcel(retry: true);
+            }
         }
         b.Board("!today", "Spring 2 Tue");
         b.Board("!shops tomorrow", "Ranch 09:00");
         b.Board("!me", "#2 · HP 100/100");
         a.Board("!me", "#1 · HP 100/100");
         b.Board("!mail claim 1", "already");
+        Require(b.Actor.mailbox.Count == 0 && a.Actor.mailbox.Count == 0, "no stale mailbox marker after claim");
         a.Board("!mail read 1", "No letter");
-        Require(a.Actor.Items[0].Stack == 7 && b.Actor.Items[0].Stack == 13, "supply parcel amount");
+        Require(a.Actor.Items[0].Stack == 7 && b.Actor.Items[0].Stack == (full ? 99 : 13), "supply parcel amount");
         Console.WriteLine("PASS loopback paid offline parcel, overnight delivery and one claim" +
             (resume ? " across restart" : ""));
     }

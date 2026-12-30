@@ -826,6 +826,15 @@ if (args[0] == "birthday")
                 ? b with { Slots = b.Slots.SetItem(0, new("turnip", 10, ItemQuality.Gold)) } : b).ToImmutableArray() }
     };
 }
+if (args[0] == "mailbox-full")
+{
+    var entities = world.Entities!;
+    world = world with { Entities = entities with
+    {
+        Inventories = entities.Inventories.Select(b => b.Id == InventoryModel.BackpackId(2)
+            ? b with { Slots = b.Slots.SetItem(0, new("wood", 99)).SetItem(9, new("turnip", 1)) } : b).ToImmutableArray()
+    }};
+}
 if (args[0] == "resident")
     world = world with { Calendar = world.Calendar with { TimeOfDay = 1000 } };
 if (args[0] == "craft")

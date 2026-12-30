@@ -135,7 +135,7 @@ internal sealed partial class Pair
         a.ReceiveBag();
         Require(a.Actor.experiencePoints[4] == 10 && b.Actor.experiencePoints[4] == 0, "sword XP owner");
         a.ReceiveTeam();
-        a.ReadyNotice("!quest claim hunt");
+        a.PrivateNotice("!quest claim hunt");
         b.ReceiveTeam();
         foreach (var who in new[] { a, b }) who.Journal("Farm Hunt 1/2");
         a.Board("!quest", "hunt 1/1 ready");

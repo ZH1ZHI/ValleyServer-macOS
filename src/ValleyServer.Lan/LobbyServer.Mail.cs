@@ -6,6 +6,46 @@ namespace ValleyServer.Lan;
 
 internal sealed partial class LobbyServer
 {
+    private static readonly Position CabinMailbox = new(FarmScene.CabinX + FarmScene.CabinWidth - 1,
+        FarmScene.CabinY + FarmScene.CabinHeight - 1);
+
+    private async Task OpenMailboxAsync(NetConnection connection, PeerSession session, OnlinePlayer actor,
+        FarmerDelta delta)
+    {
+        if (session.Private is not { Inbox: { } letter } owner ||
+            LobbyProtocol.MailMarker(owner) != delta.OpenedLetter || delta.Acknowledged < session.BagSent ||
+            actor.LocationId != "Farm" || Math.Abs(actor.Position.X - CabinMailbox.X) > 1.5 ||
+            Math.Abs(actor.Position.Y - CabinMailbox.Y) > 1.5) return;
+        void Reply(string text) => Send(connection, LobbyProtocol.Notice(actor.PlayerId, text));
+        if (!CanExchange(session) || session.Sale != null || session.Construction != null ||
+            await engine.GetPrivatePlayerStateAsync(session.Id, actor.PlayerId) is not { } current ||
+            current.Backpack.Version != owner.Backpack.Version || current.Inbox != letter)
+        {
+            Reply("Mail · Try again after the current action / 请先完成当前操作");
+            return;
+        }
+        var mail = letter.Mail;
+        var read = await engine.ExecuteAsync(new ReadMail(session.Id, mail.Id));
+        if (read.Kind == ResultKind.Rejected) return;
+        if (read.Kind == ResultKind.Applied) checkpoints?.Request("cabin letter opened");
+        string label = $"#{letter.Number} · {LetterLabel(mail)}";
+        if (mail.Attachment == null) { Reply(label); return; }
+        if (!LobbyProtocol.Mapped(mail.Attachment))
+        {
+            Reply(label + " · Unsupported attachment / 暂不支持此附件");
+            return;
+        }
+        var claim = await engine.ExecuteAsync(new CollectMail(session.Id, mail.Id, current.Backpack.Version,
+            LobbyProtocol.SlotCount(current.Backpack)));
+        if (claim.Kind != ResultKind.Applied)
+        {
+            Reply($"{label} · {claim.Error} · Retry / 稍后领取 · !mail claim {letter.Number}");
+            return;
+        }
+        checkpoints?.Request("cabin parcel collected");
+        Reply($"Claimed / 已领取 · {label}");
+    }
+
     // Host-provided subject keys and character names are displayed as plain
     // text. Keep eight Unicode names small enough for one private notice.
     private static string MailLabel(string value, int limit) =>

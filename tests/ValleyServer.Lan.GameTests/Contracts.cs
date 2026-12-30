@@ -926,6 +926,10 @@ internal static class Contracts
                     case "smith": Pair.Smith(port, false); break;
                     case "smith-resume": Pair.Smith(port, true); break;
                     case "parcels": Pair.Parcels(port, false); break;
+                    case "mailbox": Pair.Parcels(port, false, true); break;
+                    case "mailbox-full": Pair.Parcels(port, false, true, true); break;
+                    case "mailbox-full-resume": Pair.Parcels(port, true, true, true); break;
+                    case "mailbox-resume": Pair.Parcels(port, true, true); break;
                     case "parcels-resume": Pair.Parcels(port, true); break;
                     case "tasks": Pair.Tasks(port, false); break;
                     case "journal": Pair.JournalCapacity(port, false); break;

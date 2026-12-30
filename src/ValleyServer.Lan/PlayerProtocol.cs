@@ -78,9 +78,27 @@ internal static partial class LobbyProtocol
                 w.Write(true);
                 w.Block(bin => WriteShipping(bin, next.PersonalShipping ?? ShippingState.Empty, version));
             });
-        TravelMail(changes, prior, next);
+        string? oldLetter = previous == null ? null : MailMarker(previous);
+        string? newLetter = MailMarker(next);
+        bool updateMail = oldLetter != newLetter || refresh && newLetter != null;
+        if (updateMail) changes.Add(60, w =>
+        {
+            w.Write(newLetter == null ? 0 : 1);
+            w.Write(false);
+            w.Block(slots =>
+            {
+                slots.Fields(10, 0);
+                if (newLetter == null) slots.Write(false);
+                else Text(slots, newLetter);
+            });
+        });
+        TravelMail(changes, prior, next, updateMail ? oldLetter : null);
         return changes;
     }
+
+    internal const string MailPrefix = "VLS.Mail.";
+    internal static string? MailMarker(PrivatePlayerState owner) => owner.Inbox is { } letter
+        ? FormattableString.Invariant($"{MailPrefix}{owner.PlayerId}.{letter.Number}") : null;
 
     internal static byte[] PrivateUpdate(long playerId, NetVersion version, NetChanges changes) => Frame(0, w =>
     {

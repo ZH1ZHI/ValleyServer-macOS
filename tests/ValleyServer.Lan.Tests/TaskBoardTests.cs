@@ -8,7 +8,76 @@ internal static class TaskBoardTests
     public static async Task Run()
     {
         await Mail();
+        await CabinMailbox();
         await Boards();
+    }
+
+    private static async Task CabinMailbox()
+    {
+        static byte[] Click(string marker, uint tick, uint ack, int count = 0, int slot = 0) =>
+            LobbyProtocol.Frame(0, w =>
+            {
+                w.Write(1L);
+                w.Root(new(tick, ack), fields =>
+                {
+                    fields.Fields(NetSchema.Farmer, 58, 60);
+                    fields.Write((byte)1); fields.Write(false); fields.Write(true); fields.Write(marker);
+                    fields.Write(count); fields.Write(false);
+                    fields.Block(slots => { slots.Fields(10, slot); slots.Write(false); });
+                });
+            }, 1);
+        const string first = "VLS.Mail.1.1";
+        const string second = "VLS.Mail.1.2";
+        var frame = Click(first, 4, 1);
+        for (int i = 0; i < frame.Length; i++)
+            Check(FarmerDelta.ReadFrame(frame.AsSpan(0, i), 1, 1) == null, "truncated mailbox action");
+        Check(FarmerDelta.ReadFrame(frame, 1, 1)?.OpenedLetter == first &&
+            FarmerDelta.ReadFrame(Click(first, 4, 1, count: 1), 1, 1) == null &&
+            FarmerDelta.ReadFrame(Click(first, 4, 1, slot: 1), 1, 1) == null &&
+            FarmerDelta.ReadFrame(Click("canReadJunimoText", 4, 1), 1, 1) == null, "mailbox edit shape");
+        foreach (bool nearby in new[] { false, true })
+        {
+            var world = LobbySnapshot.NewFarm(playerCount: 2);
+            if (nearby) world = world with
+            {
+                Players = world.Players.SetItem(0, world.Players[0] with { ResumePosition = new(44, 23.25) })
+            };
+            await using var engine = await LobbySnapshot.OpenAsync(new Store(), world);
+            foreach (string key in new[] { "one", "two" })
+                Check((await engine.ScheduleMailAsync(new(Guid.NewGuid(), 1, key, 1, new("wood", 1)))).Kind ==
+                    ResultKind.Applied, "schedule test mail");
+            await using var lan = new LanFixture(engine);
+            await lan.Join(1);
+            uint revision = 1;
+            async Task Read(string key, uint tick)
+            {
+                lan.Send(1, Click(key, tick, revision));
+                var update = await lan.Expect(1, 0, LobbyProtocol.HostId, true);
+                var reader = NetReader.Frame(update, 0, LobbyProtocol.HostId, out _);
+                Check(reader.Int64() == 1, "mail recipient");
+                reader.Root(NetSchema.Farmer, out var version);
+                revision = version.Client;
+            }
+            await Read("VLS.Mail.2.1", 2);
+            await Read(second, 3);
+            var before = (await engine.InspectAsync()).World;
+            Check(before.Players[0].Mail.All(m => m.Status == MailStatus.Delivered), "unexpected marker opened mail");
+            await Read(first, 4);
+            await Read(first, 5);
+            var after = (await engine.InspectAsync()).World;
+            Check(after.Players[0].Mail[0].Status == (nearby ? MailStatus.Claimed : MailStatus.Delivered)
+                && after.Players[0].Mail[1].Status == MailStatus.Delivered &&
+                after.ItemFlows!.Count == (nearby ? 1 : 0), "distance, owner or replay redirected a claim");
+            if (nearby)
+            {
+                await Read(second, 6);
+                after = (await engine.InspectAsync()).World;
+                Check(after.Players[0].Mail.All(m => m.Status == MailStatus.Claimed) &&
+                    after.ItemFlows!.Count == 2, "next letter was lost");
+            }
+            InitialWorld.Validate(after);
+        }
+        Console.WriteLine("PASS cabin mailbox rejects remote, wrong owner, stale, malformed and repeated claims");
     }
 
     private static async Task Mail()

@@ -15,7 +15,23 @@ public sealed record SendSupplyParcel(Guid SessionId, long ExpectedMovementEpoch
 public sealed record CollectMail(Guid SessionId, Guid MailId, long ExpectedBackpackVersion, int VisibleSlots)
     : AwakePlayerCommand(SessionId);
 
-public sealed record Letter(int Number, MailState Mail);
+public sealed record Letter(int Number, MailState Mail)
+{
+    // The cabin exposes one delivered letter at a time. Unread mail takes
+    // priority over parcels waiting for inventory space. Numbers stay stable.
+    internal static Letter? Next(PlayerRecord owner)
+    {
+        Letter? retry = null;
+        for (int i = 0; i < owner.Mail.Length; i++)
+        {
+            var entry = owner.Mail[i];
+            if (entry.Status == MailStatus.Delivered) return new(i + 1, entry);
+            if (entry is { Status: MailStatus.Read, Parcel: not null, Attachment: not null })
+                retry ??= new(i + 1, entry);
+        }
+        return retry;
+    }
+}
 public sealed record MailPage(ImmutableArray<Letter> Letters, int Pages)
 {
     public const int PageSize = 4;

@@ -25,6 +25,9 @@ internal sealed partial class Pair
 
         private void Approach(Pair who, int x, int y, int reach)
         {
+            // The cabin resolves its current resident through the local
+            // farmer roster when the installed map first loads.
+            if (here.Name == "Cabin") who.Activate();
             var ground = here.Map.GetLayer("Back");
             var buildings = here.Map.GetLayer("Buildings");
             bool Open(Point p)

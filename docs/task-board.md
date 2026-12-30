@@ -35,12 +35,13 @@
 
 ### 给离线队友寄物资
 
-这是独立服的可选功能。用聊天框操作，附件有单独的寄出和领取记录。信件属于收件角色，使用同一角色登录的人可以查看和领取。
+这是独立服的可选功能，附件有单独的寄出和领取记录。信件属于收件角色，使用同一角色登录的人可以查看和领取。
 
 1. 输入 `!mail players` 确认队友的角色编号。角色名称只显示前八个字符，编号才是投递依据。
 2. 例如 `!mail send 2 wood 3` 会**立即从你的一叠木材中扣除 3 个**，寄给 2 号角色。寄出后不能撤回。每个游戏日可向同一位队友寄一次。对方无需在线。
-3. 等世界进入下一个游戏日。收件人输入 `!mail` 查看自己的收件箱，`!mail 2` 查看第二页。按列表上的编号输入 `!mail read 1` 阅读第 1 封，再输入 `!mail claim 1` 领取附件。新信到达时，旧信的编号不会改变。
-4. 如果背包满了，先合并物品或腾出一个空槽再领。领取失败时附件保留，领取成功后无法重复领取。
+3. 次日走到农场共享小屋右侧的邮箱，站在 (44, 23) 面朝上方，与 (44, 22) 的邮箱互动。一次打开一封信并尝试领取附件。包裹内容与领取结果通过私人聊天提示显示。收件人背包已满时，先腾出空间再点邮箱，重启也能补领。未读信件优先于暂未领取的包裹。
+4. 也可使用聊天指令。收件人输入 `!mail` 查看自己的收件箱，`!mail 2` 查看第二页。按列表上的编号输入 `!mail read 1` 阅读第 1 封，再输入 `!mail claim 1` 领取附件。新信到达时，旧信的编号不会改变。
+5. 邮箱和指令共用同一份记录。已成功领取的附件无法再次领取。
 
 仅限 1 至 99 个同一叠中的普通品质物资。可用 `wood` 木材、`stone` 石头、`ore` 铜矿石、`bait` 鱼饵、`hay` 干草和 `grass` 草籽。寄件角色需要聊天和容器权限。不能寄工具、金钱或任意文本。
 
@@ -76,11 +77,12 @@ The last three types count actions automatically after acceptance. Use `!order t
 
 ### Send supplies to an offline farmhand
 
-This optional standalone feature uses chat. Mail belongs to the farmhand slot, so anyone who can play as that farmhand can read the inbox.
+The standalone server records each debit and each claim. Mail belongs to the farmhand slot, so anyone who can play as that farmhand can read the inbox.
 
 1. Use `!mail players` to check the recipient's slot number. Names show at most eight characters. Delivery uses the number.
 2. For example, `!mail send 2 wood 3` **immediately spends three wood** from one of your stacks. It sends them to slot 2, even if that farmer is offline. Sending cannot be undone. You may send one parcel per recipient per game day.
-3. On the next game day, the recipient checks `!mail`, or `!mail 2` for the second page. Read a letter by its stable number with `!mail read 1`, then use `!mail claim 1`.
-4. If the bag is full, make room and retry. A failed claim keeps the attachment available. A successful claim cannot be repeated.
+3. On the next game day, stand at (44, 23) on the farm and face north. Use the mailbox at (44, 22) on the right side of the shared cabin. Each click opens one letter and tries to collect its attachment. A private chat notice shows the contents and result. If the bag is full, make room and click again, even after restarting the server. Unread letters take priority over deferred parcels.
+4. Alternatively, the recipient checks `!mail`, or `!mail 2` for the second page. Read a letter by its stable number with `!mail read 1`, then use `!mail claim 1`.
+5. If the bag is full, make room and retry. A failed claim keeps the attachment available. A successful claim cannot be repeated.
 
 Choose 1–99 normal items from a single stack of `wood`, `stone`, `ore` (copper), `bait`, `hay` or `grass` (starter). Senders need chat and container permissions. Tools, money and free text are unsupported.
