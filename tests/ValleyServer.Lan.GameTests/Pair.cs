@@ -68,8 +68,8 @@ internal sealed partial class Pair : IDisposable
         client.SendMessage(packet, NetDeliveryMethod.ReliableOrdered);
     }
 
-    private void Expect(int type, long from, Action<BinaryReader> parse, int timeout = 6000, bool morningSoil = false,
-        (int Type, Action<BinaryReader> Parse)? alternative = null)
+    private long Expect(int type, long from, Action<BinaryReader> parse, int timeout = 6000, bool morningSoil = false,
+        (int Type, Action<BinaryReader> Parse)? alternative = null, HashSet<long> introductions = null)
     {
         long end = Environment.TickCount64 + timeout;
         while (Environment.TickCount64 < end)
@@ -95,12 +95,17 @@ internal sealed partial class Pair : IDisposable
                 continue;
             }
             if (alternative is { } other && kind == other.Type) (type, parse) = other;
+            if (introductions != null)
+            {
+                Require(type == 2 && kind == 2 && introductions.Remove(sender), $"unexpected or duplicate peer {sender}");
+                from = sender;
+            }
             Require(type == kind && from == sender && input.ReadInt32() == bytes.Length - 13,
                 $"peer {id} expected {type}/{from} received {kind}/{sender}");
             parse(input);
             Require(bytes.Position == bytes.Length, $"packet {type} trailing data");
             if (type != 14) Console.WriteLine($"CHECK peer {id} received {type} from {from}");
-            return;
+            return sender;
         }
         throw new TimeoutException($"Peer {id} waiting for {type}/{from} after {timeout}ms, state {client.ConnectionStatus}");
     }
@@ -162,14 +167,17 @@ internal sealed partial class Pair : IDisposable
         ReceiveBag();
     }
 
-    private void Peer(long other) => Expect(2, other, r =>
+    private void Peer(long other, HashSet<long> introductions = null)
     {
-        r.ReadString();
         var farmer = new NetFarmerRoot();
-        farmer.ReadConnectionPacket(r);
-        Require(farmer.Value.UniqueMultiplayerID == other, "peer introduction");
-        peers.Add(other, farmer);
-    });
+        long sender = Expect(2, other, r =>
+        {
+            r.ReadString();
+            farmer.ReadConnectionPacket(r);
+        }, introductions: introductions);
+        Require(farmer.Value.UniqueMultiplayerID == sender, "peer introduction");
+        peers.Add(sender, farmer);
+    }
 
     private void PeerEdit(long other)
     {
@@ -869,11 +877,16 @@ internal sealed partial class Pair : IDisposable
         void Introduce(int i)
         {
             var current = players[i];
+            // After timeouts, a live server can reuse session entries in any
+            // order. Each existing ID must arrive exactly once, with its own root.
+            var expected = players.Take(i).Select(p => p.id).ToHashSet();
+            Require(expected.Count == i, "duplicate existing role");
             foreach (var other in players.Take(i))
             {
                 other.Peer(current.id);
-                current.Peer(other.id);
+                current.Peer(other.id, expected);
             }
+            Require(expected.Count == 0, "missing peer introduction");
             var home = current.Home;
             if (!resume) Require(current.host.Value.stats.DaysPlayed == 1, "Use a fresh day-one test farm");
             var beds = home.furniture.OfType<StardewValley.Objects.BedFurniture>().Select(b => b.GetBedSpot()).ToHashSet();
@@ -931,8 +944,12 @@ internal sealed partial class Pair : IDisposable
             foreach (var p in players.Where(p => p != current)) p.PeerEdit(current.id);
             foreach (var p in players.Take(i)) current.PeerEdit(p.id);
         }
+        int pace = int.Parse(Environment.GetEnvironmentVariable("ROSTER_PACE_SECONDS") ?? "0");
+        Require(pace == 0 || (pace is >= 1 and <= 30 && testContention &&
+            server != null && IPAddress.IsLoopback(server)), "invalid roster pacing");
         for (int night = 1; night <= days; night++)
         {
+            if (pace > 0) Thread.Sleep(TimeSpan.FromSeconds(pace));
             for (int i = 0; i < players.Length; i++)
             {
                 var current = players[i];

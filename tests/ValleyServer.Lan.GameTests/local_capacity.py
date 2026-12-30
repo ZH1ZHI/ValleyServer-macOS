@@ -14,9 +14,10 @@ import time
 from types import SimpleNamespace
 
 from capacity import protocol
+from host_usage import measure, write_summary
 from farm_snapshot import check, read_snapshot
 from impair import impaired_link
-from run import DEFAULT_GAME, stage, wait_for
+from run import DEFAULT_GAME, client_environment, stage, wait_for
 
 
 def verify_farm(current, players, days, previous=None):
@@ -39,6 +40,53 @@ def all_closed(text):
     opened = set(re.findall(r"^Lobby (\S+) opened,", text, re.MULTILINE))
     closed = set(re.findall(r"^Lobby (\S+) closed$", text, re.MULTILINE))
     return bool(opened) and opened == closed
+
+
+def released_clock(log, world_id, players):
+    # Ignore a partial line while the host is writing. The startup zero must
+    # never count as proof that an occupied farm released any roles.
+    complete = log[:log.rfind("\n") + 1]
+    full = False
+    last = None
+    for line in complete.splitlines():
+        if not line.startswith("@valley "):
+            continue
+        row = json.loads(line[len("@valley "):])
+        if row["event"] == "status":
+            check(row["worldId"] == world_id and row["maxPlayers"] == players, "Unexpected host heartbeat")
+            full |= row["online"] == players
+            last = row
+    if full and last["online"] == 0 and all_closed(complete):
+        return last["time"]
+    return None
+
+
+def lose_clients(args, work, output, port, previous):
+    env = dict(client_environment(work), TEST_SERVER="127.0.0.1", CAPACITY=str(args.players),
+               ENTRY_CLOCK=str(previous["Calendar"]["TimeOfDay"]))
+    log = output / "interrupted.log"
+    # One child owns all client sockets. End it before the normal Disconnect
+    # path to test the real server timeout without changing host networking.
+    with log.open("w") as stream:
+        client = subprocess.Popen(["./runner", "./libhostfxr.dylib", "./client.dll", str(port),
+                                   "capacity-resume", str(args.days)], cwd=work, env=env,
+                                  stdout=stream, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    try:
+        wait_for(client, log, f"CHECK {args.players}/{args.players} active, extra connection denied", 90)
+    finally:
+        if client.poll() is None:
+            client.kill()
+        client.wait()
+    check(client.returncode == -signal.SIGKILL, "Client exited before the abrupt disconnect")
+    (work / "home").rename(work / "interrupted-home")
+    start = time.monotonic()
+    while time.monotonic() - start < 60:
+        clock = released_clock((output / "server.log").read_text(), previous["WorldId"], args.players)
+        if clock is not None:
+            print(f"PASS {args.players} lost sockets released in {time.monotonic() - start:.1f}s", flush=True)
+            return clock
+        time.sleep(0.2)
+    raise RuntimeError(f"Host did not release all disconnected roles. See {output}")
 
 
 def shutdown(host, output, start):
@@ -70,6 +118,9 @@ def run_host(args, output, save, play, *, create=False):
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
     cmd = [args.server, "--bind", "127.0.0.1", "--port", port, "--data", save]
+    sampling = create and getattr(args, "pace_seconds", 0) > 0
+    if sampling or (getattr(args, "abrupt", False) and not create):
+        cmd.append("--status-json")
     if create:
         cmd.extend(["--new-players", str(args.players)])
     log = output / "server.log"
@@ -80,7 +131,8 @@ def run_host(args, output, save, play, *, create=False):
     try:
         wait_for(host, log, f"UDP 127.0.0.1:{port}", 30)
         link = impaired_link(port, output / "network.json", max_peers=args.players + 3)
-        with (link if args.impaired else nullcontext(port)) as client_port:
+        with (measure(host, output, start) if sampling else nullcontext(),
+              (link if args.impaired else nullcontext(port)) as client_port):
             play(client_port)
             # Let even a dropped disconnect time out naturally before stopping.
             limit = time.monotonic() + 35
@@ -89,6 +141,8 @@ def run_host(args, output, save, play, *, create=False):
                 time.sleep(0.1)
     finally:
         shutdown(host, output, start)
+    if sampling:
+        write_summary(output, args.players)
     world = read_snapshot(save)
     check(host.returncode == 0 and f"Shutdown saved revision {world['Revision']} (" in log.read_text(),
           f"Missing clean shutdown. See {log}")
@@ -97,9 +151,12 @@ def run_host(args, output, save, play, *, create=False):
 
 def exercise(args, work, output, save, previous=None):
     def play(client_port):
+        clock = previous["Calendar"]["TimeOfDay"] if previous else 600
+        if previous and args.abrupt:
+            clock = lose_clients(args, work, output, client_port, previous)
         protocol(SimpleNamespace(address="127.0.0.1", players=args.players, port=client_port,
                                  days=args.days, resume=previous is not None,
-                                 resume_time=previous["Calendar"]["TimeOfDay"] if previous else 600),
+                                 resume_time=clock, pace_seconds=args.pace_seconds if not previous else 0),
                  work, output)
 
     world = run_host(args, output, save, play, create=previous is None)
@@ -113,9 +170,16 @@ def main():
     p.add_argument("--players", type=int, choices=(4, 8), default=8)
     p.add_argument("--days", type=int, default=1, help="1..112 nights")
     p.add_argument("--game", type=Path, default=DEFAULT_GAME)
-    p.add_argument("--impaired", action="store_true")
+    p.add_argument("--pace-seconds", type=int, default=0,
+                   help="Pause 1..30 seconds each night and measure macOS host RSS every 5 seconds")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--impaired", action="store_true")
+    mode.add_argument("--abrupt", action="store_true",
+                      help="Drop every socket after restart, wait for timeout and rejoin the same host")
     p.add_argument("--output", type=Path, help="New directory for logs and an isolated test farm")
     args = p.parse_args()
+    if not 0 <= args.pace_seconds <= 30:
+        p.error("Expected --pace-seconds in 0..30")
     args.server = args.server.expanduser().resolve()
     if not args.server.is_file() or not os.access(args.server, os.X_OK) or not 1 <= args.days <= 112:
         p.error("Expected an executable local server and 1..112 nights")

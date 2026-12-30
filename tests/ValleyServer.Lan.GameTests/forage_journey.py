@@ -220,7 +220,13 @@ def exercise(output, scope, run_pair, resume=None, build=None):
         previous_day = resume["Calendar"]["DayId"]
         previous_flows = len(resume["ItemFlows"])
         initial = dict(WorldId=resume["WorldId"], ItemFlows=resume["ItemFlows"][:4])
-        return extend(target, rows[-1]["case"], resume, stage_pair, rejoin)
+        checkpoint = rows[-1]["case"]
+        # A seasonal shipment can fund the first purchases, advance to
+        # fall for wheat, or top up the island budget after all six rooms.
+        if re.fullmatch(r"capital-\d+", checkpoint):
+            checkpoint = next((row["case"] for row in reversed(rows)
+                               if row["case"] in ("center-confirm", "capital-confirm")), checkpoint)
+        return extend(target, checkpoint, resume, stage_pair, rejoin)
 
     initial = stage_pair("spring")
     rejoin("spring-resume", initial)
