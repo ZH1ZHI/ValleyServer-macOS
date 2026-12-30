@@ -16,7 +16,7 @@ internal sealed partial class LobbyServer
             return await ApplyHerdChatAsync(connection, session, actor,
                 fields.Length == 3 ? [verb, args[1], fields[2]] : [verb]);
         }
-        if (verb is "!animals" or "!animal" or "!pet" or "!feed" or "!collect" or "!door" or "!breed")
+        if (verb is "!animals" or "!animal" or "!pet" or "!feed" or "!collect" or "!door" or "!breed" or "!incubate")
             return await ApplyHerdChatAsync(connection, session, actor, args);
         if (verb is not ("!build" or "!upgrade" or "!ranch")) return false;
         if (await engine.GetActiveMapsAsync(session.Id, actor.PlayerId) is not { } maps) return true;
@@ -168,6 +168,13 @@ internal sealed partial class LobbyServer
         foreach (var (id, old) in farm.Houses.Entries.ToArray())
         {
             var next = maps.Ranches.FirstOrDefault(b => b.Id == id);
+            // Fixed equipment changes inside the room. Never replace an occupied building for a new egg.
+            if (next != null && next.Incubator != old.State.Incubator &&
+                next == (old.State with { Version = next.Version, Incubator = next.Incubator }))
+            {
+                farm.Houses.Remember(id, old.Creation, next.Version, next, old.LastSent);
+                continue;
+            }
             if (next != null && (next.Version == old.Revision ||
                 next == (old.State with { Version = next.Version, AnimalDoorOpen = next.AnimalDoorOpen }) ||
                 next.Level > 0 && next == (old.State with { Version = next.Version, Project = next.Project }))) continue;
@@ -196,11 +203,14 @@ internal sealed partial class LobbyServer
                     : LobbyProtocol.DoorEdit(house, new(tick, farm.Clock.Received ?? 0), creation))))
                 return false;
             if (added)
+            {
+                if (RanchItem.Machine(house) is { } machine) farm.RoomItems.Remember(machine.Key, default, 1, machine);
                 foreach (var animal in maps.Herd.Where(a => a.HomeId == house.Id))
                 {
                     if (!maps.Pasture.ContainsKey(animal.Id)) farm.Herd.Remember(animal.Id, default, animal.Version, animal);
                     foreach (var item in RanchItem.For(animal)) farm.RoomItems.Remember(item.Key, default, 1, item);
                 }
+            }
         }
         return SyncHerd(target, farm, maps) && SyncGrass(target, farm, maps) && SyncRanchItems(target, farm, maps);
     }

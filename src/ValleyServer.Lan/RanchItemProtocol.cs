@@ -2,12 +2,19 @@ using ValleyServer.Standalone;
 
 namespace ValleyServer.Lan;
 
-// These objects are views of the animal ledger. They are never transferable
-// world objects, so a reconnect cannot create a second portion of hay.
-internal sealed record RanchItem(Guid Home, Guid Animal, Position Tile, ItemStack Item)
+// Views of the herd and its fixed equipment, never transferable world objects.
+internal sealed record RanchItem(Guid Home, Guid Animal, Position Tile, ItemStack Item, IncubatingEgg? Egg = null)
 {
     public static readonly ItemStack Hay = new("cc-178", 1);
+    private static readonly ItemStack Incubator = new("coop-incubator", 1);
+    public bool IsMachine => Item == Incubator;
     public (Guid Home, Position Tile) Key => (Home, Tile);
+
+    public static RanchItem? Machine(BuildingState house) => IncubatingEgg.HasMachine(house)
+        ? new(house.Id, Guid.Empty, IncubatingEgg.Tile, Incubator, house.Incubator) : null;
+
+    public static IEnumerable<RanchItem> All(EntryMapSnapshot maps) =>
+        maps.Herd.SelectMany(For).Concat(maps.Ranches.Select(Machine).OfType<RanchItem>());
 
     public static IEnumerable<RanchItem> For(AnimalState animal)
     {
@@ -44,6 +51,22 @@ internal sealed record RanchItemDelta(RanchTarget Target, Position Tile, NetVers
 
 internal static partial class LobbyProtocol
 {
+    private static readonly ObjectInfo IncubatorInfo = new(101, "Incubator", -9, 0, "Crafting");
+
+    private static void WriteRoomItem(BinaryWriter w, RanchItem item, Calendar date)
+    {
+        if (!item.IsMachine) { WriteRanchItem(w, item.Item, item.Tile); return; }
+        var job = item.Egg;
+        WritePlacedHeader(w, item.Item, item.Tile, IncubatorInfo, job?.OwnerId ?? 0, true, false);
+        WriteItem(w, job?.Egg, default);
+        WriteItem(w, job?.Egg, default);
+        if (job == null) w.Write(false);
+        else Text(w, "Default");
+        w.Write(job?.MinutesLeft(date) ?? 0);
+        w.Write((int)item.Tile.X * 64); w.Write((int)item.Tile.Y * 64); w.Write(64); w.Write(64);
+        Zeros(w, 8);
+    }
+
     internal static void WriteRanchItem(BinaryWriter w, ItemStack item, Position tile, bool flipped = false)
     {
         w.Write((byte)0);
@@ -77,7 +100,8 @@ internal static partial class LobbyProtocol
         return cache.End;
     }
 
-    internal static byte[] RanchItemEdit(RanchTarget target, Position tile, NetVersion creation, ItemStack? item) =>
+    internal static byte[] RanchItemEdit(RanchTarget target, Position tile, NetVersion creation, RanchItem? item,
+        Calendar? date = null) =>
         Frame(6, w =>
         {
             w.Write(false); w.Write("Farm");
@@ -98,7 +122,7 @@ internal static partial class LobbyProtocol
                             {
                                 k.Write((float)tile.X);
                                 k.Write((float)tile.Y);
-                            }, value => WriteRanchItem(value, item!, tile));
+                            }, value => WriteRoomItem(value, item!, date!));
                         });
                     });
                 });

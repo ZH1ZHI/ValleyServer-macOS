@@ -20,7 +20,7 @@ internal sealed partial class LobbyServer
         // restore only what is still there, including a non-recoverable feed.
         farm.RoomItems.Forget(key, seen.Creation);
         if (home.State.RoomId == actor.LocationId && target.Clock.Host >= seen.LastSent &&
-            seen.State.Item != RanchItem.Hay && farm.Herd.TryGet(seen.State.Animal, out var animal) &&
+            !seen.State.IsMachine && seen.State.Item != RanchItem.Hay && farm.Herd.TryGet(seen.State.Animal, out var animal) &&
             animal.State.HomeId == target.Home && Ranch.GroundTile(animal.State) == input.Tile &&
             animal.State.Produce?.Item == seen.State.Item && CanExchange(session) && session.Sale == null &&
             session.Private is { Backpack: var bag } &&
@@ -73,18 +73,18 @@ internal sealed partial class LobbyServer
                 target with { Clock = new(tick, target.Clock.Client) }, input.Tile, input.Creation, null)))) return false;
         if (!farm.RoomItems.TryGet(key, out var previous)) return true;
         farm.RoomItems.Forget(key, previous.Creation);
-        return PublishRanchItem(source, farm, previous.State);
+        return PublishRanchItem(source, farm, previous.State, session.Date);
     }
 
-    private bool PublishRanchItem(NetConnection target, FarmSync farm, RanchItem item) =>
+    private bool PublishRanchItem(NetConnection target, FarmSync farm, RanchItem item, Calendar date) =>
         farm.Houses.TryGet(item.Home, out var house) &&
         farm.RoomItems.Publish(farm.Clock, item.Key, 1, item, (_, tick, creation) =>
             Send(target, LobbyProtocol.RanchItemEdit(new(new(tick, farm.Clock.Received ?? 0), item.Home,
-                house.Creation), item.Tile, creation, item.Item)));
+                house.Creation), item.Tile, creation, item, date)));
 
     private bool SyncRanchItems(NetConnection target, FarmSync farm, EntryMapSnapshot maps)
     {
-        var current = maps.Herd.SelectMany(RanchItem.For).ToDictionary(item => item.Key);
+        var current = RanchItem.All(maps).ToDictionary(item => item.Key);
         foreach (var (key, old) in farm.RoomItems.Entries.ToArray())
         {
             if (current.TryGetValue(key, out var item) && old.State == item) continue;
@@ -95,7 +95,7 @@ internal sealed partial class LobbyServer
             farm.RoomItems.Forget(key, old.Creation);
         }
         foreach (var item in current.Values)
-            if (!PublishRanchItem(target, farm, item)) return false;
+            if (!PublishRanchItem(target, farm, item, maps.State.Calendar)) return false;
         return true;
     }
 }

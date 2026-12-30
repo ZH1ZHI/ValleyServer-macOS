@@ -203,8 +203,9 @@ internal sealed partial class LobbyServer
                 if (update.Event.Payload is BuildingConstructionStarted or BuildingConstructionAdvanced or
                     BuildingConstructionCompleted or BuildingUpgradeStarted or BuildingUpgradeCompleted or
                     BuildingMoved or BuildingDemolished or AnimalDoorChanged or AnimalFed or AnimalPetted or
-                    AnimalPurchased or AnimalHatched or AnimalBorn or AnimalRemoved or AnimalSold or AnimalHomeChanged or
+                    AnimalPurchased or IncubationStarted or AnimalHatched or AnimalBorn or AnimalRemoved or AnimalSold or AnimalHomeChanged or
                     AnimalStateChanged or AnimalProduceCollected) checkRanches = true;
+                if (update.Event.Payload is AnimalHatched) checkpoints?.Request("coop hatch");
                 if (ObjectChanged(update.Event.Payload)) checkObjects = true;
                 if (ChestChanged(update.Event.Payload) || session.Chest != null) checkChests = true;
             }
@@ -397,7 +398,7 @@ internal sealed partial class LobbyServer
             Grass.Reset();
             foreach (var patch in snapshot.Grass) Grass.Remember(patch.Position, default, patch.Version, patch);
             RoomItems.Reset();
-            foreach (var item in snapshot.Herd.SelectMany(RanchItem.For))
+            foreach (var item in RanchItem.All(snapshot))
                 RoomItems.Remember(item.Key, default, 1, item);
             foreach (var animal in snapshot.Herd) Herd.Remember(animal.Id, default, animal.Version, animal);
             foreach (var house in snapshot.Ranches) Houses.Remember(house.Id, default, house.Version, house);

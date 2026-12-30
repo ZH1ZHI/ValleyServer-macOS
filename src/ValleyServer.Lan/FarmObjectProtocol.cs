@@ -211,17 +211,20 @@ internal static partial class LobbyProtocol
             r.Int32() == 64 && r.Int32() == 64 && r.Int64() == 0 && r.Valid;
     }
 
-    private static void WritePlacedHeader(BinaryWriter w, WorldObjectState obj, long player, bool ready)
+    private static void WritePlacedHeader(BinaryWriter w, WorldObjectState obj, long player, bool ready) =>
+        WritePlacedHeader(w, obj.ReturnItem, obj.Position, Objects[obj.ReturnItem.DefinitionId], player,
+            obj.Machine?.Enabled ?? true, ready);
+
+    private static void WritePlacedHeader(BinaryWriter w, ItemStack item, Position tile, ObjectInfo info,
+        long player, bool enabled, bool ready)
     {
-        bool sign = obj.ReturnItem.DefinitionId == "sign";
-        var info = Objects[obj.ReturnItem.DefinitionId];
-        var tile = obj.Position;
+        bool sign = item.DefinitionId == "sign";
         w.Write((byte)0);
-        ItemHeader(w, obj.ReturnItem, sign ? "Objects.Sign" : "Object", info.Category, info.Name,
+        ItemHeader(w, item, sign ? "Objects.Sign" : "Object", info.Category, info.Name,
             info.Index, info.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
         w.Write((float)tile.X); w.Write((float)tile.Y);
         w.Write(sign ? 0L : player); Text(w, info.Type);
-        w.Write(true); w.Write(true); Zeros(w, 3); w.Write(obj.Machine?.Enabled ?? true);
+        w.Write(true); w.Write(true); Zeros(w, 3); w.Write(enabled);
         w.Write(0); w.Write(info.Price); w.Write(info.Edibility); w.Write(0);
         w.Write(true); w.Write(true); w.Write(true);
         w.Write(ready); w.Write(ready); Zeros(w, 2);

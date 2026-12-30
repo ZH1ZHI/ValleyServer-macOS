@@ -71,7 +71,14 @@ internal static partial class LobbyProtocol
             .Select(t => TapperView.At(t, snapshot.State.Calendar.DayId)).ToArray();
         AnimalState[] herd = ranch == null ? [] : snapshot.Herd.Where(a => a.HomeId == ranch.Id).ToArray();
         var roomItems = herd.SelectMany(RanchItem.For).ToArray();
-        w.Write(chests.Length + objects.Length + forage.Length + tappers.Length + roomItems.Length);
+        var machine = ranch == null ? null : RanchItem.Machine(ranch);
+        w.Write(chests.Length + objects.Length + forage.Length + tappers.Length + roomItems.Length + (machine == null ? 0 : 1));
+        if (machine != null)
+        {
+            w.Write((float)machine.Tile.X); w.Write((float)machine.Tile.Y);
+            w.Write((byte)0);
+            WriteRoomItem(w, machine, snapshot.State.Calendar);
+        }
         foreach (var item in roomItems)
         {
             w.Write((float)item.Tile.X); w.Write((float)item.Tile.Y);

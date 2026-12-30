@@ -625,6 +625,24 @@ if (args[0] == "well-layout")
         Entities = world.Entities with { Buildings = [well], Inventories = bags.ToImmutableArray() }
     };
 }
+if (args[0] == "incubation")
+{
+    var coop = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000171"),
+        BuildingKind.Coop, new(50, 40), 2, 10, null);
+    var bags = world.Entities!.Inventories.Select(b => b.Id is "player:1" or "player:2" ? b with
+    {
+        Slots = b.Slots.SetItem(8, b.Id == "player:1" ? new("cc-182", 2, ItemQuality.Gold) : new("cc-442", 1))
+            .SetItem(9, new("cc-444", 1)), ActiveSlot = 8
+    } : b);
+    world = world with
+    {
+        Revision = 200,
+        Locations = world.Locations.Add(new LocationDefinition(coop.RoomId!, 16, 10, false, coop.Id) { BuildingId = coop.Id }),
+        Players = world.Players.Select(p => p with { ResumeLocationId = "Farm",
+            ResumePosition = new(50 + p.Id, 43.25) }).ToImmutableArray(),
+        Entities = world.Entities with { Buildings = [coop], Inventories = bags.ToImmutableArray() }
+    };
+}
 if (args[0] is "breeding" or "calf-name")
 {
     var barn = new BuildingState(Guid.Parse("00000000-0000-0000-0000-000000000172"),
