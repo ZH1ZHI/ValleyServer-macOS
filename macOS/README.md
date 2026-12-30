@@ -27,6 +27,8 @@
 
 报告包含管理器、macOS 主次版本、协议版本、受管进程数以及所选农场的状态。网络和端口只显示类别。仅运行中且人数有效时提供 `live`，包括在线人数、容量、运行阶段、保存状态和是否有未保存进度。`finalSaveConfirmed` 仅在已确认安全停服时为真。`problem` 仅提供配置、启动、异常退出、心跳超时或手动保存失败等类别。
 
+发现配置、启动、异常退出、心跳或保存问题时，预览会给出本机排查建议。建议与预览同时生成，切换农场不会改变已打开的报告。建议不会写入 JSON。
+
 报告不包含农场名、玩家名、世界标识、路径、IP、具体端口、日志、错误原文或存档内容。界面里的「最近日志」仍是原始日志，请避免直接公开。
 
 ## 同时运行多个农场
@@ -103,7 +105,7 @@ The menu bar counts listening farms, including a paused, empty farm. Click it to
 
 ### Export diagnostics
 
-Select a farm and choose **导出诊断…** in the sidebar. Review the complete JSON, then use **保存 JSON…** to choose a folder. Reopen the preview for a fresh sample. The manager saves locally, numbers duplicate filenames and rejects folders containing `current.json` or `.lan.lock`. Nothing is uploaded automatically.
+Select a farm and choose **导出诊断…** in the sidebar. Review the complete JSON, then use **保存 JSON…** to choose a folder. Reopen the preview for a fresh sample. The manager saves locally, numbers duplicate filenames and rejects folders containing `current.json` or `.lan.lock`. Nothing is uploaded automatically. Configuration, startup, exit, heartbeat and save errors show local troubleshooting tips in the preview. Tips use the same frozen snapshot and stay out of the exported JSON.
 
 The report includes version information, the managed process count and the selected host’s state, network and port categories, save indicators and error category. Live counts appear only while running with valid occupancy. It omits names, identifiers, paths, IP addresses, port numbers, raw logs, error messages and saved game data. The on-screen log still contains raw text.
 
